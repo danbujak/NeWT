@@ -26,6 +26,90 @@ NeWT is **local-first**, modeled on [Actual Budget](https://actualbudget.org). T
                 └──────────────────────────────────┘
 ```
 
+### Diagrams
+
+These render on GitHub. Image copies of them are attached in the project thread.
+
+**Components.** What runs inside the app, and what comes later (dashed).
+
+```mermaid
+flowchart TB
+    subgraph APP["NeWT.app (one process on your Mac)"]
+        UI["UI<br/>SvelteKit + TypeScript<br/>screens and charts"]
+        SHELL["Tauri shell (Rust)<br/>typed commands, settings,<br/>file paths, keychain"]
+        CORE["newt-core (Rust library)<br/>types, money math, rules,<br/>import, export"]
+        DB[("newt.db<br/>SQLite file")]
+        UI -- "invoke(command, args)" --> SHELL
+        SHELL -- "return data or error" --> UI
+        SHELL -- "Rust function calls" --> CORE
+        CORE -- "SQL in transactions" --> DB
+    end
+    CLI["newt-cli (dev tool)<br/>import, quick queries"] --> CORE
+    XLSX[/"NetWorthTracker.xlsx"/] -. "one-time import" .-> CLI
+    SYNC["newt-sync server<br/>(later)"]
+    LLM["Claude API<br/>(later, your own key)"]
+    CORE -. "encrypted changes" .-> SYNC
+    CORE -. "statement text, questions" .-> LLM
+```
+
+**An "update all" check-in.** What happens when you press Save.
+
+```mermaid
+sequenceDiagram
+    actor You
+    participant UI as Svelte UI
+    participant Shell as Tauri shell
+    participant Core as newt-core
+    participant DB as newt.db
+    You->>UI: Open "Update all"
+    UI->>Shell: invoke("list_open_accounts_with_latest")
+    Shell->>Core: accounts::open_with_latest()
+    Core->>DB: SELECT accounts + latest entries
+    DB-->>Core: rows
+    Core-->>UI: accounts with last balances
+    You->>UI: Type new balances, press Save
+    UI->>Shell: invoke("add_entries", list)
+    Shell->>Core: entries::add_many(list)
+    Core->>Core: validate (account, currency, parts add up)
+    Core->>DB: BEGIN, INSERT entries + changes rows, COMMIT
+    DB-->>Core: ok (all or nothing)
+    Core-->>UI: new net worth, change since last check-in
+    UI-->>You: Updated dashboard
+```
+
+**How the code is split.** Arrows point from a piece of code to the code it depends on. Nothing depends on the UI or the shells, so the core can be tested alone.
+
+```mermaid
+flowchart LR
+    WEB["app/src<br/>Svelte UI"] -->|"generated TS types"| TAURI["app/src-tauri<br/>Tauri shell"]
+    TAURI --> CORE["crates/newt-core"]
+    CLI["crates/newt-cli"] --> CORE
+    SERVE["newt serve<br/>(later)"] -.-> CORE
+    SYNCC["sync client<br/>(later, inside core)"] -.-> CORE
+    CORE --> RUSQ["rusqlite<br/>(SQLite bundled)"]
+    CORE --> DEC["rust_decimal"]
+    CORE --> CAL["calamine<br/>(xlsx reader)"]
+```
+
+**Where your data lives, now and later.**
+
+```mermaid
+flowchart LR
+    subgraph MAC["Your Mac"]
+        A1["NeWT.app"] --> D1[("newt.db")]
+        D1 --> B1[("daily backups")]
+    end
+    subgraph PHONE["Your phone (later)"]
+        A2["NeWT mobile"] --> D2[("newt.db copy")]
+    end
+    subgraph FRIEND["A friend's computer"]
+        A3["NeWT.app"] --> D3[("their own newt.db")]
+    end
+    S["newt-sync server (later)<br/>stores encrypted changes only"]
+    D1 -. "encrypted changes" .-> S
+    S -. "encrypted changes" .-> D2
+```
+
 ### If you think in embedded terms
 
 | NeWT piece | Embedded analogy |
