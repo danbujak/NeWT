@@ -89,16 +89,29 @@ The list of account types you can pick from when creating an account. Columns:
 
 "Appreciation" is no longer a type. It is calculated from an asset's book value and market value (see `entries.book_value`).
 
-#### `account_subtypes` (editable list)
+#### `tax_treatments` (editable list)
+
+How an account is taxed, for example TFSA or RRSP. This replaces the spreadsheet's Sub type column, which was mostly used for tax treatment. Optional on each account: a credit card or a house has none. Columns:
 
 | Column | Type | Notes |
 | --- | --- | --- |
 | `id` | TEXT PK | |
 | `name` | TEXT | Unique among live rows, for example "TFSA" |
+| `tax_class` | TEXT | `tax_free`, `tax_deferred` or `taxable`. Lets planning features (phase 3) group accounts across countries, for example a TFSA and a Roth IRA are both tax free |
 | `sort_order` | INTEGER | |
 | `deleted_at` | TEXT NULL | |
 
-Seeded with the spreadsheet's list: TFSA, RRSP, Unregistered, 401k, IRA, Crypto, Cash, Other. (Vehicle, Property, LOC and Credit Card become types above.) A sub type isn't tied to one type, because "Cash" or "Other" applies to several.
+**Starting rows:**
+
+| Name | Tax class |
+| --- | --- |
+| TFSA | tax_free |
+| RRSP | tax_deferred |
+| Unregistered | taxable |
+| 401k | tax_deferred |
+| IRA | tax_deferred |
+
+The spreadsheet's other sub types don't carry over as tax treatments. Vehicle, Property, LOC and Credit Card become types above. Cash is the Cash type. Crypto is what an account holds, not how it is taxed, so a crypto account is an Investment account (usually Unregistered), and phase 2 tracks the crypto itself as a holding. Other becomes no tax treatment.
 
 #### `account_groups`
 
@@ -119,7 +132,7 @@ Ties related accounts together so they can show as one item, for example a prope
 | `name` | TEXT | For example "Example Bank TFSA" |
 | `institution` | TEXT NULL | Free text, for example "Example Bank" |
 | `type_id` | TEXT FK → `account_types` | Category (asset or liability) comes from the type |
-| `subtype_id` | TEXT NULL FK → `account_subtypes` | |
+| `tax_treatment_id` | TEXT NULL FK → `tax_treatments` | |
 | `group_id` | TEXT NULL FK → `account_groups` | |
 | `currency` | TEXT | One currency per account (open question 2) |
 | `default_ownership` | TEXT | Fraction, default `"1"`. Copied onto each new entry (open question 1) |
@@ -251,13 +264,14 @@ pub struct AccountId(Uuid);              // one newtype per table: EntryId, Chec
 pub enum Category { Asset, Liability }
 pub enum PartKind { Cash, Invested, Other }
 pub enum FxSource { Manual, Import, BankOfCanada }
+pub enum TaxClass { TaxFree, TaxDeferred, Taxable }
 
 pub struct Account {
     pub id: AccountId,
     pub name: String,
     pub institution: Option<String>,
     pub type_id: AccountTypeId,
-    pub subtype_id: Option<AccountSubtypeId>,
+    pub tax_treatment_id: Option<TaxTreatmentId>,
     pub group_id: Option<AccountGroupId>,
     pub currency: Currency,
     pub default_ownership: Ownership,
@@ -312,11 +326,11 @@ For a date D and a display currency C:
 4. Convert from the account's currency to C using the FX rate for date D: the latest rate dated on or before D for that pair, or the inverse of the opposite pair. If neither exists, the result reports the missing rate instead of guessing. Using D's rate (not the entry's own date) means a USD balance is always valued at the rate in force on the day you're asking about.
 5. Assets add, liabilities subtract.
 
-Rollups (by category, type, sub type, institution, currency, group and part kind) are the same sum filtered or grouped. Appreciation for an entry is value − `book_value` when `book_value` is set.
+Rollups (by category, type, tax treatment, tax class, institution, currency, group and part kind) are the same sum filtered or grouped. Appreciation for an entry is value − `book_value` when `book_value` is set.
 
 ### Worked examples (made-up numbers)
 
-**A brokerage account with cash and invested money.** "Example Broker TFSA", type Investment, sub type TFSA, CAD. Entry on 2026-10-01 with parts `cash 2,000.00` and `invested 48,000.00`. Its value is 50,000.00. In the spreadsheet this was two rows, one of them a formula.
+**A brokerage account with cash and invested money.** "Example Broker TFSA", type Investment, tax treatment TFSA, CAD. Entry on 2026-10-01 with parts `cash 2,000.00` and `invested 48,000.00`. Its value is 50,000.00. In the spreadsheet this was two rows, one of them a formula.
 
 **A joint property with a mortgage.** Group "12 Main St." holds two accounts:
 - "12 Main St." type Property, CAD, default ownership 0.5. Entry: part `other 800,000.00`, `book_value 600,000.00`. It counts 400,000.00 toward net worth, of which 100,000.00 is your share of appreciation.
@@ -324,7 +338,7 @@ Rollups (by category, type, sub type, institution, currency, group and part kind
 
 In the spreadsheet this was one Asset row (book value, with the loan in Balance) plus a separate Appreciation row.
 
-**A USD account.** "Example US Bank 401k", type Investment, sub type 401k, USD. Entry on 2026-10-01: part `invested 10,000.00`. FX rate on 2026-10-01: USD→CAD 1.3500. It counts 13,500.00 CAD. If you ask for net worth on 2026-11-15 and the newest rate is dated 2026-11-01 at 1.4000, the same entry counts 14,000.00 CAD.
+**A USD account.** "Example US Bank 401k", type Investment, tax treatment 401k, USD. Entry on 2026-10-01: part `invested 10,000.00`. FX rate on 2026-10-01: USD→CAD 1.3500. It counts 13,500.00 CAD. If you ask for net worth on 2026-11-15 and the newest rate is dated 2026-11-01 at 1.4000, the same entry counts 14,000.00 CAD.
 
 **A credit card.** "Example Bank Visa", type Credit card, CAD, `credit_limit 10,000.00`. Entry: part `other 1,200.00`. It counts −1,200.00.
 
@@ -340,6 +354,7 @@ In the spreadsheet this was one Asset row (book value, with the loan in Balance)
 | Asset row (Amount = book, Balance = loan) | Property or Vehicle account (entry: market value part plus `book_value`), plus a Mortgage or Loan account for the loan, both in one group |
 | Appreciation row | Not a row: the property entry's market value is book value + appreciation |
 | Credit row (Amount = limit, Balance = owed) | Credit card or Line of credit account with `credit_limit`; entry part = owed as a positive number (the sheet's sign flipped) |
+| Sub type column | Tax treatment where it was one (TFSA, RRSP, Unregistered, 401k, IRA), otherwise the account's type |
 | Ownership column | Entry `ownership` |
 | Snapshot in a year tab, with its FX rate | A check-in, its entries, and an `fx_rates` row with `source = import` |
 | History tab totals before 2021 | See open question 4 |
@@ -392,7 +407,7 @@ Each has a recommended answer. The design above assumes the recommendation.
    Recommended: yes, a `checkins` table. "Update all" creates one, each imported snapshot becomes one, and "change since the last check-in" uses it. Without it the app would have to guess which dates were check-ins.
 6. **How much of an account number to store?**
    Recommended: the last 4 digits only. Enough to tell accounts apart, and the data file is less sensitive if it leaks or is shared.
-7. **Is the starting list of types right?** The list in `account_types` replaces the spreadsheet's Asset, Appreciation and Credit types with Property, Vehicle, Other asset, Mortgage, Loan, Line of credit and Credit card. Both lists can be edited in the app.
+7. **Is the starting list of types right?** The list in `account_types` replaces the spreadsheet's Asset, Appreciation and Credit types with Property, Vehicle, Other asset, Mortgage, Loan, Line of credit and Credit card. It also replaces the Sub type column with a tax treatment (see `tax_treatments`). Both lists can be edited in the app.
    Recommended: use the list as proposed.
 
 ## Lesson
