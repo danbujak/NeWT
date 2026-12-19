@@ -4,6 +4,14 @@ Newest first. Each entry records what was decided and why. To change a decision,
 
 | Date | Decision | Why |
 | --- | --- | --- |
+| 2026-12-19 | Requirements change: data lives in a local file per user, and sign-in only applies to the future sync service | Follows from local-first. Replaces "sign-in is required even while only Dan uses the app" and "every record belongs to a user". Records instead get globally unique IDs and a change log so sync can be added without a rewrite. |
+| 2026-12-19 | LLM: the Claude API through Anthropic's official Rust SDK, behind a provider trait. Each user supplies their own API key, kept in the OS keychain. | No shared key or server is needed, users choose what to send, and a local model can be added behind the same trait |
+| 2026-12-19 | Sync later through a small Rust server that only stores and forwards encrypted change-log rows | Allows multiple devices (and a phone) without the server ever holding readable financial data. Deferred until after phase 1. |
+| 2026-12-19 | UI: SvelteKit + TypeScript built as static files, with ECharts for charts and tauri-specta for shared types | Mature charting and components, and the least code per screen for someone new to front-end work. The same UI can later be served in a browser. |
+| 2026-12-19 | Desktop shell: Tauri 2 | Rust-native, small binaries, and the same code can later target iOS and Android. A localhost web mode (`newt serve`) can reuse the core. |
+| 2026-12-19 | Storage: SQLite via rusqlite (bundled), one file per user, with money as exact decimals (rust_decimal) | Embedded, zero setup, transactional, and one file is easy to back up. No database server to run. |
+| 2026-12-19 | All logic lives in a Rust library crate, `newt-core`, which the shells only call | Keeps the rules testable without a UI and lets desktop, CLI, localhost server and sync reuse one core |
+| 2026-12-19 | Local-first architecture, modeled on Actual Budget, instead of a hosted server with Postgres and sign-in | Dan's data and friends' data stay on their own devices, nothing to host or secure in phase 1, works offline. Trade-offs: sync is deferred and must be designed for now, friends install an app, and each user needs their own LLM key. See ARCHITECTURE.md. |
 | 2026-12-19 | Track progress in markdown docs (README, requirements, decisions, next steps) in this folder | Keeps the plan beside the code, and the docs can move into the GitHub repository later |
 | 2026-12-19 | Friends are the first outside users, and the project may be open sourced later | So every record belongs to a user from day one, and the repository must never contain secrets or personal data |
 | 2026-12-19 | No bank linking. Values come from manual entry or uploaded statement exports | Aggregators cost money and their Canadian coverage is patchy. Statement upload with LLM parsing covers the convenience. |

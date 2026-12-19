@@ -1,6 +1,6 @@
 # NeWT (Net Worth Tracker)
 
-NeWT is a personal net worth tracker that replaces Dan's NetWorthTracker spreadsheet. You create your accounts, add dated balance entries for them, and NeWT turns that history into net worth totals, trends and charts.
+NeWT is a personal, local-first net worth tracker that replaces Dan's NetWorthTracker spreadsheet. You create your accounts, add dated balance entries for them, and NeWT turns that history into net worth totals, trends and charts.
 
 ## Why build it
 
@@ -23,12 +23,13 @@ NeWT is a personal net worth tracker that replaces Dan's NetWorthTracker spreads
 | Document | What it holds |
 | --- | --- |
 | [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md) | Requirements ranked Must, Should and Could. Kept up to date as they change. |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | How the app is built: components, data flow, repository layout, phase 1 scope |
 | [docs/DECISIONS.md](docs/DECISIONS.md) | A log of what was decided, when and why |
 | [docs/NEXT_STEPS.md](docs/NEXT_STEPS.md) | Next steps, open items and the running list of ideas |
 | [docs/SPREADSHEET.md](docs/SPREADSHEET.md) | How the original spreadsheet works, for reference and history import |
 
 ## Status
 
-Requirements are drafted. Picking the tech stack is next. No code yet.
+Requirements are drafted and the tech stack is chosen: a local-first desktop app with a Rust core, SQLite and Tauri (see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)). The data model is next. No code yet.
 
 `NetWorthTracker.xlsx` in this folder is the original spreadsheet. NeWT only reads it.
