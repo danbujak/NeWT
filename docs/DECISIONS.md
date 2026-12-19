@@ -4,6 +4,7 @@ Newest first. Each entry records what was decided and why. To change a decision,
 
 | Date | Decision | Why |
 | --- | --- | --- |
+| 2026-12-19 | Spec-driven development: spec, then an agent's plan approved by the owner, then one branch and PR per spec, with tests and CI as the guardrail, an optional agent review before the owner reviews, and parallel work only where files don't overlap. Details in AGENTS.md. | Agents work best from a written spec and small, verifiable tasks, and tests catch their mistakes. The plan step and owner review keep the owner in control and learning. |
 | 2026-12-19 | Repository docs are the complete record. AGENTS.md (with CLAUDE.md pointing to it) holds working rules, docs/CONTEXT.md holds background, and docs/specs/ holds one spec per piece of work | Work is handed to AI agents that start with no history, so anything of value must be in the repository |
 | 2026-12-19 | No preference for where a future sync server is hosted | Not a constraint for the owner. Revisit when sync is designed. |
 | 2026-12-19 | Target platforms: macOS, Windows and Ubuntu | The owner and friends use all three. Tauri builds for each from one codebase. |

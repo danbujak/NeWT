@@ -24,15 +24,26 @@ Read as needed: [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md), [docs/NEXT_STEPS.m
 
 ## How work flows
 
-- **Specs before big work.** A feature or phase gets a spec in `docs/specs/` (copy [TEMPLATE.md](docs/specs/TEMPLATE.md)). Small fixes don't need one.
-- **Branch and pull request.** Work on a branch, open a PR against `main`, and describe what changed and how it was tested. Squash merge.
-- **Keep docs current in the same PR:**
-  - A choice that someone might later question: add a row to the top of `docs/DECISIONS.md` (it is append-only; supersede rather than edit).
-  - A change in what the app must do: update `docs/REQUIREMENTS.md`.
-  - A step done or a new open item: update `docs/NEXT_STEPS.md`.
-  - A change in structure or data flow: update `docs/ARCHITECTURE.md`.
-  - A spec's status changes: update it and the index in `docs/specs/README.md`.
-- **Ask, don't guess, on goal-changing choices.** If a spec leaves a real choice open (one that changes what the user sees or what data is stored), list it under the spec's open questions instead of picking silently.
+NeWT uses spec-driven development. Each piece of work goes through these steps:
+
+1. **Spec.** A feature or phase gets a spec in `docs/specs/` (copy [TEMPLATE.md](docs/specs/TEMPLATE.md)). Its open questions are answered by the owner before it is marked Ready. Small fixes don't need one.
+2. **Plan, then approval.** Before writing code, the agent proposes how it will implement the spec: files to add or change, types and tables, tests, and anything the spec leaves unclear. The owner approves the plan before coding starts.
+3. **One spec, one branch, one PR.** Keep each PR small enough to review in one sitting. If a spec is too big for that, split it into smaller specs. Open the PR against `main`, link the spec, and describe what changed and how it was tested. Squash merge.
+4. **Tests and CI are the guardrail.** The work is done when its acceptance criteria are met and tests prove it. Add tests with the code. CI runs formatting, lint and tests on every PR and must be green. Never skip or disable a test to get green.
+5. **Review.** Optionally, a second agent reviews the PR first (for example with `/code-review`). The owner then reviews the diff.
+6. **Docs and decisions stay current** in the same PR (see below).
+
+**Parallel work** is fine only when the pieces don't touch the same files, for example UI mockups alongside the data model. Otherwise, do them one after the other.
+
+**Keep docs current in the same PR:**
+
+- A choice that someone might later question: add a row to the top of `docs/DECISIONS.md` (it is append-only; supersede rather than edit).
+- A change in what the app must do: update `docs/REQUIREMENTS.md`.
+- A step done or a new open item: update `docs/NEXT_STEPS.md`.
+- A change in structure or data flow: update `docs/ARCHITECTURE.md`.
+- A spec's status changes: update it and the index in `docs/specs/README.md`.
+
+**Ask, don't guess, on goal-changing choices.** If a spec leaves a real choice open (one that changes what the user sees or what data is stored), list it under the spec's open questions instead of picking silently.
 
 ## Code conventions (once code exists)
 
