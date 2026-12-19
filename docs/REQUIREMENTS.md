@@ -1,6 +1,6 @@
 # Requirements
 
-Last updated: 19 Dec 2026. This is a living document. Change it as needs change, and record significant changes in [DECISIONS.md](DECISIONS.md).
+Last updated: 19 Dec 2026 (local-first change). This is a living document. Change it as needs change, and record significant changes in [DECISIONS.md](DECISIONS.md).
 
 Priorities:
 - **Must:** phase 1, a better version of the spreadsheet.
@@ -51,7 +51,7 @@ Phase numbers refer to the plan in the [README](../README.md).
 - **Should (phase 2):** Current allocation vs target allocation, calculated from holdings.
 - **Should (phase 3):** Goals by bucket and year, projections with a coast curve, and retirement levels with a safe withdrawal rate.
 - **Could (phase 4):** Tracking of income, tax and savings rate.
-- **Could:** A built-in LLM that answers questions about trends, using read-only queries over the user's data.
+- **Could:** A built-in LLM that answers questions about trends, using read-only queries over the user's data. Each user supplies their own API key.
 
 ## Data in and out
 
@@ -61,8 +61,10 @@ Phase numbers refer to the plan in the [README](../README.md).
 
 ## Users, privacy and publishing
 
-- **Must:** Data is private, and sign-in is required even while only Dan uses the app.
-- **Must:** Every record belongs to a user from day one, so friends can join without a rewrite.
+- **Must:** Data stays on the user's own device in a local file. No account or sign-in is needed to use the app. Sign-in only applies to the optional sync service.
+- **Must:** Each user's data is a separate file. Every record has a globally unique ID and every change is logged, so sync can be added later without a rewrite.
+- **Should:** Sync between a user's own devices through a server that only sees encrypted changes.
+- **Could:** An app lock (password or Touch ID) and encryption of the data file at rest.
 - **Should:** Backups, encryption, and an audit trail of edits to past entries.
 - **Should:** Open source readiness: no secrets or personal data in the repository, a license, setup docs and easy self-hosting.
 - **Could:** A read-only view to share with a partner, or a beneficiary access feature.
@@ -70,7 +72,7 @@ Phase numbers refer to the plan in the [README](../README.md).
 ## Non-functional
 
 - **Must:** Works well on desktop.
-- **Should:** Usable on a phone for a quick check-in.
+- **Should:** Usable on a phone for a quick check-in. This needs sync first.
 - **Must:** Fast with decades of history.
 - **Must:** Money is stored as exact decimals, never floating point, and every amount carries its currency.
 - **Should:** The code is tested, version controlled, and deployable by Dan.

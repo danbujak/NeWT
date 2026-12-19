@@ -1,0 +1,170 @@
+# Architecture
+
+Last updated: 19 Dec 2026. Why each choice was made is in [DECISIONS.md](DECISIONS.md).
+
+NeWT is **local-first**, modeled on [Actual Budget](https://actualbudget.org). The app and your data live on your own computer. Nothing needs a server or a sign-in to work. A sync service can be added later to share data between your own devices, and it will only ever see encrypted changes.
+
+## The big picture
+
+```
+┌──────────────────────── NeWT.app (one process) ────────────────────────┐
+│                                                                         │
+│   UI  (SvelteKit + TypeScript, shown in a native webview window)        │
+│        │  invoke("add_entries", {...})        ▲  returns data / errors  │
+│        ▼                                       │                         │
+│   Tauri shell  (Rust)  ── thin layer of commands, settings, file paths  │
+│        │  plain Rust function calls                                     │
+│        ▼                                                                │
+│   newt-core  (Rust library)  ── all the rules and the money math       │
+│        │  SQL in transactions                                           │
+│        ▼                                                                │
+│   newt.db  (one SQLite file, in ~/Library/Application Support/NeWT)     │
+└─────────────────────────────────────────────────────────────────────────┘
+                     (later) ⇅ encrypted changes only
+                ┌──────────────────────────────────┐
+                │  newt-sync server (small, Rust)  │
+                └──────────────────────────────────┘
+```
+
+### Diagrams
+
+**Components.** What runs inside the app, and what comes later (dashed).
+
+```mermaid
+flowchart TB
+    subgraph APP["NeWT.app (one process on your Mac)"]
+        UI["UI<br/>SvelteKit + TypeScript<br/>screens and charts"]
+        SHELL["Tauri shell (Rust)<br/>typed commands, settings,<br/>file paths, keychain"]
+        CORE["newt-core (Rust library)<br/>types, money math, rules,<br/>import, export"]
+        DB[("newt.db<br/>SQLite file")]
+        UI -- "invoke(command, args)" --> SHELL
+        SHELL -- "return data or error" --> UI
+        SHELL -- "Rust function calls" --> CORE
+        CORE -- "SQL in transactions" --> DB
+    end
+    CLI["newt-cli (dev tool)<br/>import, quick queries"] --> CORE
+    XLSX[/"NetWorthTracker.xlsx"/] -. "one-time import" .-> CLI
+    SYNC["newt-sync server<br/>(later)"]
+    LLM["Claude API<br/>(later, your own key)"]
+    CORE -. "encrypted changes" .-> SYNC
+    CORE -. "statement text, questions" .-> LLM
+```
+
+**An "update all" check-in.** What happens when you press Save.
+
+```mermaid
+sequenceDiagram
+    actor You
+    participant UI as Svelte UI
+    participant Shell as Tauri shell
+    participant Core as newt-core
+    participant DB as newt.db
+    You->>UI: Open "Update all"
+    UI->>Shell: invoke("list_open_accounts_with_latest")
+    Shell->>Core: accounts::open_with_latest()
+    Core->>DB: SELECT accounts + latest entries
+    DB-->>Core: rows
+    Core-->>UI: accounts with last balances
+    You->>UI: Type new balances, press Save
+    UI->>Shell: invoke("add_entries", list)
+    Shell->>Core: entries::add_many(list)
+    Core->>Core: validate (account, currency, parts add up)
+    Core->>DB: BEGIN, INSERT entries + changes rows, COMMIT
+    DB-->>Core: ok (all or nothing)
+    Core-->>UI: new net worth, change since last check-in
+    UI-->>You: Updated dashboard
+```
+
+**How the code is split.** Arrows point from a piece of code to the code it depends on. Nothing depends on the UI or the shells, so the core can be tested alone.
+
+```mermaid
+flowchart LR
+    WEB["app/src<br/>Svelte UI"] -->|"generated TS types"| TAURI["app/src-tauri<br/>Tauri shell"]
+    TAURI --> CORE["crates/newt-core"]
+    CLI["crates/newt-cli"] --> CORE
+    SERVE["newt serve<br/>(later)"] -.-> CORE
+    SYNCC["sync client<br/>(later, inside core)"] -.-> CORE
+    CORE --> RUSQ["rusqlite<br/>(SQLite bundled)"]
+    CORE --> DEC["rust_decimal"]
+    CORE --> CAL["calamine<br/>(xlsx reader)"]
+```
+
+**Where your data lives, now and later.**
+
+```mermaid
+flowchart LR
+    subgraph MAC["Your Mac"]
+        A1["NeWT.app"] --> D1[("newt.db")]
+        D1 --> B1[("daily backups")]
+    end
+    subgraph PHONE["Your phone (later)"]
+        A2["NeWT mobile"] --> D2[("newt.db copy")]
+    end
+    subgraph FRIEND["A friend's computer"]
+        A3["NeWT.app"] --> D3[("their own newt.db")]
+    end
+    S["newt-sync server (later)<br/>stores encrypted changes only"]
+    D1 -. "encrypted changes" .-> S
+    S -. "encrypted changes" .-> D2
+```
+
+
+## Components
+
+**`newt-core` (Rust library crate).** The heart of the app, and where most of the Rust is.
+- Domain types: `Account`, `Entry` (dated balance), `EntryPart` (cash, invested, and so on), `FxRate`, `Annotation`, and a `Money` type that is a `rust_decimal::Decimal` plus a currency. It is never a float.
+- Calculations: net worth as of any date (latest entry on or before the date, times ownership %, converted with that date's stored FX rate), totals by category, type, institution and currency, and the spreadsheet's growth metrics.
+- Storage: SQLite via `rusqlite` (with SQLite bundled in, so there is nothing to install), plus versioned schema migrations that run on startup.
+- Import: reads the spreadsheet's year tabs and History tab (via the `calamine` crate) into accounts and entries.
+- Export: everything to CSV or JSON.
+- Every write goes through one function that saves the change **and** a row in a `changes` table (what changed, when, on which device) inside the same transaction. IDs are UUIDv7, so two devices can create records offline without clashing.
+
+**Tauri shell (`app/src-tauri`, Rust binary).** Kept thin on purpose. It opens the database file, exposes core functions to the UI as typed commands, stores settings, and later keeps the LLM API key in the macOS Keychain. `tauri-specta` generates TypeScript types from the Rust command signatures, so the UI and the core can't drift apart.
+
+**UI (`app/`, SvelteKit + TypeScript).** Built as static files that Tauri loads into its window. These are the screens: dashboard, accounts list, account detail, update all, import, and settings. Charts use ECharts. Svelte was picked because it is the least code per screen of the mainstream options, which helps someone new to front-end work.
+
+**Later, not in phase 1:**
+- `newt-sync`: a small server that stores and forwards encrypted change-log rows between your devices. It never holds a readable copy of your data.
+- `newt-llm`: a `trait` for the LLM provider, implemented first for Claude through Anthropic's official Rust SDK. It parses statements into draft entries you confirm, and answers trend questions using read-only query tools. Each user supplies their own API key.
+- A `newt serve` mode: the same core behind a small Axum web server on localhost, for a browser instead of the desktop window.
+- Phone: Tauri 2 can build iOS and Android apps from the same code once sync exists.
+
+## How data flows: an "update all" check-in
+
+1. The update-all screen asks the core for every open account with its last balance (`invoke("list_open_accounts_with_latest")`).
+2. You type new balances and press Save. The UI sends one `add_entries` command with the list.
+3. The Tauri command calls `newt_core::entries::add_many(...)`.
+4. The core validates the input (known account, currency matches, parts add up), then writes the entries and their `changes` rows in a single transaction. Either everything is saved or nothing is.
+5. The core returns the new net worth and the change since the last check-in. The UI re-renders the dashboard.
+
+## Repository layout
+
+```
+NeWT/
+├── Cargo.toml              Rust workspace (lists the crates below)
+├── crates/
+│   ├── newt-core/          Library: types, math, storage, import, export
+│   │   ├── src/
+│   │   └── tests/          Integration tests, incl. the spreadsheet golden test
+│   └── newt-cli/           Small dev tool: `newt import`, `newt networth --as-of`
+├── app/
+│   ├── src/                SvelteKit UI (routes, components, charts)
+│   ├── src-tauri/          Tauri shell (Rust)
+│   └── package.json
+├── docs/                   These documents
+└── .github/workflows/      CI: cargo fmt, clippy, test; svelte-check
+```
+
+The database, the spreadsheet and any statements stay outside the repository. `.gitignore` already blocks them.
+
+## Testing
+
+- Most tests live in `newt-core`, because that is where the rules are. They run on any machine with `cargo test`. No UI is needed.
+- **Golden test:** import the spreadsheet and check that NeWT's net worth for each of the 51 snapshots matches the spreadsheet's History tab. This runs locally only, because the spreadsheet is never committed.
+- CI on GitHub runs formatting, lint and tests on every push.
+
+## Phase 1 scope
+
+In: accounts, entries with parts, stored FX rates, net worth and rollups, growth metrics, the four core screens, net worth and breakdown charts, spreadsheet import, CSV/JSON export, and an automatic daily backup copy of `newt.db`.
+
+Not yet: sync, phone, LLM, holdings, the localhost server mode, and signed installers for friends.
