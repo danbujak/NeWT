@@ -8,7 +8,7 @@ Last updated: 19 Dec 2026.
 2. [ ] **Data model.** Design users, accounts, entries with parts, FX rates and annotations, with holdings in mind.
 3. [ ] **UI mockups.** Sketch the dashboard, the accounts list and the "update all" screen.
 4. [ ] **Lessons plan.** Decide the format and topics of the lessons that accompany the build.
-5. [ ] **GitHub repository.** Create it and move these docs into it.
+5. [x] **GitHub repository.** Created at [danbujak/NeWT](https://github.com/danbujak/NeWT) (private), with these docs in it.
 6. [ ] **Build phase 1.** Core net worth tracking, including the history import from the spreadsheet.
 
 ## Open items
