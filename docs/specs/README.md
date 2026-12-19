@@ -1,0 +1,33 @@
+# Specs
+
+A spec describes one piece of work well enough that someone (a person or an AI agent) can complete it with no other context. Write one before any feature or phase; small fixes don't need one.
+
+## How to write one
+
+1. Copy [TEMPLATE.md](TEMPLATE.md) to `NNN-short-name.md`, using the next free number.
+2. Fill in every section. Link to existing docs instead of repeating them.
+3. Put any choice the owner has to make under **Open questions**, with a recommendation. A spec with open questions stays in Draft.
+4. Add it to the index below.
+
+## Status values
+
+- **Draft:** being written, or has open questions.
+- **Ready:** questions answered, can be handed off.
+- **In progress:** someone is building it (link the PR).
+- **Done:** merged and acceptance criteria met.
+- **Superseded:** replaced by a newer spec (link it).
+
+## Index
+
+| # | Spec | Phase | Status |
+| --- | --- | --- | --- |
+| 001 | Data model (accounts, entries, parts, FX rates, annotations, change log; holdings-ready) | 1 | Not written |
+| 002 | UI mockups: dashboard, accounts list, update all | 1 | Not written |
+| 003 | Repository scaffold: Cargo workspace, Tauri + SvelteKit app, CI | 1 | Not written |
+| 004 | Core storage and migrations | 1 | Not written |
+| 005 | Net worth calculations and growth metrics | 1 | Not written |
+| 006 | Spreadsheet history import and golden test | 1 | Not written |
+| 007 | Phase 1 screens | 1 | Not written |
+| 008 | Export and daily backup | 1 | Not written |
+
+The list after 002 is a first cut and will change once the data model is agreed.

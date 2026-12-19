@@ -22,6 +22,10 @@ NeWT is a personal, local-first net worth tracker that replaces Dan's NetWorthTr
 
 | Document | What it holds |
 | --- | --- |
+| [AGENTS.md](AGENTS.md) | Start here to work on the code: rules, conventions and workflow (for people and AI agents) |
+| [docs/CONTEXT.md](docs/CONTEXT.md) | Who it's for, goals, the reference design, platforms and constraints |
+| [docs/specs/](docs/specs/) | One spec per piece of work, ready to hand off |
+| [docs/LEARNING.md](docs/LEARNING.md) | Learning goals and the lessons plan |
 | [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md) | Requirements ranked Must, Should and Could. Kept up to date as they change. |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | How the app is built: components, data flow, repository layout, phase 1 scope |
 | [docs/DECISIONS.md](docs/DECISIONS.md) | A log of what was decided, when and why |
@@ -30,6 +34,6 @@ NeWT is a personal, local-first net worth tracker that replaces Dan's NetWorthTr
 
 ## Status
 
-Requirements are drafted and the tech stack is chosen: a local-first desktop app with a Rust core, SQLite and Tauri (see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)). The data model is next. No code yet.
+Requirements are drafted and the tech stack is chosen: a local-first desktop app for macOS, Windows and Ubuntu with a Rust core, SQLite and Tauri (see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)). The data model is next. No code yet.
 
 `NetWorthTracker.xlsx` in this folder is the original spreadsheet. NeWT only reads it.

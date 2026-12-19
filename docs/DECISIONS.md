@@ -4,6 +4,10 @@ Newest first. Each entry records what was decided and why. To change a decision,
 
 | Date | Decision | Why |
 | --- | --- | --- |
+| 2026-12-19 | Repository docs are the complete record. AGENTS.md (with CLAUDE.md pointing to it) holds working rules, docs/CONTEXT.md holds background, and docs/specs/ holds one spec per piece of work | Work is handed to AI agents that start with no history, so anything of value must be in the repository |
+| 2026-12-19 | No preference for where a future sync server is hosted | Not a constraint for the owner. Revisit when sync is designed. |
+| 2026-12-19 | Target platforms: macOS, Windows and Ubuntu | The owner and friends use all three. Tauri builds for each from one codebase. |
+| 2026-12-19 | Tauri rather than Electron for the desktop shell | Much smaller installers and memory use (uses the OS webview instead of bundling Chromium), and the backend is Rust, which matches the learning goal. Actual Budget uses Electron; NeWT keeps its architecture but not its shell. |
 | 2026-12-19 | Requirements change: data lives in a local file per user, and sign-in only applies to the future sync service | Follows from local-first. Replaces "sign-in is required even while only Dan uses the app" and "every record belongs to a user". Records instead get globally unique IDs and a change log so sync can be added without a rewrite. |
 | 2026-12-19 | LLM: the Claude API through Anthropic's official Rust SDK, behind a provider trait. Each user supplies their own API key, kept in the OS keychain. | No shared key or server is needed, users choose what to send, and a local model can be added behind the same trait |
 | 2026-12-19 | Sync later through a small Rust server that only stores and forwards encrypted change-log rows | Allows multiple devices (and a phone) without the server ever holding readable financial data. Deferred until after phase 1. |
