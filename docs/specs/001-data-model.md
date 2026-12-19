@@ -58,7 +58,11 @@ No table uses auto-increment integer keys, and no stored column holds a value th
 
 ### Tables
 
+Each table below is described by its **columns**: one row of the description per column, giving its name, its SQLite type and what it holds. These describe the shape of the data, not the data itself. Where a table starts with some rows already filled in, those starting rows are listed separately.
+
 #### `account_types` (editable list)
+
+The list of account types you can pick from when creating an account. Columns:
 
 | Column | Type | Notes |
 | --- | --- | --- |
@@ -69,7 +73,7 @@ No table uses auto-increment integer keys, and no stored column holds a value th
 | `sort_order` | INTEGER | Display order |
 | `deleted_at` | TEXT NULL | |
 
-Seeded on first run with this list (see open question 7):
+**Starting rows.** A new database is filled in with these types on first run (see open question 7). You can rename, add or remove types in the app later:
 
 | Name | Category | Default part kind | Replaces in the spreadsheet |
 | --- | --- | --- | --- |
