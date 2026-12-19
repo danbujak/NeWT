@@ -134,7 +134,7 @@ Ties related accounts together so they can show as one item, for example a prope
 | `type_id` | TEXT FK → `account_types` | Category (asset or liability) comes from the type |
 | `tax_treatment_id` | TEXT NULL FK → `tax_treatments` | |
 | `group_id` | TEXT NULL FK → `account_groups` | |
-| `currency` | TEXT | One currency per account (open question 2) |
+| `currency` | TEXT | The account's main currency: the default for new parts, and the currency of `credit_limit` and `book_value`. Parts can be in other currencies (see `entry_parts`) |
 | `default_ownership` | TEXT | Fraction, default `"1"`. Copied onto each new entry (open question 1) |
 | `credit_limit` | TEXT NULL | Liabilities only, in the account's currency |
 | `number_hint` | TEXT NULL | Last 4 digits only (open question 6) |
@@ -181,10 +181,11 @@ The entry has no total column. Its value is the sum of its parts.
 | `id` | TEXT PK | |
 | `entry_id` | TEXT FK → `entries` | |
 | `kind` | TEXT | `cash`, `invested` or `other` |
-| `amount` | TEXT | Decimal, in the account's currency |
+| `currency` | TEXT | Defaults to the account's main currency |
+| `amount` | TEXT | Decimal, in this part's currency |
 | `deleted_at` | TEXT NULL | |
 
-Unique: one live part per (`entry_id`, `kind`). Every live entry has at least one part. An entry that isn't split has a single part whose kind is the account type's `default_part_kind`.
+Unique: one live part per (`entry_id`, `kind`, `currency`). So a brokerage account holding both USD and CAD cash has a `cash` part in each currency. Every live entry has at least one part. An entry that isn't split has a single part whose kind is the account type's `default_part_kind`.
 
 Part kinds are a fixed list in code, not an editable table, because calculations depend on them: the spreadsheet's Cash and Invest totals are the sum of `cash` and `invested` parts across asset accounts. Phase 2 adds holdings under the `invested` part (see "How later features attach").
 
@@ -289,20 +290,20 @@ pub struct Entry {
     pub checkin_id: Option<CheckinId>,
     pub ownership: Ownership,
     pub book_value: Option<Decimal>,     // in the account's currency
-    pub parts: Vec<EntryPart>,           // at least one, kinds unique
+    pub parts: Vec<EntryPart>,           // at least one, (kind, currency) unique
     pub notes: Option<String>,
 }
 
-pub struct EntryPart { pub id: EntryPartId, pub kind: PartKind, pub amount: Decimal }
+pub struct EntryPart { pub id: EntryPartId, pub kind: PartKind, pub value: Money }
 ```
 
-Amounts inside an entry are a bare `Decimal` because the account fixes the currency. Anything that crosses accounts (totals, net worth) uses `Money`, and adding two `Money` values of different currencies is an error, not a silent sum.
+Each part's value is a `Money`, because parts of one entry can be in different currencies. `book_value` and `credit_limit` are a bare `Decimal` in the account's main currency. Anything that adds amounts together uses `Money`, and adding two `Money` values of different currencies is an error, not a silent sum.
 
 ### Rules the core enforces
 
 On every write:
 
-1. An entry has at least one part, and no two parts share a kind.
+1. An entry has at least one part, and no two parts share both a kind and a currency.
 2. An entry's account exists and isn't deleted. An entry dated on or after the account's `closed_on` is rejected.
 3. One live entry per account per date.
 4. Ownership is greater than 0 and at most 1.
@@ -321,16 +322,17 @@ Amounts are stored as you would read them on a statement. An asset's parts are w
 For a date D and a display currency C:
 
 1. For each account that isn't deleted, find its latest live entry dated on or before D. If there is none, or the account's `closed_on` is on or before D, the account counts as zero.
-2. The entry's value is the sum of its parts.
-3. Multiply by the entry's ownership.
-4. Convert from the account's currency to C using the FX rate for date D: the latest rate dated on or before D for that pair, or the inverse of the opposite pair. If neither exists, the result reports the missing rate instead of guessing. Using D's rate (not the entry's own date) means a USD balance is always valued at the rate in force on the day you're asking about.
-5. Assets add, liabilities subtract.
+2. Take each part of that entry, multiplied by the entry's ownership.
+3. Convert each part from its own currency to C using the FX rate for date D: the latest rate dated on or before D for that pair, or the inverse of the opposite pair. If neither exists, the result reports the missing rate instead of guessing. Using D's rate (not the entry's own date) means a USD balance is always valued at the rate in force on the day you're asking about.
+4. Assets add, liabilities subtract.
 
 Rollups (by category, type, tax treatment, tax class, institution, currency, group and part kind) are the same sum filtered or grouped. Appreciation for an entry is value − `book_value` when `book_value` is set.
 
 ### Worked examples (made-up numbers)
 
 **A brokerage account with cash and invested money.** "Example Broker TFSA", type Investment, tax treatment TFSA, CAD. Entry on 2026-10-01 with parts `cash 2,000.00` and `invested 48,000.00`. Its value is 50,000.00. In the spreadsheet this was two rows, one of them a formula.
+
+**A brokerage account with cash in two currencies.** "Example Broker margin", institution "Example Broker", type Investment, tax treatment Unregistered, main currency USD. Entry on 2026-10-01 with parts `cash USD 1,000.00`, `cash CAD 500.00` and `invested USD 20,000.00`. With USD→CAD at 1.3500, it counts 1,350.00 + 500.00 + 27,000.00 = 28,850.00 CAD. The other accounts under the same login (a 401k, a Roth IRA) are separate accounts with the same institution, because each has its own tax treatment. In phase 2 the invested part is replaced by the account's individual holdings, each in its own currency.
 
 **A joint property with a mortgage.** Group "12 Main St." holds two accounts:
 - "12 Main St." type Property, CAD, default ownership 0.5. Entry: part `other 800,000.00`, `book_value 600,000.00`. It counts 400,000.00 toward net worth, of which 100,000.00 is your share of appreciation.
@@ -351,6 +353,7 @@ In the spreadsheet this was one Asset row (book value, with the loan in Balance)
 | Cash row | Cash account; entry with one `cash` part |
 | Investment row | Investment account; entry with one `invested` part |
 | Cash row plus Investment row for the same account | One account; entry with `cash` and `invested` parts |
+| Rows for the same account in different currencies | One account; one part per currency |
 | Asset row (Amount = book, Balance = loan) | Property or Vehicle account (entry: market value part plus `book_value`), plus a Mortgage or Loan account for the loan, both in one group |
 | Appreciation row | Not a row: the property entry's market value is book value + appreciation |
 | Credit row (Amount = limit, Balance = owed) | Credit card or Line of credit account with `credit_limit`; entry part = owed as a positive number (the sheet's sign flipped) |
@@ -369,7 +372,7 @@ The History tab's category totals map to rollups: Asset = sum of `book_value` on
 - `prices`: security, date, price, source.
 - `entry_holdings`: entry, security, quantity, and the price used.
 
-An entry's `invested` part then equals the value of its holdings. The core either computes the part from the holdings or checks that they agree, which the phase 2 spec decides. Accounts and entries without holdings keep working as they do now. A holding in another currency than its account is valued through `fx_rates`.
+An entry's `invested` part then equals the value of its holdings. The core either computes the part from the holdings or checks that they agree, which the phase 2 spec decides. Accounts and entries without holdings keep working as they do now. A holding is in its own currency and is valued through `fx_rates`, the same way parts are.
 
 **Tags (Should).** A `tags` table and an `account_tags` join table. Nothing above changes.
 
@@ -398,7 +401,7 @@ Each has a recommended answer. The design above assumes the recommendation.
 1. **Where does ownership live: on the account, or on each entry?** The spreadsheet stores it on every row, so a change (an account becoming joint) is kept in history.
    Recommended: on each entry, filled in from the account's default. Changing the default affects new entries only, so past net worth doesn't change.
 2. **Can one account hold more than one currency?** For example a brokerage account with both CAD and USD cash.
-   Recommended: no, one currency per account. A mixed account becomes two accounts (for example "Example Broker RRSP (CAD)" and "Example Broker RRSP (USD)") in one group. This matches how the spreadsheet already uses a row per currency, and phase 2 holdings can carry their own currency.
+   Answered: yes. Brokerage accounts commonly hold cash and investments in several currencies, and splitting one real account into one NeWT account per currency would not match the statement. Each part carries its own currency, and the account keeps a main currency as the default.
 3. **Should a property and its mortgage be separate accounts, with groups in phase 1?** The spreadsheet puts the loan in the property row's Balance column.
    Recommended: yes. Separate accounts keep "a liability is an amount owed" true everywhere, and groups (currently a Should) move into phase 1 so they still show as one item.
 4. **How should History tab totals from before 2021 be stored?** There are no per-account rows for 2012 to 2020, only category totals.

@@ -39,7 +39,7 @@ Phase numbers refer to the plan in the [README](../README.md).
 
 ## Currency
 
-- **Must:** Each account keeps its own currency. CAD is the default display currency, with USD available as a toggle.
+- **Must:** Each account has a main currency, and an entry can hold amounts in several currencies (for example USD and CAD cash in one brokerage account). CAD is the default display currency, with USD available as a toggle.
 - **Must:** The FX rate used on each date is stored, so past totals don't change when today's rate changes.
 - **Should:** Historical FX rates are pulled automatically (for example from the Bank of Canada) and can be overridden by hand.
 
