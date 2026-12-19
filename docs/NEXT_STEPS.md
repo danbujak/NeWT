@@ -5,9 +5,9 @@ Last updated: 19 Dec 2026.
 ## Next steps (in order)
 
 1. [x] **Tech stack.** Local-first: Rust core + SQLite, Tauri desktop app, SvelteKit UI, sync and LLM later. See [ARCHITECTURE.md](ARCHITECTURE.md).
-2. [ ] **Data model.** Design users, accounts, entries with parts, FX rates and annotations, with holdings in mind.
+2. [ ] **Data model.** Design accounts, entries with parts, FX rates, annotations and the change log, with holdings in mind. Written as spec 001 in [specs/](specs/).
 3. [ ] **UI mockups.** Sketch the dashboard, the accounts list and the "update all" screen.
-4. [ ] **Lessons plan.** Decide the format and topics of the lessons that accompany the build.
+4. [ ] **Lessons plan.** Decide the format of the lessons that accompany the build. Goals, options and topics are in [LEARNING.md](LEARNING.md).
 5. [x] **GitHub repository.** Created at [danbujak/NeWT](https://github.com/danbujak/NeWT) (private), with these docs in it.
 6. [ ] **Build phase 1.** Core net worth tracking, including the history import from the spreadsheet.
 
@@ -15,7 +15,7 @@ Last updated: 19 Dec 2026.
 
 | Item | Notes |
 | --- | --- |
-| Lessons | One short lesson per milestone, tied to the code just written. Possible topics: Rust basics and the data model, the web API, the database, the front end, deployment, agentic development. |
+| Lessons | One short lesson per milestone, tied to the code just written. Format still open; see [LEARNING.md](LEARNING.md). |
 | LLM privacy | Provider decided (Claude, user's own key). Still open: what financial data is acceptable to send, and how to show the user what is sent |
 | Sync design | How encrypted changes merge between devices, and where the sync server runs |
 | Distribution to friends | Signed installers (Apple notarization costs $99/yr), auto-updates |
@@ -31,4 +31,5 @@ A running list of Dan's ideas, with a first take on each. When an idea is settle
 | 2 | Built-in LLM to parse and check pasted entries and answer trend questions | 2026-12-19 | Decided, phase 4 | Pasted text becomes suggested entries that you confirm before saving. For questions, it looks up real numbers rather than guessing. |
 | 3 | One tool covering goals, retirement levels and holdings | 2026-12-19 | Decided | One app made of parts that share one data store, built in phases |
 | 4 | Discuss the right tech stack | 2026-12-19 | Decided | Local-first, see ARCHITECTURE.md |
-| 5 | Lessons so Dan understands what's being built | 2026-12-19 | Open | Next step 4 |
+| 5 | Lessons so Dan understands what's being built | 2026-12-19 | Open | Next step 4, see [LEARNING.md](LEARNING.md) |
+| 6 | Capture everything of value in repository docs so work can be handed to agents | 2026-12-19 | Decided | AGENTS.md, CONTEXT.md and specs/ |

@@ -2,7 +2,7 @@
 
 Last updated: 19 Dec 2026. Why each choice was made is in [DECISIONS.md](DECISIONS.md).
 
-NeWT is **local-first**, modeled on [Actual Budget](https://actualbudget.org). The app and your data live on your own computer. Nothing needs a server or a sign-in to work. A sync service can be added later to share data between your own devices, and it will only ever see encrypted changes.
+NeWT is **local-first**, modeled on [Actual Budget](https://actualbudget.org) (what it borrows is in [CONTEXT.md](CONTEXT.md#reference-design-actual-budget)). It runs on macOS, Windows and Ubuntu. The app and your data live on your own computer. Nothing needs a server or a sign-in to work. A sync service can be added later to share data between your own devices, and it will only ever see encrypted changes.
 
 ## The big picture
 
@@ -18,7 +18,7 @@ NeWT is **local-first**, modeled on [Actual Budget](https://actualbudget.org). T
 │   newt-core  (Rust library)  ── all the rules and the money math       │
 │        │  SQL in transactions                                           │
 │        ▼                                                                │
-│   newt.db  (one SQLite file, in ~/Library/Application Support/NeWT)     │
+│   newt.db  (one SQLite file, in the OS app-data folder)                 │
 └─────────────────────────────────────────────────────────────────────────┘
                      (later) ⇅ encrypted changes only
                 ┌──────────────────────────────────┐
@@ -32,7 +32,7 @@ NeWT is **local-first**, modeled on [Actual Budget](https://actualbudget.org). T
 
 ```mermaid
 flowchart TB
-    subgraph APP["NeWT.app (one process on your Mac)"]
+    subgraph APP["NeWT app (one process on your computer)"]
         UI["UI<br/>SvelteKit + TypeScript<br/>screens and charts"]
         SHELL["Tauri shell (Rust)<br/>typed commands, settings,<br/>file paths, keychain"]
         CORE["newt-core (Rust library)<br/>types, money math, rules,<br/>import, export"]
@@ -93,8 +93,8 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    subgraph MAC["Your Mac"]
-        A1["NeWT.app"] --> D1[("newt.db")]
+    subgraph MAC["Your computer"]
+        A1["NeWT app"] --> D1[("newt.db")]
         D1 --> B1[("daily backups")]
     end
     subgraph PHONE["Your phone (later)"]
@@ -109,6 +109,16 @@ flowchart LR
 ```
 
 
+## Where files live
+
+Tauri's path API picks the app-data folder for each platform, so the code never hard-codes a path:
+
+| Platform | Data folder (typical) |
+| --- | --- |
+| macOS | `~/Library/Application Support/NeWT` |
+| Windows | `%APPDATA%\NeWT` |
+| Ubuntu | `~/.local/share/NeWT` |
+
 ## Components
 
 **`newt-core` (Rust library crate).** The heart of the app, and where most of the Rust is.
@@ -119,7 +129,7 @@ flowchart LR
 - Export: everything to CSV or JSON.
 - Every write goes through one function that saves the change **and** a row in a `changes` table (what changed, when, on which device) inside the same transaction. IDs are UUIDv7, so two devices can create records offline without clashing.
 
-**Tauri shell (`app/src-tauri`, Rust binary).** Kept thin on purpose. It opens the database file, exposes core functions to the UI as typed commands, stores settings, and later keeps the LLM API key in the macOS Keychain. `tauri-specta` generates TypeScript types from the Rust command signatures, so the UI and the core can't drift apart.
+**Tauri shell (`app/src-tauri`, Rust binary).** Kept thin on purpose. It opens the database file, exposes core functions to the UI as typed commands, stores settings, and later keeps the LLM API key in the OS keychain (macOS Keychain, Windows Credential Manager, or the Secret Service on Ubuntu). `tauri-specta` generates TypeScript types from the Rust command signatures, so the UI and the core can't drift apart.
 
 **UI (`app/`, SvelteKit + TypeScript).** Built as static files that Tauri loads into its window. These are the screens: dashboard, accounts list, account detail, update all, import, and settings. Charts use ECharts. Svelte was picked because it is the least code per screen of the mainstream options, which helps someone new to front-end work.
 
@@ -151,7 +161,8 @@ NeWT/
 │   ├── src/                SvelteKit UI (routes, components, charts)
 │   ├── src-tauri/          Tauri shell (Rust)
 │   └── package.json
-├── docs/                   These documents
+├── AGENTS.md               How to work in this repository (CLAUDE.md points here)
+├── docs/                   These documents; specs/ holds work specs
 └── .github/workflows/      CI: cargo fmt, clippy, test; svelte-check
 ```
 
@@ -167,4 +178,4 @@ The database, the spreadsheet and any statements stay outside the repository. `.
 
 In: accounts, entries with parts, stored FX rates, net worth and rollups, growth metrics, the four core screens, net worth and breakdown charts, spreadsheet import, CSV/JSON export, and an automatic daily backup copy of `newt.db`.
 
-Not yet: sync, phone, LLM, holdings, the localhost server mode, and signed installers for friends.
+Not yet: sync, phone, LLM, holdings, the localhost server mode, and signed installers for friends. Phase 1 must build and run on macOS, Windows and Ubuntu; CI builds all three.

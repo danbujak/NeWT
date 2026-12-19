@@ -1,0 +1,71 @@
+# Working in this repository
+
+This file is for anyone, human or AI agent, picking up work on NeWT with no other context. Everything needed to do the work is in this repository. If something you need is missing, add it to the docs as part of your change.
+
+## Read first
+
+1. [README.md](README.md): what NeWT is and the phase plan.
+2. [docs/CONTEXT.md](docs/CONTEXT.md): who it's for, goals, constraints, and how to explain things to the owner.
+3. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): how the app is built.
+4. [docs/DECISIONS.md](docs/DECISIONS.md): what has been decided and why. Don't reopen a decision without saying so.
+5. The spec for your task in [docs/specs/](docs/specs/), if there is one.
+
+Read as needed: [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md), [docs/NEXT_STEPS.md](docs/NEXT_STEPS.md), [docs/SPREADSHEET.md](docs/SPREADSHEET.md), [docs/LEARNING.md](docs/LEARNING.md).
+
+## Hard rules
+
+- **No personal data, ever.** Never commit real balances, net worth figures, account numbers, addresses, names of real institutions tied to real amounts, statements, spreadsheets or database files. Use made-up examples (for example "12 Main St.", "Example Bank", round numbers). `.gitignore` blocks the usual file types; don't work around it.
+- **No secrets.** API keys live in the OS keychain or in an untracked `.env`. Never in code or docs.
+- **Docs stand alone.** Write docs as normal project documentation. Never refer to chats, conversations, threads, sessions, or "as discussed". State the fact or decision itself.
+- **Money is exact.** Use `rust_decimal::Decimal` with a currency (the `Money` type). Never `f32` or `f64` for money, including in tests and in TypeScript (pass amounts as strings).
+- **All rules live in `newt-core`.** The Tauri shell, CLI and UI only call the core. No business logic in Svelte or in Tauri commands.
+- **Every write is logged.** Each write to the database goes through the core's write path, which inserts the record and a `changes` row in the same transaction. IDs are UUIDv7.
+- **Cross-platform.** Target macOS, Windows and Ubuntu. Use `std::path` and Tauri's path APIs, never hard-coded paths or path separators.
+
+## How work flows
+
+NeWT uses spec-driven development. Each piece of work goes through these steps:
+
+1. **Spec.** A feature or phase gets a spec in `docs/specs/` (copy [TEMPLATE.md](docs/specs/TEMPLATE.md)). Its open questions are answered by the owner before it is marked Ready. Small fixes don't need one.
+2. **Plan, then approval.** Before writing code, the agent proposes how it will implement the spec: files to add or change, types and tables, tests, and anything the spec leaves unclear. The owner approves the plan before coding starts.
+3. **One spec, one branch, one PR.** Keep each PR small enough to review in one sitting. If a spec is too big for that, split it into smaller specs. Open the PR against `main`, link the spec, and describe what changed and how it was tested. Squash merge.
+4. **Tests and CI are the guardrail.** The work is done when its acceptance criteria are met and tests prove it. Add tests with the code. CI runs formatting, lint and tests on every PR and must be green. Never skip or disable a test to get green.
+5. **Review.** A fresh reviewer agent reviews the PR first (for example with `/code-review`). The owner then reviews the diff.
+6. **Docs and decisions stay current** in the same PR (see below).
+
+**Agent roles.** Separate agents by context, not by title:
+
+- **Builder:** one agent per spec implements it end to end, writing the code and its tests together. Don't split test writing off to another agent.
+- **Reviewer:** a separate, fresh agent that has not seen the builder's reasoning reviews each PR before the owner does.
+- **Planner (optional):** for a big spec, a read-only agent proposes the plan for the owner to approve before building starts.
+
+Specialized subagents (defined in `.claude/agents/`, for example a migration reviewer or a spreadsheet import checker) are added only when the same need keeps coming up, not up front.
+
+**Parallel work** is fine only when the pieces don't touch the same files, for example UI mockups alongside the data model. Otherwise, do them one after the other.
+
+**Keep docs current in the same PR:**
+
+- A choice that someone might later question: add a row to the top of `docs/DECISIONS.md` (it is append-only; supersede rather than edit).
+- A change in what the app must do: update `docs/REQUIREMENTS.md`.
+- A step done or a new open item: update `docs/NEXT_STEPS.md`.
+- A change in structure or data flow: update `docs/ARCHITECTURE.md`.
+- A spec's status changes: update it and the index in `docs/specs/README.md`.
+
+**Ask, don't guess, on goal-changing choices.** If a spec leaves a real choice open (one that changes what the user sees or what data is stored), list it under the spec's open questions instead of picking silently.
+
+## Code conventions (once code exists)
+
+- Rust: stable toolchain, `cargo fmt`, `cargo clippy -- -D warnings`, `cargo test` must pass. Errors with `thiserror` in libraries; no `unwrap()` outside tests.
+- Tests go in `newt-core` first. The spreadsheet golden test runs locally only, because the spreadsheet is never committed; CI skips it when the file is absent.
+- UI: SvelteKit + TypeScript, `svelte-check` must pass. Types for Tauri commands are generated by `tauri-specta`; don't hand-write them.
+- Database: schema changes only through numbered migrations in `newt-core`. Never edit a migration that has shipped.
+
+Build and run commands will be added here once the workspace exists.
+
+## Explaining things to the owner
+
+The owner is an experienced embedded engineer who is new to web and desktop development and is using this project to learn Rust, application architecture, agentic development and publishing. When explaining:
+
+- Explain web and desktop concepts plainly and directly. **Don't use embedded analogies** (no "it's like an interrupt handler").
+- Lead with what was built and why, then how. Keep it short.
+- Point to the code or doc that shows the idea, and note when a change is a good subject for a lesson (see [docs/LEARNING.md](docs/LEARNING.md)).
