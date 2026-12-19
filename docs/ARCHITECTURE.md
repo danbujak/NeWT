@@ -28,8 +28,6 @@ NeWT is **local-first**, modeled on [Actual Budget](https://actualbudget.org). T
 
 ### Diagrams
 
-These render on GitHub. Image copies of them are attached in the project thread.
-
 **Components.** What runs inside the app, and what comes later (dashed).
 
 ```mermaid
