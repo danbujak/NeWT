@@ -1,0 +1,46 @@
+# Personal financial data: never commit
+*.xls
+*.xlsx
+*.xlsm
+*.xlsb
+*.ods
+*.numbers
+*.csv
+*.tsv
+*.ofx
+*.qfx
+*.qif
+*.qbo
+*.pdf
+~$*
+/data/
+/exports/
+/imports/
+/statements/
+/backups/
+
+# Local databases and dumps
+*.db
+*.db-*
+*.sqlite
+*.sqlite3
+*.sqlite-*
+*.sqlite3-*
+*.dump
+
+# Secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Build output
+/target/
+node_modules/
+dist/
+
+# OS and editor files
+.DS_Store
+.idea/
+.vscode/

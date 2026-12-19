@@ -1,0 +1,76 @@
+# Requirements
+
+Last updated: 19 Dec 2026. This is a living document. Change it as needs change, and record significant changes in [DECISIONS.md](DECISIONS.md).
+
+Priorities:
+- **Must:** phase 1, a better version of the spreadsheet.
+- **Should:** soon after phase 1.
+- **Could:** later.
+
+Phase numbers refer to the plan in the [README](../README.md).
+
+## Accounts
+
+- **Must:** Create, edit and close accounts. Each account has a name, institution, category (asset or liability), type and sub type, currency, ownership %, an optional account number or last 4 digits, and notes.
+- **Must:** Each account has a stable ID, so renaming an account never breaks its history.
+- **Must:** Closed accounts keep their full history and are hidden from current views by default.
+- **Must:** The type and sub type lists can be edited. They start with the spreadsheet's lists.
+- **Should:** Related accounts can be grouped. A property, its mortgage and its appreciation (or a brokerage account and its cash) then show as one item made of parts.
+- **Should:** Tags (for example emergency fund, house fund, joint) for grouping beyond type.
+- **Could:** Beneficiary and estate notes on each account.
+
+## Balance entries
+
+- **Must:** Add a dated entry to an account, with a balance and notes.
+- **Must:** An entry can split its balance into parts (for example cash and invested), and the account total is the sum of the parts.
+- **Must:** Liabilities are stored as positive amounts owed and shown as negative in net worth. The credit limit is an optional field on the account.
+- **Must:** Past entries can be edited or deleted.
+- **Must:** An "update all" screen lists every open account with its last balance, so a check-in is one pass. Using it is optional: any account can get an entry on any date.
+- **Should:** Assets such as property and vehicles keep both a book value and a market value, so appreciation is calculated instead of entered as its own row.
+- **Should (phase 2):** Holdings level tracking (tickers and quantities) for brokerage accounts, with prices pulled automatically. The data model must allow this from day one.
+
+## Net worth and history
+
+- **Must:** Net worth as of any date. Each account counts at its latest balance on or before that date, weighted by ownership %.
+- **Must:** Totals by category, type, sub type, institution and currency, both now and for any past date.
+- **Must:** Import the spreadsheet's history: account level snapshots from 2021 onward, and History tab totals back to 2012.
+- **Should:** Methodology changes are recorded as dated notes that show on charts.
+- **Should:** Show how much of each period's change came from contributions and how much from growth.
+
+## Currency
+
+- **Must:** Each account keeps its own currency. CAD is the default display currency, with USD available as a toggle.
+- **Must:** The FX rate used on each date is stored, so past totals don't change when today's rate changes.
+- **Should:** Historical FX rates are pulled automatically (for example from the Bank of Canada) and can be overridden by hand.
+
+## Charts and insights
+
+- **Must:** A chart of net worth over time, plus a stacked breakdown by category.
+- **Must:** History charts for a single account and for a single type.
+- **Must:** The spreadsheet's growth metrics: change since the last check-in, YoY change and %, and average monthly growth since the start, over 2 years and for the latest period.
+- **Should (phase 2):** Current allocation vs target allocation, calculated from holdings.
+- **Should (phase 3):** Goals by bucket and year, projections with a coast curve, and retirement levels with a safe withdrawal rate.
+- **Could (phase 4):** Tracking of income, tax and savings rate.
+- **Could:** A built-in LLM that answers questions about trends, using read-only queries over the user's data.
+
+## Data in and out
+
+- **Must:** Export everything to CSV or JSON at any time.
+- **Should (phase 4):** Upload statement exports and CSVs, which an LLM parses and checks before you confirm the resulting entries.
+- **Not planned:** Bank linking through an aggregator. Values come from manual entry or uploaded statements.
+
+## Users, privacy and publishing
+
+- **Must:** Data is private, and sign-in is required even while only Dan uses the app.
+- **Must:** Every record belongs to a user from day one, so friends can join without a rewrite.
+- **Should:** Backups, encryption, and an audit trail of edits to past entries.
+- **Should:** Open source readiness: no secrets or personal data in the repository, a license, setup docs and easy self-hosting.
+- **Could:** A read-only view to share with a partner, or a beneficiary access feature.
+
+## Non-functional
+
+- **Must:** Works well on desktop.
+- **Should:** Usable on a phone for a quick check-in.
+- **Must:** Fast with decades of history.
+- **Must:** Money is stored as exact decimals, never floating point, and every amount carries its currency.
+- **Should:** The code is tested, version controlled, and deployable by Dan.

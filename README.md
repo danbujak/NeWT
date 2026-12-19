@@ -1,0 +1,34 @@
+# NeWT (Net Worth Tracker)
+
+NeWT is a personal net worth tracker that replaces Dan's NetWorthTracker spreadsheet. You create your accounts, add dated balance entries for them, and NeWT turns that history into net worth totals, trends and charts.
+
+## Why build it
+
+- **A better version of the spreadsheet.** The spreadsheet has worked since 2012 and holds 51 snapshots of history, but it relies on workarounds. Columns change meaning by account type, one account can take two or three rows, rows are linked only by matching names, and planning numbers are typed in by hand. See [docs/SPREADSHEET.md](docs/SPREADSHEET.md).
+- **One tool for everything the spreadsheet does.** That means net worth first, then holdings, then goals, projections, retirement levels and income.
+- **Learning.** The project is also a way to learn Rust, agentic development, application architecture, and how to publish software for others.
+- **Open to others later.** Friends come first, and the project may become open source after that.
+
+## What it does (planned)
+
+| Phase | What it covers |
+| --- | --- |
+| 1. Core net worth | Accounts, dated balance entries (with parts such as cash and invested), multi-currency with stored FX rates, an "update all" screen, history imported from the spreadsheet, charts, growth metrics and export |
+| 2. Holdings | Positions per brokerage account, automatic prices, allocation vs target |
+| 3. Planning | Goals by bucket and year, projections and coast curve, retirement levels |
+| 4. Income and import | Income, tax and savings rate, plus statement upload parsed by an LLM into entries you confirm |
+
+## Documents
+
+| Document | What it holds |
+| --- | --- |
+| [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md) | Requirements ranked Must, Should and Could. Kept up to date as they change. |
+| [docs/DECISIONS.md](docs/DECISIONS.md) | A log of what was decided, when and why |
+| [docs/NEXT_STEPS.md](docs/NEXT_STEPS.md) | Next steps, open items and the running list of ideas |
+| [docs/SPREADSHEET.md](docs/SPREADSHEET.md) | How the original spreadsheet works, for reference and history import |
+
+## Status
+
+Requirements are drafted. Picking the tech stack is next. No code yet.
+
+`NetWorthTracker.xlsx` in this folder is the original spreadsheet. NeWT only reads it.
