@@ -108,16 +108,6 @@ flowchart LR
     S -. "encrypted changes" .-> D2
 ```
 
-### If you think in embedded terms
-
-| NeWT piece | Embedded analogy |
-| --- | --- |
-| `newt-core` | Hardware-independent application logic: a library with no idea how it is displayed, tested on the host with unit tests |
-| Tauri shell | The board support package plus `main()`: wires the logic to the real platform (windows, file paths, OS keychain) |
-| Tauri `invoke` calls | A message bus or RPC between the display task and the logic task |
-| Svelte UI | The display driver and screens. It holds no business rules. |
-| SQLite file | Flash storage with atomic, transactional writes (it survives power loss mid-write) |
-| Change log table | A write-ahead journal. Every change is recorded, which is what makes sync and an audit trail possible later. |
 
 ## Components
 
