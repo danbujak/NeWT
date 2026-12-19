@@ -21,7 +21,7 @@ A spec describes one piece of work well enough that someone (a person or an AI a
 
 | # | Spec | Phase | Status |
 | --- | --- | --- | --- |
-| 001 | Data model (accounts, entries, parts, FX rates, annotations, change log; holdings-ready) | 1 | Not written |
+| 001 | [Data model](001-data-model.md) (accounts, entries, parts, FX rates, annotations, check-ins, change log; holdings-ready) | 1 | Draft |
 | 002 | UI mockups: dashboard, accounts list, update all | 1 | Not written |
 | 003 | Repository scaffold: Cargo workspace, Tauri + SvelteKit app, CI | 1 | Not written |
 | 004 | Core storage and migrations | 1 | Not written |
