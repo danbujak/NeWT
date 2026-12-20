@@ -42,7 +42,7 @@ Where NeWT differs: the engine is Rust (`newt-core`) rather than JavaScript, the
 
 ## Platforms
 
-macOS, Windows and Ubuntu, through Tauri 2. The owner develops on a Mac. Phones later, through Tauri's mobile targets, once sync exists.
+macOS and Windows, through Tauri 2. Ubuntu was dropped for now and may come back later. The owner develops on a Mac. Phones later, through Tauri's mobile targets, once sync exists.
 
 ## Constraints
 

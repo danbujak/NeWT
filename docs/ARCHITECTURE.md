@@ -2,7 +2,7 @@
 
 Last updated: 19 Dec 2026. Why each choice was made is in [DECISIONS.md](DECISIONS.md).
 
-NeWT is **local-first**, modeled on [Actual Budget](https://actualbudget.org) (what it borrows is in [CONTEXT.md](CONTEXT.md#reference-design-actual-budget)). It runs on macOS, Windows and Ubuntu. The app and your data live on your own computer. Nothing needs a server or a sign-in to work. A sync service can be added later to share data between your own devices, and it will only ever see encrypted changes.
+NeWT is **local-first**, modeled on [Actual Budget](https://actualbudget.org) (what it borrows is in [CONTEXT.md](CONTEXT.md#reference-design-actual-budget)). It runs on macOS and Windows (Ubuntu may be added later). The app and your data live on your own computer. Nothing needs a server or a sign-in to work. A sync service can be added later to share data between your own devices, and it will only ever see encrypted changes.
 
 ## The big picture
 
@@ -117,7 +117,7 @@ Tauri's path API picks the app-data folder for each platform, so the code never 
 | --- | --- |
 | macOS | `~/Library/Application Support/NeWT` |
 | Windows | `%APPDATA%\NeWT` |
-| Ubuntu | `~/.local/share/NeWT` |
+| Ubuntu (later) | `~/.local/share/NeWT` |
 
 ## Components
 
@@ -178,4 +178,4 @@ The database, the spreadsheet and any statements stay outside the repository. `.
 
 In: accounts, entries with parts, stored FX rates, net worth and rollups, growth metrics, the four core screens, net worth and breakdown charts, spreadsheet import, CSV/JSON export, export to a backup file and restore from it, and an automatic daily backup copy of `newt.db`.
 
-Not yet: sync, phone, LLM, holdings, the localhost server mode, and signed installers for friends. Phase 1 must build and run on macOS, Windows and Ubuntu; CI builds all three.
+Not yet: sync, phone, LLM, holdings, the localhost server mode, and signed installers for friends. Phase 1 must build and run on macOS and Windows; CI builds and tests on both for every PR. Ubuntu is not a target for now.

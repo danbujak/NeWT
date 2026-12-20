@@ -20,7 +20,7 @@ Read as needed: [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md), [docs/NEXT_STEPS.m
 - **Money is exact.** Use `rust_decimal::Decimal` with a currency (the `Money` type). Never `f32` or `f64` for money, including in tests and in TypeScript (pass amounts as strings).
 - **All rules live in `newt-core`.** The Tauri shell, CLI and UI only call the core. No business logic in Svelte or in Tauri commands.
 - **Every write is logged.** Each write to the database goes through the core's write path, which inserts the record and a `changes` row in the same transaction. IDs are UUIDv7.
-- **Cross-platform.** Target macOS, Windows and Ubuntu. Use `std::path` and Tauri's path APIs, never hard-coded paths or path separators.
+- **Cross-platform.** Target macOS and Windows (Ubuntu may come back later, so keep code portable). Use `std::path` and Tauri's path APIs, never hard-coded paths or path separators.
 
 ## How work flows
 
