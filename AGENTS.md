@@ -65,7 +65,7 @@ Specialized subagents (defined in `.claude/agents/`, for example a migration rev
 
 ## Build and run
 
-**Prerequisites:** Rust through [rustup](https://rustup.rs) (the repository's `rust-toolchain.toml` picks the version), Node LTS (version in `app/.nvmrc`), and Tauri's platform tools: Xcode Command Line Tools on macOS, or the Microsoft C++ Build Tools and WebView2 on Windows. See [Tauri's prerequisites](https://v2.tauri.app/start/prerequisites/).
+**Prerequisites:** Rust 1.95 or newer through [rustup](https://rustup.rs) (`rust-toolchain.toml` asks for current stable, but rustup doesn't fetch a newer stable on its own: run `rustup update stable` when a build says your Rust is too old), Node LTS (version in `app/.nvmrc`), and Tauri's platform tools: Xcode Command Line Tools on macOS, or the Microsoft C++ Build Tools and WebView2 on Windows. See [Tauri's prerequisites](https://v2.tauri.app/start/prerequisites/).
 
 From the repository root:
 

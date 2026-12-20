@@ -82,7 +82,7 @@ NeWT/
 
 ### Versions and tools
 
-- **Rust:** stable, pinned by channel only in `rust-toolchain.toml` so everyone uses current stable. Edition 2024.
+- **Rust:** stable, pinned by channel only in `rust-toolchain.toml` so everyone uses current stable. Edition 2024. The workspace sets `rust-version = "1.95"` (the oldest Rust the `specta` release candidates build with), so an older toolchain fails with a clear message; `rustup update stable` fixes it.
 - **One version number** for the whole app, set once in `[workspace.package]` (starting at `0.1.0`) and inherited by every crate. `newt_core::version()` returns it with `env!("CARGO_PKG_VERSION")`. `tauri.conf.json` reads its version from `app/src-tauri/Cargo.toml` (Tauri does this when the `version` field is left out), so there is one place to bump it.
 - **Node:** current LTS (24), recorded in `app/.nvmrc` and `engines` in `package.json`. **npm** as the package manager, because it ships with Node and needs no extra install.
 - **SvelteKit 3 specifics:** the SvelteKit options go in the `sveltekit({...})` plugin call in `vite.config.ts` (there is no `svelte.config.js`), and code in `src/lib` is imported as `#lib/...` (a Node "subpath import" declared in `package.json`), because SvelteKit 3 removed the `$lib` alias. TypeScript files are imported with their extension, for example `#lib/bindings.ts`.

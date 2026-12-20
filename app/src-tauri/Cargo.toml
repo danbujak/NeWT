@@ -3,6 +3,7 @@ name = "newt-app"
 description = "NeWT desktop app: the Tauri shell around newt-core"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
 
