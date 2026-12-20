@@ -93,7 +93,7 @@ The UI tests use fake commands rather than driving the real desktop window, beca
 
 ## Lessons alongside
 
-The lessons from [LEARNING.md](LEARNING.md) follow the milestones: lesson 1 (Rust basics through NeWT's types) after 004, lesson 2 (SQLite, migrations, the change log) after 004, lesson 3 (net worth math and the golden test) after 005 and 006, lesson 4 (how the Tauri shell works) after 003 or 007, lesson 5 (Svelte UI) after 007, and lesson 6 (agentic workflow and CI) any time after 003.
+Lessons follow the specs and are listed in [LEARNING.md](LEARNING.md). Each lesson is written in its own PR after its spec merges, so it can link to real code without touching the builder's files: lesson 2 after 003, lessons 3 and 4 after 004, lesson 5 after 005, lesson 6 after 006, lessons 7 and 8 after 007, then one each after 009, 010, 011 and 008. The agentic workflow lesson can come any time after 003.
 
 ## Answered questions
 

@@ -417,4 +417,4 @@ All answered. Kept here with their answers so the reasoning stays with the desig
 
 ## Lesson
 
-Lesson 1 in [LEARNING.md](../LEARNING.md) ("Rust basics through NeWT's types") is built from this spec: structs and enums from the Rust types section, newtypes (`AccountId`, `Ownership`) as a way to make invalid values impossible, and why `Decimal` stored as text beats floating point for money. Lesson 2 (core storage) can use the change log design to explain transactions.
+Lesson 3 in [LEARNING.md](../LEARNING.md) ("Rust through NeWT's types") is built from this spec: structs and enums from the Rust types section, newtypes (`AccountId`, `Ownership`) as a way to make invalid values impossible, and why `Decimal` stored as text beats floating point for money. Lesson 4 (core storage) can use the change log design to explain transactions.

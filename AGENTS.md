@@ -52,6 +52,7 @@ Specialized subagents (defined in `.claude/agents/`, for example a migration rev
 - A new idea or work for later: add it to `docs/BACKLOG.md`.
 - A change in structure or data flow: update `docs/ARCHITECTURE.md`.
 - A spec's status changes: update it and the index in `docs/specs/README.md`.
+- A spec with a **Lesson** section merges: write that lesson in `docs/lessons/` in a separate PR and update the index in `docs/LEARNING.md`.
 
 **Ask, don't guess, on goal-changing choices.** If a spec leaves a real choice open (one that changes what the user sees or what data is stored), list it under the spec's open questions instead of picking silently.
 
