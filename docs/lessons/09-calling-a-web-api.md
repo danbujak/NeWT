@@ -1,6 +1,6 @@
 # Lesson 9: Calling a web API from Rust
 
-Goes with: [spec 009](../specs/009-fx-fetch.md) (FX rates from the Bank of Canada). Reading time: about 15 minutes. Next: lesson 7 (how the UI talks to Rust, spec 007), then lesson 10 (update all, spec 010).
+Goes with: [spec 009](../specs/009-fx-fetch.md) (FX rates from the Bank of Canada). Reading time: about 15 minutes. Next: [lesson 7](07-how-the-ui-talks-to-rust.md) (how the UI talks to Rust, spec 007), then [lesson 10](10-small-saves-and-snapshots.md) (update all, spec 010).
 
 Lessons are numbered in the order the plan expected them, and spec 009 merged before spec 007, so this one comes out of order. It doesn't depend on lessons 7 or 8.
 
