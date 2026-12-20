@@ -14,12 +14,14 @@
 //! feature, so `tauri-specta` can generate their TypeScript types.
 
 mod accounts;
+mod dashboard;
 mod entries;
 mod groups;
 mod snapshot;
 mod update_all;
 
 pub use accounts::*;
+pub use dashboard::*;
 pub use entries::*;
 pub use groups::*;
 pub use snapshot::*;
@@ -133,6 +135,45 @@ pub fn percent_text(ownership: Decimal) -> String {
 /// Today's date on this computer.
 pub fn today() -> NaiveDate {
     chrono::Local::now().date_naive()
+}
+
+/// An amount with its sign shown: `+250.00`, `-12.00`.
+pub(super) fn signed_amount(money: Money) -> Amount {
+    let mut amount = Amount::new(money);
+    if money.amount > Decimal::ZERO {
+        amount.text = format!("+{}", amount.text);
+    }
+    amount
+}
+
+/// "No USD to CAD rate on or before 2026-12-20." (several pairs: "No USD to
+/// CAD or EUR to CAD rate on or before ...").
+pub(super) fn missing_rate_note(pairs: &[(Currency, Currency)], date: NaiveDate) -> String {
+    format!(
+        "No {} rate on or before {date}.",
+        pair_texts(pairs).join(" or ")
+    )
+}
+
+/// A display currency for the dashboard: CAD or USD only.
+pub(super) fn dashboard_currency_code(field: &str, text: &str) -> ScreenResult<Currency> {
+    match text.trim().to_uppercase().as_str() {
+        "CAD" => Ok(Currency::CAD),
+        "USD" => Ok(Currency::USD),
+        _ => Err(ScreenError::field(field, "Pick CAD or USD.")),
+    }
+}
+
+/// A fraction as a whole percent: `0.1234` is `12%`. Rounds half away from
+/// zero; a result of zero never shows a minus sign.
+pub(super) fn whole_percent(fraction: Decimal) -> String {
+    let percent = (fraction * Decimal::ONE_HUNDRED)
+        .round_dp_with_strategy(0, rust_decimal::RoundingStrategy::MidpointAwayFromZero);
+    if percent.is_zero() {
+        "0%".to_string()
+    } else {
+        format!("{}%", percent.normalize())
+    }
 }
 
 /// "USD to CAD" for each missing pair, in order.
@@ -254,6 +295,42 @@ mod tests {
         assert!(parse_percent("o", "half").is_err());
         assert_eq!(percent_text(dec!(0.335)), "33.5");
         assert_eq!(percent_text(dec!(1.0000)), "100");
+    }
+
+    #[test]
+    fn missing_rate_notes_name_every_pair() {
+        let date = NaiveDate::from_ymd_opt(2026, 12, 20).unwrap();
+        let usd = (Currency::USD, Currency::CAD);
+        let eur = (Currency::new("EUR").unwrap(), Currency::CAD);
+        assert_eq!(
+            missing_rate_note(&[usd], date),
+            "No USD to CAD rate on or before 2026-12-20."
+        );
+        assert_eq!(
+            missing_rate_note(&[usd, eur], date),
+            "No USD to CAD or EUR to CAD rate on or before 2026-12-20."
+        );
+    }
+
+    #[test]
+    fn dashboard_currencies_are_cad_or_usd() {
+        assert_eq!(
+            dashboard_currency_code("c", " usd ").unwrap(),
+            Currency::USD
+        );
+        assert_eq!(dashboard_currency_code("c", "CAD").unwrap(), Currency::CAD);
+        let err = dashboard_currency_code("display_currency", "EUR").unwrap_err();
+        assert_eq!(err.field.as_deref(), Some("display_currency"));
+        assert_eq!(err.message, "Pick CAD or USD.");
+    }
+
+    #[test]
+    fn whole_percent_rounds_half_away_from_zero() {
+        assert_eq!(whole_percent(dec!(0.1234)), "12%");
+        assert_eq!(whole_percent(dec!(0.125)), "13%");
+        assert_eq!(whole_percent(dec!(-0.125)), "-13%");
+        assert_eq!(whole_percent(dec!(-0.001)), "0%");
+        assert_eq!(whole_percent(dec!(1)), "100%");
     }
 
     #[test]

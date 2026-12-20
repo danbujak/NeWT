@@ -1,0 +1,423 @@
+//! Spec 011: the dashboard and the account chart. All data is made up.
+//!
+//! Fixture (all CAD except Brokerage), rates 1 USD = 1.25 CAD on 2024-01-01
+//! and 1.30 CAD on 2025-01-01; check-ins on 2024-01-01, 2025-01-01 and
+//! 2026-06-01; today is 2026-12-20.
+//!
+//! | Account | Type | Entries |
+//! | Chequing | Cash | 2024-01-01: 1,000; 2025-01-01: 2,000; 2026-06-01: 3,000 |
+//! | Brokerage (USD) | Investment | 2024-01-01: 1,000; 2025-01-01: 2,000 |
+//! | 12 Main St. | Property | 2024-01-01: 500,000, 50% yours, book 400,000 |
+//! | Mortgage | Mortgage | 2024-01-01: 300,000, 50% yours |
+//!
+//! Net worth in CAD: 2024-01-01 is 1,000 + 1,000 × 1.25 + 250,000 − 150,000
+//! = 102,250. 2025-01-01 is 2,000 + 2,000 × 1.30 + 100,000 = 104,600.
+//! 2026-06-01 and today (the 2025 rate carries forward) are 3,000 + 2,600 +
+//! 100,000 = 105,600.
+
+mod support;
+
+use newt_core::model::*;
+use newt_core::screens::*;
+use newt_core::{Currency, Db, Ledger, Money, Ownership, Queries};
+use rust_decimal::dec;
+use support::fixture::*;
+
+const TODAY_DATE: &str = "2026-12-20";
+
+fn fx(date: &str, rate: rust_decimal::Decimal) -> FxRate {
+    FxRate::new(
+        d(date),
+        Currency::USD,
+        Currency::CAD,
+        rate,
+        FxSource::Import,
+    )
+}
+
+fn build(rates: &[FxRate]) -> Db {
+    let mut db = Db::open_in_memory().unwrap();
+    let chequing = Account::new("Chequing", type_id(&db, "Cash"), Currency::CAD);
+    let broker = Account::new("Brokerage", type_id(&db, "Investment"), Currency::USD);
+    let house = Account::new("12 Main St.", type_id(&db, "Property"), Currency::CAD);
+    let mortgage = Account::new("Mortgage", type_id(&db, "Mortgage"), Currency::CAD);
+    db.write(|w| {
+        for a in [&chequing, &broker, &house, &mortgage] {
+            w.create_account(a)?;
+        }
+        for r in rates {
+            w.save_fx_rate(r)?;
+        }
+        for date in ["2024-01-01", "2025-01-01", "2026-06-01"] {
+            w.create_checkin(&Checkin::new(d(date)))?;
+        }
+        let mut save = |a: &Account, date: &str, kind: PartKind, money: Money| {
+            w.save_entry(&Entry::new(a, d(date), vec![EntryPart::new(kind, money)]))
+        };
+        save(&chequing, "2024-01-01", PartKind::Cash, cad(dec!(1000)))?;
+        save(&chequing, "2025-01-01", PartKind::Cash, cad(dec!(2000)))?;
+        save(&chequing, "2026-06-01", PartKind::Cash, cad(dec!(3000)))?;
+        save(&broker, "2024-01-01", PartKind::Invested, usd(dec!(1000)))?;
+        save(&broker, "2025-01-01", PartKind::Invested, usd(dec!(2000)))?;
+        let mut e = Entry::new(
+            &house,
+            d("2024-01-01"),
+            vec![EntryPart::new(PartKind::Other, cad(dec!(500000)))],
+        );
+        e.ownership = Ownership::new(dec!(0.5)).unwrap();
+        e.book_value = Some(dec!(400000));
+        w.save_entry(&e)?;
+        let mut e = Entry::new(
+            &mortgage,
+            d("2024-01-01"),
+            vec![EntryPart::new(PartKind::Other, cad(dec!(300000)))],
+        );
+        e.ownership = Ownership::new(dec!(0.5)).unwrap();
+        w.save_entry(&e)?;
+        Ok(())
+    })
+    .unwrap();
+    db
+}
+
+fn full() -> Db {
+    build(&[fx("2024-01-01", dec!(1.25)), fx("2025-01-01", dec!(1.30))])
+}
+
+fn screen(db: &Db, range: &str, currency: &str) -> DashboardScreen {
+    dashboard_screen(db, range, currency, d(TODAY_DATE)).unwrap()
+}
+
+fn dates(s: &DashboardScreen) -> Vec<&str> {
+    s.chart.points.iter().map(|p| p.date.as_str()).collect()
+}
+
+#[test]
+fn headline_figures_equal_the_ledger() {
+    let db = full();
+    let s = screen(&db, "all", "CAD");
+    let ledger = Ledger::load(&db).unwrap();
+    let today = ledger.net_worth(d(TODAY_DATE), Currency::CAD).unwrap();
+    assert_eq!(s.net_worth, Some(Amount::new(today.net_worth)));
+    assert_eq!(s.net_worth.as_ref().unwrap().text, "105,600.00");
+    assert_eq!(s.last_snapshot.as_deref(), Some("2026-06-01"));
+    // Nothing has changed since the last snapshot.
+    assert_eq!(s.since_last_snapshot.as_ref().unwrap().text, "0.00");
+    let row = ledger
+        .growth(d(TODAY_DATE), Currency::CAD)
+        .unwrap()
+        .unwrap();
+    let g = s.growth.unwrap();
+    assert!(!g.unavailable);
+    assert_eq!(g.date, "2026-06-01");
+    // The figures are the ledger's, with the sign shown.
+    let amounts = |a: &Option<Amount>| a.as_ref().map(|a| a.amount.clone());
+    let ledger_amount = |m: Option<Money>| m.map(|m| Amount::new(m).amount);
+    assert_eq!(
+        amounts(&g.since_previous),
+        ledger_amount(row.change_since_previous)
+    );
+    assert_eq!(g.since_previous.as_ref().unwrap().text, "+1,000.00");
+    assert_eq!(g.over_year.as_ref().unwrap().text, "+1,000.00");
+    assert_eq!(amounts(&g.per_month_2y), ledger_amount(row.avg_monthly_2y));
+    assert_eq!(
+        amounts(&g.per_month_all_time),
+        ledger_amount(row.avg_monthly_since_start)
+    );
+    // 1,000 / 104,600 is about 1%.
+    assert_eq!(s.title, "Your net worth is up 1% over the last year");
+}
+
+#[test]
+fn since_the_last_snapshot_shows_movement_after_it() {
+    let mut db = full();
+    let chequing = db
+        .accounts()
+        .unwrap()
+        .into_iter()
+        .find(|a| a.name == "Chequing")
+        .unwrap();
+    db.write(|w| {
+        w.save_entry(&Entry::new(
+            &chequing,
+            d("2026-08-01"),
+            vec![EntryPart::new(PartKind::Cash, cad(dec!(5000)))],
+        ))?;
+        Ok(())
+    })
+    .unwrap();
+    let s = screen(&db, "all", "CAD");
+    assert_eq!(s.net_worth.as_ref().unwrap().text, "107,600.00");
+    assert_eq!(s.since_last_snapshot.as_ref().unwrap().text, "+2,000.00");
+}
+
+// Today: Cash 3,000, Investment 2,600, Property 250,000, Mortgage -150,000.
+// Assets 255,600: shares 3,000 / 255,600 = 1.2%, 2,600 / 255,600 = 1.0%,
+// 250,000 / 255,600 = 97.8%.
+#[test]
+fn composition_adds_up_and_only_positive_assets_are_in_the_ring() {
+    let s = screen(&full(), "all", "CAD");
+    let c = s.composition.unwrap();
+    let rows: Vec<(&str, &str, Option<&str>, bool)> = c
+        .rows
+        .iter()
+        .map(|r| {
+            (
+                r.type_name.as_str(),
+                r.value.text.as_str(),
+                r.share.as_deref(),
+                r.in_ring,
+            )
+        })
+        .collect();
+    assert_eq!(
+        rows,
+        [
+            ("Cash", "3,000.00", Some("1%"), true),
+            ("Investment", "2,600.00", Some("1%"), true),
+            ("Property", "250,000.00", Some("98%"), true),
+            ("Mortgage", "-150,000.00", None, false),
+        ]
+    );
+    assert_eq!(c.assets_total.text, "255,600.00");
+    assert_eq!(c.net_worth.text, "105,600.00");
+    let sum: rust_decimal::Decimal = c
+        .rows
+        .iter()
+        .map(|r| r.value.amount.parse::<rust_decimal::Decimal>().unwrap())
+        .sum();
+    assert_eq!(sum, dec!(105600));
+    assert_eq!(rows.iter().filter(|r| r.1.starts_with('-')).count(), 1);
+}
+
+#[test]
+fn chart_points_are_entry_dates_check_ins_and_today() {
+    let db = full();
+    let all = screen(&db, "all", "CAD");
+    assert_eq!(
+        dates(&all),
+        ["2024-01-01", "2025-01-01", "2026-06-01", TODAY_DATE]
+    );
+    let names: Vec<&str> = all.chart.types.iter().map(|t| t.name.as_str()).collect();
+    assert_eq!(names, ["Cash", "Investment", "Property", "Mortgage"]);
+    for p in &all.chart.points {
+        let sum: rust_decimal::Decimal = p
+            .by_type
+            .iter()
+            .map(|a| a.amount.parse::<rust_decimal::Decimal>().unwrap())
+            .sum();
+        assert_eq!(sum.to_string(), p.net_worth.amount);
+    }
+    assert_eq!(all.chart.points[0].net_worth.text, "102,250.00");
+    assert_eq!(all.chart.points[1].net_worth.text, "104,600.00");
+    // 1Y starts exactly a year before today, with the history before it
+    // carried forward.
+    let one = screen(&db, "1y", "CAD");
+    assert_eq!(dates(&one), ["2025-12-20", "2026-06-01", TODAY_DATE]);
+    assert_eq!(one.chart.points[0].net_worth.text, "104,600.00");
+    // 3Y starts 2023-12-20, before the first entry, so nothing is inserted.
+    let three = screen(&db, "3y", "CAD");
+    assert_eq!(dates(&three), dates(&all)[..]);
+}
+
+#[test]
+fn trends_have_a_line_per_asset_type_total_debt_and_snapshot_bars() {
+    let db = full();
+    let all = screen(&db, "all", "CAD");
+    let titles: Vec<&str> = all.trends.iter().map(|t| t.title.as_str()).collect();
+    assert_eq!(
+        titles,
+        [
+            "Cash",
+            "Investment",
+            "Property",
+            "Total debt",
+            "Change at each snapshot"
+        ]
+    );
+    let cash = &all.trends[0];
+    assert_eq!(cash.kind, "line");
+    assert_eq!(cash.type_name.as_deref(), Some("Cash"));
+    let s = cash.summary.as_ref().unwrap();
+    assert_eq!(
+        (s.latest.text.as_str(), s.change.text.as_str()),
+        ("3,000.00", "+2,000.00")
+    );
+    let debt = &all.trends[3];
+    assert_eq!(debt.type_name, None);
+    assert_eq!(debt.points[0].value.text, "150,000.00");
+    assert_eq!(debt.summary.as_ref().unwrap().change.text, "0.00");
+    let bars = &all.trends[4];
+    assert_eq!(bars.kind, "bars");
+    assert!(bars.summary.is_none());
+    let bar: Vec<(&str, &str, Option<&str>)> = bars
+        .points
+        .iter()
+        .map(|p| (p.date.as_str(), p.value.text.as_str(), p.since.as_deref()))
+        .collect();
+    assert_eq!(
+        bar,
+        [
+            ("2025-01-01", "+2,350.00", Some("2024-01-01")),
+            ("2026-06-01", "+1,000.00", Some("2025-01-01")),
+        ]
+    );
+    // The previous snapshot of the 1Y range's one bar is before the range.
+    let one = screen(&db, "1y", "CAD");
+    let bars = one.trends.last().unwrap();
+    assert_eq!(bars.points.len(), 1);
+    assert_eq!(bars.points[0].since.as_deref(), Some("2025-01-01"));
+}
+
+#[test]
+fn usd_matches_the_ledger_in_usd() {
+    let db = full();
+    let s = screen(&db, "all", "usd");
+    assert_eq!(s.display_currency, "USD");
+    let ledger = Ledger::load(&db).unwrap();
+    for p in &s.chart.points {
+        let v = ledger.net_worth(d(&p.date), Currency::USD).unwrap();
+        assert_eq!(p.net_worth, Amount::new(v.net_worth));
+        assert_eq!(p.net_worth.currency, "USD");
+        assert!(p.by_type.iter().all(|a| a.currency == "USD"));
+    }
+    let today = ledger.net_worth(d(TODAY_DATE), Currency::USD).unwrap();
+    assert_eq!(s.net_worth, Some(Amount::new(today.net_worth)));
+    assert_eq!(s.since_last_snapshot.as_ref().unwrap().currency, "USD");
+}
+
+// No rate on or before 2024-01-01, so that date can't be valued; later
+// dates look the 2025 rate up as normal.
+#[test]
+fn an_old_missing_rate_leaves_that_date_out() {
+    let db = build(&[fx("2025-01-01", dec!(1.30))]);
+    let s = screen(&db, "all", "CAD");
+    assert_eq!(dates(&s), ["2025-01-01", "2026-06-01", TODAY_DATE]);
+    assert_eq!(s.chart.left_out, 1);
+    assert!(
+        s.notes
+            .contains(&"1 date left out: no USD to CAD rate on or before 2024-01-01.".to_string()),
+        "{:?}",
+        s.notes
+    );
+    // Growth needs 2024-01-01 as its start.
+    let g = s.growth.unwrap();
+    assert!(g.unavailable);
+    assert!(g.since_previous.is_none() && g.over_year.is_none());
+    assert!(
+        s.notes.contains(
+            &"Growth figures need a USD to CAD rate on or before 2024-01-01.".to_string()
+        )
+    );
+    assert!(s.net_worth.is_some());
+    assert_eq!(s.title, "Dashboard");
+}
+
+#[test]
+fn no_rate_at_all_makes_today_unavailable() {
+    let db = build(&[]);
+    let s = screen(&db, "all", "CAD");
+    assert_eq!(s.net_worth, None);
+    assert_eq!(s.composition, None);
+    assert_eq!(s.since_last_snapshot, None);
+    assert_eq!(s.missing_rates, ["USD to CAD"]);
+    assert_eq!(s.notes[0], "No USD to CAD rate on or before 2026-12-20.");
+    assert!(s.chart.points.is_empty());
+    assert_eq!(s.chart.left_out, 4);
+    assert!(s.trends.is_empty());
+}
+
+#[test]
+fn an_empty_database_and_accounts_without_entries() {
+    let db = Db::open_in_memory().unwrap();
+    let s = screen(&db, "all", "CAD");
+    assert!(!s.has_accounts && !s.has_entries);
+    assert!(s.chart.points.is_empty() && s.trends.is_empty());
+    assert!(s.growth.is_none());
+    assert_eq!(s.title, "Dashboard");
+
+    let mut db = Db::open_in_memory().unwrap();
+    let a = Account::new("Chequing", type_id(&db, "Cash"), Currency::CAD);
+    db.write(|w| w.create_account(&a).map(|_| ())).unwrap();
+    let s = screen(&db, "all", "CAD");
+    assert!(s.has_accounts && !s.has_entries);
+    assert_eq!(s.net_worth.as_ref().unwrap().text, "0.00");
+    assert!(s.chart.points.is_empty());
+}
+
+#[test]
+fn bad_range_and_currency_are_field_errors() {
+    let db = full();
+    let e = dashboard_screen(&db, "2y", "CAD", d(TODAY_DATE)).unwrap_err();
+    assert_eq!(e.field.as_deref(), Some("range"));
+    let e = dashboard_screen(&db, "all", "EUR", d(TODAY_DATE)).unwrap_err();
+    assert_eq!(e.field.as_deref(), Some("display_currency"));
+}
+
+#[test]
+fn the_account_chart_lists_entries_oldest_first() {
+    let db = full();
+    let id_of = |name: &str| {
+        db.accounts()
+            .unwrap()
+            .into_iter()
+            .find(|a| a.name == name)
+            .unwrap()
+            .id
+            .to_string()
+    };
+    let house = account_chart(&db, &id_of("12 Main St.")).unwrap();
+    assert!(!house.owed && house.has_book_value);
+    assert_eq!(house.currency, "CAD");
+    assert_eq!(house.points.len(), 1);
+    assert_eq!(house.points[0].value.text, "500,000.00");
+    assert_eq!(
+        house.points[0].book_value.as_ref().unwrap().text,
+        "400,000.00"
+    );
+    let mortgage = account_chart(&db, &id_of("Mortgage")).unwrap();
+    assert!(mortgage.owed && !mortgage.has_book_value);
+    assert_eq!(mortgage.points[0].value.text, "300,000.00");
+    let chequing = account_chart(&db, &id_of("Chequing")).unwrap();
+    let dates: Vec<&str> = chequing.points.iter().map(|p| p.date.as_str()).collect();
+    assert_eq!(dates, ["2024-01-01", "2025-01-01", "2026-06-01"]);
+    assert!(account_chart(&db, "not-an-id").is_err());
+}
+
+#[test]
+fn an_entry_that_needs_a_missing_rate_is_left_out_of_the_account_chart() {
+    let mut db = full();
+    let broker = db
+        .accounts()
+        .unwrap()
+        .into_iter()
+        .find(|a| a.name == "Brokerage")
+        .unwrap();
+    db.write(|w| {
+        w.save_entry(&Entry::new(
+            &broker,
+            d("2023-06-01"),
+            vec![EntryPart::new(PartKind::Cash, cad(dec!(500)))],
+        ))?;
+        Ok(())
+    })
+    .unwrap();
+    let chart = account_chart(&db, &broker.id.to_string()).unwrap();
+    let dates: Vec<&str> = chart.points.iter().map(|p| p.date.as_str()).collect();
+    assert_eq!(dates, ["2024-01-01", "2025-01-01"]);
+}
+
+#[test]
+fn the_dashboard_currency_is_remembered() {
+    let mut db = Db::open_in_memory().unwrap();
+    assert_eq!(dashboard_currency(&db).unwrap(), "CAD");
+    set_dashboard_currency(&mut db, "usd").unwrap();
+    assert_eq!(dashboard_currency(&db).unwrap(), "USD");
+    let e = set_dashboard_currency(&mut db, "EUR").unwrap_err();
+    assert_eq!(e.field.as_deref(), Some("display_currency"));
+    assert_eq!(dashboard_currency(&db).unwrap(), "USD");
+    // A device-only setting is not in the change log.
+    let before = db.changes().unwrap().len();
+    set_dashboard_currency(&mut db, "CAD").unwrap();
+    assert_eq!(db.changes().unwrap().len(), before);
+}
