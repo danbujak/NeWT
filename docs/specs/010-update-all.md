@@ -1,6 +1,6 @@
 # 010: Update all and Record snapshot
 
-Status: Ready for the Balance unchanged addition (see "Balance unchanged" below and its section in the [build plan](010-update-all-plan.md)). The rest is Done: the rework of the first version, which was built in PR 28, was built in PR 31. The manual check waits for milestone M3.
+Status: Ready for the Balance unchanged addition (see "Balance unchanged" below and its section in the [build plan](010-update-all-plan.md)). The rest is Done (first version PR 28, rework PR 31). The manual check waits for milestone M3.
 Phase: 1
 Depends on: [001 data model](001-data-model.md), [002 UI mockups](002-ui-mockups.md), [005 calculations](005-calculations.md), [007 accounts screens](007-accounts-screens.md), [009 FX fetch](009-fx-fetch.md)
 Last updated: 2026-12-20
@@ -114,12 +114,12 @@ An account whose balance really didn't change (a fixed GIC, a property not reval
 `save_unchanged_row(db, date, account_id, today, display_currency)`:
 
 1. Refuses a date that doesn't read or is after today (on `date`), an account that isn't open on `date` (general error), and an account whose row isn't `offer_unchanged`: "nothing to carry forward: this account has no balance yet" when it has no entry on or before `date`, and "already updated since the last snapshot" when it isn't stale.
-2. In one write, saves a new entry dated `date`, with no check-in and no notes, whose parts, ownership and book value are copied from the account's latest entry on or before `date`. Because the account is stale, that entry is dated on or before the last snapshot, so there is never a same-day entry to update. No rate is read or saved: the parts keep their own currencies, as in the latest entry.
+2. In one write, saves a new entry dated `date`, with no check-in and no notes, whose parts (kind, currency and amount, each with a new part ID), ownership and book value are copied from the account's latest entry on or before `date`. Because the account is stale, that entry is dated on or before the last snapshot, so there is never a same-day entry to update. No rate is read or saved: the parts keep their own currencies, as in the latest entry.
 3. Returns `RowSaved`, as `save_update_row` does, with `undo` `{ entry_id, previous: None }`, so `undo_update_row` deletes the entry.
 
 The entry is a normal entry: the account screen lists it, and its net worth in the display currency can differ from the last one when the USD to CAD rate moved, because "unchanged" means unchanged in the account's own currencies.
 
-On the screen, a row whose `offer_unchanged` is true shows a **Balance unchanged** button beside Save while the row has no unsaved changes (its latest `RowCheck` says `changed` is false, or nothing was typed yet). Once something is typed, Save is the way to save it and Balance unchanged is hidden. Balance unchanged stays on while a rate is being fetched, since it uses no rate. After it, the row is saved and shows Undo, as after Save.
+On the screen, a row whose `offer_unchanged` is true shows a **Balance unchanged** button beside Save while the row has no unsaved changes: nothing was typed since it was loaded or saved, or the core's latest `RowCheck` for what was typed says `changed` is false with no errors. While a check is still on its way the button is hidden, so typed values are never dropped by it. Once something is typed, Save is the way to save it and Balance unchanged is hidden. Balance unchanged stays on while a rate is being fetched, since it uses no rate. After it, the row is saved and shows Undo, as after Save.
 
 An account with no entries isn't offered Balance unchanged: there is no balance to carry forward. Its row starts at 0, which Save treats as unchanged, so an account that truly holds 0 and has never had an entry still can't be saved from Update all; that rare case is entered on the account screen.
 
