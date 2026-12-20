@@ -383,6 +383,8 @@ An entry's `invested` part then equals the value of its holdings. The core eithe
 
 Targets are versioned by date, not edited in place: changing them adds a new set with a new `effective_on`, so the targets in force on any date are those of the latest live set dated on or before it. Past allocation comparisons use the targets in force on their own date. A set entered by mistake is soft deleted, like any other row. The spreadsheet's Portfolio tab has half-yearly targets, which the phase 2 import can use to fill in the history. Whether targets can also be set per account or group, and not only for the whole portfolio, is for the phase 2 spec.
 
+**Beneficiaries and estate document (Could).** An `account_beneficiaries` table (account, beneficiary name, share as a fraction, designation such as primary or contingent, note), plus a free-text estate note on each account. Nothing above changes. The estate planning document (backlog item 11 in [BACKLOG.md](../BACKLOG.md)) reads these with each account's owners and latest value.
+
 **Tags (Should).** A `tags` table and an `account_tags` join table. Nothing above changes.
 
 **Goals, projections, retirement levels (phase 3).** New tables that point at accounts, groups, tags or (for goal buckets) securities. They read entries; they don't change them.
