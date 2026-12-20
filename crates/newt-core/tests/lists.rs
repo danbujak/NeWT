@@ -363,18 +363,29 @@ fn moving_renumbers_ties_and_writes_only_changed_rows() {
     let before = app.changes().len();
     let last = app.type_id(&types[8].name);
     move_account_type(&mut app.db, &last, "up").unwrap();
-    let orders: Vec<i64> = app
-        .db
-        .account_types()
-        .unwrap()
-        .iter()
-        .map(|t| t.sort_order)
-        .collect();
+    let after = app.db.account_types().unwrap();
+    let orders: Vec<i64> = after.iter().map(|t| t.sort_order).collect();
     assert_eq!(orders, (1..=9).collect::<Vec<i64>>());
-    // The tie broke (one row moved from 1 to 2), two rows swapped at the end:
-    // rows 2 (tie) .. changed. Rows with an already correct order are untouched.
-    let written = app.changes().len() - before;
-    assert!((2..9).contains(&written), "{written}");
+    // Only rows whose order differs from before are written: the tied second
+    // row (1 -> 2, as the sort puts it second) and the swapped last two.
+    let old: std::collections::HashMap<_, _> = [(second.id, second.sort_order)]
+        .into_iter()
+        .chain(types.iter().skip(2).map(|t| (t.id, t.sort_order)))
+        .chain([(types[0].id, types[0].sort_order)])
+        .collect();
+    let expected: Vec<_> = after
+        .iter()
+        .filter(|t| old.get(&t.id) != Some(&t.sort_order))
+        .map(|t| t.id.to_string())
+        .collect();
+    let written: Vec<_> = app.changes()[before..]
+        .iter()
+        .map(|c| c.row_id.clone())
+        .collect();
+    assert_eq!(written.len(), expected.len(), "{written:?} vs {expected:?}");
+    for id in &written {
+        assert!(expected.contains(id));
+    }
 }
 
 #[test]

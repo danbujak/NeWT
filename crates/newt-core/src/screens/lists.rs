@@ -165,6 +165,10 @@ fn count_phrase(n: usize) -> String {
     }
 }
 
+fn position(found: Option<usize>) -> ScreenResult<usize> {
+    found.ok_or_else(|| ScreenError::general("That item no longer exists."))
+}
+
 /// Which position an item at `index` swaps with, or why it can't move.
 fn swap_target(len: usize, index: usize, direction: &str) -> ScreenResult<usize> {
     match direction {
@@ -311,9 +315,8 @@ pub fn delete_tax_treatment(db: &mut Db, id: &str) -> ScreenResult<()> {
 /// Moves a type one place `up` or `down`, renumbering the list `1..n`.
 pub fn move_account_type(db: &mut Db, id: &str, direction: &str) -> ScreenResult<()> {
     let id: AccountTypeId = parse_id("id", id)?;
-    db.account_type(id)?;
     let mut list = db.account_types()?;
-    let i = list.iter().position(|t| t.id == id).unwrap_or(0);
+    let i = position(list.iter().position(|t| t.id == id))?;
     let j = swap_target(list.len(), i, direction)?;
     list.swap(i, j);
     db.write(|w| {
@@ -333,9 +336,8 @@ pub fn move_account_type(db: &mut Db, id: &str, direction: &str) -> ScreenResult
 /// Moves a tax treatment one place `up` or `down`, renumbering the list `1..n`.
 pub fn move_tax_treatment(db: &mut Db, id: &str, direction: &str) -> ScreenResult<()> {
     let id: TaxTreatmentId = parse_id("id", id)?;
-    db.tax_treatment(id)?;
     let mut list = db.tax_treatments()?;
-    let i = list.iter().position(|t| t.id == id).unwrap_or(0);
+    let i = position(list.iter().position(|t| t.id == id))?;
     let j = swap_target(list.len(), i, direction)?;
     list.swap(i, j);
     db.write(|w| {

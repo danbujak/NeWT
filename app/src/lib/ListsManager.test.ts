@@ -182,7 +182,9 @@ test('tax treatments add, edit, move and delete send their own commands', async 
 		target: { value: 'FHSA' }
 	});
 	await fireEvent.click(within(form).getByRole('button', { name: 'Add tax treatment' }));
-	await screen.findByText('Investment');
+	await waitFor(() =>
+		expect(within(form).getByRole('button', { name: 'Add tax treatment' })).toBeEnabled()
+	);
 	expect(calls).toContainEqual({
 		cmd: 'save_tax_treatment',
 		args: { input: { id: '', name: 'FHSA', tax_class: 'taxable' } }
@@ -191,14 +193,21 @@ test('tax treatments add, edit, move and delete send their own commands', async 
 	await fireEvent.click(screen.getByRole('button', { name: 'Edit TFSA' }));
 	const edit = screen.getByRole('form', { name: 'Edit tax treatment' });
 	await fireEvent.click(within(edit).getByRole('button', { name: 'Save' }));
-	await screen.findByText('Investment');
+	await waitFor(() =>
+		expect(screen.queryByRole('form', { name: 'Edit tax treatment' })).toBeNull()
+	);
+	await waitFor(() =>
+		expect(screen.getByRole('button', { name: 'Move Unregistered up' })).toBeEnabled()
+	);
 	expect(calls).toContainEqual({
 		cmd: 'save_tax_treatment',
 		args: { input: { id: 'tx-tfsa', name: 'TFSA', tax_class: 'tax_free' } }
 	});
 
 	await fireEvent.click(screen.getByRole('button', { name: 'Move Unregistered up' }));
-	await screen.findByText('Investment');
+	await waitFor(() =>
+		expect(screen.getByRole('button', { name: 'Move Unregistered up' })).toBeEnabled()
+	);
 	expect(calls).toContainEqual({
 		cmd: 'move_tax_treatment',
 		args: { id: 'tx-unr', direction: 'up' }

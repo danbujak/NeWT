@@ -68,9 +68,22 @@
 	let edit = $state<Record<string, string>>({});
 	let editErrors = $state<Record<string, string>>({});
 	let confirming = $state<string | null>(null);
+	/** True while a write is running, so a double click can't send it twice. */
+	let busy = $state(false);
 
 	const label = (field: ListField, value: string) =>
 		field.choices.find((c) => c.value === value)?.label ?? value;
+
+	/** Runs a move or delete one at a time. */
+	async function once(action: () => Promise<void>) {
+		if (busy) return;
+		busy = true;
+		try {
+			await action();
+		} finally {
+			busy = false;
+		}
+	}
 
 	function startEdit(row: ListRow) {
 		edit = { id: row.id, name: row.name, ...row.values };
@@ -81,17 +94,23 @@
 
 	async function add(event: SubmitEvent) {
 		event.preventDefault();
+		if (busy) return;
+		busy = true;
 		try {
 			await onsave($state.snapshot(adding));
 			adding = blank();
 			addErrors = {};
 		} catch (e) {
 			addErrors = fieldErrors(e);
+		} finally {
+			busy = false;
 		}
 	}
 
 	async function save(event: SubmitEvent) {
 		event.preventDefault();
+		if (busy) return;
+		busy = true;
 		try {
 			const id = edit.id;
 			await onsave($state.snapshot(edit));
@@ -100,6 +119,8 @@
 			editErrors = {};
 		} catch (e) {
 			editErrors = fieldErrors(e);
+		} finally {
+			busy = false;
 		}
 	}
 </script>
@@ -155,9 +176,9 @@
 											>{/if}
 									</div>
 								{/each}
-								{#if editErrors['']}<p class="err wide" role="alert">{editErrors['']}</p>{/if}
+								{#if editErrors[''] ?? editErrors.id}<p class="err wide" role="alert">{editErrors[''] ?? editErrors.id}</p>{/if}
 								<div class="actions">
-									<button class="btn pri" type="submit">Save</button>
+									<button class="btn pri" type="submit" disabled={busy}>Save</button>
 									<button class="btn" type="button" onclick={() => onedit(null)}>Cancel</button>
 								</div>
 							</form>
@@ -177,7 +198,7 @@
 										type="button"
 										onclick={async () => {
 											confirming = null;
-											await ondelete(row.id);
+											await once(() => ondelete(row.id));
 										}}>Delete</button
 									>
 									<button class="btn" type="button" onclick={() => (confirming = null)}
@@ -188,16 +209,16 @@
 								<button
 									class="link"
 									type="button"
-									disabled={row.first}
+									disabled={row.first || busy}
 									aria-label="Move {row.name} up"
-									onclick={() => onmove(row.id, 'up')}>Up</button
+									onclick={() => once(() => onmove(row.id, 'up'))}>Up</button
 								>
 								<button
 									class="link"
 									type="button"
-									disabled={row.last}
+									disabled={row.last || busy}
 									aria-label="Move {row.name} down"
-									onclick={() => onmove(row.id, 'down')}>Down</button
+									onclick={() => once(() => onmove(row.id, 'down'))}>Down</button
 								>
 								<button
 									class="link"
@@ -247,7 +268,7 @@
 				{#if addErrors[f.key]}<span class="err" role="alert">{addErrors[f.key]}</span>{/if}
 			</div>
 		{/each}
-		{#if addErrors['']}<p class="err wide" role="alert">{addErrors['']}</p>{/if}
-		<div class="actions"><button class="btn pri" type="submit">{addButton}</button></div>
+		{#if addErrors[''] ?? addErrors.id}<p class="err wide" role="alert">{addErrors[''] ?? addErrors.id}</p>{/if}
+		<div class="actions"><button class="btn pri" type="submit" disabled={busy}>{addButton}</button></div>
 	</form>
 </div>
