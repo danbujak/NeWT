@@ -1,6 +1,6 @@
 # Lesson 10: Small saves, and a snapshot that's just a date
 
-Goes with: [spec 010](../specs/010-update-all.md) (Update all and Record snapshot). Reading time: about 26 minutes. Before this: [lesson 7](07-how-the-ui-talks-to-rust.md) (how the UI talks to Rust) and [lesson 8](08-svelte-screens.md) (Svelte screens).
+Goes with: [spec 010](../specs/010-update-all.md) (Update all and Record snapshot). Reading time: about 30 minutes. Before this: [lesson 7](07-how-the-ui-talks-to-rust.md) (how the UI talks to Rust) and [lesson 8](08-svelte-screens.md) (Svelte screens).
 
 ## What you'll learn
 
@@ -9,6 +9,7 @@ Goes with: [spec 010](../specs/010-update-all.md) (Update all and Record snapsho
 - Why a snapshot can be stored as nothing but a date.
 - How one row is checked as you type, saved in one transaction, and undone.
 - How "Balance unchanged" reuses an existing idea (an entry) instead of adding a new one.
+- How "Mark the rest unchanged" saves many entries in one write, and why its Undo checks before it deletes.
 - Why Undo writes to the change log instead of erasing from it.
 - How a screen keeps answers from the core in the right order when several are in flight.
 - How a slow network call runs without freezing the window.
@@ -154,27 +155,24 @@ Undo is offered only until you leave the screen or change its date (decision 4).
 
 Some balances really don't change between snapshots: a fixed-rate GIC, a house you haven't revalued, a loan with no payment due. Save can't record that, because it refuses a row with nothing changed. So the account would stay stale, and Record snapshot would list it every time.
 
-A stale row with at least one entry shows a **Balance unchanged** button. It calls `save_unchanged_row`, which saves a **copy** of the latest entry, dated the screen date:
+A stale row with at least one entry shows a **Balance unchanged** button. It calls `save_unchanged_row`, which refuses an account with no balance yet or one already updated, then saves a **copy** of the latest entry, dated the screen date. The copy is built by `unchanged_copy` (section 9 reuses it):
 
 ```rust
-let Some(latest) = &account.latest else {
-    return Err(ScreenError::general(
-        "nothing to carry forward: this account has no balance yet",
-    ));
-};
-if !context.stale(account) {
-    return Err(ScreenError::general("already updated since the last snapshot"));
+pub(super) fn unchanged_copy(account: &RowAccount, date: NaiveDate) -> Option<Entry> {
+    let latest = account.latest.as_ref()?;
+    let parts = latest
+        .parts
+        .iter()
+        .map(|p| EntryPart::new(p.kind, p.value))
+        .collect();
+    let mut entry = Entry::new(&account.account, date, parts);
+    entry.ownership = latest.ownership;
+    entry.book_value = latest.book_value;
+    Some(entry)
 }
-let parts = latest
-    .parts
-    .iter()
-    .map(|p| EntryPart::new(p.kind, p.value))
-    .collect();
-let mut entry = Entry::new(&account.account, context.date, parts);
-entry.ownership = latest.ownership;
-entry.book_value = latest.book_value;
-let entry_id = db.write(|w| w.save_entry(&entry)).map_err(row_write_error)?;
 ```
+
+The `?` after `as_ref()` works on an `Option` the way it works on a `Result`: if there's no latest entry, the function returns `None` right there.
 
 Why a copied entry, and not a flag saying "checked, no change"? Because "updated since the last snapshot" (section 3) is defined by entries. A new entry fits that definition with no new rule, no new column and no migration. The account screen lists it like any other entry, and history, growth and sync treat it the same way too.
 
@@ -215,7 +213,53 @@ let filled = typed.is_some_and(|r| {
 
 [`RecordSnapshot.svelte`](../../app/src/lib/RecordSnapshot.svelte) is a component of its own, taking a start date and a callback, so the dashboard (spec 011) can reuse it unchanged.
 
-## 9. State that lives in the page
+## 9. Mark the rest unchanged: many copies, one Undo
+
+Pressing Balance unchanged on ten accounts, one at a time, just before recording a snapshot gets tedious. So the Record snapshot panel, under its list of stale accounts, offers **Mark 5 unchanged**: it saves the same copy as section 7 for every stale account that has a balance, all at once. The button sits in the panel, not on Update all's rows, because the panel already lists exactly which accounts it will touch.
+
+`mark_unchanged` in [`screens/snapshot.rs`](../../crates/newt-core/src/screens/snapshot.rs) builds every copy first, then saves them in **one write**:
+
+```rust
+for a in context.accounts.iter().filter(|a| context.stale(a)) {
+    let id = a.account.id.to_string();
+    if skip.contains(&id) {
+        continue;
+    }
+    if let Some(entry) = unchanged_copy(a, context.date) {
+        account_ids.push(id);
+        entries.push(entry);
+    }
+}
+// ...
+let ids = db
+    .write(|w| {
+        entries
+            .iter()
+            .map(|e| w.save_entry(e))
+            .collect::<Result<Vec<_>, _>>()
+    })
+    .map_err(row_write_error)?;
+```
+
+Three things to notice:
+
+- **The copy is shared code.** `unchanged_copy` from section 7 builds each entry, so the button on a row and the bulk button can't drift apart. Its `None` (no balance yet) means the account is left out and simply stays listed.
+- **Collecting `Result`s.** `.map(|e| w.save_entry(e))` gives one `Result` per entry. Collecting into `Result<Vec<_>, _>` turns "many results" into "one result": all the IDs if every save worked, or the first error, and it stops there. Returning that error from the `write` closure rolls back the transaction (lesson 4), so you never end up with half the accounts marked.
+- **`skip` protects typing.** Update all passes the IDs of rows that have unsaved typed values. Marking leaves them out, so it never overwrites a number you typed but haven't saved. The check's `unchanged_count` uses the same `skip`, so the button's "5" is exactly what will be saved.
+
+**One Undo for the whole batch.** The answer, `MarkedUnchanged`, carries the new entry IDs, and the panel's Undo sends them back to `undo_mark_unchanged`, which deletes them in one write. But time passes between the two presses. Maybe you then typed a real balance into one of those rows on Update all and saved it. That save updates the same-day entry and keeps its ID (section 5), so the ID the panel remembers now holds *your* balance. Deleting it would throw your work away. So undo first compares each entry with the account's earlier entry, and leaves it alone if they differ:
+
+```rust
+if earlier.is_some_and(|e| !same(&entry, &e)) {
+    continue;
+}
+```
+
+An entry that has already gone (deleted some other way) is skipped too, instead of failing the whole undo. The general rule: an Undo that runs later must check that what it is undoing is still what it created.
+
+On the page, after marking, Update all reloads and replaces only the rows that were marked, keeping every other row's typed values and Undo. The marked rows show as up to date with no row Undo of their own; the panel's Undo covers them.
+
+## 10. State that lives in the page
 
 With no draft, everything you type lives only in [`UpdateAll.svelte`](../../app/src/lib/UpdateAll.svelte), in `$state` (lesson 8) kept **per row**, keyed by account ID:
 
@@ -257,9 +301,9 @@ async function runCheck(id: string) {
 }
 ```
 
-(Shortened.) Each call remembers its number in `mine`. When the answer comes back, it's used only if no newer check was sent for that row, the row hasn't been saved since, and the date hasn't changed. `sent` is a plain object, not `$state`, because nothing on screen shows it. The same idea appears four times in the component: `sent` per row, `loads` for whole-screen reloads, `fetches` for rate fetches, and `rateSent` for typed rates. The reviewer of this spec found several of these races; they don't show up when you click slowly, which is why they need tests (section 11).
+(Shortened.) Each call remembers its number in `mine`. When the answer comes back, it's used only if no newer check was sent for that row, the row hasn't been saved since, and the date hasn't changed. `sent` is a plain object, not `$state`, because nothing on screen shows it. The same idea appears four times in the component: `sent` per row, `loads` for whole-screen reloads, `fetches` for rate fetches, and `rateSent` for typed rates. The reviewer of this spec found several of these races; they don't show up when you click slowly, which is why they need tests (section 12).
 
-## 10. A slow network call without freezing the window
+## 11. A slow network call without freezing the window
 
 The rate box fetches the Bank of Canada's USD to CAD rate for the screen date. Lesson 9 said `ureq` **blocks**: the thread waits until the answer comes. Lesson 7 said a plain `fn` command runs on the main thread, which also keeps the window responsive. So this command is different:
 
@@ -287,7 +331,7 @@ async fn fetch_update_rate(
 
 Fetch first, *then* take the database. The core splits the work for this: `fetch_update_rate` touches only the network, `apply_update_rate` only the database. The `Mutex` from lesson 7 lets one command use the database at a time; if the fetch held it for two seconds, every row check would queue behind it. `apply_update_rate` also ignores a fetch for a date the screen no longer shows, and keeps a rate you typed while the fetch was on its way.
 
-## 11. How it's tested
+## 12. How it's tested
 
 **Core**, with a real database ([`tests/update_all.rs`](../../crates/newt-core/tests/update_all.rs), [`tests/snapshot.rs`](../../crates/newt-core/tests/snapshot.rs)), for example:
 
@@ -315,13 +359,14 @@ A `Promise` is a value that arrives later, and `resolve` is the function that de
 - Each row is checked by the core as you type and saved in one transaction with its rate; a same-day entry is updated, not duplicated.
 - Undo is a new logged write that restores the old values. The change log keeps both.
 - Balance unchanged saves a copy of the latest entry, so "updated" stays defined by entries alone.
+- Mark the rest unchanged saves those copies for every stale account in one write; its Undo deletes only entries that still hold the copy.
 - "Would this rate fix it?" runs on a clone of the ledger, with the same net worth code.
 - Typed values live in the page, per row. Numbered requests drop stale answers.
 - The network call runs on a background thread and only then takes the database.
 
 ## Exercise: watch a save and an undo, then break things
 
-Parts 2 to 4 need the repository built (lesson 2's exercise). Don't commit anything.
+Parts 2 to 5 need the repository built (lesson 2's exercise). Don't commit anything.
 
 1. **Watch the change log.** Run NeWT and open Update all. In Terminal, with the app still open:
 
@@ -348,4 +393,6 @@ Parts 2 to 4 need the repository built (lesson 2's exercise). Don't commit anyth
 
 3. **Break a race guard.** In [`app/src/lib/UpdateAll.svelte`](../../app/src/lib/UpdateAll.svelte), in `fetchRate`, change `if (rateSent !== typedAt) {` to `if (false) {`. In `app/`, run `npx vitest run src/lib/UpdateAll.test.ts`. One test fails: "a rate typed while the fetch is on its way is kept". Work out what you'd have seen in the app: you type a rate, and a second later the fetched one silently replaces it. Undo with `git checkout app/src/lib/UpdateAll.svelte`.
 
-4. **Find an untested guard (harder).** Now, in `runCheck`, remove `mine === sent[id] && ` from the `if`, and run the same tests. They all pass: no test sends two checks for one row and answers them out of order. Try writing that test in `UpdateAll.test.ts`, using the delayed-promise pattern from the rate test: type twice, deliver the second check's answer, then the first, and check the row shows the second. Run it with the guard removed (it should fail) and with it back (it should pass). That's how you know a test actually tests something. Undo your changes to the component when you're done.
+4. **Break the batch undo's check.** In `undo_mark_unchanged` in `snapshot.rs`, change `if earlier.is_some_and(` to `if false && earlier.is_some_and(`. Run `cargo test -p newt-core --test snapshot`. Predict the failing test from section 9 before you look. (`undo_leaves_a_marked_entry_alone_once_a_balance_was_saved_over_it`: Undo now deletes the balance saved after marking.) Put it back, then in `mark_unchanged` change `if skip.contains(&id)` to `if false && skip.contains(&id)` and run the tests again. Two fail: marking now saves rows it was told to skip, and when every row is skipped it saves them instead of refusing. Put it back.
+
+5. **Find an untested guard (harder).** Now, in `runCheck`, remove `mine === sent[id] && ` from the `if`, and run the `UpdateAll.test.ts` tests from part 3 again. They all pass: no test sends two checks for one row and answers them out of order. Try writing that test in `UpdateAll.test.ts`, using the delayed-promise pattern from the rate test: type twice, deliver the second check's answer, then the first, and check the row shows the second. Run it with the guard removed (it should fail) and with it back (it should pass). That's how you know a test actually tests something. Undo your changes to the component when you're done.
