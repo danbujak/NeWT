@@ -1,6 +1,6 @@
 # Requirements
 
-Last updated: 19 Dec 2026 (local-first change). This is a living document. Change it as needs change, and record significant changes in [DECISIONS.md](DECISIONS.md).
+Last updated: 20 Dec 2026 (data model). This is a living document. Change it as needs change, and record significant changes in [DECISIONS.md](DECISIONS.md).
 
 Priorities:
 - **Must:** phase 1, a better version of the spreadsheet.
@@ -15,7 +15,7 @@ Phase numbers refer to the plan in the [README](../README.md).
 - **Must:** Each account has a stable ID, so renaming an account never breaks its history.
 - **Must:** Closed accounts keep their full history and are hidden from current views by default.
 - **Must:** The type and tax treatment lists can be edited. They start with the spreadsheet's lists.
-- **Should:** Related accounts can be grouped. A property, its mortgage and its appreciation (or a brokerage account and its cash) then show as one item made of parts.
+- **Must:** Related accounts can be grouped, for example a property and its mortgage, so they show as one item.
 - **Should:** Tags (for example emergency fund, house fund, joint) for grouping beyond type.
 - **Could:** Beneficiary and estate notes on each account.
 
@@ -33,7 +33,7 @@ Phase numbers refer to the plan in the [README](../README.md).
 
 - **Must:** Net worth as of any date. Each account counts at its latest balance on or before that date, weighted by ownership %.
 - **Must:** Totals by category, type, tax treatment, institution and currency, both now and for any past date.
-- **Must:** Import the spreadsheet's history: account level snapshots from 2021 onward, and History tab totals back to 2012.
+- **Must:** Import the spreadsheet's history: account level snapshots back to 2012 (Archive and year tabs). The History tab's totals are used to check the import, not stored.
 - **Should:** Methodology changes are recorded as dated notes that show on charts.
 - **Should:** Show how much of each period's change came from contributions and how much from growth.
 

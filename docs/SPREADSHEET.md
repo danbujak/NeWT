@@ -6,7 +6,7 @@
 
 1. **Data tab (the live ledger).** One row per account line, with these columns: Name, Type, Sub type, Institution, Amount, Currency, Amount (CAD), Balance (CAD), Ownership and Total (CAD). Total = (Amount in CAD + Balance) × Ownership. The current USD to CAD rate at the top converts USD rows.
 2. **Summary tab.** Rollups by Type and Sub type, net worth in CAD and USD, a percentage breakdown, a sanity check, and 8 charts.
-3. **Record.** About every two months (quarterly in 2026), the Data tab is copied as values into that year's tab (2023 to 2026; 2021 and 2022 are in Archive), with the date and FX rate.
+3. **Record.** About every two months (quarterly in 2026), the Data tab is copied as values into that year's tab (2023 to 2026; earlier snapshots, back to April 2012, are in Archive), with the date and FX rate.
 4. **History tab.** One row of totals per snapshot (Asset, Appreciation, Debt, Invest, Cash, Credit, Net Worth), 51 rows from April 2012 to October 2026. It also has growth metrics (average monthly growth, YoY, 2 year average, current monthly), per category deltas, and a Notes column for methodology changes.
 
 ## What Amount and Balance mean for each Type

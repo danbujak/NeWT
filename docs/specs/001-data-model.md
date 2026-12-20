@@ -1,9 +1,9 @@
 # 001: Data model
 
-Status: Draft
+Status: Ready
 Phase: 1 (designed so phase 2 holdings and later sync fit without reshaping it)
 Depends on: [ARCHITECTURE.md](../ARCHITECTURE.md), [DECISIONS.md](../DECISIONS.md) (local-first, SQLite, exact decimals, UUIDv7, change log)
-Last updated: 2026-12-19
+Last updated: 2026-12-20
 
 ## Goal
 
@@ -360,7 +360,7 @@ In the spreadsheet this was one Asset row (book value, with the loan in Balance)
 | Sub type column | Tax treatment where it was one (TFSA, RRSP, Unregistered, 401k, IRA), otherwise the account's type |
 | Ownership column | Entry `ownership` |
 | Snapshot in a year tab, with its FX rate | A check-in, its entries, and an `fx_rates` row with `source = import` |
-| History tab totals before 2021 | See open question 4 |
+| History tab totals | Not stored. Every snapshot back to 2012 has per-account rows (in Archive and the year tabs), so the totals can be recomputed; the golden test checks that they match |
 | History tab Notes column | Annotations |
 
 The History tab's category totals map to rollups: Asset = sum of `book_value` on property and vehicle entries, Appreciation = their value − book value, Invest and Cash = sums of `invested` and `cash` parts, Debt = Mortgage and Loan accounts, Credit = Line of credit and Credit card accounts.
@@ -396,22 +396,22 @@ This spec is a design. It is done when it is Ready (open questions answered) and
 
 ## Open questions
 
-Each has a recommended answer. The design above assumes the recommendation.
+All answered. Kept here with their answers so the reasoning stays with the design.
 
 1. **Where does ownership live: on the account, or on each entry?** The spreadsheet stores it on every row, so a change (an account becoming joint) is kept in history.
-   Recommended: on each entry, filled in from the account's default. Changing the default affects new entries only, so past net worth doesn't change.
+   Answered: on each entry, filled in automatically from the account's default. Changing the default affects new entries only, so past net worth doesn't change.
 2. **Can one account hold more than one currency?** For example a brokerage account with both CAD and USD cash.
    Answered: yes. Brokerage accounts commonly hold cash and investments in several currencies, and splitting one real account into one NeWT account per currency would not match the statement. Each part carries its own currency, and the account keeps a main currency as the default.
 3. **Should a property and its mortgage be separate accounts, with groups in phase 1?** The spreadsheet puts the loan in the property row's Balance column.
-   Recommended: yes. Separate accounts keep "a liability is an amount owed" true everywhere, and groups (currently a Should) move into phase 1 so they still show as one item.
-4. **How should History tab totals from before 2021 be stored?** There are no per-account rows for 2012 to 2020, only category totals.
-   Recommended: import them as entries on one "legacy" account per category (Legacy Cash, Legacy Invest, Legacy Asset, Legacy Appreciation, Legacy Debt, Legacy Credit), closed on the date account-level history starts. Net worth math then works the same for every date, with no special table. The alternative is a separate `historical_totals` table that charts read before 2021.
+   Answered: yes. Separate accounts keep "a liability is an amount owed" true everywhere, and groups move from Should to Must so a property and its mortgage still show as one item.
+4. **How should History tab totals be stored?**
+   Answered: they aren't stored. The Archive tab and the year tabs hold per-account rows for every snapshot back to 2012, so all history imports as accounts and entries. The History tab is only used by the golden test, to check that NeWT's totals match. Matching History rows to snapshots whose dates were rounded is part of spec 006.
 5. **Should a check-in be a stored record?**
-   Recommended: yes, a `checkins` table. "Update all" creates one, each imported snapshot becomes one, and "change since the last check-in" uses it. Without it the app would have to guess which dates were check-ins.
+   Answered: yes, a `checkins` table. "Update all" creates one, each imported snapshot becomes one, and "change since the last check-in" uses it.
 6. **How much of an account number to store?**
-   Recommended: the last 4 digits only. Enough to tell accounts apart, and the data file is less sensitive if it leaks or is shared.
-7. **Is the starting list of types right?** The list in `account_types` replaces the spreadsheet's Asset, Appreciation and Credit types with Property, Vehicle, Other asset, Mortgage, Loan, Line of credit and Credit card. It also replaces the Sub type column with a tax treatment (see `tax_treatments`). Both lists can be edited in the app.
-   Recommended: use the list as proposed.
+   Answered: the last 4 digits only. Enough to tell accounts apart, and the data file is less sensitive if it leaks or is shared.
+7. **Is the starting list of types right?**
+   Answered: yes, the list in `account_types` as proposed (Cash, Investment, Property, Vehicle, Other asset, Mortgage, Loan, Line of credit, Credit card), with the Sub type column replaced by a tax treatment. Both lists can be edited in the app.
 
 ## Lesson
 

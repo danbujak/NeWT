@@ -5,7 +5,7 @@ Last updated: 19 Dec 2026.
 ## Next steps (in order)
 
 1. [x] **Tech stack.** Local-first: Rust core + SQLite, Tauri desktop app, SvelteKit UI, sync and LLM later. See [ARCHITECTURE.md](ARCHITECTURE.md).
-2. [ ] **Data model.** Design accounts, entries with parts, FX rates, annotations and the change log, with holdings in mind. Drafted as [spec 001](specs/001-data-model.md); waiting on its open questions.
+2. [x] **Data model.** Design accounts, entries with parts, FX rates, annotations and the change log, with holdings in mind. Specified in [spec 001](specs/001-data-model.md) (Ready). Built by the storage, calculations and import specs.
 3. [ ] **UI mockups.** Sketch the dashboard, the accounts list and the "update all" screen.
 4. [ ] **Lessons plan.** Decide the format of the lessons that accompany the build. Goals, options and topics are in [LEARNING.md](LEARNING.md).
 5. [x] **GitHub repository.** Created at [danbujak/NeWT](https://github.com/danbujak/NeWT) (private), with these docs in it.
