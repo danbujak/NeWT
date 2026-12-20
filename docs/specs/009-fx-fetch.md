@@ -14,7 +14,7 @@ Get the USD to CAD rate for a date from the Bank of Canada instead of typing it,
 - The requirement and its reasons: [REQUIREMENTS.md](../REQUIREMENTS.md) (Currency) and the 2026-12-20 entry in [DECISIONS.md](../DECISIONS.md) that moved fetching to a Must.
 - Stored rates: the `fx_rates` table in [spec 001](001-data-model.md) and [spec 004](004-core-storage.md). Its `source` column already allows `bank_of_canada`, and `Writer::save_fx_rate` edits the live rate for the same date and pair instead of adding a second one. No migration is needed.
 - How a rate is used: net worth on date D uses the latest rate dated on or before D ([spec 005](005-calculations.md)). So a rate stored under the day it was published is found for any later date until a newer one is stored.
-- The Bank of Canada publishes one indicative rate per business day, around 16:30 Eastern time, through its free Valet API ([how-to guide](https://www.bankofcanada.ca/valet-api/)). No key or sign-in is needed. The daily series used here, `FXUSDCAD`, starts on 3 January 2017. The older "noon rates" (2007 to April 2017) are a separate, discontinued group, `LEGACY_NOON_RATES` ([historical noon and closing rates](https://www.bankofcanada.ca/rates/exchange/legacy-noon-and-closing-rates/)).
+- The Bank of Canada publishes one indicative rate per business day, around 16:30 Eastern time, through its free Valet API ([how-to guide](https://www.bankofcanada.ca/valet-api/)). No key or sign-in is needed. The daily series used here, `FXUSDCAD`, starts on 3 January 2017. The older "noon rates" (2007 to April 2017) are a separate, discontinued group, `LEGACY_NOON_RATES`, whose US dollar series is `IEXE0101` ([historical noon and closing rates](https://www.bankofcanada.ca/rates/exchange/legacy-noon-and-closing-rates/)).
 
 ## Scope
 
@@ -54,12 +54,12 @@ with a 15 second time limit, using the `ureq` crate (a small blocking HTTP clien
 
 Asking for a window of 14 days that ends on the date covers weekends and the longest run of holidays, so the latest observation in it is the rate for that date. The core picks the observation with the latest date on or before the date asked for.
 
-A response looks like this (shape from the API; numbers made up):
+A response looks like this (shape checked against the live API in December 2026; numbers made up). An unknown series answers 404 with `{"message": "Series … not found.", "docs": "…"}`.
 
 ```json
 {
   "terms": { "url": "https://www.bankofcanada.ca/terms/" },
-  "seriesDetail": { "FXUSDCAD": { "label": "USD/CAD", "description": "US dollar to Canadian dollar daily exchange rate", "dimension": { "key": "d", "name": "date" } } },
+  "seriesDetail": { "FXUSDCAD": { "label": "USD/CAD", "description": "Daily average exchange rate of the US dollar in Canadian dollars.", "dimension": { "key": "d", "name": "Date" }, "dateFormat": "daily", "metadata": { "unit": "Canadian dollars per US dollar", "frequency": "Business daily" } } },
   "observations": [
     { "d": "2026-12-17", "FXUSDCAD": { "v": "1.3700" } },
     { "d": "2026-12-18", "FXUSDCAD": { "v": "1.3750" } }
