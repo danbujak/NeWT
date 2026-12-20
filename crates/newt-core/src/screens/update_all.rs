@@ -1,7 +1,7 @@
 //! Update all: the review list of balances (spec 010).
 //!
 //! Each row is checked as it is typed ([`check_update_row`]) and saved on its
-//! own ([`save_update_row`]); a row saved in this visit can be undone
+//! own ([`save_update_row`], or [`save_unchanged_row`] for Balance unchanged); a row saved in this visit can be undone
 //! ([`undo_update_row`]). Nothing is kept between calls: the screen holds what
 //! is typed. Everything shown (differences, errors, net worth, progress) is
 //! worked out here, so the UI does no arithmetic.
@@ -110,6 +110,8 @@ pub struct UpdateRow {
     pub last_on: Option<String>,
     /// Not updated since the last snapshot.
     pub stale: bool,
+    /// Balance unchanged can save this row: it is stale and has a latest entry.
+    pub offer_unchanged: bool,
     /// Ownership shows only when it starts at something other than 100%.
     pub show_ownership: bool,
     pub show_book_value: bool,
@@ -479,6 +481,7 @@ impl Context {
             last_balance,
             last_on: a.latest.as_ref().map(|e| e.date.to_string()),
             stale: self.stale(a),
+            offer_unchanged: self.stale(a) && a.latest.is_some(),
             show_ownership: a.start_ownership() != Decimal::ONE,
             show_book_value: a.show_book_value,
             start: a.start_input(),
@@ -779,15 +782,7 @@ pub fn save_update_row(
         let id = w.save_entry(&entry)?;
         Ok((id, previous))
     });
-    let (entry_id, previous) = result.map_err(|e| match e {
-        Error::Invalid { field, message }
-            if matches!(field, "parts" | "book_value" | "ownership") =>
-        {
-            ScreenError::field(field, message)
-        }
-        Error::Invalid { message, .. } => ScreenError::general(message),
-        other => other.into(),
-    })?;
+    let (entry_id, previous) = result.map_err(row_write_error)?;
     let (row, summary) = refreshed(db, date, &row.account_id, today, display_currency)?;
     Ok(RowSaved {
         row,
@@ -795,6 +790,62 @@ pub fn save_update_row(
         undo: RowUndo {
             entry_id: entry_id.to_string(),
             previous,
+        },
+    })
+}
+
+/// Maps a failed row write to what the screen shows.
+fn row_write_error(e: Error) -> ScreenError {
+    match e {
+        Error::Invalid { field, message }
+            if matches!(field, "parts" | "book_value" | "ownership") =>
+        {
+            ScreenError::field(field, message)
+        }
+        Error::Invalid { message, .. } => ScreenError::general(message),
+        other => other.into(),
+    }
+}
+
+/// Saves a copy of the account's latest entry dated `date` (Balance
+/// unchanged), for a stale account. No check-in, no notes, no rate.
+pub fn save_unchanged_row(
+    db: &mut Db,
+    date: &str,
+    account_id: &str,
+    today: NaiveDate,
+    display_currency: &str,
+) -> ScreenResult<RowSaved> {
+    let context = Context::load(db, date, today, display_currency)?;
+    let account = context.account(account_id)?;
+    let Some(latest) = &account.latest else {
+        return Err(ScreenError::general(
+            "nothing to carry forward: this account has no balance yet",
+        ));
+    };
+    if !context.stale(account) {
+        return Err(ScreenError::general(
+            "already updated since the last snapshot",
+        ));
+    }
+    let parts = latest
+        .parts
+        .iter()
+        .map(|p| EntryPart::new(p.kind, p.value))
+        .collect();
+    let mut entry = Entry::new(&account.account, context.date, parts);
+    entry.ownership = latest.ownership;
+    entry.book_value = latest.book_value;
+    let entry_id = db
+        .write(|w| w.save_entry(&entry))
+        .map_err(row_write_error)?;
+    let (row, summary) = refreshed(db, date, account_id, today, display_currency)?;
+    Ok(RowSaved {
+        row,
+        summary,
+        undo: RowUndo {
+            entry_id: entry_id.to_string(),
+            previous: None,
         },
     })
 }

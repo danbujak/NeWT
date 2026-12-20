@@ -42,6 +42,8 @@ export const commands = {
 	checkUpdateRow: (date: string, row: RowInput, rate: RateBox, displayCurrency: string, options?: InvokeOptions) => __TAURI_INVOKE<RowCheck>("check_update_row", { date, row, rate, displayCurrency }, options),
 	/** Saves one row as an entry dated `date`. */
 	saveUpdateRow: (date: string, row: RowInput, rate: RateBox, displayCurrency: string, options?: InvokeOptions) => __TAURI_INVOKE<RowSaved>("save_update_row", { date, row, rate, displayCurrency }, options),
+	/** Saves a copy of the account's latest entry dated `date` (Balance unchanged). */
+	saveUnchangedRow: (date: string, accountId: string, displayCurrency: string, options?: InvokeOptions) => __TAURI_INVOKE<RowSaved>("save_unchanged_row", { date, accountId, displayCurrency }, options),
 	/** Puts back a row saved in this visit. */
 	undoUpdateRow: (date: string, undo: RowUndo, displayCurrency: string, options?: InvokeOptions) => __TAURI_INVOKE<RowUndone>("undo_update_row", { date, undo, displayCurrency }, options),
 	/** The rate box for `date`, with its tag. */
@@ -504,6 +506,8 @@ export type UpdateRow = {
 	last_on?: string | null,
 	/**  Not updated since the last snapshot. */
 	stale: boolean,
+	/**  Balance unchanged can save this row: it is stale and has a latest entry. */
+	offer_unchanged: boolean,
 	/**  Ownership shows only when it starts at something other than 100%. */
 	show_ownership: boolean,
 	show_book_value: boolean,

@@ -8,6 +8,7 @@ import {
 	choices,
 	fakeCore,
 	rowCheck,
+	snapshotCheck,
 	updateAllScreen,
 	updateSummary,
 	type Call
@@ -308,6 +309,108 @@ test('changing the date with nothing unsaved reloads at once', async () => {
 		expect(calls.filter((c) => c.cmd === 'update_all_screen')).toHaveLength(2)
 	);
 	expect(screen.queryByText(/Values not yet saved/)).toBeNull();
+});
+
+const unchangedButton = (group: HTMLElement) =>
+	within(group).queryByRole('button', { name: 'Balance unchanged' });
+
+test('Balance unchanged shows on an offered row only', async () => {
+	setup();
+	render(UpdateAll);
+	const chequing = await screen.findByRole('group', { name: 'Chequing' });
+	const house = screen.getByRole('group', { name: '12 Main St.' });
+	expect(unchangedButton(chequing)).toBeInTheDocument();
+	expect(unchangedButton(house)).toBeNull();
+});
+
+test('Balance unchanged hides while a typed value is changed or being checked, and returns when it reads as unchanged', async () => {
+	let answer: RowCheck | Promise<RowCheck> = changedRow;
+	setup({ check_update_row: () => answer });
+	render(UpdateAll);
+	const chequing = await screen.findByRole('group', { name: 'Chequing' });
+	const field = within(chequing).getByLabelText('Cash CAD');
+
+	// A check that hasn't answered yet: hidden.
+	let release: (c: RowCheck) => void = () => {};
+	answer = new Promise<RowCheck>((resolve) => (release = resolve));
+	await fireEvent.input(field, { target: { value: '1,250' } });
+	expect(unchangedButton(chequing)).toBeNull();
+	release(changedRow);
+	await vi.waitFor(() => expect(within(chequing).getByText('+250.00 CAD')).toBeInTheDocument());
+	expect(unchangedButton(chequing)).toBeNull();
+
+	answer = rowCheck();
+	await fireEvent.input(field, { target: { value: '1000' } });
+	await vi.waitFor(() => expect(unchangedButton(chequing)).toBeInTheDocument());
+});
+
+test('Balance unchanged sends the date and account, shows Saved and Undo, and Undo removes it', async () => {
+	const calls = setup({
+		save_unchanged_row: saved(),
+		undo_update_row: { row: chequingRow, summary: updateSummary }
+	});
+	render(UpdateAll);
+	const chequing = await screen.findByRole('group', { name: 'Chequing' });
+	await fireEvent.click(unchangedButton(chequing)!);
+
+	await vi.waitFor(() => expect(chequing).toHaveTextContent('Saved'));
+	expect(lastArgs(calls, 'save_unchanged_row')).toEqual({
+		date: '2026-12-20',
+		accountId: 'acc-chequing',
+		displayCurrency: 'CAD'
+	});
+	expect(calls.some((c) => c.cmd === 'save_update_row')).toBe(false);
+	expect(screen.getByTestId('progress')).toHaveTextContent('1 of 2 accounts updated');
+	expect(unchangedButton(chequing)).toBeNull();
+
+	await fireEvent.click(within(chequing).getByRole('button', { name: 'Undo' }));
+	await vi.waitFor(() => expect(chequing).not.toHaveTextContent('Saved'));
+	expect(lastArgs(calls, 'undo_update_row').undo).toEqual({ entry_id: 'ent-1', previous: null });
+	expect(unchangedButton(chequing)).toBeInTheDocument();
+});
+
+test('a Balance unchanged the core refuses shows its message and the row stays editable', async () => {
+	setup({
+		save_unchanged_row: () => {
+			throw { field: null, message: 'already updated since the last snapshot' };
+		}
+	});
+	render(UpdateAll);
+	const chequing = await screen.findByRole('group', { name: 'Chequing' });
+	await fireEvent.click(unchangedButton(chequing)!);
+	await vi.waitFor(() =>
+		expect(within(chequing).getByText('already updated since the last snapshot')).toBeInTheDocument()
+	);
+	expect(chequing).not.toHaveTextContent('Saved');
+	expect(within(chequing).getByLabelText('Cash CAD')).toBeEnabled();
+});
+
+test('after Record snapshot the button follows the fresh offer_unchanged', async () => {
+	let loaded = 0;
+	const fresh = structuredClone(updateAllScreen);
+	fresh.sections[0].accounts[0].offer_unchanged = false;
+	fresh.sections[1].accounts[0].offer_unchanged = true;
+	setup({
+		update_all_screen: () => (loaded++ === 0 ? updateAllScreen : fresh),
+		snapshot_check: snapshotCheck(),
+		record_snapshot: {
+			checkin_id: 'chk-1',
+			date: '2026-12-20',
+			created: true,
+			net_worth: amount('301,000.00')
+		}
+	});
+	render(UpdateAll);
+	const chequing = await screen.findByRole('group', { name: 'Chequing' });
+	const house = screen.getByRole('group', { name: '12 Main St.' });
+	expect(unchangedButton(chequing)).toBeInTheDocument();
+	expect(unchangedButton(house)).toBeNull();
+
+	await fireEvent.click(screen.getByRole('button', { name: 'Record snapshot' }));
+	const panel = await screen.findByRole('group', { name: 'Record snapshot' });
+	await fireEvent.click(await within(panel).findByRole('button', { name: 'Record snapshot' }));
+	await vi.waitFor(() => expect(unchangedButton(house)).toBeInTheDocument());
+	expect(unchangedButton(chequing)).toBeNull();
 });
 
 test('Record snapshot sits in the bottom bar', async () => {

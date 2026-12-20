@@ -190,6 +190,19 @@ fn save_update_row(
     })
 }
 
+/// Saves a copy of the account's latest entry dated `date` (Balance unchanged).
+#[tauri::command]
+fn save_unchanged_row(
+    db: State<'_, Database>,
+    date: String,
+    account_id: String,
+    display_currency: String,
+) -> Result<RowSaved, ScreenError> {
+    db.with(|db| {
+        screens::save_unchanged_row(db, &date, &account_id, screens::today(), &display_currency)
+    })
+}
+
 /// Puts back a row saved in this visit.
 #[tauri::command]
 fn undo_update_row(
@@ -280,6 +293,7 @@ fn specta_builder() -> Builder<tauri::Wry> {
             update_all_screen,
             check_update_row,
             save_update_row,
+            save_unchanged_row,
             undo_update_row,
             rate_view,
             fetch_update_rate,
