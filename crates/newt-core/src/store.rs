@@ -1,0 +1,1171 @@
+//! Create, read, update and delete for every record, with the rules from
+//! spec 001 ("Rules the core enforces") and spec 004.
+//!
+//! Writes are methods on [`Writer`] (get one from [`Db::write`]); each checks
+//! its rules before writing and fails without writing anything if one is
+//! broken. Reads are methods of the [`Queries`] trait, which both [`Db`] and
+//! [`Writer`] implement, so a write can read its own transaction's rows.
+
+use std::collections::{HashMap, HashSet};
+use std::str::FromStr;
+
+use chrono::NaiveDate;
+use rusqlite::types::Value;
+use rusqlite::{Connection, OptionalExtension, Params};
+use rust_decimal::Decimal;
+
+use crate::db::{Columns, Db, Val, Writer};
+use crate::error::{Error, Result};
+use crate::ids::*;
+use crate::model::*;
+use crate::money::{Currency, Money, Ownership};
+
+// ---------------------------------------------------------------------------
+// Columns of each record (everything but `id` and `deleted_at`).
+
+fn account_type_columns(t: &AccountType) -> Columns {
+    vec![
+        ("name", Val::text(&t.name)),
+        ("category", Val::text(t.category)),
+        ("default_part_kind", Val::text(t.default_part_kind)),
+        ("sort_order", Val::Int(t.sort_order)),
+    ]
+}
+
+fn tax_treatment_columns(t: &TaxTreatment) -> Columns {
+    vec![
+        ("name", Val::text(&t.name)),
+        ("tax_class", Val::text(t.tax_class)),
+        ("sort_order", Val::Int(t.sort_order)),
+    ]
+}
+
+fn group_columns(g: &AccountGroup) -> Columns {
+    vec![
+        ("name", Val::text(&g.name)),
+        ("notes", Val::opt(g.notes.as_ref())),
+    ]
+}
+
+fn account_columns(a: &Account) -> Columns {
+    vec![
+        ("name", Val::text(&a.name)),
+        ("institution", Val::opt(a.institution.as_ref())),
+        ("type_id", Val::text(a.type_id)),
+        ("tax_treatment_id", Val::opt(a.tax_treatment_id)),
+        ("group_id", Val::opt(a.group_id)),
+        ("currency", Val::text(a.currency)),
+        ("default_ownership", Val::text(a.default_ownership)),
+        ("credit_limit", Val::opt(a.credit_limit)),
+        ("number_hint", Val::opt(a.number_hint.as_ref())),
+        ("opened_on", Val::opt(a.opened_on)),
+        ("closed_on", Val::opt(a.closed_on)),
+        ("notes", Val::opt(a.notes.as_ref())),
+        ("sort_order", Val::Int(a.sort_order)),
+    ]
+}
+
+fn checkin_columns(c: &Checkin) -> Columns {
+    vec![
+        ("date", Val::text(c.date)),
+        ("notes", Val::opt(c.notes.as_ref())),
+    ]
+}
+
+fn entry_columns(e: &Entry) -> Columns {
+    vec![
+        ("account_id", Val::text(e.account_id)),
+        ("date", Val::text(e.date)),
+        ("checkin_id", Val::opt(e.checkin_id)),
+        ("ownership", Val::text(e.ownership)),
+        ("book_value", Val::opt(e.book_value)),
+        ("notes", Val::opt(e.notes.as_ref())),
+    ]
+}
+
+fn part_columns(entry_id: EntryId, p: &EntryPart) -> Columns {
+    vec![
+        ("entry_id", Val::text(entry_id)),
+        ("kind", Val::text(p.kind)),
+        ("currency", Val::text(p.value.currency)),
+        ("amount", Val::text(p.value.amount)),
+    ]
+}
+
+fn fx_columns(r: &FxRate) -> Columns {
+    vec![
+        ("date", Val::text(r.date)),
+        ("from_currency", Val::text(r.from)),
+        ("to_currency", Val::text(r.to)),
+        ("rate", Val::text(r.rate)),
+        ("source", Val::text(r.source)),
+    ]
+}
+
+fn annotation_columns(a: &Annotation) -> Columns {
+    vec![
+        ("date", Val::text(a.date)),
+        ("account_id", Val::opt(a.account_id)),
+        ("text", Val::text(&a.text)),
+    ]
+}
+
+// ---------------------------------------------------------------------------
+// Small checks shared by several writes.
+
+fn required_name(field: &'static str, name: &str) -> Result<()> {
+    if name.trim().is_empty() {
+        Err(Error::invalid(field, "must not be empty"))
+    } else {
+        Ok(())
+    }
+}
+
+fn check_number_hint(hint: &Option<String>) -> Result<()> {
+    match hint {
+        Some(h) if h.is_empty() || h.len() > 4 || !h.chars().all(|c| c.is_ascii_digit()) => {
+            Err(Error::invalid(
+                "number_hint",
+                "keep only the last 4 digits of an account number (1 to 4 digits)",
+            ))
+        }
+        _ => Ok(()),
+    }
+}
+
+fn check_parts(parts: &[EntryPart]) -> Result<()> {
+    if parts.is_empty() {
+        return Err(Error::invalid("parts", "an entry needs at least one part"));
+    }
+    let mut seen = HashSet::new();
+    for part in parts {
+        if !seen.insert((part.kind, part.value.currency)) {
+            return Err(Error::invalid(
+                "parts",
+                format!(
+                    "two parts are both {} in {}: combine them into one",
+                    part.kind, part.value.currency
+                ),
+            ));
+        }
+    }
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------
+// Writes.
+
+impl Writer<'_> {
+    // --- account types -----------------------------------------------------
+
+    pub fn create_account_type(&mut self, t: &AccountType) -> Result<AccountTypeId> {
+        required_name("name", &t.name)?;
+        self.unique_name("account_types", &t.name, None)?;
+        self.insert_row(
+            "account_types",
+            "id",
+            &t.id.to_string(),
+            account_type_columns(t),
+        )?;
+        Ok(t.id)
+    }
+
+    pub fn update_account_type(&mut self, t: &AccountType) -> Result<()> {
+        let old = self.account_type(t.id)?;
+        required_name("name", &t.name)?;
+        self.unique_name("account_types", &t.name, Some(&t.id.to_string()))?;
+        if t.category == Category::Asset && old.category == Category::Liability {
+            let with_limit: i64 = self.conn().query_row(
+                "SELECT COUNT(*) FROM accounts WHERE type_id = ?1 AND credit_limit IS NOT NULL AND deleted_at IS NULL",
+                [t.id.to_string()],
+                |row| row.get(0),
+            )?;
+            if with_limit > 0 {
+                return Err(Error::invalid(
+                    "category",
+                    "accounts of this type have a credit limit, which only liabilities can have",
+                ));
+            }
+        }
+        self.update_row(
+            "account_types",
+            "id",
+            &t.id.to_string(),
+            &account_type_columns(&old),
+            &account_type_columns(t),
+        )?;
+        Ok(())
+    }
+
+    pub fn delete_account_type(&mut self, id: AccountTypeId) -> Result<()> {
+        self.account_type(id)?;
+        self.not_in_use("accounts", "type_id", &id.to_string(), "account type")?;
+        self.soft_delete_row("account_types", &id.to_string())
+    }
+
+    // --- tax treatments ----------------------------------------------------
+
+    pub fn create_tax_treatment(&mut self, t: &TaxTreatment) -> Result<TaxTreatmentId> {
+        required_name("name", &t.name)?;
+        self.unique_name("tax_treatments", &t.name, None)?;
+        self.insert_row(
+            "tax_treatments",
+            "id",
+            &t.id.to_string(),
+            tax_treatment_columns(t),
+        )?;
+        Ok(t.id)
+    }
+
+    pub fn update_tax_treatment(&mut self, t: &TaxTreatment) -> Result<()> {
+        let old = self.tax_treatment(t.id)?;
+        required_name("name", &t.name)?;
+        self.unique_name("tax_treatments", &t.name, Some(&t.id.to_string()))?;
+        self.update_row(
+            "tax_treatments",
+            "id",
+            &t.id.to_string(),
+            &tax_treatment_columns(&old),
+            &tax_treatment_columns(t),
+        )?;
+        Ok(())
+    }
+
+    pub fn delete_tax_treatment(&mut self, id: TaxTreatmentId) -> Result<()> {
+        self.tax_treatment(id)?;
+        self.not_in_use(
+            "accounts",
+            "tax_treatment_id",
+            &id.to_string(),
+            "tax treatment",
+        )?;
+        self.soft_delete_row("tax_treatments", &id.to_string())
+    }
+
+    // --- groups ------------------------------------------------------------
+
+    pub fn create_group(&mut self, g: &AccountGroup) -> Result<AccountGroupId> {
+        required_name("name", &g.name)?;
+        self.insert_row("account_groups", "id", &g.id.to_string(), group_columns(g))?;
+        Ok(g.id)
+    }
+
+    pub fn update_group(&mut self, g: &AccountGroup) -> Result<()> {
+        let old = self.group(g.id)?;
+        required_name("name", &g.name)?;
+        self.update_row(
+            "account_groups",
+            "id",
+            &g.id.to_string(),
+            &group_columns(&old),
+            &group_columns(g),
+        )?;
+        Ok(())
+    }
+
+    pub fn delete_group(&mut self, id: AccountGroupId) -> Result<()> {
+        self.group(id)?;
+        self.not_in_use("accounts", "group_id", &id.to_string(), "group")?;
+        self.soft_delete_row("account_groups", &id.to_string())
+    }
+
+    // --- accounts ----------------------------------------------------------
+
+    pub fn create_account(&mut self, a: &Account) -> Result<AccountId> {
+        self.check_account(a)?;
+        self.insert_row("accounts", "id", &a.id.to_string(), account_columns(a))?;
+        Ok(a.id)
+    }
+
+    /// Saves changes to an account. Closing an account is an update that sets
+    /// `closed_on`; it is rejected while the account has entries dated on or
+    /// after that day.
+    pub fn update_account(&mut self, a: &Account) -> Result<()> {
+        let old = self.account(a.id)?;
+        self.check_account(a)?;
+        if let Some(closed) = a.closed_on {
+            let later: i64 = self.conn().query_row(
+                "SELECT COUNT(*) FROM entries WHERE account_id = ?1 AND date >= ?2 AND deleted_at IS NULL",
+                [a.id.to_string(), closed.to_string()],
+                |row| row.get(0),
+            )?;
+            if later > 0 {
+                return Err(Error::invalid(
+                    "closed_on",
+                    "the account has entries on or after this date: delete them or close it later",
+                ));
+            }
+        }
+        self.update_row(
+            "accounts",
+            "id",
+            &a.id.to_string(),
+            &account_columns(&old),
+            &account_columns(a),
+        )?;
+        Ok(())
+    }
+
+    /// Deletes an account entered by mistake, with its entries and
+    /// annotations. To retire a real account, close it instead.
+    pub fn delete_account(&mut self, id: AccountId) -> Result<()> {
+        self.account(id)?;
+        for entry in self.entries_for_account(id)? {
+            self.delete_entry(entry.id)?;
+        }
+        for note in self.annotations()? {
+            if note.account_id == Some(id) {
+                self.soft_delete_row("annotations", &note.id.to_string())?;
+            }
+        }
+        self.soft_delete_row("accounts", &id.to_string())
+    }
+
+    fn check_account(&self, a: &Account) -> Result<()> {
+        required_name("name", &a.name)?;
+        let account_type = self
+            .account_type(a.type_id)
+            .map_err(|_| Error::invalid("type_id", "the account type doesn't exist"))?;
+        if let Some(t) = a.tax_treatment_id {
+            self.tax_treatment(t).map_err(|_| {
+                Error::invalid("tax_treatment_id", "the tax treatment doesn't exist")
+            })?;
+        }
+        if let Some(g) = a.group_id {
+            self.group(g)
+                .map_err(|_| Error::invalid("group_id", "the group doesn't exist"))?;
+        }
+        if a.credit_limit.is_some() && account_type.category != Category::Liability {
+            return Err(Error::invalid(
+                "credit_limit",
+                "only liability accounts can have a credit limit",
+            ));
+        }
+        check_number_hint(&a.number_hint)?;
+        if let (Some(opened), Some(closed)) = (a.opened_on, a.closed_on)
+            && closed < opened
+        {
+            return Err(Error::invalid(
+                "closed_on",
+                "an account can't close before it opened",
+            ));
+        }
+        Ok(())
+    }
+
+    // --- check-ins ---------------------------------------------------------
+
+    pub fn create_checkin(&mut self, c: &Checkin) -> Result<CheckinId> {
+        self.insert_row("checkins", "id", &c.id.to_string(), checkin_columns(c))?;
+        Ok(c.id)
+    }
+
+    pub fn update_checkin(&mut self, c: &Checkin) -> Result<()> {
+        let old = self.checkin(c.id)?;
+        self.update_row(
+            "checkins",
+            "id",
+            &c.id.to_string(),
+            &checkin_columns(&old),
+            &checkin_columns(c),
+        )?;
+        Ok(())
+    }
+
+    /// Deletes a check-in that no live entry belongs to.
+    pub fn delete_checkin(&mut self, id: CheckinId) -> Result<()> {
+        self.checkin(id)?;
+        self.not_in_use("entries", "checkin_id", &id.to_string(), "check-in")?;
+        self.soft_delete_row("checkins", &id.to_string())
+    }
+
+    // --- entries -----------------------------------------------------------
+
+    /// Saves an entry and its parts, and returns the ID it was saved under.
+    ///
+    /// - If `e.id` is a live entry, that entry is updated (its date may move,
+    ///   unless another live entry already has that account and date).
+    /// - Otherwise, if the account already has a live entry on `e.date`, that
+    ///   entry is updated: saving a second entry for the same day is an edit
+    ///   of the first, and the first entry's ID is returned.
+    /// - Otherwise a new entry is inserted with `e.id`.
+    ///
+    /// Parts are matched to the stored ones by kind and currency: a match
+    /// keeps its ID and has its amount updated, a new kind and currency is
+    /// inserted, and a stored part that is missing from `e.parts` is deleted.
+    pub fn save_entry(&mut self, e: &Entry) -> Result<EntryId> {
+        let account = self
+            .account(e.account_id)
+            .map_err(|_| Error::invalid("account_id", "the account doesn't exist"))?;
+        if let Some(closed) = account.closed_on
+            && e.date >= closed
+        {
+            return Err(Error::invalid(
+                "date",
+                format!(
+                    "the account closed on {closed}, so it can't have an entry on or after that day"
+                ),
+            ));
+        }
+        if let Some(c) = e.checkin_id {
+            self.checkin(c)
+                .map_err(|_| Error::invalid("checkin_id", "the check-in doesn't exist"))?;
+        }
+        if e.book_value.is_some() && self.account_type(account.type_id)?.category != Category::Asset
+        {
+            return Err(Error::invalid(
+                "book_value",
+                "only asset accounts can have a book value",
+            ));
+        }
+        check_parts(&e.parts)?;
+
+        let same_day = self.entry_on(e.account_id, e.date)?;
+        let existing = match self.entry(e.id) {
+            Ok(found) => {
+                if let Some(other) = &same_day
+                    && other.id != found.id
+                {
+                    return Err(Error::invalid(
+                        "date",
+                        format!("the account already has an entry on {}", e.date),
+                    ));
+                }
+                Some(found)
+            }
+            Err(Error::NotFound { .. }) => same_day,
+            Err(other) => return Err(other),
+        };
+
+        match existing {
+            None => {
+                self.insert_row("entries", "id", &e.id.to_string(), entry_columns(e))?;
+                for part in &e.parts {
+                    self.insert_row(
+                        "entry_parts",
+                        "id",
+                        &part.id.to_string(),
+                        part_columns(e.id, part),
+                    )?;
+                }
+                Ok(e.id)
+            }
+            Some(old) => {
+                let id = old.id;
+                let mut new = e.clone();
+                new.id = id;
+                self.update_row(
+                    "entries",
+                    "id",
+                    &id.to_string(),
+                    &entry_columns(&old),
+                    &entry_columns(&new),
+                )?;
+                let mut stored: HashMap<(PartKind, Currency), EntryPart> = old
+                    .parts
+                    .into_iter()
+                    .map(|p| ((p.kind, p.value.currency), p))
+                    .collect();
+                for part in &e.parts {
+                    match stored.remove(&(part.kind, part.value.currency)) {
+                        Some(old_part) => {
+                            self.update_row(
+                                "entry_parts",
+                                "id",
+                                &old_part.id.to_string(),
+                                &part_columns(id, &old_part),
+                                &part_columns(id, part),
+                            )?;
+                        }
+                        None => {
+                            self.insert_row(
+                                "entry_parts",
+                                "id",
+                                &part.id.to_string(),
+                                part_columns(id, part),
+                            )?;
+                        }
+                    }
+                }
+                let mut leftover: Vec<EntryPart> = stored.into_values().collect();
+                leftover.sort_by_key(|p| p.id);
+                for gone in leftover {
+                    self.soft_delete_row("entry_parts", &gone.id.to_string())?;
+                }
+                Ok(id)
+            }
+        }
+    }
+
+    /// Deletes an entry and its parts.
+    pub fn delete_entry(&mut self, id: EntryId) -> Result<()> {
+        let entry = self.entry(id)?;
+        for part in &entry.parts {
+            self.soft_delete_row("entry_parts", &part.id.to_string())?;
+        }
+        self.soft_delete_row("entries", &id.to_string())
+    }
+
+    // --- FX rates ----------------------------------------------------------
+
+    /// Saves an FX rate and returns the ID it was saved under. A live rate for
+    /// the same date and pair is edited rather than duplicated, keeping its ID.
+    pub fn save_fx_rate(&mut self, r: &FxRate) -> Result<FxRateId> {
+        if r.rate <= Decimal::ZERO {
+            return Err(Error::invalid("rate", "an FX rate must be more than 0"));
+        }
+        if r.from == r.to {
+            return Err(Error::invalid(
+                "to_currency",
+                "an FX rate converts between two different currencies",
+            ));
+        }
+        let existing = self.fx_rate_on(r.date, r.from, r.to)?;
+        match existing {
+            None => {
+                self.insert_row("fx_rates", "id", &r.id.to_string(), fx_columns(r))?;
+                Ok(r.id)
+            }
+            Some(old) => {
+                let mut new = r.clone();
+                new.id = old.id;
+                self.update_row(
+                    "fx_rates",
+                    "id",
+                    &old.id.to_string(),
+                    &fx_columns(&old),
+                    &fx_columns(&new),
+                )?;
+                Ok(old.id)
+            }
+        }
+    }
+
+    pub fn delete_fx_rate(&mut self, id: FxRateId) -> Result<()> {
+        self.soft_delete_row("fx_rates", &id.to_string())
+    }
+
+    // --- annotations -------------------------------------------------------
+
+    pub fn create_annotation(&mut self, a: &Annotation) -> Result<AnnotationId> {
+        self.check_annotation(a)?;
+        self.insert_row(
+            "annotations",
+            "id",
+            &a.id.to_string(),
+            annotation_columns(a),
+        )?;
+        Ok(a.id)
+    }
+
+    pub fn update_annotation(&mut self, a: &Annotation) -> Result<()> {
+        let old = self
+            .annotations()?
+            .into_iter()
+            .find(|n| n.id == a.id)
+            .ok_or_else(|| Error::not_found("annotations", a.id))?;
+        self.check_annotation(a)?;
+        self.update_row(
+            "annotations",
+            "id",
+            &a.id.to_string(),
+            &annotation_columns(&old),
+            &annotation_columns(a),
+        )?;
+        Ok(())
+    }
+
+    pub fn delete_annotation(&mut self, id: AnnotationId) -> Result<()> {
+        self.soft_delete_row("annotations", &id.to_string())
+    }
+
+    fn check_annotation(&self, a: &Annotation) -> Result<()> {
+        required_name("text", &a.text)?;
+        if let Some(account) = a.account_id {
+            self.account(account)
+                .map_err(|_| Error::invalid("account_id", "the account doesn't exist"))?;
+        }
+        Ok(())
+    }
+
+    // --- settings ----------------------------------------------------------
+
+    /// Sets a synced setting, such as `display_currency`. Logged like any write.
+    pub fn set_setting(&mut self, key: &str, value: &str) -> Result<()> {
+        required_name("key", key)?;
+        let new = vec![("value", Val::text(value))];
+        match self.setting(key)? {
+            None => self.insert_row("settings", "key", key, new),
+            Some(old) => self
+                .update_row(
+                    "settings",
+                    "key",
+                    key,
+                    &vec![("value", Val::text(old))],
+                    &new,
+                )
+                .map(|_| ()),
+        }
+    }
+
+    /// Sets a value that belongs to this device only. Not logged and never synced.
+    pub fn set_local_setting(&mut self, key: &str, value: &str) -> Result<()> {
+        required_name("key", key)?;
+        self.conn().execute(
+            "INSERT INTO local_settings (key, value) VALUES (?1, ?2)
+             ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+            [key, value],
+        )?;
+        Ok(())
+    }
+
+    /// Removes a device-only value, for example the `checkin_draft` once the
+    /// check-in is saved. Not logged.
+    pub fn delete_local_setting(&mut self, key: &str) -> Result<()> {
+        if key == "device_id" {
+            return Err(Error::invalid("key", "the device ID can't be removed"));
+        }
+        self.conn()
+            .execute("DELETE FROM local_settings WHERE key = ?1", [key])?;
+        Ok(())
+    }
+
+    // --- helpers -----------------------------------------------------------
+
+    fn unique_name(&self, table: &'static str, name: &str, except_id: Option<&str>) -> Result<()> {
+        let clash: Option<String> = self
+            .conn()
+            .query_row(
+                &format!("SELECT id FROM {table} WHERE name = ?1 AND deleted_at IS NULL"),
+                [name],
+                |row| row.get(0),
+            )
+            .optional()?;
+        match clash {
+            Some(id) if Some(id.as_str()) != except_id => Err(Error::invalid(
+                "name",
+                format!("\"{name}\" is already in the list"),
+            )),
+            _ => Ok(()),
+        }
+    }
+
+    fn not_in_use(
+        &self,
+        table: &'static str,
+        column: &'static str,
+        id: &str,
+        what: &'static str,
+    ) -> Result<()> {
+        let users: i64 = self.conn().query_row(
+            &format!("SELECT COUNT(*) FROM {table} WHERE {column} = ?1 AND deleted_at IS NULL"),
+            [id],
+            |row| row.get(0),
+        )?;
+        if users > 0 {
+            Err(Error::invalid(
+                "id",
+                format!("this {what} is still used by {users} {table}"),
+            ))
+        } else {
+            Ok(())
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Reads.
+
+/// Reading records. Implemented by [`Db`] and by [`Writer`]. Only live rows
+/// (not soft deleted) are returned; asking for a deleted or unknown ID gives
+/// [`Error::NotFound`].
+pub trait Queries {
+    #[doc(hidden)]
+    fn connection(&self) -> &Connection;
+
+    fn account_types(&self) -> Result<Vec<AccountType>> {
+        rows(
+            self.connection(),
+            "SELECT id, name, category, default_part_kind, sort_order FROM account_types
+             WHERE deleted_at IS NULL ORDER BY sort_order, name",
+            [],
+        )?
+        .iter()
+        .map(read_account_type)
+        .collect()
+    }
+
+    fn account_type(&self, id: AccountTypeId) -> Result<AccountType> {
+        one(
+            rows(
+                self.connection(),
+                "SELECT id, name, category, default_part_kind, sort_order FROM account_types
+                 WHERE id = ?1 AND deleted_at IS NULL",
+                [id.to_string()],
+            )?,
+            "account_types",
+            id,
+            read_account_type,
+        )
+    }
+
+    fn tax_treatments(&self) -> Result<Vec<TaxTreatment>> {
+        rows(
+            self.connection(),
+            "SELECT id, name, tax_class, sort_order FROM tax_treatments
+             WHERE deleted_at IS NULL ORDER BY sort_order, name",
+            [],
+        )?
+        .iter()
+        .map(read_tax_treatment)
+        .collect()
+    }
+
+    fn tax_treatment(&self, id: TaxTreatmentId) -> Result<TaxTreatment> {
+        one(
+            rows(
+                self.connection(),
+                "SELECT id, name, tax_class, sort_order FROM tax_treatments
+                 WHERE id = ?1 AND deleted_at IS NULL",
+                [id.to_string()],
+            )?,
+            "tax_treatments",
+            id,
+            read_tax_treatment,
+        )
+    }
+
+    fn groups(&self) -> Result<Vec<AccountGroup>> {
+        rows(
+            self.connection(),
+            "SELECT id, name, notes FROM account_groups WHERE deleted_at IS NULL ORDER BY name",
+            [],
+        )?
+        .iter()
+        .map(read_group)
+        .collect()
+    }
+
+    fn group(&self, id: AccountGroupId) -> Result<AccountGroup> {
+        one(
+            rows(
+                self.connection(),
+                "SELECT id, name, notes FROM account_groups WHERE id = ?1 AND deleted_at IS NULL",
+                [id.to_string()],
+            )?,
+            "account_groups",
+            id,
+            read_group,
+        )
+    }
+
+    /// Every live account, open or closed.
+    fn accounts(&self) -> Result<Vec<Account>> {
+        rows(
+            self.connection(),
+            &format!("SELECT {ACCOUNT_COLUMNS} FROM accounts WHERE deleted_at IS NULL ORDER BY sort_order, name"),
+            [],
+        )?
+        .iter()
+        .map(read_account)
+        .collect()
+    }
+
+    fn account(&self, id: AccountId) -> Result<Account> {
+        one(
+            rows(
+                self.connection(),
+                &format!(
+                    "SELECT {ACCOUNT_COLUMNS} FROM accounts WHERE id = ?1 AND deleted_at IS NULL"
+                ),
+                [id.to_string()],
+            )?,
+            "accounts",
+            id,
+            read_account,
+        )
+    }
+
+    /// Every live check-in, oldest first.
+    fn checkins(&self) -> Result<Vec<Checkin>> {
+        rows(
+            self.connection(),
+            "SELECT id, date, notes FROM checkins WHERE deleted_at IS NULL ORDER BY date, id",
+            [],
+        )?
+        .iter()
+        .map(read_checkin)
+        .collect()
+    }
+
+    fn checkin(&self, id: CheckinId) -> Result<Checkin> {
+        one(
+            rows(
+                self.connection(),
+                "SELECT id, date, notes FROM checkins WHERE id = ?1 AND deleted_at IS NULL",
+                [id.to_string()],
+            )?,
+            "checkins",
+            id,
+            read_checkin,
+        )
+    }
+
+    /// Every live entry with its parts, ordered by date, then account.
+    fn entries(&self) -> Result<Vec<Entry>> {
+        load_entries(self.connection(), "", [])
+    }
+
+    /// One account's live entries, oldest first.
+    fn entries_for_account(&self, account: AccountId) -> Result<Vec<Entry>> {
+        load_entries(
+            self.connection(),
+            "AND e.account_id = ?1",
+            [account.to_string()],
+        )
+    }
+
+    /// The live entries saved by one check-in.
+    fn entries_for_checkin(&self, checkin: CheckinId) -> Result<Vec<Entry>> {
+        load_entries(
+            self.connection(),
+            "AND e.checkin_id = ?1",
+            [checkin.to_string()],
+        )
+    }
+
+    fn entry(&self, id: EntryId) -> Result<Entry> {
+        load_entries(self.connection(), "AND e.id = ?1", [id.to_string()])?
+            .pop()
+            .ok_or_else(|| Error::not_found("entries", id))
+    }
+
+    /// The account's live entry on exactly `date`, if there is one.
+    fn entry_on(&self, account: AccountId, date: NaiveDate) -> Result<Option<Entry>> {
+        Ok(load_entries(
+            self.connection(),
+            "AND e.account_id = ?1 AND e.date = ?2",
+            [account.to_string(), date.to_string()],
+        )?
+        .pop())
+    }
+
+    /// Every live FX rate, oldest first.
+    fn fx_rates(&self) -> Result<Vec<FxRate>> {
+        rows(
+            self.connection(),
+            "SELECT id, date, from_currency, to_currency, rate, source FROM fx_rates
+             WHERE deleted_at IS NULL ORDER BY date, from_currency, to_currency",
+            [],
+        )?
+        .iter()
+        .map(read_fx)
+        .collect()
+    }
+
+    /// The live rate stored for exactly this date and pair, if any.
+    fn fx_rate_on(&self, date: NaiveDate, from: Currency, to: Currency) -> Result<Option<FxRate>> {
+        rows(
+            self.connection(),
+            "SELECT id, date, from_currency, to_currency, rate, source FROM fx_rates
+             WHERE date = ?1 AND from_currency = ?2 AND to_currency = ?3 AND deleted_at IS NULL",
+            [date.to_string(), from.to_string(), to.to_string()],
+        )?
+        .first()
+        .map(read_fx)
+        .transpose()
+    }
+
+    /// Every live annotation, oldest first.
+    fn annotations(&self) -> Result<Vec<Annotation>> {
+        rows(
+            self.connection(),
+            "SELECT id, date, account_id, text FROM annotations
+             WHERE deleted_at IS NULL ORDER BY date, id",
+            [],
+        )?
+        .iter()
+        .map(|r| {
+            Ok(Annotation {
+                id: r.parse(0)?,
+                date: r.parse(1)?,
+                account_id: r.parse_opt(2)?,
+                text: r.text(3)?,
+            })
+        })
+        .collect()
+    }
+
+    fn setting(&self, key: &str) -> Result<Option<String>> {
+        Ok(self
+            .connection()
+            .query_row("SELECT value FROM settings WHERE key = ?1", [key], |row| {
+                row.get(0)
+            })
+            .optional()?)
+    }
+
+    fn local_setting(&self, key: &str) -> Result<Option<String>> {
+        Ok(self
+            .connection()
+            .query_row(
+                "SELECT value FROM local_settings WHERE key = ?1",
+                [key],
+                |row| row.get(0),
+            )
+            .optional()?)
+    }
+
+    /// The whole change log, in the order the changes happened.
+    fn changes(&self) -> Result<Vec<Change>> {
+        rows(
+            self.connection(),
+            "SELECT id, at, device_id, table_name, row_id, op, old_values, new_values
+             FROM changes ORDER BY at, id",
+            [],
+        )?
+        .iter()
+        .map(|r| {
+            Ok(Change {
+                id: r.parse(0)?,
+                at: r.text(1)?,
+                device_id: r.text(2)?,
+                table_name: r.text(3)?,
+                row_id: r.text(4)?,
+                op: ChangeOp::parse(&r.text(5)?).map_err(corrupt)?,
+                old_values: r.opt_text(6)?,
+                new_values: r.text(7)?,
+            })
+        })
+        .collect()
+    }
+}
+
+impl Queries for Db {
+    fn connection(&self) -> &Connection {
+        self.conn()
+    }
+}
+
+impl Queries for Writer<'_> {
+    fn connection(&self) -> &Connection {
+        self.conn()
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Turning rows back into records.
+
+const ACCOUNT_COLUMNS: &str = "id, name, institution, type_id, tax_treatment_id, group_id, currency, \
+     default_ownership, credit_limit, number_hint, opened_on, closed_on, notes, sort_order";
+
+/// One row as plain values, so parsing can return NeWT's own errors.
+struct Raw(Vec<Value>);
+
+fn corrupt(error: impl std::fmt::Display) -> Error {
+    Error::Corrupt(error.to_string())
+}
+
+impl Raw {
+    fn opt_text(&self, i: usize) -> Result<Option<String>> {
+        match self.0.get(i) {
+            Some(Value::Null) | None => Ok(None),
+            Some(Value::Text(text)) => Ok(Some(text.clone())),
+            Some(other) => Err(corrupt(format!("expected text, found {other:?}"))),
+        }
+    }
+
+    fn text(&self, i: usize) -> Result<String> {
+        self.opt_text(i)?
+            .ok_or_else(|| corrupt(format!("column {i} is empty")))
+    }
+
+    fn int(&self, i: usize) -> Result<i64> {
+        match self.0.get(i) {
+            Some(Value::Integer(n)) => Ok(*n),
+            other => Err(corrupt(format!("expected an integer, found {other:?}"))),
+        }
+    }
+
+    fn parse<T: FromStr>(&self, i: usize) -> Result<T>
+    where
+        T::Err: std::fmt::Display,
+    {
+        let text = self.text(i)?;
+        text.parse()
+            .map_err(|e| corrupt(format!("\"{text}\": {e}")))
+    }
+
+    fn parse_opt<T: FromStr>(&self, i: usize) -> Result<Option<T>>
+    where
+        T::Err: std::fmt::Display,
+    {
+        match self.opt_text(i)? {
+            None => Ok(None),
+            Some(text) => text
+                .parse()
+                .map(Some)
+                .map_err(|e| corrupt(format!("\"{text}\": {e}"))),
+        }
+    }
+
+    fn decimal(&self, i: usize) -> Result<Decimal> {
+        let text = self.text(i)?;
+        Decimal::from_str_exact(&text).map_err(|e| corrupt(format!("\"{text}\": {e}")))
+    }
+
+    fn opt_decimal(&self, i: usize) -> Result<Option<Decimal>> {
+        match self.opt_text(i)? {
+            None => Ok(None),
+            Some(text) => Decimal::from_str_exact(&text)
+                .map(Some)
+                .map_err(|e| corrupt(format!("\"{text}\": {e}"))),
+        }
+    }
+}
+
+fn rows(conn: &Connection, sql: &str, params: impl Params) -> Result<Vec<Raw>> {
+    let mut stmt = conn.prepare(sql)?;
+    let width = stmt.column_count();
+    let found = stmt
+        .query_map(params, |row| {
+            (0..width)
+                .map(|i| row.get::<_, Value>(i))
+                .collect::<rusqlite::Result<Vec<Value>>>()
+                .map(Raw)
+        })?
+        .collect::<rusqlite::Result<Vec<Raw>>>()?;
+    Ok(found)
+}
+
+fn one<T>(
+    mut found: Vec<Raw>,
+    table: &'static str,
+    id: impl ToString,
+    read: impl Fn(&Raw) -> Result<T>,
+) -> Result<T> {
+    match found.pop() {
+        Some(row) => read(&row),
+        None => Err(Error::not_found(table, id)),
+    }
+}
+
+fn read_account_type(r: &Raw) -> Result<AccountType> {
+    Ok(AccountType {
+        id: r.parse(0)?,
+        name: r.text(1)?,
+        category: Category::parse(&r.text(2)?).map_err(corrupt)?,
+        default_part_kind: PartKind::parse(&r.text(3)?).map_err(corrupt)?,
+        sort_order: r.int(4)?,
+    })
+}
+
+fn read_tax_treatment(r: &Raw) -> Result<TaxTreatment> {
+    Ok(TaxTreatment {
+        id: r.parse(0)?,
+        name: r.text(1)?,
+        tax_class: TaxClass::parse(&r.text(2)?).map_err(corrupt)?,
+        sort_order: r.int(3)?,
+    })
+}
+
+fn read_group(r: &Raw) -> Result<AccountGroup> {
+    Ok(AccountGroup {
+        id: r.parse(0)?,
+        name: r.text(1)?,
+        notes: r.opt_text(2)?,
+    })
+}
+
+fn read_account(r: &Raw) -> Result<Account> {
+    Ok(Account {
+        id: r.parse(0)?,
+        name: r.text(1)?,
+        institution: r.opt_text(2)?,
+        type_id: r.parse(3)?,
+        tax_treatment_id: r.parse_opt(4)?,
+        group_id: r.parse_opt(5)?,
+        currency: r.parse(6)?,
+        default_ownership: r.parse::<Ownership>(7)?,
+        credit_limit: r.opt_decimal(8)?,
+        number_hint: r.opt_text(9)?,
+        opened_on: r.parse_opt(10)?,
+        closed_on: r.parse_opt(11)?,
+        notes: r.opt_text(12)?,
+        sort_order: r.int(13)?,
+    })
+}
+
+fn read_checkin(r: &Raw) -> Result<Checkin> {
+    Ok(Checkin {
+        id: r.parse(0)?,
+        date: r.parse(1)?,
+        notes: r.opt_text(2)?,
+    })
+}
+
+fn read_fx(r: &Raw) -> Result<FxRate> {
+    Ok(FxRate {
+        id: r.parse(0)?,
+        date: r.parse(1)?,
+        from: r.parse(2)?,
+        to: r.parse(3)?,
+        rate: r.decimal(4)?,
+        source: FxSource::parse(&r.text(5)?).map_err(corrupt)?,
+    })
+}
+
+/// Loads live entries matching `filter` (an `AND ...` clause on `e`), each
+/// with its live parts.
+fn load_entries(
+    conn: &Connection,
+    filter: &str,
+    params: impl Params + Clone,
+) -> Result<Vec<Entry>> {
+    let mut entries: Vec<Entry> = rows(
+        conn,
+        &format!(
+            "SELECT e.id, e.account_id, e.date, e.checkin_id, e.ownership, e.book_value, e.notes
+             FROM entries e WHERE e.deleted_at IS NULL {filter}
+             ORDER BY e.date, e.account_id"
+        ),
+        params.clone(),
+    )?
+    .iter()
+    .map(|r| {
+        Ok(Entry {
+            id: r.parse(0)?,
+            account_id: r.parse(1)?,
+            date: r.parse(2)?,
+            checkin_id: r.parse_opt(3)?,
+            ownership: r.parse::<Ownership>(4)?,
+            book_value: r.opt_decimal(5)?,
+            parts: Vec::new(),
+            notes: r.opt_text(6)?,
+        })
+    })
+    .collect::<Result<_>>()?;
+
+    let mut parts: HashMap<EntryId, Vec<EntryPart>> = HashMap::new();
+    for r in rows(
+        conn,
+        &format!(
+            "SELECT p.entry_id, p.id, p.kind, p.currency, p.amount
+             FROM entry_parts p JOIN entries e ON e.id = p.entry_id
+             WHERE p.deleted_at IS NULL AND e.deleted_at IS NULL {filter}
+             ORDER BY p.kind, p.currency"
+        ),
+        params,
+    )? {
+        let entry_id: EntryId = r.parse(0)?;
+        parts.entry(entry_id).or_default().push(EntryPart {
+            id: r.parse(1)?,
+            kind: PartKind::parse(&r.text(2)?).map_err(corrupt)?,
+            value: Money::new(r.decimal(4)?, r.parse(3)?),
+        });
+    }
+    for entry in &mut entries {
+        entry.parts = parts.remove(&entry.id).unwrap_or_default();
+    }
+    Ok(entries)
+}

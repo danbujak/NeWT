@@ -87,6 +87,7 @@ flowchart LR
     CORE --> RUSQ["rusqlite<br/>(SQLite bundled)"]
     CORE --> DEC["rust_decimal"]
     CORE --> CAL["calamine<br/>(xlsx reader)"]
+    CORE --> CHR["chrono, uuid<br/>(dates, UUIDv7 IDs)"]
 ```
 
 **Where your data lives, now and later.**
@@ -124,7 +125,7 @@ Tauri's path API picks the app-data folder for each platform, so the code never 
 **`newt-core` (Rust library crate).** The heart of the app, and where most of the Rust is.
 - Domain types: `Account`, `Entry` (dated balance), `EntryPart` (cash, invested, and so on), `FxRate`, `Annotation`, and a `Money` type that is a `rust_decimal::Decimal` plus a currency. It is never a float.
 - Calculations: net worth as of any date (latest entry on or before the date, times ownership %, converted with that date's stored FX rate), totals by category, type, institution and currency, and the spreadsheet's growth metrics.
-- Storage: SQLite via `rusqlite` (with SQLite bundled in, so there is nothing to install), plus versioned schema migrations that run on startup.
+- Storage: SQLite via `rusqlite` (with SQLite bundled in, so there is nothing to install), plus numbered schema migrations (`crates/newt-core/migrations/`) that run when the file is opened. Reads go through the `Queries` trait; writes go through `Db::write`, which runs a closure in one transaction. Details in [spec 004](specs/004-core-storage.md).
 - Import: reads the spreadsheet's year tabs and History tab (via the `calamine` crate) into accounts and entries.
 - Export: everything to CSV or JSON, plus a full backup file that can be imported again to restore all data.
 - Every write goes through one function that saves the change **and** a row in a `changes` table (what changed, when, on which device) inside the same transaction. IDs are UUIDv7, so two devices can create records offline without clashing.
