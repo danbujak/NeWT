@@ -1,6 +1,6 @@
 import { redirect } from '@sveltejs/kit';
 
-// The app opens on the accounts list until the dashboard exists (spec 011).
+// The app opens on the dashboard (spec 011).
 export function load() {
-	redirect(307, '/accounts');
+	redirect(307, '/dashboard');
 }

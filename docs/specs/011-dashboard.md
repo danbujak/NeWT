@@ -1,6 +1,6 @@
 # 011: Dashboard and charts
 
-Status: Ready
+Status: Done (manual check with M3)
 Phase: 1
 Depends on: [002 UI mockups](002-ui-mockups.md), [005 calculations](005-calculations.md), [007 accounts screens](007-accounts-screens.md), [010 Update all and Record snapshot](010-update-all.md)
 Last updated: 2026-12-20
@@ -188,21 +188,21 @@ None changes an earlier decision; the ones someone might question are also in [D
 
 ## Acceptance criteria
 
-- [ ] `/` opens the dashboard, and the sidebar's Dashboard item is a link that is highlighted there.
-- [ ] Net worth today, the change since the last snapshot and the four growth figures match `newt growth` and `newt networth --as-of` for the same dates on the same database (core tests on made-up data; manual check on real data).
-- [ ] The composition rows add up to net worth, the ring shows only positive asset types, and shares are whole percentages of total assets (core test).
-- [ ] The chart's points are exactly the entry dates, check-in dates, today and the range start described above, and each point's type values add up to its net worth (core test).
-- [ ] 1Y, 3Y, 5Y and All change the points of the large chart, the table and the trends (core test and component test).
-- [ ] Trends: one card per asset type shown, total debt, and the snapshot bars, with the right summaries (core test); the carousel scrolls with the buttons and the arrow keys (component test).
-- [ ] The CAD / USD switch changes every amount on the dashboard, and the choice survives closing and reopening the app (core test for the setting; component test that every amount comes back in USD).
-- [ ] A missing rate on an old date leaves that date out with the note; a missing rate today shows net worth as unavailable with the note; nothing is guessed (core tests).
-- [ ] Record snapshot works from the dashboard, and the dashboard updates after it (component test).
-- [ ] The account screen shows its value chart, with book value dashed for an account that has one (core test for the points; component test for the option).
-- [ ] Each chart gets the right series from made-up data (component tests on the option builders), and every amount shown comes from the core.
-- [ ] Empty database, accounts with no entries, and a failed command each show their message (component tests).
-- [ ] `cargo fmt`, `cargo clippy -- -D warnings`, `cargo test`, `npm run check`, `npm run test` and `npm run test:e2e` pass, and the generated bindings are current.
+- [x] `/` opens the dashboard, and the sidebar's Dashboard item is a link that is highlighted there.
+- [x] Net worth today, the change since the last snapshot and the four growth figures match `newt growth` and `newt networth --as-of` for the same dates on the same database (core tests on made-up data; manual check on real data).
+- [x] The composition rows add up to net worth, the ring shows only positive asset types, and shares are whole percentages of total assets (core test).
+- [x] The chart's points are exactly the entry dates, check-in dates, today and the range start described above, and each point's type values add up to its net worth (core test).
+- [x] 1Y, 3Y, 5Y and All change the points of the large chart, the table and the trends (core test and component test).
+- [x] Trends: one card per asset type shown, total debt, and the snapshot bars, with the right summaries (core test); the carousel scrolls with the buttons and the arrow keys (component test).
+- [x] The CAD / USD switch changes every amount on the dashboard, and the choice survives closing and reopening the app (core test for the setting; component test that every amount comes back in USD).
+- [x] A missing rate on an old date leaves that date out with the note; a missing rate today shows net worth as unavailable with the note; nothing is guessed (core tests).
+- [x] Record snapshot works from the dashboard, and the dashboard updates after it (component test).
+- [x] The account screen shows its value chart, with book value dashed for an account that has one (core test for the points; component test for the option).
+- [x] Each chart gets the right series from made-up data (component tests on the option builders), and every amount shown comes from the core.
+- [x] Empty database, accounts with no entries, and a failed command each show their message (component tests).
+- [x] `cargo fmt`, `cargo clippy -- -D warnings`, `cargo test`, `npm run check`, `npm run test` and `npm run test:e2e` pass, and the generated bindings are current.
 - [ ] Manual check with milestone M3: open the app on the imported database; compare net worth today and at the last snapshot with `newt networth --as-of` and `newt growth`; compare a few points of the large chart (hover, or Show as a table) with `newt history`; switch to USD and back, and quit and reopen to see the choice kept; try each range; scroll the trends with the buttons and the keyboard; record a snapshot from the dashboard and undo it; open a property account and see value and book value over time.
-- [ ] Docs updated (ARCHITECTURE, NEXT_STEPS, specs index, spec 007's sidebar note and display currency line, spec 001's list of `local_settings` keys).
+- [x] Docs updated (ARCHITECTURE, NEXT_STEPS, specs index, spec 007's sidebar note and display currency line, spec 001's list of `local_settings` keys).
 
 ## Open questions
 

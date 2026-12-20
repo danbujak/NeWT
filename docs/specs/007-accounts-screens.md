@@ -28,7 +28,7 @@ In:
 - A new core module, `newt_core::screens`, holding the screen-shaped reads and the form parsing, so no rule lives in Svelte or in a Tauri command.
 
 Out (and where it goes instead):
-- The dashboard and every chart, including the account screen's "value over time" chart from the mockups: spec 011.
+- The dashboard and every chart, including the account screen's "value over time" chart from the mockups: spec 011, which also makes the app open on the dashboard.
 - Update all (check-ins): [spec 010](010-update-all.md), which also turns its sidebar item into a link. The sidebar shows Dashboard greyed out with "Coming soon" until spec 011.
 - Fetching FX rates: spec 009. This spec only reads stored rates.
 - Editing the account type and tax treatment lists (a phase 1 Must in REQUIREMENTS): not in this spec, to keep the PR reviewable. It is added to [BACKLOG.md](../BACKLOG.md) to get its own small spec in phase 1.
@@ -53,7 +53,7 @@ These structs derive `serde::Serialize`/`Deserialize`, and `specta::Type` when t
 
 Money crosses into the UI as an `Amount`: the exact amount as a string, its currency code, and a display text rounded to cents with thousands separators (`-1,234.50`). The UI shows `text` and `currency` and never does arithmetic on amounts. IDs and dates are strings (UUIDs and `YYYY-MM-DD`). Ownership is shown and typed as a percentage (`50` for half); the core converts it to the stored fraction.
 
-The display currency for "your share" is passed by the UI to each read. Phase 1 has no setting for it, so the UI passes CAD; the dashboard's CAD / USD switch (spec 011) will pass USD.
+The display currency for "your share" is passed by the UI to each read. The account screens stay in CAD; the dashboard has its own CAD / USD switch, remembered on this computer (spec 011).
 
 ### Accounts list
 
@@ -166,13 +166,13 @@ Recorded here rather than in DECISIONS.md, because none changes an earlier decis
 2. The core gets an optional `specta` feature so the screen structs can be exported to TypeScript directly, instead of copying each struct into the Tauri crate.
 3. A new entry's amounts start empty, not filled with the last balance, so an unchanged old balance can't be saved by mistake on a new date. (Update all, spec 010, fills last balances, because there each row is confirmed one by one.)
 4. The entry form refuses to merge into an existing entry on the same date, although the core's `save_entry` would.
-5. Dashboard and Update all show in the sidebar as "Coming soon" so the layout matches the mockups from the start; the app opens on Accounts until the dashboard exists.
+5. Dashboard and Update all show in the sidebar as "Coming soon" so the layout matches the mockups from the start; the app opened on Accounts until the dashboard existed; spec 011 now opens it on the dashboard.
 6. Typed amounts may contain thousands separators and spaces; the core strips them. `parse_decimal` itself stays strict.
 
 ## Acceptance criteria
 
 - [x] The app opens `newt.db` from the app-data folder, the same file the CLI uses, and shows the error in place of the accounts list if it can't.
-- [x] The sidebar shows Dashboard, Accounts and Update all; Accounts works, the other two say "Coming soon" (Update all works since spec 010).
+- [x] The sidebar shows Dashboard, Accounts and Update all; Accounts works, the other two said "Coming soon" until specs 010 and 011 built them.
 - [x] The accounts list groups by type then institution by default, with the other two groupings, subtotals, Show closed, and correct handling of accounts with no entries and of missing FX rates (core tests and component tests).
 - [x] The account screen shows the account's details and every entry newest first, with parts, totals, ownership, your share, book value and appreciation (it also marked entries not in a check-in, until spec 010 removed that).
 - [x] Accounts can be added, edited, closed, reopened and deleted; entries can be added, edited and deleted; groups can be added, renamed and deleted. Every write goes through the core's write path and is logged (core tests).

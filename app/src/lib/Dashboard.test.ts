@@ -1,0 +1,249 @@
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
+import { clearMocks } from '@tauri-apps/api/mocks';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import type { DashboardScreen } from './bindings.ts';
+import {
+	dashboardScreen,
+	dashboardScreenUsd,
+	emptyDashboard,
+	fakeCore,
+	snapshotCheck
+} from './testing.ts';
+
+// Replace ECharts so jsdom never runs it, and keep the options each chart
+// was given.
+const drawn = vi.hoisted(() => ({ options: [] as { option: unknown }[] }));
+vi.mock('./echarts.ts', () => ({
+	createChart: () => {
+		const entry = { option: undefined as unknown };
+		drawn.options.push(entry);
+		return {
+			setOption: (option: unknown) => {
+				entry.option = option;
+			},
+			resize: () => {},
+			dispose: () => {}
+		};
+	}
+}));
+
+import Dashboard from './Dashboard.svelte';
+
+beforeEach(() => {
+	drawn.options.length = 0;
+});
+afterEach(() => clearMocks());
+
+function core(over: Record<string, unknown> = {}) {
+	return fakeCore({
+		dashboard_currency: 'CAD',
+		set_dashboard_currency: null,
+		dashboard_screen: (args: Record<string, unknown>) =>
+			args.displayCurrency === 'USD' ? dashboardScreenUsd : dashboardScreen,
+		...over
+	});
+}
+
+test('shows the title, net worth, change since the snapshot and the growth figures', async () => {
+	core();
+	render(Dashboard);
+	expect(
+		await screen.findByRole('heading', {
+			name: 'Your net worth is up 12% over the last year'
+		})
+	).toBeInTheDocument();
+	expect(screen.getByText('As of 2026-12-20. Last snapshot 2026-12-01.')).toBeInTheDocument();
+	expect(screen.getByText(/Net worth today/).parentElement).toHaveTextContent('301,000.00 CAD');
+	expect(
+		screen.getByText(/since the last snapshot \(2026-12-01\)/).parentElement
+	).toHaveTextContent('+1,234.00 CAD');
+	expect(screen.getByText('Since the snapshot before').parentElement).toHaveTextContent(
+		'+5,000.00 CAD'
+	);
+	expect(screen.getByText('Over the year before').parentElement).toHaveTextContent('-3,000.00 CAD');
+	expect(screen.getByText('Per month, all time').parentElement).toHaveTextContent(
+		'Not enough history'
+	);
+});
+
+test('says Unavailable for each growth figure when a rate is missing', async () => {
+	const unavailable: DashboardScreen = {
+		...dashboardScreen,
+		growth: {
+			date: '2026-12-01',
+			since_previous: null,
+			over_year: null,
+			per_month_2y: null,
+			per_month_all_time: null,
+			unavailable: true
+		},
+		notes: ['Growth figures need a USD to CAD rate on or before 2024-01-01.']
+	};
+	core({ dashboard_screen: unavailable });
+	render(Dashboard);
+	expect(await screen.findAllByText('Unavailable')).toHaveLength(4);
+	expect(
+		screen.getByText('Growth figures need a USD to CAD rate on or before 2024-01-01.')
+	).toBeInTheDocument();
+});
+
+test('asks for a first snapshot when there is none', async () => {
+	core({
+		dashboard_screen: { ...dashboardScreen, growth: null, last_snapshot: null }
+	});
+	render(Dashboard);
+	expect(
+		await screen.findByText('Record a snapshot to start tracking growth.')
+	).toBeInTheDocument();
+	expect(screen.getByText(/No snapshots yet/)).toBeInTheDocument();
+});
+
+test('lists every type and gives the ring only the positive assets', async () => {
+	core();
+	render(Dashboard);
+	await screen.findByText("What it's made of");
+	const rows = screen.getAllByRole('row').map((r) => r.textContent ?? '');
+	expect(rows.some((r) => r.includes('Mortgage') && r.includes('-150,000.00'))).toBe(true);
+	expect(rows.some((r) => r.includes('Property') && r.includes('100%'))).toBe(true);
+	const totals = screen.getByText('Net worth', {
+		selector: 'td'
+	}).parentElement!;
+	expect(totals).toHaveTextContent('301,000.00 CAD');
+	const ring = drawn.options
+		.map((o) => o.option as { series?: { type: string; data: { name: string }[] }[] })
+		.find((o) => o.series?.[0]?.type === 'pie')!;
+	expect(ring.series![0].data.map((d) => d.name)).toEqual(['Cash', 'Property']);
+});
+
+test('changing the range asks the core again and redraws the charts', async () => {
+	const calls = core();
+	render(Dashboard);
+	await screen.findByRole('button', { name: '3Y' });
+	await fireEvent.click(screen.getByRole('button', { name: '3Y' }));
+	await waitFor(() =>
+		expect(calls.filter((c) => c.cmd === 'dashboard_screen').at(-1)?.args).toEqual({
+			range: '3y',
+			displayCurrency: 'CAD'
+		})
+	);
+	expect(screen.getByRole('button', { name: '3Y' })).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('the USD switch saves the choice and shows every amount in USD', async () => {
+	const calls = core();
+	render(Dashboard);
+	await screen.findByRole('button', { name: 'USD' });
+	await fireEvent.click(screen.getByRole('button', { name: 'USD' }));
+	await waitFor(() =>
+		expect(screen.getByText(/Net worth today/).parentElement).toHaveTextContent('USD')
+	);
+	expect(calls.find((c) => c.cmd === 'set_dashboard_currency')?.args).toEqual({
+		currency: 'USD'
+	});
+	expect(calls.filter((c) => c.cmd === 'dashboard_screen').at(-1)?.args).toEqual({
+		range: 'all',
+		displayCurrency: 'USD'
+	});
+	const text = document.body.textContent ?? '';
+	expect(text).not.toMatch(/\d CAD/);
+});
+
+test('opens in the remembered currency', async () => {
+	const calls = core({ dashboard_currency: 'USD' });
+	render(Dashboard);
+	await screen.findByText(/Net worth today/);
+	expect(calls.find((c) => c.cmd === 'dashboard_screen')?.args.displayCurrency).toBe('USD');
+	expect(screen.getByRole('button', { name: 'USD' })).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('shows a card for each trend, and the buttons and arrow keys scroll them', async () => {
+	core();
+	const scrollBy = vi.fn();
+	Element.prototype.scrollBy = scrollBy;
+	render(Dashboard);
+	const car = await screen.findByLabelText('Trend charts');
+	expect(
+		within(car)
+			.getAllByRole('heading', { level: 3 })
+			.map((h) => h.textContent)
+	).toEqual(['Cash', 'Total debt', 'Change at each snapshot']);
+	expect(within(car).getByText(/1,000.00 CAD now/)).toBeInTheDocument();
+	await fireEvent.click(screen.getByRole('button', { name: 'Next charts' }));
+	expect(scrollBy).toHaveBeenCalledTimes(1);
+	await fireEvent.keyDown(car, { key: 'ArrowRight' });
+	await fireEvent.keyDown(car, { key: 'ArrowLeft' });
+	expect(scrollBy).toHaveBeenCalledTimes(3);
+	expect(scrollBy.mock.calls[2][0].left).toBeLessThan(0);
+});
+
+test("shows each note once and net worth as unavailable when today's rate is missing", async () => {
+	const note = 'No USD to CAD rate on or before 2026-12-20.';
+	core({
+		dashboard_screen: {
+			...dashboardScreen,
+			net_worth: null,
+			composition: null,
+			since_last_snapshot: null,
+			missing_rates: ['USD to CAD'],
+			notes: [note]
+		}
+	});
+	render(Dashboard);
+	expect(await screen.findAllByText(note)).toHaveLength(1);
+	expect(screen.queryByText('USD to CAD')).not.toBeInTheDocument();
+	expect(screen.getByText(/Net worth today/).parentElement).toHaveTextContent('Unavailable');
+});
+
+test('invites you to add accounts, or balances', async () => {
+	core({ dashboard_screen: emptyDashboard });
+	const view = render(Dashboard);
+	expect(await screen.findByText('No accounts yet')).toBeInTheDocument();
+	expect(screen.getByRole('link', { name: 'Add account' })).toHaveAttribute(
+		'href',
+		'/accounts/new'
+	);
+	view.unmount();
+
+	core({ dashboard_screen: { ...emptyDashboard, has_accounts: true } });
+	render(Dashboard);
+	expect(await screen.findByText(/No history yet/)).toBeInTheDocument();
+	expect(screen.getByRole('link', { name: /Add balances on Update all/ })).toHaveAttribute(
+		'href',
+		'/update-all'
+	);
+});
+
+test('shows the message of a failed command', async () => {
+	core({
+		dashboard_screen: () => {
+			throw { field: null, message: "can't open newt.db" };
+		}
+	});
+	render(Dashboard);
+	expect(await screen.findByRole('alert')).toHaveTextContent("can't open newt.db");
+});
+
+test('recording a snapshot reloads the dashboard', async () => {
+	let loads = 0;
+	const calls = core({
+		dashboard_screen: () => {
+			loads++;
+			return dashboardScreen;
+		},
+		snapshot_check: snapshotCheck(),
+		record_snapshot: {
+			checkin_id: 'chk-1',
+			date: '2026-12-20',
+			created: true,
+			net_worth: null
+		}
+	});
+	render(Dashboard);
+	await screen.findByRole('button', { name: /Record snapshot/ });
+	expect(loads).toBe(1);
+	await fireEvent.click(screen.getByRole('button', { name: /Record snapshot/ }));
+	const panel = await screen.findByRole('group', { name: 'Record snapshot' });
+	await fireEvent.click(await within(panel).findByRole('button', { name: 'Record snapshot' }));
+	await waitFor(() => expect(loads).toBeGreaterThan(1));
+	expect(calls.some((c) => c.cmd === 'record_snapshot')).toBe(true);
+});

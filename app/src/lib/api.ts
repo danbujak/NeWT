@@ -5,8 +5,9 @@
 import type { ScreenError } from './bindings.ts';
 
 /**
- * The currency "your share" amounts are shown in. Phase 1 has no setting for
- * it; the dashboard's CAD / USD switch (spec 011) will change it.
+ * The currency "your share" amounts are shown in on the account screens. The
+ * dashboard has its own CAD / USD switch, remembered on this computer (spec
+ * 011); the other screens stay in CAD.
  */
 export const DISPLAY_CURRENCY = 'CAD';
 

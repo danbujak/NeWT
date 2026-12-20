@@ -440,6 +440,14 @@ impl Ledger {
         &self.checkin_dates
     }
 
+    /// Every date with a live entry on any account, oldest first.
+    pub fn entry_dates(&self) -> BTreeSet<NaiveDate> {
+        self.entries
+            .values()
+            .flat_map(|list| list.iter().map(|e| e.date))
+            .collect()
+    }
+
     /// The FX rates, for lookups.
     pub fn fx(&self) -> &FxTable {
         &self.fx
@@ -654,7 +662,7 @@ fn per_month(change: Money, from: NaiveDate, to: NaiveDate) -> Option<Money> {
 }
 
 /// The same calendar date `years` earlier (29 February becomes 28 February).
-fn years_before(date: NaiveDate, years: u32) -> Option<NaiveDate> {
+pub fn years_before(date: NaiveDate, years: u32) -> Option<NaiveDate> {
     date.checked_sub_months(Months::new(12 * years))
 }
 

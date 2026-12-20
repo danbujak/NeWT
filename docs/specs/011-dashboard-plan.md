@@ -1,6 +1,6 @@
 # 011 build plan: dashboard and charts
 
-How to implement [spec 011](011-dashboard.md). The spec is the source of truth for behaviour; this plan says where each piece goes, in the order to build it. One branch, one PR against `main`, squash merged. Paste a short version of this plan into the PR description and link this file.
+Built as described, with two small differences: the chart components use `$derived` values instead of `{@const}` tags, and the Playwright flow test for the opening screen moved from `accounts.spec.ts` into `dashboard.spec.ts`. How to implement [spec 011](011-dashboard.md). The spec is the source of truth for behaviour; this plan says where each piece goes, in the order to build it. One branch, one PR against `main`, squash merged. Paste a short version of this plan into the PR description and link this file.
 
 Before starting, read [AGENTS.md](../../AGENTS.md), spec 011, the Dashboard and Account detail parts of [spec 002](002-ui-mockups.md), and open the [mockups](../mockups/index.html) (its `dashboard()` and `account()` functions show the intended layout and CSS classes). Then read the code this builds on:
 

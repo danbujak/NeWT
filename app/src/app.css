@@ -12,6 +12,7 @@
 	--sideink: #d9e6df;
 	--accent: #00a86b;
 	--accent-ink: light-dark(#00804f, #3fd39a);
+	--up: light-dark(#00804f, #3fd39a);
 	--down: light-dark(#c62b3a, #ff7b86);
 	--bad-bg: light-dark(#fde8ea, #3a1418);
 	/* One colour per account type, the same on every screen. */
@@ -316,4 +317,12 @@ textarea {
 
 .field.wide {
 	grid-column: 1 / -1;
+}
+
+.up {
+	color: var(--up);
+}
+
+.down {
+	color: var(--down);
 }

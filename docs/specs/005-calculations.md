@@ -45,7 +45,7 @@ let rows = ledger.history(Currency::CAD)?;             // one HistoryRow per che
 let latest = ledger.growth(today, Currency::CAD)?;     // the row for the latest check-in on or before today
 ```
 
-`Ledger::load` reads live accounts, account types, tax treatments, entries, check-ins and FX rates once. Computing a valuation doesn't touch the database again, so a chart of 50 dates costs one read. A `Ledger` is a snapshot: load a new one after writing.
+`Ledger::load` reads live accounts, account types, tax treatments, entries, check-ins and FX rates once. Computing a valuation doesn't touch the database again, so a chart of 50 dates costs one read. A `Ledger` is a snapshot: load a new one after writing. `Ledger::entry_dates()` returns every date with a live entry (the dashboard's chart dates, spec 011), and `years_before(date, years)` is public.
 
 ### FX rates
 

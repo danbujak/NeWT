@@ -1,0 +1,434 @@
+<script lang="ts">
+	import { onMount } from 'svelte';
+	import { commands, type Amount as AmountT, type DashboardScreen } from './bindings.ts';
+	import { screenError, typeColor } from './api.ts';
+	import Amount from './Amount.svelte';
+	import Chart from './Chart.svelte';
+	import RecordSnapshot from './RecordSnapshot.svelte';
+	import { compositionOption, netWorthOption, trendOption } from './charts.ts';
+
+	// The dashboard (spec 011): net worth today, what it is made of, how it
+	// got here, and the trends. The core works out everything shown; this
+	// screen maps it to cards and charts, and does no arithmetic on amounts.
+
+	const ranges = [
+		['1y', '1Y'],
+		['3y', '3Y'],
+		['5y', '5Y'],
+		['all', 'All']
+	] as const;
+
+	let currency = $state('CAD');
+	let range = $state('all');
+	let screen = $state<DashboardScreen | null>(null);
+	let error = $state<string | null>(null);
+	let car = $state<HTMLDivElement>();
+	/** Counts the loads sent, so an answer to an older request is ignored. */
+	let sent = 0;
+
+	onMount(async () => {
+		try {
+			currency = await commands.dashboardCurrency();
+		} catch {
+			// The default stands; load() reports a database that did not open.
+		}
+		await load();
+	});
+
+	async function load() {
+		const mine = ++sent;
+		try {
+			const next = await commands.dashboardScreen(range, currency);
+			if (mine !== sent) return;
+			screen = next;
+			error = null;
+		} catch (e) {
+			if (mine !== sent) return;
+			error = screenError(e).message;
+		}
+	}
+
+	async function pickCurrency(code: string) {
+		if (code === currency) return;
+		try {
+			await commands.setDashboardCurrency(code);
+		} catch (e) {
+			error = screenError(e).message;
+			return;
+		}
+		currency = code;
+		await load();
+	}
+
+	function pickRange(key: string) {
+		range = key;
+		load();
+	}
+
+	function direction(a: AmountT | null | undefined): string {
+		if (!a) return '';
+		// A sign check on the core's text, not arithmetic.
+		if (a.text.startsWith('+')) return 'up';
+		if (a.text.startsWith('-')) return 'down';
+		return '';
+	}
+
+	function scrollCards(sign: number) {
+		if (!car) return;
+		const card = car.querySelector('.card');
+		const step = card ? card.getBoundingClientRect().width + 20 : 300;
+		car.scrollBy({ left: sign * step, behavior: 'smooth' });
+	}
+
+	function onCarKey(e: KeyboardEvent) {
+		if (e.key === 'ArrowRight') {
+			e.preventDefault();
+			scrollCards(1);
+		} else if (e.key === 'ArrowLeft') {
+			e.preventDefault();
+			scrollCards(-1);
+		}
+	}
+
+	const composition = $derived(screen?.composition ?? null);
+	const chart = $derived(screen?.chart ?? null);
+
+	const growthRows = $derived(
+		screen?.growth
+			? ([
+					['Since the snapshot before', screen.growth.since_previous],
+					['Over the year before', screen.growth.over_year],
+					['Per month, 2 years', screen.growth.per_month_2y],
+					['Per month, all time', screen.growth.per_month_all_time]
+				] as const)
+			: []
+	);
+</script>
+
+{#if error}
+	<p class="alert" role="alert">{error}</p>
+{/if}
+
+{#if screen}
+	<div class="top">
+		<div>
+			<h1>{screen.title}</h1>
+			<p class="sub">
+				As of {screen.today}. {screen.last_snapshot
+					? `Last snapshot ${screen.last_snapshot}.`
+					: 'No snapshots yet.'}
+			</p>
+		</div>
+		<div class="actions">
+			<div class="seg" role="group" aria-label="Display currency">
+				{#each ['CAD', 'USD'] as code (code)}
+					<button type="button" aria-pressed={currency === code} onclick={() => pickCurrency(code)}
+						>{code}</button
+					>
+				{/each}
+			</div>
+			{#if screen.has_accounts}
+				<RecordSnapshot date={screen.today} onchange={load} />
+			{/if}
+		</div>
+	</div>
+
+	{#each screen.notes as note (note)}
+		<p class="note" role="status">{note}</p>
+	{/each}
+
+	{#if !screen.has_accounts}
+		<div class="card">
+			<h2>No accounts yet</h2>
+			<p class="muted">Add the accounts that make up your net worth to get started.</p>
+			<div class="actions">
+				<a class="btn pri" href="/accounts/new">Add account</a>
+				<a class="btn" href="/accounts">Accounts</a>
+			</div>
+		</div>
+	{:else}
+		<div class="hero">
+			<div class="big card">
+				<div class="l">Net worth today</div>
+				<div class="v">
+					{#if screen.net_worth}{screen.net_worth.text} <small>{screen.net_worth.currency}</small
+						>{:else}<span class="muted">Unavailable</span>{/if}
+				</div>
+				<div class="l">Your share, after debts</div>
+				{#if screen.since_last_snapshot}
+					<p class="since">
+						<span class={direction(screen.since_last_snapshot)}
+							>{screen.since_last_snapshot.text} {screen.since_last_snapshot.currency}</span
+						>
+						since the last snapshot ({screen.last_snapshot})
+					</p>
+				{/if}
+				{#if screen.growth}
+					<h2 class="small">At the last snapshot</h2>
+					<div class="mini">
+						{#each growthRows as [label, value] (label)}
+							<div>
+								<span>{label}</span>
+								{#if screen.growth.unavailable}
+									<b class="muted">Unavailable</b>
+								{:else if value}
+									<b class={direction(value)}>{value.text} {value.currency}</b>
+								{:else}
+									<b class="muted">Not enough history</b>
+								{/if}
+							</div>
+						{/each}
+					</div>
+				{:else}
+					<p class="muted">Record a snapshot to start tracking growth.</p>
+				{/if}
+			</div>
+
+			<div class="card made">
+				<h2>What it's made of</h2>
+				{#if composition && screen.has_entries}
+					<div class="splitin">
+						<Chart
+							option={(r) => compositionOption(composition, r)}
+							label="Assets by type"
+							height={190}
+						/>
+						<table class="types">
+							<tbody>
+								{#each composition.rows as row (row.type_name)}
+									<tr>
+										<td
+											><i style="background:{typeColor(row.type_name)}"></i>{row.type_name}</td
+										>
+										<td class="n"><Amount value={row.value} /></td>
+										<td class="n muted">{row.share ?? ''}</td>
+									</tr>
+								{/each}
+								<tr class="tot">
+									<td>Net worth</td>
+									<td class="n"><Amount value={composition.net_worth} /></td>
+									<td></td>
+								</tr>
+							</tbody>
+						</table>
+					</div>
+				{:else if !composition}
+					<p class="muted">Unavailable</p>
+				{/if}
+			</div>
+		</div>
+
+		{#if !screen.has_entries}
+			<div class="card">
+				<p class="muted">
+					No history yet. <a href="/update-all">Add balances on Update all.</a>
+				</p>
+			</div>
+		{:else if chart}
+			<div class="card">
+				<div class="top">
+					<h2>Net worth over time</h2>
+					<div class="seg" role="group" aria-label="Time range">
+						{#each ranges as [key, label] (key)}
+							<button type="button" aria-pressed={range === key} onclick={() => pickRange(key)}
+								>{label}</button
+							>
+						{/each}
+					</div>
+				</div>
+				<Chart
+					option={(r) => netWorthOption(chart, r)}
+					label="Net worth over time, stacked by type"
+					height={400}
+				/>
+				<div class="legend">
+					<span><i style="background:var(--ink)"></i>Net worth</span>
+					{#each chart.types as t (t.name)}
+						<span><i style="background:{typeColor(t.name)}"></i>{t.name}</span>
+					{/each}
+				</div>
+				<details>
+					<summary>Show as a table</summary>
+					<div class="scroll">
+						<table>
+							<thead>
+								<tr>
+									<th>Date</th>
+									<th class="n">Net worth</th>
+									{#each chart.types as t (t.name)}<th class="n">{t.name}</th>{/each}
+								</tr>
+							</thead>
+							<tbody>
+								{#each [...chart.points].reverse() as p (p.date)}
+									<tr>
+										<td>{p.date}</td>
+										<td class="n">{p.net_worth.text}</td>
+										{#each p.by_type as a, i (i)}<td class="n">{a.text}</td>{/each}
+									</tr>
+								{/each}
+							</tbody>
+						</table>
+					</div>
+				</details>
+			</div>
+
+			{#if screen.trends.length > 0}
+				<div class="top bar">
+					<h2>Trends</h2>
+					<div class="actions">
+						<button class="btn" type="button" aria-label="Previous charts" onclick={() => scrollCards(-1)}
+							>‹</button
+						>
+						<button class="btn" type="button" aria-label="Next charts" onclick={() => scrollCards(1)}
+							>›</button
+						>
+					</div>
+				</div>
+				<!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
+				<div
+					class="car"
+					bind:this={car}
+					tabindex="0"
+					role="group"
+					aria-label="Trend charts"
+					onkeydown={onCarKey}
+				>
+					{#each screen.trends as t, i (i)}
+						<div class="card">
+							<h3>{t.title}</h3>
+							<div class="muted">
+								{#if t.summary}
+									{t.summary.latest.text} {t.summary.latest.currency} now,
+									<span class={direction(t.summary.change)}
+										>{t.summary.change.text} {t.summary.change.currency}</span
+									>
+									over this range
+								{:else}
+									Net worth change since the snapshot before
+								{/if}
+							</div>
+							<Chart option={(r) => trendOption(t, r)} label="{t.title} over time" height={220} />
+						</div>
+					{/each}
+				</div>
+			{/if}
+		{/if}
+	{/if}
+{:else if !error}
+	<p class="muted">Loading…</p>
+{/if}
+
+<style>
+	.hero {
+		display: grid;
+		grid-template-columns: minmax(0, 1.1fr) minmax(0, 2fr);
+		gap: 20px;
+		margin: 18px 0 6px;
+	}
+	.big {
+		background: var(--panel);
+	}
+	.big .v {
+		font-size: clamp(32px, 3.4vw, 46px);
+		font-weight: 800;
+		line-height: 1.05;
+		letter-spacing: -0.02em;
+	}
+	.big .v small {
+		font-size: 0.45em;
+		font-weight: 600;
+	}
+	.big .l {
+		font-size: 14px;
+		color: var(--ink2);
+	}
+	.since {
+		margin: 10px 0 0;
+		font-size: 14px;
+	}
+	h2.small {
+		font-size: 14px;
+		color: var(--ink2);
+		margin: 18px 0 0;
+		font-weight: 600;
+	}
+	.mini {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: 10px 16px;
+		margin-top: 10px;
+		font-size: 13px;
+	}
+	.mini span {
+		display: block;
+		color: var(--ink2);
+	}
+	.mini b {
+		font-size: 17px;
+	}
+	.made {
+		margin: 0;
+	}
+	.splitin {
+		display: grid;
+		grid-template-columns: minmax(120px, 190px) minmax(0, 1fr);
+		gap: 20px;
+		align-items: center;
+	}
+	table.types td {
+		padding: 7px 6px;
+	}
+	table.types i,
+	.legend i {
+		display: inline-block;
+		width: 12px;
+		height: 12px;
+		border-radius: 3px;
+		margin-right: 8px;
+		vertical-align: -1px;
+	}
+	table.types tr.tot td {
+		font-weight: 700;
+		border-bottom: 0;
+		border-top: 2px solid var(--ink);
+	}
+	.legend {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 14px;
+		font-size: 13px;
+		color: var(--ink2);
+		margin: 6px 0 10px;
+	}
+	.bar {
+		align-items: center;
+	}
+	.bar h2 {
+		margin: 0;
+	}
+	.car {
+		display: flex;
+		gap: 20px;
+		overflow-x: auto;
+		scroll-snap-type: x mandatory;
+		padding-bottom: 6px;
+	}
+	.car > .card {
+		flex: 0 0 calc((100% - 40px) / 3);
+		min-width: 260px;
+		scroll-snap-align: start;
+		margin-bottom: 0;
+	}
+	h3 {
+		margin: 0 0 2px;
+		font-size: 16px;
+	}
+	@media (max-width: 860px) {
+		.hero {
+			grid-template-columns: minmax(0, 1fr);
+		}
+		.splitin {
+			grid-template-columns: minmax(0, 1fr);
+		}
+	}
+</style>

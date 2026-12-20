@@ -358,15 +358,6 @@ pub(super) fn is_updated(latest: Option<&Entry>, last_snapshot: Option<NaiveDate
     }
 }
 
-/// An amount with its sign shown: `+250.00`, `-12.00`.
-pub(super) fn signed_amount(money: Money) -> Amount {
-    let mut amount = Amount::new(money);
-    if money.amount > Decimal::ZERO {
-        amount.text = format!("+{}", amount.text);
-    }
-    amount
-}
-
 /// Today's date or earlier, as a date. An empty date means today, so the
 /// screen can open without asking the browser what day it is.
 pub(super) fn parse_screen_date(date: &str, today: NaiveDate) -> ScreenResult<NaiveDate> {

@@ -55,6 +55,14 @@ export const commands = {
 	 * keep working while it waits (spec 010).
 	 */
 	fetchUpdateRate: (date: string, rate: RateBox, options?: InvokeOptions) => __TAURI_INVOKE<RateView>("fetch_update_rate", { date, rate }, options),
+	/** The dashboard, charting `range` in `display_currency` (CAD or USD). */
+	dashboardScreen: (range: string, displayCurrency: string, options?: InvokeOptions) => __TAURI_INVOKE<DashboardScreen>("dashboard_screen", { range, displayCurrency }, options),
+	/** The value-over-time chart of one account. */
+	accountChart: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<AccountChart>("account_chart", { id }, options),
+	/** The currency the dashboard opens in. */
+	dashboardCurrency: (options?: InvokeOptions) => __TAURI_INVOKE<string>("dashboard_currency", undefined, options),
+	/** Remembers the dashboard's currency on this computer. */
+	setDashboardCurrency: (currency: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_dashboard_currency", { currency }, options),
 	/** What recording a snapshot on `date` would do. */
 	snapshotCheck: (date: string, displayCurrency: string, options?: InvokeOptions) => __TAURI_INVOKE<SnapshotCheck>("snapshot_check", { date, displayCurrency }, options),
 	/** Records a snapshot on `date`. */
@@ -100,6 +108,23 @@ export const tauriEvents = {
 };
 
 /* Types */
+/**  The account screen's chart. */
+export type AccountChart = {
+	currency: string,
+	/**  A liability account. */
+	owed: boolean,
+	has_book_value: boolean,
+	/**  Oldest first. */
+	points: AccountChartPoint[],
+};
+
+export type AccountChartPoint = {
+	date: string,
+	/**  The entry's total in the account's currency, before ownership, positive. */
+	value: Amount,
+	book_value?: Amount | null,
+};
+
 /**  Everything the account screen shows. */
 export type AccountDetail = {
 	id: string,
@@ -224,10 +249,73 @@ export type Amount = {
 	text: string,
 };
 
+export type ChartPoint = {
+	date: string,
+	net_worth: Amount,
+	/**  In the order of `NetWorthChart::types`; zero where a type has no value. */
+	by_type: Amount[],
+};
+
+export type ChartType = {
+	name: string,
+	/**  `asset` or `liability`. */
+	category: string,
+};
+
 /**  An item of a list. */
 export type Choice = {
 	id: string,
 	name: string,
+};
+
+/**  What today's net worth is made of. */
+export type Composition = {
+	/**  The sum of the positive asset types (the ring's middle). */
+	assets_total: Amount,
+	/**  Asset types, then liability types, each with a value other than zero. */
+	rows: CompositionRow[],
+	net_worth: Amount,
+};
+
+export type CompositionRow = {
+	type_name: string,
+	/**  `asset` or `liability`. */
+	category: string,
+	/**  Negative for liabilities. */
+	value: Amount,
+	/**  "42%", for positive asset types only. */
+	share?: string | null,
+	/**  A positive asset type: drawn in the ring. */
+	in_ring: boolean,
+};
+
+/**  Everything the dashboard shows. */
+export type DashboardScreen = {
+	today: string,
+	display_currency: string,
+	/**  `1y`, `3y`, `5y` or `all`, as asked. */
+	range: string,
+	/**  Any live account, open or closed. */
+	has_accounts: boolean,
+	/**  Any live entry on or before today. */
+	has_entries: boolean,
+	/**  "Your net worth is up 12% over the last year", or "Dashboard". */
+	title: string,
+	last_snapshot?: string | null,
+	/**  `None` when today's valuation is missing a rate. */
+	net_worth?: Amount | null,
+	/**  Signed; `None` with no snapshot or a missing rate. */
+	since_last_snapshot?: Amount | null,
+	/**  `None` only when there is no snapshot. */
+	growth?: GrowthFigures | null,
+	/**  `None` when today's valuation is missing a rate. */
+	composition?: Composition | null,
+	chart: NetWorthChart,
+	trends: Trend[],
+	/**  Today's missing pairs, as "USD to CAD". */
+	missing_rates: string[],
+	/**  The sentences the screen shows, in order. */
+	notes: string[],
 };
 
 /**  The entry form, filled in, and what it should show. */
@@ -312,6 +400,27 @@ export type Grouping =
 "institution_type" | 
 /**  By account group. */
 "group";
+
+/**  The four growth figures at the last snapshot, all signed. */
+export type GrowthFigures = {
+	/**  The last snapshot. */
+	date: string,
+	since_previous?: Amount | null,
+	over_year?: Amount | null,
+	per_month_2y?: Amount | null,
+	per_month_all_time?: Amount | null,
+	/**  A rate was missing: every figure is `None` and shows "Unavailable". */
+	unavailable: boolean,
+};
+
+export type NetWorthChart = {
+	/**  Types shown, in list order. */
+	types: ChartType[],
+	/**  Oldest first. */
+	points: ChartPoint[],
+	/**  Dates left out for missing rates. */
+	left_out: number,
+};
 
 /**  One part row of the entry form. */
 export type PartInput = {
@@ -466,6 +575,32 @@ export type StaleAccount = {
 	institution?: string | null,
 	/**  The date of its latest entry on or before the snapshot date. */
 	last_on?: string | null,
+};
+
+export type Trend = {
+	/**  A type name, "Total debt" or "Change at each snapshot". */
+	title: string,
+	/**  `line` or `bars`. */
+	kind: string,
+	/**  For the colour; `None` for total debt and bars. */
+	type_name?: string | null,
+	/**  `None` for bars. */
+	summary?: TrendSummary | null,
+	points: TrendPoint[],
+};
+
+export type TrendPoint = {
+	date: string,
+	/**  For bars, the signed change. */
+	value: Amount,
+	/**  Bars only: the snapshot before. */
+	since?: string | null,
+};
+
+export type TrendSummary = {
+	latest: Amount,
+	/**  Signed: the last point minus the first. */
+	change: Amount,
 };
 
 /**  An account type, with what the forms need to know about it. */

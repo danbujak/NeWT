@@ -9,9 +9,10 @@ use std::sync::Mutex;
 use newt_core::Db;
 use newt_core::fx::BankOfCanada;
 use newt_core::screens::{
-    self, AccountDetail, AccountInput, AccountsOverview, EntryForm, EntryInput, FormChoices,
-    GroupInput, GroupRow, Grouping, RateBox, RateView, RowCheck, RowInput, RowSaved, RowUndo,
-    RowUndone, ScreenError, ScreenResult, SnapshotCheck, SnapshotRecorded, UpdateAllScreen,
+    self, AccountChart, AccountDetail, AccountInput, AccountsOverview, DashboardScreen, EntryForm,
+    EntryInput, FormChoices, GroupInput, GroupRow, Grouping, RateBox, RateView, RowCheck, RowInput,
+    RowSaved, RowUndo, RowUndone, ScreenError, ScreenResult, SnapshotCheck, SnapshotRecorded,
+    UpdateAllScreen,
 };
 use specta_typescript::Typescript;
 use tauri::{Manager, State};
@@ -239,6 +240,34 @@ async fn fetch_update_rate(
     db.with(|db| screens::apply_update_rate(db, &date, &rate, &fetched))
 }
 
+/// The dashboard, charting `range` in `display_currency` (CAD or USD).
+#[tauri::command]
+fn dashboard_screen(
+    db: State<'_, Database>,
+    range: String,
+    display_currency: String,
+) -> Result<DashboardScreen, ScreenError> {
+    db.with(|db| screens::dashboard_screen(db, &range, &display_currency, screens::today()))
+}
+
+/// The value-over-time chart of one account.
+#[tauri::command]
+fn account_chart(db: State<'_, Database>, id: String) -> Result<AccountChart, ScreenError> {
+    db.with(|db| screens::account_chart(db, &id))
+}
+
+/// The currency the dashboard opens in.
+#[tauri::command]
+fn dashboard_currency(db: State<'_, Database>) -> Result<String, ScreenError> {
+    db.with(|db| screens::dashboard_currency(db))
+}
+
+/// Remembers the dashboard's currency on this computer.
+#[tauri::command]
+fn set_dashboard_currency(db: State<'_, Database>, currency: String) -> Result<(), ScreenError> {
+    db.with(|db| screens::set_dashboard_currency(db, &currency))
+}
+
 /// What recording a snapshot on `date` would do.
 #[tauri::command]
 fn snapshot_check(
@@ -297,6 +326,10 @@ fn specta_builder() -> Builder<tauri::Wry> {
             undo_update_row,
             rate_view,
             fetch_update_rate,
+            dashboard_screen,
+            account_chart,
+            dashboard_currency,
+            set_dashboard_currency,
             snapshot_check,
             record_snapshot,
             undo_snapshot,
@@ -384,6 +417,10 @@ mod tests {
             .types;
         assert!(types.iter().any(|t| t.name == "Cash"));
         assert!(dir.join("data").join("newt.db").exists());
+        let dashboard = db
+            .with(|db| screens::dashboard_screen(db, "all", "CAD", screens::today()))
+            .expect("dashboard");
+        assert!(!dashboard.has_accounts);
         drop(db);
         let _ = std::fs::remove_dir_all(&dir);
     }
