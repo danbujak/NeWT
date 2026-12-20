@@ -11,7 +11,8 @@ use serde::{Deserialize, Serialize};
 
 use super::workbook::{RowType, SheetRow, Workbook};
 use crate::error::{Error, Result};
-use crate::money::Currency;
+use crate::money::{Currency, parse_decimal};
+use rust_decimal::Decimal;
 
 /// The whole map file.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
@@ -19,6 +20,62 @@ use crate::money::Currency;
 pub struct ImportMap {
     #[serde(default, rename = "account")]
     pub accounts: Vec<MappedAccount>,
+    /// Fixes for rows that are wrong in the spreadsheet itself.
+    #[serde(default, rename = "correction", skip_serializing_if = "Vec::is_empty")]
+    pub corrections: Vec<Correction>,
+    /// Differences from the History tab that the person importing has
+    /// checked and accepts.
+    #[serde(default, rename = "accepted", skip_serializing_if = "Vec::is_empty")]
+    pub accepted: Vec<AcceptedDifference>,
+}
+
+/// A fix for one spreadsheet row, applied before importing: either drop the
+/// row (`skip`) or replace its Amount (`new_amount`, in the row's currency).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Correction {
+    /// The snapshot's date, YYYY-MM-DD.
+    pub date: String,
+    /// The row's Name.
+    pub row: String,
+    /// The row's Type, for example "Investment".
+    #[serde(rename = "type")]
+    pub row_type: String,
+    /// The row's Amount as the spreadsheet has it, to pick the right row.
+    pub amount: String,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub skip: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub new_amount: Option<String>,
+    /// Why, for the person reading the file later.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
+}
+
+/// A checked difference between NeWT and one History row.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AcceptedDifference {
+    /// The History row's date, YYYY-MM-DD.
+    pub date: String,
+    /// NeWT minus History, exactly as `newt import --check` prints it.
+    pub difference: String,
+    /// Why it is accepted.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+}
+
+fn map_date(what: &str, text: &str) -> Result<NaiveDate> {
+    text.trim().parse().map_err(|_| {
+        Error::Import(format!(
+            "{what} in the map: \"{text}\" is not a YYYY-MM-DD date"
+        ))
+    })
+}
+
+fn map_amount(what: &str, text: &str) -> Result<Decimal> {
+    parse_decimal("amount", text.trim())
+        .map_err(|_| Error::Import(format!("{what} in the map: \"{text}\" is not a number")))
 }
 
 /// One NeWT account and the spreadsheet names that belong to it.
@@ -98,7 +155,81 @@ impl ImportMap {
                 }
             }
         }
+        for c in &self.corrections {
+            let what = format!("the correction for \"{}\" on {}", c.row, c.date);
+            map_date(&what, &c.date)?;
+            map_amount(&what, &c.amount)?;
+            RowType::parse(&c.row_type)
+                .ok_or_else(|| Error::Import(format!("{what}: unknown type \"{}\"", c.row_type)))?;
+            match (&c.new_amount, c.skip) {
+                (Some(n), false) => {
+                    map_amount(&what, n)?;
+                }
+                (None, true) => {}
+                _ => {
+                    return Err(Error::Import(format!(
+                        "{what}: give either skip = true or new_amount"
+                    )));
+                }
+            }
+        }
+        for a in &self.accepted {
+            let what = format!("the accepted difference on {}", a.date);
+            map_date(&what, &a.date)?;
+            map_amount(&what, &a.difference)?;
+        }
         Ok(())
+    }
+
+    /// Applies the corrections to `workbook`. Each must match a row: the
+    /// snapshot date, Name, Type and Amount all equal. When identical rows
+    /// match, only the first is changed.
+    pub fn apply_corrections(&self, workbook: &mut Workbook) -> Result<()> {
+        for c in &self.corrections {
+            let what = format!("the correction for \"{}\" on {}", c.row, c.date);
+            let date = map_date(&what, &c.date)?;
+            let amount = map_amount(&what, &c.amount)?;
+            let row_type = RowType::parse(&c.row_type)
+                .ok_or_else(|| Error::Import(format!("{what}: unknown type \"{}\"", c.row_type)))?;
+            let snapshot = workbook
+                .snapshots
+                .iter_mut()
+                .find(|s| s.date == date)
+                .ok_or_else(|| Error::Import(format!("{what}: no snapshot has that date")))?;
+            let i = snapshot
+                .rows
+                .iter()
+                .position(|r| r.name == c.row && r.row_type == row_type && r.amount == amount)
+                .ok_or_else(|| {
+                    Error::Import(format!(
+                        "{what}: no {} row with that name and an Amount of {amount}",
+                        row_type.as_str()
+                    ))
+                })?;
+            match &c.new_amount {
+                Some(n) => {
+                    let row = &mut snapshot.rows[i];
+                    row.amount = map_amount(&what, n)?;
+                    row.amount_cad = None;
+                }
+                None => {
+                    snapshot.rows.remove(i);
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// Whether the map accepts the difference in `comparison`, compared to
+    /// the cent.
+    pub fn accepts(&self, comparison: &super::Comparison) -> bool {
+        let Some(difference) = comparison.difference() else {
+            return false;
+        };
+        self.accepted.iter().any(|a| {
+            a.date.trim().parse::<NaiveDate>().ok() == Some(comparison.history_date)
+                && parse_decimal("amount", a.difference.trim()).ok() == Some(difference.round_dp(2))
+        })
     }
 
     /// Which account (by index) each spreadsheet name belongs to.
@@ -301,7 +432,10 @@ pub fn propose_map(workbook: &Workbook) -> ImportMap {
         }
     }
     accounts.sort_by(|a, b| (&a.type_name, &a.name).cmp(&(&b.type_name, &b.name)));
-    ImportMap { accounts }
+    ImportMap {
+        accounts,
+        ..ImportMap::default()
+    }
 }
 
 #[cfg(test)]

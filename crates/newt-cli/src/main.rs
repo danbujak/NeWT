@@ -195,12 +195,17 @@ fn import(workbook: &Path, map_path: &Path, db: &DbArg, check: bool) -> Result<(
             "\n{:<12} {:>18} {:<12} {:>18} {:>12}",
             "History", "History total", "Check-in", "NeWT total", "Difference"
         );
-        let mut bad = 0;
+        let (mut bad, mut accepted) = (0, 0);
         for r in &rows {
-            let mark = if r.matches() { "" } else { "  <-- differs" };
-            if !r.matches() {
+            let mark = if r.matches() {
+                ""
+            } else if map.accepts(r) {
+                accepted += 1;
+                "  (accepted)"
+            } else {
                 bad += 1;
-            }
+                "  <-- differs"
+            };
             println!(
                 "{:<12} {:>18} {:<12} {:>18} {:>12}{mark}",
                 r.history_date.to_string(),
@@ -218,7 +223,14 @@ fn import(workbook: &Path, map_path: &Path, db: &DbArg, check: bool) -> Result<(
                 rows.len()
             ));
         }
-        println!("All {} History totals match.", rows.len());
+        if accepted > 0 {
+            println!(
+                "All {} History totals match, {accepted} with an accepted difference.",
+                rows.len()
+            );
+        } else {
+            println!("All {} History totals match.", rows.len());
+        }
     }
     Ok(())
 }

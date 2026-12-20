@@ -66,6 +66,9 @@ pub fn import_workbook(
     map: &ImportMap,
 ) -> Result<ImportReport> {
     map.check()?;
+    let mut corrected = workbook.clone();
+    map.apply_corrections(&mut corrected)?;
+    let workbook = &corrected;
     let unmapped = map.unmapped(workbook);
     if !unmapped.is_empty() {
         return Err(Error::Import(format!(
@@ -185,38 +188,33 @@ pub fn import_workbook(
                     entry.ownership, row.ownership
                 )));
             }
-            let add = |entry: &mut PendingEntry,
-                       kind: PartKind,
-                       currency: Currency,
-                       amount: Decimal,
-                       combine: bool|
-             -> Result<()> {
-                match entry.parts.get_mut(&(kind, currency)) {
-                    Some(existing) if combine => {
-                        *existing += amount;
-                        Ok(())
-                    }
-                    Some(_) => Err(Error::Import(format!(
-                        "{where_}: two rows in one snapshot are both {kind} in {currency} for \"{account_name}\"; map them to different accounts"
-                    ))),
-                    None => {
-                        entry.parts.insert((kind, currency), amount);
-                        Ok(())
-                    }
+            // Two rows for one part in one snapshot are added together, as the
+            // spreadsheet's own totals do. Outside an asset and its appreciation
+            // that is usually a copied row, so it is reported.
+            let mut add = |entry: &mut PendingEntry,
+                           kind: PartKind,
+                           currency: Currency,
+                           amount: Decimal,
+                           expected: bool| {
+                if !expected && entry.parts.contains_key(&(kind, currency)) {
+                    report.warnings.push(format!(
+                        "{where_}: more than one row is {kind} in {currency} for \"{account_name}\"; they were added together"
+                    ));
                 }
+                *entry.parts.entry((kind, currency)).or_insert(Decimal::ZERO) += amount;
             };
             let mut loan_balance = None;
             let mut credit_limit = None;
             match row.row_type {
-                RowType::Cash => add(entry, PartKind::Cash, row.currency, row.amount, false)?,
+                RowType::Cash => add(entry, PartKind::Cash, row.currency, row.amount, false),
                 RowType::Investment => {
-                    add(entry, PartKind::Invested, row.currency, row.amount, false)?
+                    add(entry, PartKind::Invested, row.currency, row.amount, false)
                 }
                 RowType::Appreciation => {
-                    add(entry, PartKind::Other, row.currency, row.amount, true)?
+                    add(entry, PartKind::Other, row.currency, row.amount, true)
                 }
                 RowType::Asset => {
-                    add(entry, PartKind::Other, row.currency, row.amount, true)?;
+                    add(entry, PartKind::Other, row.currency, row.amount, true);
                     if row.currency == account_currency {
                         entry.book_value =
                             Some(entry.book_value.unwrap_or(Decimal::ZERO) + row.amount);
@@ -229,7 +227,7 @@ pub fn import_workbook(
                     loan_balance = Some(row.balance);
                 }
                 RowType::Credit => {
-                    add(entry, PartKind::Other, Currency::CAD, -row.balance, false)?;
+                    add(entry, PartKind::Other, Currency::CAD, -row.balance, false);
                     if category == Category::Liability {
                         credit_limit = Some(
                             (row.amount > Decimal::ZERO && row.currency == account_currency)

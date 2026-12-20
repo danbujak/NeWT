@@ -30,7 +30,7 @@ pub enum RowType {
 }
 
 impl RowType {
-    fn parse(text: &str) -> Option<RowType> {
+    pub(crate) fn parse(text: &str) -> Option<RowType> {
         match text.trim() {
             "Asset" => Some(RowType::Asset),
             "Appreciation" => Some(RowType::Appreciation),
@@ -64,6 +64,9 @@ pub struct SheetRow {
     /// The Currency column, or CAD in older snapshots that have none (their
     /// values are already in CAD).
     pub currency: Currency,
+    /// The sheet's "Amount (CAD)" column, in snapshots that have one. Only
+    /// used to check the conversion rate; NeWT converts `amount` itself.
+    pub amount_cad: Option<Decimal>,
     /// Always CAD (the sheet's "Balance (CAD)" column).
     pub balance: Decimal,
     pub ownership: Decimal,
@@ -74,7 +77,9 @@ pub struct SheetRow {
 pub struct Snapshot {
     pub sheet: String,
     pub date: NaiveDate,
-    /// The USD to CAD "Conversion Rate", in snapshots that have one.
+    /// The USD to CAD rate the snapshot's rows use: the "Conversion Rate"
+    /// cell, unless the rows' "Amount (CAD)" values agree on another rate
+    /// (see [`settle_rate`]).
     pub usd_cad: Option<Decimal>,
     pub rows: Vec<SheetRow>,
 }
@@ -174,6 +179,7 @@ struct Columns {
     institution: Option<usize>,
     amount: usize,
     currency: Option<usize>,
+    amount_cad: Option<usize>,
     balance: usize,
     ownership: usize,
 }
@@ -194,6 +200,7 @@ impl Columns {
             institution: find(&["Institution"]),
             amount: find(&["Amount", "Value", "Value (CAD)"])?,
             currency: find(&["Currency"]),
+            amount_cad: find(&["Currency"]).and(find(&["Amount (CAD)"])),
             balance: find(&["Balance (CAD)", "Balance"])?,
             ownership: find(&["Ownership"])?,
         })
@@ -241,7 +248,8 @@ fn read_snapshots<'a>(
     let mut current: Option<(Snapshot, Columns)> = None;
     for (i, row) in rows.enumerate() {
         if let Some(start) = snapshot_start(row) {
-            if let Some((snapshot, _)) = current.take() {
+            if let Some((mut snapshot, _)) = current.take() {
+                settle_rate(&mut snapshot, &mut out.warnings);
                 out.snapshots.push(snapshot);
             }
             pending = Some(start);
@@ -313,15 +321,97 @@ fn read_snapshots<'a>(
                 .and_then(|c| text(row.get(c)))
                 .filter(|t| t != "N/A"),
             amount: num(cols.amount, "Amount")?,
+            amount_cad: match cols.amount_cad {
+                Some(c) => {
+                    number(row.get(c)).map_err(|e| bad(sheet, i, format!("Amount (CAD): {e}")))?
+                }
+                None => None,
+            },
             currency,
             balance: num(cols.balance, "Balance")?,
             ownership,
         });
     }
-    if let Some((snapshot, _)) = current {
+    if let Some((mut snapshot, _)) = current {
+        settle_rate(&mut snapshot, &mut out.warnings);
         out.snapshots.push(snapshot);
     }
     Ok(())
+}
+
+/// How far a row's "Amount (CAD)" may be from Amount × rate and still count
+/// as using that rate: some snapshots round their CAD values to the dollar.
+const RATE_FIT: Decimal = Decimal::from_parts(5, 0, 0, false, 1);
+
+/// Settles the USD to CAD rate of a snapshot and reports rows whose CAD
+/// value doesn't follow from their Amount.
+///
+/// The "Conversion Rate" cell can be refreshed after the rows were filled
+/// in, so the rows may use another rate. The rate implied by the USD row
+/// with the largest Amount, to 6 decimal places, replaces the cell's rate
+/// when more than half of the USD rows fit it within [`RATE_FIT`]. Rows that
+/// fit neither are kept as their Amount says, with a warning, as are CAD
+/// rows whose CAD value differs from their Amount.
+pub(crate) fn settle_rate(snapshot: &mut Snapshot, warnings: &mut Vec<String>) {
+    let usd: Vec<(&SheetRow, Decimal)> = snapshot
+        .rows
+        .iter()
+        .filter(|r| r.currency == Currency::USD)
+        .filter(|r| !r.amount.is_zero())
+        .filter_map(|r| r.amount_cad.map(|cad| (r, cad)))
+        .collect();
+    let fits = |rate: Decimal, row: &SheetRow, cad: Decimal| {
+        row.amount
+            .checked_mul(rate)
+            .is_some_and(|v| (v - cad).abs() <= RATE_FIT)
+    };
+    let implied = usd
+        .iter()
+        .max_by_key(|(r, _)| r.amount.abs())
+        .and_then(|(r, cad)| cad.checked_div(r.amount))
+        .map(|rate| rate.round_dp(6));
+    if let Some(rate) = implied {
+        let fitting = usd.iter().filter(|(r, cad)| fits(rate, r, *cad)).count();
+        let header_fits = snapshot
+            .usd_cad
+            .is_some_and(|h| usd.iter().all(|(r, cad)| fits(h, r, *cad)));
+        if fitting * 2 > usd.len() && !header_fits && snapshot.usd_cad != Some(rate) {
+            warnings.push(format!(
+                "{} ({}): the rows use a USD to CAD rate of {rate}, not the Conversion Rate {}; {rate} was used",
+                snapshot.sheet,
+                snapshot.date,
+                snapshot
+                    .usd_cad
+                    .map_or("(none)".to_string(), |h| h.to_string())
+            ));
+            snapshot.usd_cad = Some(rate);
+        }
+    }
+    for row in &snapshot.rows {
+        let Some(cad) = row.amount_cad else { continue };
+        let expected = if row.currency == Currency::CAD {
+            Some(row.amount)
+        } else if row.currency == Currency::USD {
+            snapshot
+                .usd_cad
+                .and_then(|rate| row.amount.checked_mul(rate))
+        } else {
+            None
+        };
+        if let Some(expected) = expected
+            && (expected - cad).abs() > RATE_FIT
+        {
+            warnings.push(format!(
+                    "{} ({}), \"{}\": Amount (CAD) is {cad} but the Amount {} {} converts to {}; NeWT keeps the Amount",
+                    snapshot.sheet,
+                    snapshot.date,
+                    row.name,
+                    row.amount,
+                    row.currency,
+                    expected.round_dp(2)
+                ));
+        }
+    }
 }
 
 fn read_history<'a>(mut rows: impl Iterator<Item = &'a [Data]>) -> Result<Vec<HistoryLine>> {
@@ -357,4 +447,83 @@ fn read_history<'a>(mut rows: impl Iterator<Item = &'a [Data]>) -> Result<Vec<Hi
     }
     lines.sort_by_key(|l| l.date);
     Ok(lines)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use rust_decimal::dec;
+
+    fn row(name: &str, currency: Currency, amount: Decimal, cad: Decimal) -> SheetRow {
+        SheetRow {
+            name: name.into(),
+            row_type: RowType::Cash,
+            sub_type: None,
+            institution: None,
+            amount,
+            amount_cad: Some(cad),
+            currency,
+            balance: Decimal::ZERO,
+            ownership: Decimal::ONE,
+        }
+    }
+
+    fn snapshot(rate: Decimal, rows: Vec<SheetRow>) -> Snapshot {
+        Snapshot {
+            sheet: "2026".into(),
+            date: NaiveDate::from_ymd_opt(2026, 1, 1).unwrap(),
+            usd_cad: Some(rate),
+            rows,
+        }
+    }
+
+    #[test]
+    fn the_rows_rate_replaces_a_refreshed_conversion_rate() {
+        let mut s = snapshot(
+            dec!(1.4),
+            vec![
+                row("A", Currency::USD, dec!(1000), dec!(1350)),
+                row("B", Currency::USD, dec!(100), dec!(135)),
+            ],
+        );
+        let mut warnings = Vec::new();
+        settle_rate(&mut s, &mut warnings);
+        assert_eq!(s.usd_cad, Some(dec!(1.35)));
+        assert_eq!(warnings.len(), 1, "{warnings:?}");
+    }
+
+    #[test]
+    fn a_conversion_rate_the_rows_follow_is_kept_without_a_warning() {
+        // Rounded to the dollar, but within half a dollar of 1.3456.
+        let mut s = snapshot(
+            dec!(1.3456),
+            vec![
+                row("A", Currency::USD, dec!(1001), dec!(1347)),
+                row("B", Currency::USD, dec!(10), dec!(13)),
+                row("C", Currency::CAD, dec!(5), dec!(5)),
+            ],
+        );
+        let mut warnings = Vec::new();
+        settle_rate(&mut s, &mut warnings);
+        assert_eq!(s.usd_cad, Some(dec!(1.3456)));
+        assert!(warnings.is_empty(), "{warnings:?}");
+    }
+
+    #[test]
+    fn a_row_whose_cad_value_doesnt_follow_is_reported() {
+        let mut s = snapshot(
+            dec!(1.3),
+            vec![
+                row("A", Currency::USD, dec!(1000), dec!(1300)),
+                row("B", Currency::USD, dec!(500), dec!(650)),
+                row("Odd", Currency::USD, dec!(100), dec!(7)),
+                row("Cad", Currency::CAD, dec!(500), dec!(510)),
+            ],
+        );
+        let mut warnings = Vec::new();
+        settle_rate(&mut s, &mut warnings);
+        assert_eq!(s.usd_cad, Some(dec!(1.3)));
+        assert_eq!(warnings.len(), 2, "{warnings:?}");
+        assert!(warnings[0].contains("\"Odd\"") && warnings[1].contains("\"Cad\""));
+    }
 }

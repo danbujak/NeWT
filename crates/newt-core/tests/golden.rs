@@ -42,7 +42,7 @@ fn every_history_total_matches_the_spreadsheet() {
     let rows = compare_with_history(&ledger, &book.history).expect("totals compute");
     let failures: Vec<String> = rows
         .iter()
-        .filter(|r| !r.matches())
+        .filter(|r| !r.matches() && !map.accepts(r))
         .map(|r| match (r.checkin_date, r.difference()) {
             (Some(date), Some(diff)) => format!(
                 "History {} vs check-in {date}: NeWT is off by {}",

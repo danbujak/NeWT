@@ -359,3 +359,149 @@ fn edits_to_the_map_are_followed() {
     assert_eq!(a.institution.as_deref(), Some("Another Example Bank"));
     assert_eq!(a.number_hint.as_deref(), Some("1234"));
 }
+
+/// A copied row: the first Cash or Investment row of the last snapshot,
+/// listed twice.
+fn with_copied_row() -> (newt_core::import::Workbook, newt_core::import::SheetRow) {
+    let (_dir, mut book) = example();
+    let last = book.snapshots.last_mut().unwrap();
+    let row = last
+        .rows
+        .iter()
+        .find(|r| matches!(r.row_type, RowType::Cash | RowType::Investment))
+        .unwrap()
+        .clone();
+    last.rows.push(row.clone());
+    (book, row)
+}
+
+#[test]
+fn a_copied_row_is_added_in_with_a_warning_and_a_correction_can_skip_it() {
+    let (book, row) = with_copied_row();
+    let mut map = propose_map(&book);
+    let mut db = Db::open_in_memory().unwrap();
+    let report = db.write(|w| import_workbook(w, &book, &map)).unwrap();
+    assert!(
+        report
+            .warnings
+            .iter()
+            .any(|w| w.contains(&row.name) && w.contains("added together")),
+        "{:?}",
+        report.warnings
+    );
+    let ledger = Ledger::load(&db).unwrap();
+    let rows = compare_with_history(&ledger, &book.history).unwrap();
+    let last = rows.last().unwrap();
+    assert!(!last.matches());
+    assert!(!map.accepts(last));
+
+    let date = book.snapshots.last().unwrap().date.to_string();
+    map = ImportMap::parse(&format!(
+        "{}\n[[correction]]\ndate = \"{date}\"\nrow = \"{}\"\ntype = \"{}\"\namount = \"{}\"\nskip = true\n",
+        map.to_toml().unwrap(),
+        row.name,
+        row.row_type.as_str(),
+        row.amount
+    ))
+    .unwrap();
+    let mut db = Db::open_in_memory().unwrap();
+    let report = db.write(|w| import_workbook(w, &book, &map)).unwrap();
+    assert!(!report.warnings.iter().any(|w| w.contains("added together")));
+    let ledger = Ledger::load(&db).unwrap();
+    let rows = compare_with_history(&ledger, &book.history).unwrap();
+    assert!(rows.iter().all(|r| r.matches()), "{rows:?}");
+}
+
+#[test]
+fn an_accepted_difference_must_match_to_the_cent() {
+    let (book, _row) = with_copied_row();
+    let map = propose_map(&book);
+    let mut db = Db::open_in_memory().unwrap();
+    db.write(|w| import_workbook(w, &book, &map)).unwrap();
+    let ledger = Ledger::load(&db).unwrap();
+    let rows = compare_with_history(&ledger, &book.history).unwrap();
+    let last = rows.last().unwrap();
+    let diff = last.difference().unwrap().round_dp(2);
+    let accepting = |difference: Decimal| {
+        ImportMap::parse(&format!(
+            "{}\n[[accepted]]\ndate = \"{}\"\ndifference = \"{difference}\"\nreason = \"checked\"\n",
+            map.to_toml().unwrap(),
+            last.history_date
+        ))
+        .unwrap()
+    };
+    assert!(accepting(diff).accepts(last));
+    assert!(!accepting(diff + dec!(0.01)).accepts(last));
+    // A row that already matches isn't affected.
+    assert!(rows[0].matches() && !accepting(diff).accepts(&rows[0]));
+}
+
+#[test]
+fn a_correction_can_replace_an_amount() {
+    let (_dir, book) = example();
+    let snapshot = book.snapshots.last().unwrap();
+    let row = snapshot
+        .rows
+        .iter()
+        .find(|r| {
+            r.row_type == RowType::Cash
+                && r.currency == Currency::CAD
+                && r.ownership == Decimal::ONE
+        })
+        .expect("a fully owned CAD cash row");
+    let map = propose_map(&book);
+    let text = format!(
+        "{}\n[[correction]]\ndate = \"{}\"\nrow = \"{}\"\ntype = \"Cash\"\namount = \"{}\"\nnew_amount = \"{}\"\nnote = \"typo\"\n",
+        map.to_toml().unwrap(),
+        snapshot.date,
+        row.name,
+        row.amount,
+        row.amount + dec!(100)
+    );
+    let map = ImportMap::parse(&text).unwrap();
+    let mut db = Db::open_in_memory().unwrap();
+    db.write(|w| import_workbook(w, &book, &map)).unwrap();
+    let ledger = Ledger::load(&db).unwrap();
+    let rows = compare_with_history(&ledger, &book.history).unwrap();
+    assert_eq!(rows.last().unwrap().difference(), Some(dec!(100)));
+}
+
+#[test]
+fn a_correction_that_matches_no_row_is_an_error() {
+    let (_dir, book) = example();
+    let map = propose_map(&book);
+    let date = book.snapshots[1].date;
+    for (extra, expect) in [
+        (
+            format!(
+                "date = \"{date}\"\nrow = \"Nobody\"\ntype = \"Cash\"\namount = \"1\"\nskip = true"
+            ),
+            "no Cash row",
+        ),
+        (
+            "date = \"1999-01-01\"\nrow = \"Nobody\"\ntype = \"Cash\"\namount = \"1\"\nskip = true"
+                .to_string(),
+            "no snapshot",
+        ),
+    ] {
+        let map = ImportMap::parse(&format!(
+            "{}\n[[correction]]\n{extra}\n",
+            map.to_toml().unwrap()
+        ))
+        .unwrap();
+        let mut db = Db::open_in_memory().unwrap();
+        match db.write(|w| import_workbook(w, &book, &map)) {
+            Err(Error::Import(m)) => assert!(m.contains(expect), "{m}"),
+            other => panic!("expected an import error, got {other:?}"),
+        }
+        assert!(db.accounts().unwrap().is_empty());
+    }
+    // Neither skip nor new_amount, or both: rejected when the map is read.
+    for body in ["", "skip = true\nnew_amount = \"2\"\n"] {
+        let text = format!(
+            "{}\n[[correction]]\ndate = \"{date}\"\nrow = \"X\"\ntype = \"Cash\"\namount = \"1\"\n{body}",
+            map.to_toml().unwrap()
+        );
+        assert!(ImportMap::parse(&text).is_err());
+    }
+}
