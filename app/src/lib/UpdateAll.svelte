@@ -208,7 +208,7 @@
 	async function fetchRate(replace = false) {
 		if (!screen) return;
 		const date = screen.date;
-		const wasTyped = replace ? false : rate.typed;
+		const typedAt = rateSent;
 		const mine = ++fetches;
 		fetching = true;
 		fetchError = null;
@@ -219,7 +219,7 @@
 			);
 			if (mine !== fetches || screen?.date !== date) return;
 			// Keep a rate typed while this one was coming.
-			if (rate.typed && !wasTyped) {
+			if (rateSent !== typedAt) {
 				rateError = view.error?.message ?? rateError;
 				return;
 			}
