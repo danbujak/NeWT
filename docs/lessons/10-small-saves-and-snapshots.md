@@ -1,6 +1,6 @@
 # Lesson 10: Small saves, and a snapshot that's just a date
 
-Goes with: [spec 010](../specs/010-update-all.md) (Update all and Record snapshot). Reading time: about 24 minutes. Before this: [lesson 7](07-how-the-ui-talks-to-rust.md) (how the UI talks to Rust) and [lesson 8](08-svelte-screens.md) (Svelte screens).
+Goes with: [spec 010](../specs/010-update-all.md) (Update all and Record snapshot). Reading time: about 26 minutes. Before this: [lesson 7](07-how-the-ui-talks-to-rust.md) (how the UI talks to Rust) and [lesson 8](08-svelte-screens.md) (Svelte screens).
 
 ## What you'll learn
 
@@ -8,6 +8,7 @@ Goes with: [spec 010](../specs/010-update-all.md) (Update all and Record snapsho
 - How a migration removes data that a newer version no longer uses.
 - Why a snapshot can be stored as nothing but a date.
 - How one row is checked as you type, saved in one transaction, and undone.
+- How "Balance unchanged" reuses an existing idea (an entry) instead of adding a new one.
 - Why Undo writes to the change log instead of erasing from it.
 - How a screen keeps answers from the core in the right order when several are in flight.
 - How a slow network call runs without freezing the window.
@@ -111,18 +112,20 @@ Reading it:
 - An account has at most one entry per day. If you already saved one today, this save **updates** it, keeping its ID, notes and check-in, instead of adding a second.
 - `same_day.as_ref().map(entry_input)` keeps a copy of that entry *as it was*, in the shape the entry form uses (`EntryInput`, spec 007). That copy is what Undo needs. `.as_ref()` borrows what's inside the `Option` so `same_day` can still be used on the next line.
 
-If the write fails, the error is pinned to a field:
+If the write fails, `result.map_err(row_write_error)?` pins the error to a field:
 
 ```rust
-result.map_err(|e| match e {
-    Error::Invalid { field, message }
-        if matches!(field, "parts" | "book_value" | "ownership") =>
-    {
-        ScreenError::field(field, message)
+fn row_write_error(e: Error) -> ScreenError {
+    match e {
+        Error::Invalid { field, message }
+            if matches!(field, "parts" | "book_value" | "ownership") =>
+        {
+            ScreenError::field(field, message)
+        }
+        Error::Invalid { message, .. } => ScreenError::general(message),
+        other => other.into(),
     }
-    Error::Invalid { message, .. } => ScreenError::general(message),
-    other => other.into(),
-})?;
+}
 ```
 
 The `if` after the pattern is a **match guard**: that arm applies only when it's true. `matches!` is a macro that asks "does this value fit this pattern?" and gives a `bool`; `"parts" | "book_value" | "ownership"` means any of those. `..` in `Error::Invalid { message, .. }` means "ignore the other fields". So "an account closed on or before this date" from deep in the write path ends up on the row, and nothing was written.
@@ -147,7 +150,45 @@ Either way, it goes through the normal write path. Lesson 4 showed that the chan
 
 Undo is offered only until you leave the screen or change its date (decision 4). After that, the account screen is where an entry is edited or deleted. The point of the rework was to stop keeping screen state between visits; an Undo that survived a restart would need exactly the kind of saved draft that was removed.
 
-## 7. Recording a snapshot
+## 7. Balance unchanged: saving a copy
+
+Some balances really don't change between snapshots: a fixed-rate GIC, a house you haven't revalued, a loan with no payment due. Save can't record that, because it refuses a row with nothing changed. So the account would stay stale, and Record snapshot would list it every time.
+
+A stale row with at least one entry shows a **Balance unchanged** button. It calls `save_unchanged_row`, which saves a **copy** of the latest entry, dated the screen date:
+
+```rust
+let Some(latest) = &account.latest else {
+    return Err(ScreenError::general(
+        "nothing to carry forward: this account has no balance yet",
+    ));
+};
+if !context.stale(account) {
+    return Err(ScreenError::general("already updated since the last snapshot"));
+}
+let parts = latest
+    .parts
+    .iter()
+    .map(|p| EntryPart::new(p.kind, p.value))
+    .collect();
+let mut entry = Entry::new(&account.account, context.date, parts);
+entry.ownership = latest.ownership;
+entry.book_value = latest.book_value;
+let entry_id = db.write(|w| w.save_entry(&entry)).map_err(row_write_error)?;
+```
+
+Why a copied entry, and not a flag saying "checked, no change"? Because "updated since the last snapshot" (section 3) is defined by entries. A new entry fits that definition with no new rule, no new column and no migration. The account screen lists it like any other entry, and history, growth and sync treat it the same way too.
+
+A few details:
+
+- `EntryPart::new` makes each part fresh, with a new ID. The copy shares nothing with the original, so editing one later can't change the other.
+- Notes aren't copied, and there's no check-in.
+- No rate is used. "Unchanged" means unchanged in the account's own currencies: 10,000.00 USD stays 10,000.00 USD. Its value in CAD can still move with the exchange rate, which is right.
+- Undo needs no new code. A stale account can't already have an entry on the screen date (that entry would make it updated), so this save always creates a new entry. It returns `RowUndo { entry_id, previous: None }`, and the existing `undo_update_row` deletes it.
+- With a second save function, two places needed to turn a write error into a row field, so this `match` moved out of `save_update_row` into the shared function `row_write_error` shown in section 5. Moving duplicated code into one place as soon as a second copy appears keeps the copies from drifting apart.
+
+On the page, the button shows only while the row has no unsaved changes. Once you type something, Save is the way to save it. While a check of what you typed is still on its way (`pending` in the component), the button stays hidden, so it can never throw away values the core hasn't looked at yet. The reviewer found that race too.
+
+## 8. Recording a snapshot
 
 The Record snapshot panel first calls `snapshot_check`, which lists stale accounts and the net worth that would be recorded, so the button can say **Record anyway** when something is out of date. Then `record_snapshot`:
 
@@ -174,7 +215,7 @@ let filled = typed.is_some_and(|r| {
 
 [`RecordSnapshot.svelte`](../../app/src/lib/RecordSnapshot.svelte) is a component of its own, taking a start date and a callback, so the dashboard (spec 011) can reuse it unchanged.
 
-## 8. State that lives in the page
+## 9. State that lives in the page
 
 With no draft, everything you type lives only in [`UpdateAll.svelte`](../../app/src/lib/UpdateAll.svelte), in `$state` (lesson 8) kept **per row**, keyed by account ID:
 
@@ -216,9 +257,9 @@ async function runCheck(id: string) {
 }
 ```
 
-(Shortened.) Each call remembers its number in `mine`. When the answer comes back, it's used only if no newer check was sent for that row, the row hasn't been saved since, and the date hasn't changed. `sent` is a plain object, not `$state`, because nothing on screen shows it. The same idea appears four times in the component: `sent` per row, `loads` for whole-screen reloads, `fetches` for rate fetches, and `rateSent` for typed rates. The reviewer of this spec found several of these races; they don't show up when you click slowly, which is why they need tests (section 10).
+(Shortened.) Each call remembers its number in `mine`. When the answer comes back, it's used only if no newer check was sent for that row, the row hasn't been saved since, and the date hasn't changed. `sent` is a plain object, not `$state`, because nothing on screen shows it. The same idea appears four times in the component: `sent` per row, `loads` for whole-screen reloads, `fetches` for rate fetches, and `rateSent` for typed rates. The reviewer of this spec found several of these races; they don't show up when you click slowly, which is why they need tests (section 11).
 
-## 9. A slow network call without freezing the window
+## 10. A slow network call without freezing the window
 
 The rate box fetches the Bank of Canada's USD to CAD rate for the screen date. Lesson 9 said `ureq` **blocks**: the thread waits until the answer comes. Lesson 7 said a plain `fn` command runs on the main thread, which also keeps the window responsive. So this command is different:
 
@@ -246,7 +287,7 @@ async fn fetch_update_rate(
 
 Fetch first, *then* take the database. The core splits the work for this: `fetch_update_rate` touches only the network, `apply_update_rate` only the database. The `Mutex` from lesson 7 lets one command use the database at a time; if the fetch held it for two seconds, every row check would queue behind it. `apply_update_rate` also ignores a fetch for a date the screen no longer shows, and keeps a rate you typed while the fetch was on its way.
 
-## 10. How it's tested
+## 11. How it's tested
 
 **Core**, with a real database ([`tests/update_all.rs`](../../crates/newt-core/tests/update_all.rs), [`tests/snapshot.rs`](../../crates/newt-core/tests/snapshot.rs)), for example:
 
@@ -273,6 +314,7 @@ A `Promise` is a value that arrives later, and `resolve` is the function that de
 - A snapshot stores only its date. Net worth at that date is computed from the latest entries, so corrections flow through.
 - Each row is checked by the core as you type and saved in one transaction with its rate; a same-day entry is updated, not duplicated.
 - Undo is a new logged write that restores the old values. The change log keeps both.
+- Balance unchanged saves a copy of the latest entry, so "updated" stays defined by entries alone.
 - "Would this rate fix it?" runs on a clone of the ledger, with the same net worth code.
 - Typed values live in the page, per row. Numbered requests drop stale answers.
 - The network call runs on a background thread and only then takes the database.
