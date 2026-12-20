@@ -16,6 +16,9 @@ serde.workspace = true
 serde_json.workspace = true
 thiserror = "2.0.21"
 toml = "1.2.3"
+# TLS through the operating system (Security.framework on macOS, SChannel on
+# Windows) and its trusted certificates, so no TLS library is compiled in.
+ureq = { version = "3.6.0", default-features = false, features = ["native-tls-no-default", "gzip"] }
 uuid = { version = "1.29.3", features = ["v7"] }
 
 [dev-dependencies]

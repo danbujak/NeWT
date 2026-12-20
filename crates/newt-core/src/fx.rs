@@ -1,0 +1,367 @@
+//! FX rates fetched from the Bank of Canada (spec 009).
+//!
+//! The Bank publishes one USD to CAD rate per business day through its free
+//! Valet API. [`fetch_usd_cad`] asks for the rate on a date (the latest
+//! business day on or before it), stores it with source `bank_of_canada`
+//! under the day it was published, and never replaces a rate that was typed by
+//! hand or imported. The network sits behind [`RateSource`], so tests use a
+//! saved sample instead.
+
+use std::time::Duration;
+
+use chrono::{Days, NaiveDate};
+use rust_decimal::Decimal;
+
+use crate::db::Db;
+use crate::error::{Error, Result};
+use crate::model::{FxRate, FxSource};
+use crate::money::Currency;
+use crate::store::Queries;
+
+/// Where the Valet API lives.
+pub const VALET_BASE_URL: &str = "https://www.bankofcanada.ca/valet";
+
+/// The Valet series for the daily USD to CAD rate (1 USD in CAD).
+pub const USD_CAD_SERIES: &str = "FXUSDCAD";
+
+/// The first day of [`USD_CAD_SERIES`]. Earlier rates are in the separate,
+/// discontinued legacy noon series, which NeWT doesn't fetch.
+pub const FIRST_PUBLISHED: NaiveDate = match NaiveDate::from_ymd_opt(2017, 1, 3) {
+    Some(date) => date,
+    None => panic!("invalid date"),
+};
+
+/// How many days before the date asked for are searched for a published
+/// rate. Covers weekends and the longest run of holidays.
+pub const LOOKBACK_DAYS: u64 = 14;
+
+/// How long one request may take before it counts as unreachable.
+const TIMEOUT: Duration = Duration::from_secs(15);
+
+/// Why a rate couldn't be fetched. Every case means the same to the user:
+/// type the rate instead. Nothing is saved when a fetch fails.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum FetchError {
+    /// No connection, the name didn't resolve, or the request timed out.
+    #[error("couldn't reach the Bank of Canada ({0}): type the rate instead")]
+    Unreachable(String),
+
+    /// The API answered with an error status.
+    #[error("the Bank of Canada answered {status} ({message}): type the rate instead")]
+    Refused { status: u16, message: String },
+
+    /// The answer wasn't the JSON the API documents.
+    #[error("the Bank of Canada's answer couldn't be read ({0}): type the rate instead")]
+    Unreadable(String),
+
+    /// No rate was published on or in the days before the date.
+    #[error(
+        "the Bank of Canada has no USD to CAD rate for the {LOOKBACK_DAYS} days up to {date} (its daily rates start on {FIRST_PUBLISHED}): type the rate instead"
+    )]
+    NotPublished { date: NaiveDate },
+}
+
+/// Somewhere to get Valet observations from: the Bank of Canada, or a saved
+/// sample in tests.
+pub trait RateSource {
+    /// The raw JSON body of the observations for `series` from `start` to
+    /// `end`, both included.
+    fn observations(
+        &self,
+        series: &str,
+        start: NaiveDate,
+        end: NaiveDate,
+    ) -> Result<String, FetchError>;
+}
+
+/// The Bank of Canada's Valet API over HTTPS.
+#[derive(Debug, Clone)]
+pub struct BankOfCanada {
+    base_url: String,
+    agent: ureq::Agent,
+}
+
+impl Default for BankOfCanada {
+    fn default() -> Self {
+        BankOfCanada::new()
+    }
+}
+
+impl BankOfCanada {
+    /// The real API at [`VALET_BASE_URL`].
+    pub fn new() -> Self {
+        BankOfCanada::with_base_url(VALET_BASE_URL)
+    }
+
+    /// The same API at another address (a server on the test machine, for
+    /// example). `base_url` is everything before `/observations`.
+    pub fn with_base_url(base_url: &str) -> Self {
+        // The operating system's TLS and trusted certificates.
+        let tls = ureq::tls::TlsConfig::builder()
+            .provider(ureq::tls::TlsProvider::NativeTls)
+            .root_certs(ureq::tls::RootCerts::PlatformVerifier)
+            .build();
+        let agent = ureq::Agent::config_builder()
+            .tls_config(tls)
+            .timeout_global(Some(TIMEOUT))
+            .http_status_as_error(false)
+            .user_agent(concat!("NeWT/", env!("CARGO_PKG_VERSION")))
+            .build()
+            .new_agent();
+        BankOfCanada {
+            base_url: base_url.trim_end_matches('/').to_string(),
+            agent,
+        }
+    }
+}
+
+impl RateSource for BankOfCanada {
+    fn observations(
+        &self,
+        series: &str,
+        start: NaiveDate,
+        end: NaiveDate,
+    ) -> Result<String, FetchError> {
+        let url = format!("{}/observations/{series}/json", self.base_url);
+        let mut response = self
+            .agent
+            .get(&url)
+            .query("start_date", start.to_string())
+            .query("end_date", end.to_string())
+            .call()
+            .map_err(|e| FetchError::Unreachable(e.to_string()))?;
+        let status = response.status().as_u16();
+        let body = response
+            .body_mut()
+            .read_to_string()
+            .map_err(|e| FetchError::Unreachable(e.to_string()))?;
+        if !(200..300).contains(&status) {
+            return Err(FetchError::Refused {
+                status,
+                message: error_message(&body),
+            });
+        }
+        Ok(body)
+    }
+}
+
+/// The `message` of a Valet error body, or a short reason when there is none.
+fn error_message(body: &str) -> String {
+    serde_json::from_str::<serde_json::Value>(body)
+        .ok()
+        .and_then(|v| v.get("message")?.as_str().map(str::to_string))
+        .unwrap_or_else(|| "no reason given".to_string())
+}
+
+/// Reads a Valet observations body into `(date, rate)` pairs for `series`,
+/// oldest first. Observations without a value for the series are skipped. A
+/// date or number that can't be read, or a rate of 0 or less, rejects the
+/// whole body.
+pub fn parse_observations(
+    body: &str,
+    series: &str,
+) -> Result<Vec<(NaiveDate, Decimal)>, FetchError> {
+    let unreadable = |why: String| FetchError::Unreadable(why);
+    let json: serde_json::Value =
+        serde_json::from_str(body).map_err(|e| unreadable(e.to_string()))?;
+    let observations = json
+        .get("observations")
+        .and_then(|o| o.as_array())
+        .ok_or_else(|| unreadable("no observations list".to_string()))?;
+    let mut rates = Vec::with_capacity(observations.len());
+    for obs in observations {
+        let date_text = obs
+            .get("d")
+            .and_then(|d| d.as_str())
+            .ok_or_else(|| unreadable("an observation has no date".to_string()))?;
+        let date = NaiveDate::parse_from_str(date_text, "%Y-%m-%d")
+            .map_err(|_| unreadable(format!("\"{date_text}\" is not a date")))?;
+        let Some(value) = obs.get(series).and_then(|s| s.get("v")) else {
+            continue;
+        };
+        let text = value
+            .as_str()
+            .ok_or_else(|| unreadable(format!("the rate on {date} is not text")))?;
+        if text.trim().is_empty() {
+            continue;
+        }
+        let rate: Decimal = text
+            .trim()
+            .parse()
+            .map_err(|_| unreadable(format!("\"{text}\" on {date} is not a number")))?;
+        if rate <= Decimal::ZERO {
+            return Err(unreadable(format!("the rate on {date} is not more than 0")));
+        }
+        rates.push((date, rate));
+    }
+    rates.sort_by_key(|(date, _)| *date);
+    Ok(rates)
+}
+
+/// The Bank of Canada's USD to CAD rate in force on `date`: the latest
+/// published on or before it. Returns the day it was published and the rate.
+pub fn bank_rate_for(source: &impl RateSource, date: NaiveDate) -> Result<(NaiveDate, Decimal)> {
+    if date < FIRST_PUBLISHED {
+        return Err(FetchError::NotPublished { date }.into());
+    }
+    let start = date
+        .checked_sub_days(Days::new(LOOKBACK_DAYS))
+        .unwrap_or(FIRST_PUBLISHED)
+        .max(FIRST_PUBLISHED);
+    let body = source.observations(USD_CAD_SERIES, start, date)?;
+    parse_observations(&body, USD_CAD_SERIES)?
+        .into_iter()
+        .rfind(|(published, _)| *published <= date && *published >= start)
+        .ok_or_else(|| FetchError::NotPublished { date }.into())
+}
+
+/// What [`fetch_usd_cad`] did with the fetched rate.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FetchOutcome {
+    /// No rate was stored for that day; the fetched one was saved.
+    Saved,
+    /// The same Bank of Canada rate was already stored; nothing was written.
+    Unchanged,
+    /// A different Bank of Canada rate was stored for that day (the Bank
+    /// revised it); it was updated, keeping its ID.
+    Updated,
+    /// A rate typed by hand or imported is stored for that day; it was kept
+    /// and nothing was written.
+    KeptExisting,
+}
+
+/// The result of [`fetch_usd_cad`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Fetched {
+    /// The date the rate was asked for.
+    pub asked_for: NaiveDate,
+    /// The rate now stored for the day the Bank published its rate, with its
+    /// date and source. With [`FetchOutcome::KeptExisting`] this is the rate
+    /// that was kept, not the Bank's.
+    pub stored: FxRate,
+    /// The Bank of Canada's rate, whatever the outcome.
+    pub bank_rate: Decimal,
+    /// The rate `asked_for` actually uses after the fetch (see
+    /// [`Queries::fx_rate_in_force`]). Usually `stored`, but a rate typed by
+    /// hand or imported between the publication day and `asked_for` wins.
+    pub in_force: FxRate,
+    pub outcome: FetchOutcome,
+}
+
+/// Fetches the USD to CAD rate for `date` and stores it under the day it was
+/// published, with source `bank_of_canada`. A rate typed by hand or imported
+/// for that day is kept. Nothing is saved when the fetch fails.
+pub fn fetch_usd_cad(db: &mut Db, source: &impl RateSource, date: NaiveDate) -> Result<Fetched> {
+    let (published, bank_rate) = bank_rate_for(source, date)?;
+    let fetched = FxRate::new(
+        published,
+        Currency::USD,
+        Currency::CAD,
+        bank_rate,
+        FxSource::BankOfCanada,
+    );
+    db.write(|w| {
+        let existing = w.fx_rate_on(published, Currency::USD, Currency::CAD)?;
+        let (stored, outcome) = match existing {
+            None => {
+                w.save_fx_rate(&fetched)?;
+                (fetched.clone(), FetchOutcome::Saved)
+            }
+            Some(old) if old.source != FxSource::BankOfCanada => (old, FetchOutcome::KeptExisting),
+            Some(old) if old.rate == bank_rate => (old, FetchOutcome::Unchanged),
+            Some(old) => {
+                let id = w.save_fx_rate(&fetched)?;
+                let mut new = fetched.clone();
+                new.id = id;
+                debug_assert_eq!(id, old.id);
+                (new, FetchOutcome::Updated)
+            }
+        };
+        let in_force = w
+            .fx_rate_in_force(date, Currency::USD, Currency::CAD)?
+            .unwrap_or_else(|| stored.clone());
+        Ok(Fetched {
+            asked_for: date,
+            stored,
+            bank_rate,
+            in_force,
+            outcome,
+        })
+    })
+}
+
+impl From<FetchError> for Error {
+    fn from(e: FetchError) -> Self {
+        Error::Fetch(e)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn d(text: &str) -> NaiveDate {
+        NaiveDate::parse_from_str(text, "%Y-%m-%d").unwrap()
+    }
+
+    #[test]
+    fn first_published_is_the_series_start() {
+        assert_eq!(FIRST_PUBLISHED, d("2017-01-03"));
+    }
+
+    #[test]
+    fn parses_rates_as_exact_decimals() {
+        let body = r#"{"observations":[
+            {"d":"2026-12-18","FXUSDCAD":{"v":"1.3750"}},
+            {"d":"2026-12-17","FXUSDCAD":{"v":"1.3700"}}]}"#;
+        let rates = parse_observations(body, "FXUSDCAD").unwrap();
+        assert_eq!(
+            rates,
+            vec![
+                (d("2026-12-17"), Decimal::new(13700, 4)),
+                (d("2026-12-18"), Decimal::new(13750, 4)),
+            ]
+        );
+    }
+
+    #[test]
+    fn skips_observations_without_a_value() {
+        let body = r#"{"observations":[
+            {"d":"2026-12-17"},
+            {"d":"2026-12-18","FXUSDCAD":{"v":""}},
+            {"d":"2026-12-19","FXUSDCAD":{"v":"1.4"}}]}"#;
+        let rates = parse_observations(body, "FXUSDCAD").unwrap();
+        assert_eq!(rates, vec![(d("2026-12-19"), Decimal::new(14, 1))]);
+    }
+
+    #[test]
+    fn rejects_bad_bodies_whole() {
+        for body in [
+            "not json",
+            r#"{"nothing":[]}"#,
+            r#"{"observations":[{"FXUSDCAD":{"v":"1.3"}}]}"#,
+            r#"{"observations":[{"d":"18/12/2026","FXUSDCAD":{"v":"1.3"}}]}"#,
+            r#"{"observations":[{"d":"2026-12-18","FXUSDCAD":{"v":"abc"}}]}"#,
+            r#"{"observations":[{"d":"2026-12-18","FXUSDCAD":{"v":1.3}}]}"#,
+            r#"{"observations":[{"d":"2026-12-17","FXUSDCAD":{"v":"1.3"}},{"d":"2026-12-18","FXUSDCAD":{"v":"0"}}]}"#,
+            r#"{"observations":[{"d":"2026-12-18","FXUSDCAD":{"v":"-1.3"}}]}"#,
+        ] {
+            assert!(
+                matches!(
+                    parse_observations(body, "FXUSDCAD"),
+                    Err(FetchError::Unreadable(_))
+                ),
+                "{body}"
+            );
+        }
+    }
+
+    #[test]
+    fn error_message_reads_the_valet_message() {
+        assert_eq!(
+            error_message(r#"{"message":"Series FXUSDXXX not found.","docs":"x"}"#),
+            "Series FXUSDXXX not found."
+        );
+        assert_eq!(error_message("<html>"), "no reason given");
+    }
+}
