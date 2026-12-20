@@ -70,6 +70,8 @@ An inverse rate is a `Decimal` division, exact to 28 significant digits.
 4. Each part becomes a `Line` with its account, entry, kind, category, type, tax treatment and class, institution, group, the stored amount, ownership, the rate used, `value`, and `net` (`value` for assets, `−value` for liabilities).
 5. `net_worth` is the sum of every line's `net`.
 
+A zero amount (a part or a book value) is zero in any currency, so it needs no rate: when none is stored, it converts with a rate of 1 and no rate date, and its value is 0. This keeps an account with a zero balance in a foreign currency, on a date before any rate for that currency, from failing the whole valuation.
+
 If any part, or any book value, needs a rate that doesn't exist, the result is `Error::MissingFxRates { date, pairs }`, listing every missing `(from, to)` pair once, sorted. No partial total is returned, because a total missing some accounts looks right and isn't.
 
 Accounts with no entry yet, and dates before any entry, count as zero, so net worth before the first entry is zero.
@@ -142,6 +144,7 @@ None of these changes what is stored. They fix how numbers the user sees are wor
 - [x] Each worked example in spec 001 is a test with its stated numbers (brokerage with cash and invested, two currencies, joint property with mortgage and appreciation, USD account on two dates, credit card, closed account).
 - [x] The growth metrics match the hand-worked table above.
 - [x] A missing FX rate is reported with its pair, for net worth and for history.
+- [x] A zero amount in a currency with no stored rate counts as zero instead of failing.
 - [x] Net worth for a date before any entry is zero.
 - [x] Every rollup adds up to net worth.
 - [x] Ownership comes from each entry, so making an account joint doesn't change past totals.

@@ -330,6 +330,24 @@ fn a_missing_rate_is_reported_not_guessed() {
 }
 
 #[test]
+fn a_zero_amount_needs_no_rate() {
+    let mut b = Book::new();
+    let cash = b.account("Example Chequing", "Cash", CAD);
+    b.entry(&cash, "2020-01-01", &[(Cash, dec!(250), CAD)]);
+    let card = b.account("Example US Card", "Credit card", USD);
+    b.entry(&card, "2020-01-01", &[(Other, dec!(0), USD)]);
+    // No USD rate is stored before 2026, but a zero balance is zero in CAD too.
+    b.rate("2026-01-01", dec!(1.40));
+    assert_eq!(b.worth("2020-06-01", CAD), dec!(250));
+    // A non-zero USD amount still needs a rate.
+    b.entry(&card, "2020-07-01", &[(Other, dec!(10), USD)]);
+    assert!(matches!(
+        b.ledger().net_worth(d("2020-08-01"), CAD),
+        Err(Error::MissingFxRates { .. })
+    ));
+}
+
+#[test]
 fn the_inverse_rate_is_used_when_only_the_opposite_pair_is_stored() {
     let mut b = Book::new();
     let cash = b.account("Example Chequing", "Cash", CAD);
