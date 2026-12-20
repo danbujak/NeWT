@@ -1,6 +1,6 @@
 # 008: Export, daily backup, and restore
 
-Status: In progress ([build plan](008-backup-plan.md))
+Status: Done ([build plan](008-backup-plan.md))
 Phase: 1
 Depends on: [004 core types and storage](004-core-storage.md), [007 app shell and accounts screens](007-accounts-screens.md)
 Last updated: 2026-12-20
