@@ -18,7 +18,7 @@ use crate::db::{Columns, Db, Val, Writer};
 use crate::error::{Error, Result};
 use crate::ids::*;
 use crate::model::*;
-use crate::money::{Currency, Money, Ownership};
+use crate::money::{Currency, Money, Ownership, parse_decimal};
 
 // ---------------------------------------------------------------------------
 // Columns of each record (everything but `id` and `deleted_at`).
@@ -174,6 +174,21 @@ impl Writer<'_> {
         let old = self.account_type(t.id)?;
         required_name("name", &t.name)?;
         self.unique_name("account_types", &t.name, Some(&t.id.to_string()))?;
+        if t.category == Category::Liability && old.category == Category::Asset {
+            let with_book: i64 = self.conn().query_row(
+                "SELECT COUNT(*) FROM entries e JOIN accounts a ON a.id = e.account_id
+                 WHERE a.type_id = ?1 AND a.deleted_at IS NULL
+                   AND e.deleted_at IS NULL AND e.book_value IS NOT NULL",
+                [t.id.to_string()],
+                |row| row.get(0),
+            )?;
+            if with_book > 0 {
+                return Err(Error::invalid(
+                    "category",
+                    "entries of accounts of this type have a book value, which only assets can have",
+                ));
+            }
+        }
         if t.category == Category::Asset && old.category == Category::Liability {
             let with_limit: i64 = self.conn().query_row(
                 "SELECT COUNT(*) FROM accounts WHERE type_id = ?1 AND credit_limit IS NOT NULL AND deleted_at IS NULL",
@@ -283,6 +298,19 @@ impl Writer<'_> {
     pub fn update_account(&mut self, a: &Account) -> Result<()> {
         let old = self.account(a.id)?;
         self.check_account(a)?;
+        if a.type_id != old.type_id && self.account_type(a.type_id)?.category != Category::Asset {
+            let with_book: i64 = self.conn().query_row(
+                "SELECT COUNT(*) FROM entries WHERE account_id = ?1 AND deleted_at IS NULL AND book_value IS NOT NULL",
+                [a.id.to_string()],
+                |row| row.get(0),
+            )?;
+            if with_book > 0 {
+                return Err(Error::invalid(
+                    "type_id",
+                    "the account's entries have a book value, which only asset accounts can have",
+                ));
+            }
+        }
         if let Some(closed) = a.closed_on {
             let later: i64 = self.conn().query_row(
                 "SELECT COUNT(*) FROM entries WHERE account_id = ?1 AND date >= ?2 AND deleted_at IS NULL",
@@ -423,6 +451,12 @@ impl Writer<'_> {
         let same_day = self.entry_on(e.account_id, e.date)?;
         let existing = match self.entry(e.id) {
             Ok(found) => {
+                if found.account_id != e.account_id {
+                    return Err(Error::invalid(
+                        "account_id",
+                        "an entry can't move to another account: delete it and add a new one",
+                    ));
+                }
                 if let Some(other) = &same_day
                     && other.id != found.id
                 {
@@ -611,6 +645,9 @@ impl Writer<'_> {
     /// Sets a value that belongs to this device only. Not logged and never synced.
     pub fn set_local_setting(&mut self, key: &str, value: &str) -> Result<()> {
         required_name("key", key)?;
+        if key == "device_id" {
+            return Err(Error::invalid("key", "the device ID never changes"));
+        }
         self.conn().execute(
             "INSERT INTO local_settings (key, value) VALUES (?1, ?2)
              ON CONFLICT (key) DO UPDATE SET value = excluded.value",
@@ -622,6 +659,7 @@ impl Writer<'_> {
     /// Removes a device-only value, for example the `checkin_draft` once the
     /// check-in is saved. Not logged.
     pub fn delete_local_setting(&mut self, key: &str) -> Result<()> {
+        required_name("key", key)?;
         if key == "device_id" {
             return Err(Error::invalid("key", "the device ID can't be removed"));
         }
@@ -679,10 +717,7 @@ impl Writer<'_> {
 /// Reading records. Implemented by [`Db`] and by [`Writer`]. Only live rows
 /// (not soft deleted) are returned; asking for a deleted or unknown ID gives
 /// [`Error::NotFound`].
-pub trait Queries {
-    #[doc(hidden)]
-    fn connection(&self) -> &Connection;
-
+pub trait Queries: sealed::Connected {
     fn account_types(&self) -> Result<Vec<AccountType>> {
         rows(
             self.connection(),
@@ -905,6 +940,30 @@ pub trait Queries {
             .optional()?)
     }
 
+    /// Every synced setting, by key.
+    fn settings(&self) -> Result<Vec<(String, String)>> {
+        rows(
+            self.connection(),
+            "SELECT key, value FROM settings ORDER BY key",
+            [],
+        )?
+        .iter()
+        .map(|r| Ok((r.text(0)?, r.text(1)?)))
+        .collect()
+    }
+
+    /// Every device-only value, by key, including `device_id`.
+    fn local_settings(&self) -> Result<Vec<(String, String)>> {
+        rows(
+            self.connection(),
+            "SELECT key, value FROM local_settings ORDER BY key",
+            [],
+        )?
+        .iter()
+        .map(|r| Ok((r.text(0)?, r.text(1)?)))
+        .collect()
+    }
+
     fn local_setting(&self, key: &str) -> Result<Option<String>> {
         Ok(self
             .connection()
@@ -941,15 +1000,31 @@ pub trait Queries {
     }
 }
 
-impl Queries for Db {
-    fn connection(&self) -> &Connection {
-        self.conn()
-    }
-}
+impl Queries for Db {}
+impl Queries for Writer<'_> {}
 
-impl Queries for Writer<'_> {
-    fn connection(&self) -> &Connection {
-        self.conn()
+/// Keeps the raw connection private to the core: code outside `newt-core`
+/// can read through `Queries` but can't reach the connection, so it can't
+/// write around the logged write path.
+mod sealed {
+    use rusqlite::Connection;
+
+    use crate::db::{Db, Writer};
+
+    pub trait Connected {
+        fn connection(&self) -> &Connection;
+    }
+
+    impl Connected for Db {
+        fn connection(&self) -> &Connection {
+            self.conn()
+        }
+    }
+
+    impl Connected for Writer<'_> {
+        fn connection(&self) -> &Connection {
+            self.conn()
+        }
     }
 }
 
@@ -1011,15 +1086,13 @@ impl Raw {
 
     fn decimal(&self, i: usize) -> Result<Decimal> {
         let text = self.text(i)?;
-        Decimal::from_str_exact(&text).map_err(|e| corrupt(format!("\"{text}\": {e}")))
+        parse_decimal("decimal", &text).map_err(corrupt)
     }
 
     fn opt_decimal(&self, i: usize) -> Result<Option<Decimal>> {
         match self.opt_text(i)? {
             None => Ok(None),
-            Some(text) => Decimal::from_str_exact(&text)
-                .map(Some)
-                .map_err(|e| corrupt(format!("\"{text}\": {e}"))),
+            Some(text) => parse_decimal("decimal", &text).map(Some).map_err(corrupt),
         }
     }
 }

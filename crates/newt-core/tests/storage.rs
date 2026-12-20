@@ -66,6 +66,8 @@ fn snapshot(db: &Db) -> Vec<usize> {
             .sum::<usize>(),
         db.fx_rates().unwrap().len(),
         db.annotations().unwrap().len(),
+        db.settings().unwrap().len(),
+        db.local_settings().unwrap().len(),
         db.changes().unwrap().len(),
     ]
 }
@@ -480,9 +482,7 @@ fn rule_9_a_failure_part_way_through_saves_nothing() {
 
 #[test]
 fn the_change_log_cannot_be_edited_or_deleted() {
-    let db = Db::open_in_memory().unwrap();
     let dir = tempfile::tempdir().unwrap();
-    drop(db);
     let path = dir.path().join("newt.db");
     drop(Db::open(&path).unwrap());
     let conn = rusqlite::Connection::open(&path).unwrap();
@@ -666,7 +666,11 @@ fn editing_an_entry_keeps_matching_parts_and_drops_missing_ones() {
 
 #[test]
 fn changes_are_in_order_even_within_one_millisecond() {
-    let (mut db, account) = db_with_account();
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("newt.db");
+    let mut db = Db::open(&path).unwrap();
+    let account = Account::new("Example", type_named(&db, "Cash"), Currency::CAD);
+    db.write(|w| w.create_account(&account)).unwrap();
     db.write(|w| {
         for day in 1..=28 {
             let e = Entry::new(
@@ -679,11 +683,22 @@ fn changes_are_in_order_even_within_one_millisecond() {
         Ok(())
     })
     .unwrap();
-    let ats: Vec<String> = db.changes().unwrap().into_iter().map(|c| c.at).collect();
-    let mut sorted = ats.clone();
-    sorted.sort();
-    sorted.dedup();
-    assert_eq!(ats, sorted, "every `at` is unique and increasing");
+    // Read the log in the order the rows were inserted, not sorted by `at`.
+    drop(db);
+    let conn = rusqlite::Connection::open(&path).unwrap();
+    let mut stmt = conn
+        .prepare("SELECT at FROM changes ORDER BY rowid")
+        .unwrap();
+    let ats: Vec<String> = stmt
+        .query_map([], |row| row.get(0))
+        .unwrap()
+        .collect::<rusqlite::Result<_>>()
+        .unwrap();
+    assert!(ats.len() > 28 * 2);
+    assert!(
+        ats.windows(2).all(|pair| pair[0] < pair[1]),
+        "every `at` is later than the one before"
+    );
 }
 
 // ---------------------------------------------------------------------------
@@ -921,4 +936,152 @@ fn records_round_trip_with_every_field_set() {
     let stored = db.entry(entry.id).unwrap();
     assert_eq!(stored, entry);
     assert_eq!(stored.ownership.value(), dec!(0.5));
+}
+
+// ---------------------------------------------------------------------------
+// Found in review.
+
+#[test]
+fn the_device_id_cannot_be_changed_or_removed() {
+    let mut db = Db::open_in_memory().unwrap();
+    assert_rejected(&mut db, "key", |w| {
+        w.set_local_setting("device_id", "other")
+    });
+    assert_rejected(&mut db, "key", |w| w.delete_local_setting("device_id"));
+}
+
+#[test]
+fn blank_setting_keys_are_rejected() {
+    let mut db = Db::open_in_memory().unwrap();
+    assert_rejected(&mut db, "key", |w| w.set_setting(" ", "x"));
+    assert_rejected(&mut db, "key", |w| w.set_local_setting("", "x"));
+    assert_rejected(&mut db, "key", |w| w.delete_local_setting(""));
+}
+
+#[test]
+fn deleting_something_already_gone_is_not_found() {
+    let mut db = Db::open_in_memory().unwrap();
+    let rate = FxRate::new(
+        date("2026-10-01"),
+        Currency::USD,
+        Currency::CAD,
+        dec!(1.35),
+        FxSource::Manual,
+    );
+    let note = Annotation::new(date("2026-10-01"), None, "Note");
+    db.write(|w| {
+        w.save_fx_rate(&rate)?;
+        w.create_annotation(&note)
+    })
+    .unwrap();
+    db.write(|w| {
+        w.delete_fx_rate(rate.id)?;
+        w.delete_annotation(note.id)
+    })
+    .unwrap();
+    let before = snapshot(&db);
+    assert!(matches!(
+        db.write(|w| w.delete_fx_rate(rate.id)),
+        Err(Error::NotFound { .. })
+    ));
+    assert!(matches!(
+        db.write(|w| w.delete_annotation(note.id)),
+        Err(Error::NotFound { .. })
+    ));
+    assert_eq!(snapshot(&db), before);
+}
+
+#[test]
+fn a_first_open_that_stopped_before_seeding_is_seeded_next_time() {
+    // A file where migration 1 ran but the starting lists were never written.
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("newt.db");
+    let conn = rusqlite::Connection::open(&path).unwrap();
+    conn.execute_batch(
+        "CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY NOT NULL, applied_at TEXT NOT NULL) STRICT;",
+    )
+    .unwrap();
+    conn.execute_batch(include_str!("../migrations/0001_initial.sql"))
+        .unwrap();
+    conn.execute(
+        "INSERT INTO schema_migrations VALUES (1, '2026-12-20T00:00:00.000Z')",
+        [],
+    )
+    .unwrap();
+    drop(conn);
+    let db = Db::open(&path).unwrap();
+    assert_eq!(db.account_types().unwrap().len(), 9);
+    assert_eq!(db.tax_treatments().unwrap().len(), 5);
+}
+
+#[test]
+fn deleting_every_type_does_not_bring_the_starting_lists_back() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("newt.db");
+    {
+        let mut db = Db::open(&path).unwrap();
+        let ids: Vec<_> = db
+            .account_types()
+            .unwrap()
+            .into_iter()
+            .map(|t| t.id)
+            .collect();
+        db.write(|w| ids.iter().try_for_each(|id| w.delete_account_type(*id)))
+            .unwrap();
+    }
+    let db = Db::open(&path).unwrap();
+    assert!(db.account_types().unwrap().is_empty());
+}
+
+#[test]
+fn an_account_with_book_values_cannot_become_a_liability() {
+    let mut db = Db::open_in_memory().unwrap();
+    let mut car = Account::new("Example car", type_named(&db, "Vehicle"), Currency::CAD);
+    db.write(|w| w.create_account(&car)).unwrap();
+    let mut entry = Entry::new(
+        &car,
+        date("2026-10-01"),
+        vec![EntryPart::new(PartKind::Other, cad(dec!(20000)))],
+    );
+    entry.book_value = Some(dec!(25000));
+    db.write(|w| w.save_entry(&entry)).unwrap();
+
+    car.type_id = type_named(&db, "Loan");
+    assert_rejected(&mut db, "type_id", |w| w.update_account(&car));
+
+    let mut vehicle = db.account_type(type_named(&db, "Vehicle")).unwrap();
+    vehicle.category = Category::Liability;
+    assert_rejected(&mut db, "category", |w| w.update_account_type(&vehicle));
+}
+
+#[test]
+fn an_id_cannot_be_reused_even_after_a_delete() {
+    let (mut db, account) = db_with_account();
+    let entry = Entry::new(
+        &account,
+        date("2026-07-01"),
+        vec![EntryPart::new(PartKind::Cash, cad(dec!(1)))],
+    );
+    db.write(|w| w.save_entry(&entry)).unwrap();
+    db.write(|w| w.delete_entry(entry.id)).unwrap();
+    assert_rejected(&mut db, "id", |w| w.save_entry(&entry));
+    assert_rejected(&mut db, "id", |w| w.create_account(&account));
+}
+
+#[test]
+fn an_entry_cannot_move_to_another_account() {
+    let (mut db, account) = db_with_account();
+    let other = Account::new("Example Savings", account.type_id, Currency::CAD);
+    let mut entry = Entry::new(
+        &account,
+        date("2026-07-01"),
+        vec![EntryPart::new(PartKind::Cash, cad(dec!(1)))],
+    );
+    db.write(|w| {
+        w.create_account(&other)?;
+        w.save_entry(&entry)
+    })
+    .unwrap();
+    entry.account_id = other.id;
+    assert_rejected(&mut db, "account_id", |w| w.save_entry(&entry));
 }

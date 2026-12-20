@@ -220,9 +220,16 @@ impl fmt::Display for Ownership {
 }
 
 /// Parses an exact decimal such as `"1250.40"`, naming `field` in the error.
+/// Only digits, one optional leading minus and a decimal point are accepted:
+/// no spaces, separators or exponents.
 pub fn parse_decimal(field: &'static str, text: &str) -> Result<Decimal> {
-    Decimal::from_str_exact(text.trim())
-        .map_err(|_| Error::invalid(field, format!("\"{text}\" is not a decimal number")))
+    let plain = text
+        .chars()
+        .all(|c| c.is_ascii_digit() || c == '.' || c == '-');
+    plain
+        .then(|| Decimal::from_str_exact(text).ok())
+        .flatten()
+        .ok_or_else(|| Error::invalid(field, format!("\"{text}\" is not a decimal number")))
 }
 
 #[cfg(test)]
@@ -280,5 +287,17 @@ mod tests {
         assert!(Ownership::new(dec!(1.01)).is_err());
         assert_eq!("0.5".parse::<Ownership>().unwrap().value(), dec!(0.5));
         assert!("half".parse::<Ownership>().is_err());
+    }
+
+    #[test]
+    fn decimals_parse_strictly() {
+        assert_eq!(parse_decimal("amount", "-12.50").unwrap(), dec!(-12.50));
+        assert_eq!(
+            parse_decimal("amount", "1250.40").unwrap().to_string(),
+            "1250.40"
+        );
+        for bad in [" 1", "1 ", "1_000", "1e3", "1,000", "", "+1"] {
+            assert!(parse_decimal("amount", bad).is_err(), "{bad:?}");
+        }
     }
 }

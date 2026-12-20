@@ -46,7 +46,7 @@ impl Db {
     fn from_connection(mut conn: Connection) -> Result<Db> {
         conn.pragma_update(None, "foreign_keys", true)?;
         conn.pragma_update(None, "journal_mode", "WAL")?;
-        let created = migrate(&mut conn)?;
+        migrate(&mut conn)?;
         let device_id = device_id(&conn)?;
         let clock = Cell::new(Hlc::resume(&conn)?);
         let mut db = Db {
@@ -54,7 +54,7 @@ impl Db {
             device_id,
             clock,
         };
-        if created {
+        if is_empty(db.conn())? {
             db.write(crate::seed::seed_lists)?;
         }
         Ok(db)
@@ -81,10 +81,13 @@ impl Db {
             clock: &self.clock,
         };
         match f(&mut writer) {
-            Ok(value) => {
-                writer.tx.commit()?;
-                Ok(value)
-            }
+            Ok(value) => match writer.tx.commit() {
+                Ok(()) => Ok(value),
+                Err(error) => {
+                    self.clock.set(clock_before);
+                    Err(error.into())
+                }
+            },
             Err(error) => {
                 // Dropping the transaction rolls it back.
                 drop(writer);
@@ -100,8 +103,8 @@ impl Db {
     }
 }
 
-/// Brings the schema up to date. Returns `true` if the database was new.
-fn migrate(conn: &mut Connection) -> Result<bool> {
+/// Brings the schema up to date.
+fn migrate(conn: &mut Connection) -> Result<()> {
     conn.execute_batch(
         "CREATE TABLE IF NOT EXISTS schema_migrations (
              version    INTEGER PRIMARY KEY NOT NULL,
@@ -124,7 +127,20 @@ fn migrate(conn: &mut Connection) -> Result<bool> {
         )?;
         tx.commit()?;
     }
-    Ok(found == 0)
+    Ok(())
+}
+
+/// True when nothing has ever been written: no change and no account type,
+/// live or deleted. The starting lists are written then. Deciding from the
+/// data, not from whether a migration just ran, means a first open that
+/// stopped part way still gets its lists on the next open.
+fn is_empty(conn: &Connection) -> Result<bool> {
+    let rows: i64 = conn.query_row(
+        "SELECT (SELECT COUNT(*) FROM changes) + (SELECT COUNT(*) FROM account_types)",
+        [],
+        |row| row.get(0),
+    )?;
+    Ok(rows == 0)
 }
 
 fn current_version(conn: &Connection) -> Result<i64> {
@@ -162,6 +178,9 @@ pub(crate) fn now_timestamp() -> String {
     Utc::now().to_rfc3339_opts(SecondsFormat::Millis, true)
 }
 
+/// The largest counter value: six digits, as written in `changes.at`.
+const HLC_MAX_COUNTER: u32 = 999_999;
+
 /// A hybrid logical clock: wall-clock milliseconds plus a counter, so every
 /// change this device makes gets a later `at` than the one before, even if two
 /// happen in the same millisecond or the system clock steps back.
@@ -184,22 +203,29 @@ impl Hlc {
         }))
     }
 
-    /// The next reading, after `self`.
+    /// The next reading, after `self`. When the counter would pass
+    /// [`HLC_MAX_COUNTER`], the clock moves on by a millisecond instead, so the
+    /// counter always fits its fixed width and the text keeps sorting in order.
     fn tick(self, wall_millis: i64) -> Hlc {
         if wall_millis > self.millis {
             Hlc {
                 millis: wall_millis,
                 counter: 0,
             }
-        } else {
+        } else if self.counter < HLC_MAX_COUNTER {
             Hlc {
                 millis: self.millis,
                 counter: self.counter + 1,
             }
+        } else {
+            Hlc {
+                millis: self.millis + 1,
+                counter: 0,
+            }
         }
     }
 
-    /// `2026-12-20T09:30:00.000Z 0000 <device id>`: sorts as text in the order
+    /// `2026-12-20T09:30:00.000Z 000000 <device id>`: sorts as text in the order
     /// the changes happened.
     fn format(self, device_id: &str) -> String {
         let time: DateTime<Utc> = Utc
@@ -207,7 +233,7 @@ impl Hlc {
             .single()
             .unwrap_or_default();
         format!(
-            "{} {:04} {}",
+            "{} {:06} {}",
             time.to_rfc3339_opts(SecondsFormat::Millis, true),
             self.counter,
             device_id
@@ -294,6 +320,17 @@ impl Writer<'_> {
         row_id: &str,
         columns: Columns,
     ) -> Result<()> {
+        let taken: bool = self.tx.query_row(
+            &format!("SELECT EXISTS (SELECT 1 FROM {table} WHERE {key_column} = ?1)"),
+            [row_id],
+            |row| row.get(0),
+        )?;
+        if taken {
+            return Err(Error::invalid(
+                "id",
+                format!("{row_id} is already used in {table}, possibly by a deleted row"),
+            ));
+        }
         let names: Vec<&str> = std::iter::once(key_column)
             .chain(columns.iter().map(|(name, _)| *name))
             .collect();
@@ -440,6 +477,23 @@ mod tests {
                 counter: 4
             }
         );
+    }
+
+    #[test]
+    fn a_full_counter_moves_the_clock_on_instead_of_overflowing() {
+        let full = Hlc {
+            millis: 1_000,
+            counter: HLC_MAX_COUNTER,
+        };
+        let next = full.tick(1_000);
+        assert_eq!(
+            next,
+            Hlc {
+                millis: 1_001,
+                counter: 0
+            }
+        );
+        assert!(full.format("d") < next.format("d"));
     }
 
     #[test]

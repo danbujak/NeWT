@@ -72,7 +72,7 @@ Out (and where it goes instead):
 
 ### Device ID
 
-On first open, a UUIDv7 is generated and stored in `local_settings` as `device_id`. It never changes and is written into each `changes` row.
+On first open, a UUIDv7 is generated and stored in `local_settings` as `device_id`. It never changes (setting or removing it is rejected) and is written into each `changes` row.
 
 ### The write path
 
@@ -82,7 +82,7 @@ Inside, `Writer` has three low-level operations that every validated write uses,
 
 | Operation | Writes | `changes` row |
 | --- | --- | --- |
-| insert | the row | `op = insert`, `old_values = NULL`, `new_values` = every column except `id` |
+| insert | the row, after checking its ID has never been used in that table, even by a deleted row (otherwise `Error::Invalid` on `id`) | `op = insert`, `old_values = NULL`, `new_values` = every column except `id` |
 | update | only the columns whose value changed | `op = update`, `old_values` and `new_values` = only the changed columns. If nothing changed, nothing is written and no change is logged |
 | soft delete | `deleted_at` = now, on a live row | `op = delete`, `old_values = {"deleted_at": null}`, `new_values = {"deleted_at": "<timestamp>"}` |
 
@@ -92,7 +92,7 @@ So each row written produces exactly one `changes` row. Saving an entry with two
 
 ### Hybrid logical clock
 
-`changes.at` is `<UTC time to the millisecond> <counter, 4 digits> <device id>`, for example `2026-12-20T09:30:00.000Z 0000 0193…`. The counter goes up when two changes happen in the same millisecond, or when the system clock steps back, so `at` always increases on a device and sorts correctly as text. On open, the clock resumes from the newest `at` in the log. A failed write puts the clock back.
+`changes.at` is `<UTC time to the millisecond> <counter, 6 digits> <device id>`, for example `2026-12-20T09:30:00.000Z 000000 0193…`. The counter goes up when two changes happen in the same millisecond, or when the system clock steps back. If it would pass 999999, the time moves on by one millisecond and the counter starts again at 0, so the counter always has six digits and `at` always increases on a device and sorts correctly as text. On open, the clock resumes from the newest `at` in the log. A failed write puts the clock back.
 
 ### Writes and their rules
 
@@ -100,24 +100,24 @@ Every write first checks its rules and returns `Error::Invalid { field, message 
 
 | Write | Rules checked |
 | --- | --- |
-| `create_account_type`, `update_account_type` | name not blank and unique among live types; a type can't change from liability to asset while any of its accounts has a credit limit (rule 6) |
+| `create_account_type`, `update_account_type` | name not blank and unique among live types; a type can't change from liability to asset while any of its accounts has a credit limit (rule 6), or from asset to liability while any of its accounts' live entries has a book value |
 | `delete_account_type` | no live account uses it |
 | `create_tax_treatment`, `update_tax_treatment` | name not blank and unique among live treatments |
 | `delete_tax_treatment` | no live account uses it |
 | `create_group`, `update_group` | name not blank |
 | `delete_group` | no live account is in it |
-| `create_account`, `update_account` | name not blank; type, tax treatment and group exist and are live; credit limit only on a liability type (rule 6); number hint is 1 to 4 digits; `closed_on` not before `opened_on`; on update, `closed_on` not on or before the date of any live entry |
+| `create_account`, `update_account` | name not blank; type, tax treatment and group exist and are live; credit limit only on a liability type (rule 6); number hint is 1 to 4 digits; `closed_on` not before `opened_on`; on update, `closed_on` after the date of every live entry, and the type can't change to a non-asset type while any live entry has a book value |
 | `delete_account` | soft deletes the account, its live entries and their parts, and its annotations. Closing (setting `closed_on`) is the normal way to retire an account |
 | `create_checkin`, `update_checkin` | none beyond the types |
 | `delete_checkin` | no live entry belongs to it |
-| `save_entry` | account exists and is live, entry date before `closed_on` (rule 2); check-in exists if set; book value only on asset accounts; at least one part, no two with the same kind and currency (rule 1); ownership valid by type (rule 4); currencies valid by type (rule 5); amounts may be negative (rule 8); one live entry per account and date (rule 3, see below) |
+| `save_entry` | an existing entry can't move to another account; account exists and is live, entry date before `closed_on` (rule 2); check-in exists if set; book value only on asset accounts; at least one part, no two with the same kind and currency (rule 1); ownership valid by type (rule 4); currencies valid by type (rule 5); amounts may be negative (rule 8); one live entry per account and date (rule 3, see below) |
 | `delete_entry` | soft deletes the entry and its parts |
 | `save_fx_rate` | rate more than 0, currencies differ (rule 7); one live rate per date and pair (see below) |
 | `delete_fx_rate` | the rate is live |
 | `create_annotation`, `update_annotation` | text not blank; account exists and is live if set |
 | `delete_annotation` | the annotation is live |
 | `set_setting` | key not blank |
-| `set_local_setting`, `delete_local_setting` | key not blank; `device_id` can't be removed |
+| `set_local_setting`, `delete_local_setting` | key not blank; `device_id` can't be changed or removed |
 
 Every write runs inside the transaction, so rule 9 (all or nothing, with its `changes` row) holds for each of them and for any group of them in one `write` call.
 
@@ -132,7 +132,7 @@ When an entry is updated, its parts are matched to the stored ones by kind and c
 
 ### Reads
 
-The `Queries` trait is implemented by both `Db` and `Writer`, so code inside a write sees its own transaction's rows. Reads return live rows only; asking for a deleted or unknown ID returns `Error::NotFound`. Each list has a fixed order:
+The `Queries` trait is implemented by both `Db` and `Writer`, so code inside a write sees its own transaction's rows. The raw SQLite connection stays private to the core (`Queries` is a sealed trait), so code outside `newt-core` can't write around the logged write path. Reads return live rows only; asking for a deleted or unknown ID returns `Error::NotFound`. Each list has a fixed order:
 
 | Read | Order |
 | --- | --- |
@@ -145,13 +145,14 @@ The `Queries` trait is implemented by both `Db` and `Writer`, so code inside a w
 | `fx_rates()` | date, then pair; `fx_rate_on(date, from, to)` gets one |
 | `annotations()` | date |
 | `setting(key)`, `local_setting(key)` | |
+| `settings()`, `local_settings()` | key |
 | `changes()` | `at`, the order the changes happened |
 
-A stored value that can't be read back as its type (for example an ownership of `2` written into the file by another program) returns `Error::Corrupt` instead of being used.
+Decimals are parsed strictly, written and read: digits, an optional leading minus and a decimal point only, with no spaces, separators or exponents. A stored value that can't be read back as its type (for example an ownership of `2` written into the file by another program) returns `Error::Corrupt` instead of being used.
 
 ### Starting lists
 
-When `Db::open` creates a new database, it writes spec 001's starting account types (Cash, Investment, Property, Vehicle, Other asset, Mortgage, Loan, Line of credit, Credit card) and tax treatments (TFSA, RRSP, Unregistered, 401k, IRA) through the normal write path, in one transaction, so they appear in the change log like any other row. They are only written when the file is new, never again.
+When `Db::open` finds a database that has never been written to (no change in the log and no account type, live or deleted), it writes spec 001's starting account types (Cash, Investment, Property, Vehicle, Other asset, Mortgage, Loan, Line of credit, Credit card) and tax treatments (TFSA, RRSP, Unregistered, 401k, IRA) through the normal write path, in one transaction, so they appear in the change log like any other row. Deciding from the data rather than from whether a migration just ran means a first open that stopped part way still gets the lists next time, while a database whose types were all deleted on purpose doesn't get them back.
 
 ### Decisions made here
 
@@ -162,6 +163,7 @@ These fill gaps spec 001 left. None changes what the user sees or what data is s
 3. **Book value only on asset accounts**, matching "credit limit only on liabilities": book value only means something for property, vehicles and other assets.
 4. **The number hint is 1 to 4 digits**, enforcing spec 001's "last 4 digits only".
 5. **An update that changes nothing writes nothing**, so the change log only holds real changes.
+8. **An entry can't move to another account**, and **an ID is never reused**, even after its row is soft deleted, so every change-log row points at one record's history.
 6. **The starting lists are written through the logged write path** when a database is created, so a future sync sees them like any other row. Two devices that each create a new database get separate copies of the lists; the sync spec deals with that.
 7. **`changes.at` format** as described under "Hybrid logical clock".
 
