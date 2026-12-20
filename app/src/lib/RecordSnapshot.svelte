@@ -1,6 +1,8 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import {
 		commands,
+		type MarkedUnchanged,
 		type RateBox,
 		type SnapshotCheck,
 		type SnapshotRecorded
@@ -21,14 +23,19 @@
 		rate?: RateBox;
 		/** Called after a snapshot is recorded or undone. */
 		onchange?: () => void;
+		/** Account IDs Mark the rest unchanged must leave alone (rows with unsaved typing). */
+		skip?: string[];
+		/** Called after Mark the rest unchanged and its undo, with the accounts they changed. */
+		onmarked?: (date: string, accountIds: string[]) => void;
 	};
 	const noRate: RateBox = { rate: '', typed: false, source: '', rate_date: '', for_date: '' };
-	let { date, rate = noRate, onchange }: Props = $props();
+	let { date, rate = noRate, onchange, skip = [], onmarked }: Props = $props();
 
 	let open = $state(false);
 	let day = $state('');
 	let check = $state<SnapshotCheck | null>(null);
 	let recorded = $state<SnapshotRecorded | null>(null);
+	let marked = $state<MarkedUnchanged | null>(null);
 	let error = $state<string | null>(null);
 	let busy = $state(false);
 	/** Counts the checks sent, so an answer to an older date is ignored. */
@@ -42,13 +49,14 @@
 		open = true;
 		day = date;
 		recorded = null;
+		marked = null;
 		refresh();
 	}
 
 	async function refresh() {
 		const mine = ++sent;
 		try {
-			const answer = await commands.snapshotCheck(day, DISPLAY_CURRENCY);
+			const answer = await commands.snapshotCheck(day, $state.snapshot(skip), DISPLAY_CURRENCY);
 			if (mine !== sent) return;
 			check = answer;
 			error = null;
@@ -61,6 +69,7 @@
 
 	function dayChanged() {
 		recorded = null;
+		marked = null;
 		refresh();
 	}
 
@@ -71,8 +80,62 @@
 			const answer = await commands.recordSnapshot(asked, $state.snapshot(rate), DISPLAY_CURRENCY);
 			// The date was changed while this ran: show nothing for the old one.
 			if (asked === day) recorded = answer;
+			marked = null;
 			error = null;
 			await refresh();
+			onchange?.();
+		} catch (e) {
+			error = screenError(e).message;
+		} finally {
+			busy = false;
+		}
+	}
+
+	// The count follows the rows typed into while the panel is open.
+	let skipKey = '';
+	$effect(() => {
+		const key = [...skip].sort().join(',');
+		if (key === skipKey) return;
+		skipKey = key;
+		if (untrack(() => open)) untrack(refresh);
+	});
+
+	async function markRest() {
+		busy = true;
+		const asked = day;
+		++sent;
+		try {
+			const answer = await commands.markUnchanged(asked, $state.snapshot(skip), DISPLAY_CURRENCY);
+			if (asked === day) {
+				check = answer.check;
+				marked = answer;
+			}
+			error = null;
+			onmarked?.(asked, answer.account_ids);
+			onchange?.();
+		} catch (e) {
+			error = screenError(e).message;
+		} finally {
+			busy = false;
+		}
+	}
+
+	async function undoMarked() {
+		if (!marked) return;
+		busy = true;
+		const asked = day;
+		++sent;
+		try {
+			const ids = marked.account_ids;
+			check = await commands.undoMarkUnchanged(
+				asked,
+				marked.entry_ids,
+				$state.snapshot(skip),
+				DISPLAY_CURRENCY
+			);
+			marked = null;
+			error = null;
+			onmarked?.(asked, ids);
 			onchange?.();
 		} catch (e) {
 			error = screenError(e).message;
@@ -134,6 +197,13 @@
 				{:else if check.existing}
 					<p role="status">A snapshot for {check.date} is already recorded.</p>
 				{:else}
+					{#if marked}
+						<p role="status">
+							Marked {marked.account_ids.length}
+							{marked.account_ids.length === 1 ? 'account' : 'accounts'} unchanged.
+							<button class="link" type="button" onclick={undoMarked} disabled={busy}>Undo</button>
+						</p>
+					{/if}
 					{#if check.stale.length > 0}
 						<p>
 							Not updated since the last snapshot{check.last_snapshot
@@ -151,6 +221,17 @@
 								</li>
 							{/each}
 						</ul>
+						{#if check.unchanged_count > 0}
+							<p>
+								<button class="btn" type="button" onclick={markRest} disabled={busy}
+									>Mark {check.unchanged_count} unchanged</button
+								>
+							</p>
+							<p class="muted">
+								Saves each one's last balance again, dated {check.date}. Accounts with no balance yet
+								stay listed.
+							</p>
+						{/if}
 					{/if}
 					<button class="btn pri" type="button" onclick={record} disabled={busy}
 						>{check.stale.length > 0 ? 'Record anyway' : 'Record snapshot'}</button

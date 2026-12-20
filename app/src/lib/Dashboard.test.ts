@@ -247,3 +247,30 @@ test('recording a snapshot reloads the dashboard', async () => {
 	await waitFor(() => expect(loads).toBeGreaterThan(1));
 	expect(calls.some((c) => c.cmd === 'record_snapshot')).toBe(true);
 });
+
+test('marking the rest unchanged in the panel reloads the dashboard', async () => {
+	let loads = 0;
+	const after = snapshotCheck();
+	const calls = core({
+		dashboard_screen: () => {
+			loads++;
+			return dashboardScreen;
+		},
+		snapshot_check: snapshotCheck({
+			unchanged_count: 2,
+			stale: [
+				{ id: 'a1', name: 'Chequing', number_hint: null, institution: null, last_on: '2026-09-30', has_balance: true },
+				{ id: 'a2', name: 'Brokerage', number_hint: null, institution: null, last_on: '2026-09-30', has_balance: true }
+			]
+		}),
+		mark_unchanged: { entry_ids: ['e1', 'e2'], account_ids: ['a1', 'a2'], check: after }
+	});
+	render(Dashboard);
+	await screen.findByRole('button', { name: /Record snapshot/ });
+	await fireEvent.click(screen.getByRole('button', { name: /Record snapshot/ }));
+	const panel = await screen.findByRole('group', { name: 'Record snapshot' });
+	const before = loads;
+	await fireEvent.click(await within(panel).findByRole('button', { name: 'Mark 2 unchanged' }));
+	await waitFor(() => expect(loads).toBeGreaterThan(before));
+	expect(calls.find((c) => c.cmd === 'mark_unchanged')!.args).toMatchObject({ skip: [] });
+});

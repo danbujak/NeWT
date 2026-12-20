@@ -405,6 +405,7 @@ export function snapshotCheck(over: Partial<SnapshotCheck> = {}): SnapshotCheck 
 		missing_rates: [],
 		last_snapshot: '2026-09-30',
 		change: amount('+600.00'),
+		unchanged_count: 0,
 		...over
 	};
 }

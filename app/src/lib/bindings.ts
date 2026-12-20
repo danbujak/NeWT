@@ -71,11 +71,15 @@ export const commands = {
 	/** Remembers the dashboard's currency on this computer. */
 	setDashboardCurrency: (currency: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_dashboard_currency", { currency }, options),
 	/** What recording a snapshot on `date` would do. */
-	snapshotCheck: (date: string, displayCurrency: string, options?: InvokeOptions) => __TAURI_INVOKE<SnapshotCheck>("snapshot_check", { date, displayCurrency }, options),
+	snapshotCheck: (date: string, skip: string[], displayCurrency: string, options?: InvokeOptions) => __TAURI_INVOKE<SnapshotCheck>("snapshot_check", { date, skip, displayCurrency }, options),
 	/** Records a snapshot on `date`. */
 	recordSnapshot: (date: string, rate: RateBox, displayCurrency: string, options?: InvokeOptions) => __TAURI_INVOKE<SnapshotRecorded>("record_snapshot", { date, rate, displayCurrency }, options),
 	/** Deletes a snapshot just recorded. */
 	undoSnapshot: (checkinId: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("undo_snapshot", { checkinId }, options),
+	/** Marks every stale account with a balance (except `skip`) Balance unchanged. */
+	markUnchanged: (date: string, skip: string[], displayCurrency: string, options?: InvokeOptions) => __TAURI_INVOKE<MarkedUnchanged>("mark_unchanged", { date, skip, displayCurrency }, options),
+	/** Deletes the entries `mark_unchanged` saved. */
+	undoMarkUnchanged: (date: string, entryIds: string[], skip: string[], displayCurrency: string, options?: InvokeOptions) => __TAURI_INVOKE<SnapshotCheck>("undo_mark_unchanged", { date, entryIds, skip, displayCurrency }, options),
 	/** What the Settings screen shows. */
 	settingsScreen: (options?: InvokeOptions) => __TAURI_INVOKE<SettingsScreen>("settings_screen", undefined, options),
 	/** Chooses the backup folder, or `None` to go back to the default. */
@@ -460,6 +464,15 @@ export type ListsScreen = {
 	tax_classes: ListChoice[],
 };
 
+/**  What Mark the rest unchanged did. */
+export type MarkedUnchanged = {
+	/**  The entries it saved. */
+	entry_ids: string[],
+	/**  Their accounts, in screen order. */
+	account_ids: string[],
+	check: SnapshotCheck,
+};
+
 export type NetWorthChart = {
 	/**  Types shown, in list order. */
 	types: ChartType[],
@@ -624,6 +637,8 @@ export type SnapshotCheck = {
 	/**  The latest snapshot dated before `date`. */
 	last_snapshot?: string | null,
 	change?: Amount | null,
+	/**  Stale accounts with a balance that aren't in `skip`. */
+	unchanged_count: number,
 };
 
 /**  What recording did. */
@@ -644,6 +659,8 @@ export type StaleAccount = {
 	institution?: string | null,
 	/**  The date of its latest entry on or before the snapshot date. */
 	last_on?: string | null,
+	/**  It has a latest entry, so Balance unchanged can save it. */
+	has_balance: boolean,
 };
 
 /**  Where the save dialogs should start. */

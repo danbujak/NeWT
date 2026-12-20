@@ -65,11 +65,28 @@ handlers.undo_update_row = ({ undo }) => {
   store(s);
   return { row: row(accounts.find((x) => x.id === id), s), summary: summary(s) };
 };
-handlers.snapshot_check = ({ date }) => {
+// Example Car has no balance yet, so it can't be marked unchanged.
+const hasBalance = (a) => a.id !== 'acc-3';
+const check = (date, skip, s) => ({ date, existing: s.snapshots.includes(date), net_worth: amount('2,100.00', 'CAD'), missing_rates: [],
+  last_snapshot: '2026-09-30', change: amount('+200.00', 'CAD'),
+  unchanged_count: accounts.filter((a) => stale(s, a.id) && hasBalance(a) && !skip.includes(a.id)).length,
+  stale: accounts.filter((a) => stale(s, a.id)).map((a) => ({ id: a.id, name: a.name, number_hint: null, institution: 'Example Bank',
+    last_on: hasBalance(a) ? '2026-09-30' : null, has_balance: hasBalance(a) })) });
+handlers.snapshot_check = ({ date, skip }) => check(date, skip, load());
+handlers.mark_unchanged = ({ date, skip }) => {
   const s = load();
-  return { date, existing: s.snapshots.includes(date), net_worth: amount('2,100.00', 'CAD'), missing_rates: [],
-    last_snapshot: '2026-09-30', change: amount('+200.00', 'CAD'),
-    stale: accounts.filter((a) => stale(s, a.id)).map((a) => ({ id: a.id, name: a.name, number_hint: null, institution: 'Example Bank', last_on: '2026-09-30' })) };
+  const marked = accounts.filter((a) => stale(s, a.id) && hasBalance(a) && !skip.includes(a.id));
+  marked.forEach((a) => { s.entries[a.id] = a.amount; });
+  s.log = [...(s.log || []), 'mark ' + marked.map((a) => a.id).join(',')];
+  store(s);
+  return { entry_ids: marked.map((a) => 'ent-' + a.id), account_ids: marked.map((a) => a.id), check: check(date, skip, s) };
+};
+handlers.undo_mark_unchanged = ({ date, entryIds, skip }) => {
+  const s = load();
+  entryIds.forEach((e) => { delete s.entries[e.replace('ent-', '')]; });
+  s.log = [...(s.log || []), 'unmark ' + entryIds.join(',')];
+  store(s);
+  return check(date, skip, s);
 };
 handlers.record_snapshot = ({ date }) => {
   const s = load();
@@ -135,5 +152,46 @@ test('save two rows, undo one, then record a snapshot with a stale account liste
 	const sent = await page.evaluate(() => JSON.parse(localStorage.getItem('core')!));
 	expect(sent.log).toEqual(['save acc-1', 'save acc-2', 'undo acc-2', 'unchanged acc-2']);
 	expect(Object.keys(sent.entries)).toEqual(['acc-1', 'acc-2']);
+	expect(sent.snapshots).toEqual(['2026-12-20']);
+});
+
+test('mark the rest unchanged leaves the typed row and the account with no balance, then record', async ({
+	page
+}) => {
+	await fakeTauri(page, {}, core);
+	await page.goto('/update-all');
+	await expect(page.getByTestId('progress')).toHaveText('0 of 3 accounts updated since 2026-09-30');
+
+	// Typed but not saved: Mark the rest unchanged must leave it alone.
+	const chequing = page.getByRole('group', { name: 'Example Chequing' });
+	await chequing.getByLabel('Cash CAD').fill('1,100');
+	await expect(chequing.getByText('+100.00 CAD')).toBeVisible();
+
+	await page.getByRole('button', { name: 'Record snapshot' }).click();
+	const panel = page.getByRole('group', { name: 'Record snapshot' });
+	await panel.getByRole('button', { name: 'Mark 1 unchanged' }).click();
+	await expect(panel).toContainText('Marked 1 account unchanged.');
+	await expect(panel).toContainText('Example Chequing');
+	await expect(panel).toContainText('Example Car');
+	await expect(panel).not.toContainText('Example Brokerage');
+	await expect(page.getByTestId('progress')).toHaveText('1 of 3 accounts updated since 2026-09-30');
+	await expect(chequing.getByLabel('Cash CAD')).toHaveValue('1,100');
+	await expect(page.getByRole('group', { name: 'Example Brokerage' })).not.toContainText(
+		'Not updated since'
+	);
+
+	// Undo puts it back.
+	await panel.getByRole('button', { name: 'Undo' }).click();
+	await expect(panel).toContainText('Example Brokerage');
+	await expect(page.getByTestId('progress')).toHaveText('0 of 3 accounts updated since 2026-09-30');
+	await panel.getByRole('button', { name: 'Mark 1 unchanged' }).click();
+	await expect(panel).toContainText('Marked 1 account unchanged.');
+
+	await panel.getByRole('button', { name: 'Record anyway' }).click();
+	await expect(panel).toContainText('Snapshot recorded for 2026-12-20');
+	await expect(panel).not.toContainText('Marked 1 account');
+
+	const sent = await page.evaluate(() => JSON.parse(localStorage.getItem('core')!));
+	expect(sent.log).toEqual(['mark acc-2', 'unmark ent-acc-2', 'mark acc-2']);
 	expect(sent.snapshots).toEqual(['2026-12-20']);
 });

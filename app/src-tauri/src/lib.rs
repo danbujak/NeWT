@@ -10,10 +10,10 @@ use newt_core::Db;
 use newt_core::fx::BankOfCanada;
 use newt_core::screens::{
     self, AccountChart, AccountDetail, AccountInput, AccountsOverview, DashboardScreen, EntryForm,
-    EntryInput, FormChoices, GroupInput, GroupRow, Grouping, ListsScreen, RateBox, RateView,
-    RestorePreview, RowCheck, RowInput, RowSaved, RowUndo, RowUndone, ScreenError, ScreenResult,
-    SettingsScreen, SnapshotCheck, SnapshotRecorded, SuggestedPaths, TaxTreatmentInput, TypeInput,
-    UpdateAllScreen,
+    EntryInput, FormChoices, GroupInput, GroupRow, Grouping, ListsScreen, MarkedUnchanged, RateBox,
+    RateView, RestorePreview, RowCheck, RowInput, RowSaved, RowUndo, RowUndone, ScreenError,
+    ScreenResult, SettingsScreen, SnapshotCheck, SnapshotRecorded, SuggestedPaths,
+    TaxTreatmentInput, TypeInput, UpdateAllScreen,
 };
 use specta_typescript::Typescript;
 use tauri::{Manager, State};
@@ -396,9 +396,42 @@ fn set_dashboard_currency(db: State<'_, Database>, currency: String) -> Result<(
 fn snapshot_check(
     db: State<'_, Database>,
     date: String,
+    skip: Vec<String>,
     display_currency: String,
 ) -> Result<SnapshotCheck, ScreenError> {
-    db.with(|db| screens::snapshot_check(db, &date, screens::today(), &display_currency))
+    db.with(|db| screens::snapshot_check(db, &date, &skip, screens::today(), &display_currency))
+}
+
+/// Marks every stale account with a balance (except `skip`) Balance unchanged.
+#[tauri::command]
+fn mark_unchanged(
+    db: State<'_, Database>,
+    date: String,
+    skip: Vec<String>,
+    display_currency: String,
+) -> Result<MarkedUnchanged, ScreenError> {
+    db.with(|db| screens::mark_unchanged(db, &date, &skip, screens::today(), &display_currency))
+}
+
+/// Deletes the entries `mark_unchanged` saved.
+#[tauri::command]
+fn undo_mark_unchanged(
+    db: State<'_, Database>,
+    date: String,
+    entry_ids: Vec<String>,
+    skip: Vec<String>,
+    display_currency: String,
+) -> Result<SnapshotCheck, ScreenError> {
+    db.with(|db| {
+        screens::undo_mark_unchanged(
+            db,
+            &date,
+            &entry_ids,
+            &skip,
+            screens::today(),
+            &display_currency,
+        )
+    })
 }
 
 /// Records a snapshot on `date`.
@@ -511,6 +544,8 @@ fn specta_builder() -> Builder<tauri::Wry> {
             snapshot_check,
             record_snapshot,
             undo_snapshot,
+            mark_unchanged,
+            undo_mark_unchanged,
             settings_screen,
             set_backup_folder,
             suggested_paths,
