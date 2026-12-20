@@ -1,0 +1,603 @@
+//! Net worth, rollups, appreciation and growth metrics (spec 005).
+//!
+//! [`Ledger::load`] reads everything once; the calculations then run in
+//! memory, so a chart with dozens of dates doesn't re-read the database for
+//! each one. Nothing here writes, and nothing is rounded: screens round for
+//! display.
+
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+
+use chrono::{Months, NaiveDate};
+use rust_decimal::Decimal;
+
+use crate::error::{Error, Result};
+use crate::ids::*;
+use crate::model::*;
+use crate::money::{Currency, Money};
+use crate::store::Queries;
+
+/// Growth "per month" means per 30 days, as in the spreadsheet's History tab.
+pub const DAYS_PER_MONTH: i64 = 30;
+
+// ---------------------------------------------------------------------------
+// FX rates.
+
+/// A rate found for a conversion, and where it came from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct FxQuote {
+    /// 1 unit of the `from` currency is `rate` units of the `to` currency.
+    pub rate: Decimal,
+    /// The date of the stored rate that was used (on or before the date asked
+    /// about). `None` when the two currencies are the same.
+    pub rate_date: Option<NaiveDate>,
+    /// True when the rate is the inverse of a stored rate for the opposite pair.
+    pub inverted: bool,
+}
+
+/// The stored FX rates, ready for lookups.
+#[derive(Clone, Debug, Default)]
+pub struct FxTable {
+    /// Rates for each (from, to) pair, sorted by date.
+    by_pair: HashMap<(Currency, Currency), Vec<(NaiveDate, Decimal)>>,
+}
+
+impl FxTable {
+    pub fn new(rates: &[FxRate]) -> FxTable {
+        let mut by_pair: HashMap<(Currency, Currency), Vec<(NaiveDate, Decimal)>> = HashMap::new();
+        for r in rates {
+            by_pair
+                .entry((r.from, r.to))
+                .or_default()
+                .push((r.date, r.rate));
+        }
+        for list in by_pair.values_mut() {
+            list.sort_by_key(|(date, _)| *date);
+        }
+        FxTable { by_pair }
+    }
+
+    /// The latest stored rate on or before `date` for exactly this pair.
+    fn latest(
+        &self,
+        date: NaiveDate,
+        from: Currency,
+        to: Currency,
+    ) -> Option<(NaiveDate, Decimal)> {
+        let list = self.by_pair.get(&(from, to))?;
+        let after = list.partition_point(|(d, _)| *d <= date);
+        after.checked_sub(1).map(|i| list[i])
+    }
+
+    /// The rate for converting `from` into `to` as of `date`: the latest rate
+    /// stored on or before `date` for that pair, or the inverse of the latest
+    /// rate for the opposite pair, whichever is more recent (the pair itself
+    /// when both have the same date). `None` if neither exists.
+    pub fn rate(&self, date: NaiveDate, from: Currency, to: Currency) -> Option<FxQuote> {
+        if from == to {
+            return Some(FxQuote {
+                rate: Decimal::ONE,
+                rate_date: None,
+                inverted: false,
+            });
+        }
+        let direct = self.latest(date, from, to);
+        let opposite = self.latest(date, to, from);
+        match (direct, opposite) {
+            (Some((d, rate)), Some((o, _))) if d >= o => Some(FxQuote {
+                rate,
+                rate_date: Some(d),
+                inverted: false,
+            }),
+            (_, Some((o, rate))) => Some(FxQuote {
+                rate: Decimal::ONE / rate,
+                rate_date: Some(o),
+                inverted: true,
+            }),
+            (Some((d, rate)), None) => Some(FxQuote {
+                rate,
+                rate_date: Some(d),
+                inverted: false,
+            }),
+            (None, None) => None,
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// A valuation: net worth as of one date, with every line that makes it up.
+
+/// One part of one entry, as it counts toward net worth.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Line {
+    pub account_id: AccountId,
+    pub entry_id: EntryId,
+    /// The date of the entry used (the latest on or before the valuation date).
+    pub entry_date: NaiveDate,
+    pub kind: PartKind,
+    pub category: Category,
+    pub type_id: AccountTypeId,
+    pub tax_treatment_id: Option<TaxTreatmentId>,
+    pub tax_class: Option<TaxClass>,
+    pub institution: Option<String>,
+    pub group_id: Option<AccountGroupId>,
+    /// The part as stored, in its own currency.
+    pub amount: Money,
+    /// The entry's ownership share.
+    pub ownership: Decimal,
+    /// The rate used to convert the part into the valuation currency.
+    pub fx: FxQuote,
+    /// Your share in the valuation currency, as an amount (positive for an
+    /// asset worth something, positive for a liability that is owed).
+    pub value: Money,
+    /// What it adds to net worth: `value` for assets, minus `value` for
+    /// liabilities.
+    pub net: Money,
+}
+
+/// An asset entry that has a book value, for appreciation.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BookLine {
+    pub account_id: AccountId,
+    pub entry_id: EntryId,
+    /// Your share of the book value, in the valuation currency.
+    pub book_value: Money,
+    /// Your share of the entry's value (all its parts), in the valuation currency.
+    pub value: Money,
+}
+
+impl BookLine {
+    /// Value minus book value.
+    pub fn appreciation(&self) -> Money {
+        Money::new(
+            self.value.amount - self.book_value.amount,
+            self.value.currency,
+        )
+    }
+}
+
+/// What to total by in [`Valuation::rollup`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RollupBy {
+    Category,
+    AccountType,
+    TaxTreatment,
+    TaxClass,
+    Institution,
+    /// The currency each part is held in.
+    Currency,
+    Group,
+    PartKind,
+    Account,
+}
+
+/// One bucket of a rollup. `None` inside a variant means "not set", for
+/// example accounts with no tax treatment.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum RollupKey {
+    Category(Category),
+    AccountType(AccountTypeId),
+    TaxTreatment(Option<TaxTreatmentId>),
+    TaxClass(Option<TaxClass>),
+    Institution(Option<String>),
+    Currency(Currency),
+    Group(Option<AccountGroupId>),
+    PartKind(PartKind),
+    Account(AccountId),
+}
+
+/// Net worth as of one date in one currency.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Valuation {
+    pub date: NaiveDate,
+    pub currency: Currency,
+    /// Assets minus liabilities.
+    pub net_worth: Money,
+    /// Every part that counts, in account then part order.
+    pub lines: Vec<Line>,
+    /// Every counted asset entry with a book value.
+    pub book_lines: Vec<BookLine>,
+}
+
+impl Valuation {
+    /// The total of assets.
+    pub fn assets(&self) -> Money {
+        self.sum(|l| l.category == Category::Asset, |l| l.value)
+    }
+
+    /// The total owed on liabilities, as a positive amount.
+    pub fn liabilities(&self) -> Money {
+        self.sum(|l| l.category == Category::Liability, |l| l.value)
+    }
+
+    /// Totals that add up to net worth (liabilities negative), one per bucket,
+    /// sorted by key. Buckets with nothing in them are left out.
+    pub fn rollup(&self, by: RollupBy) -> Vec<(RollupKey, Money)> {
+        let mut totals: BTreeMap<RollupKey, Money> = BTreeMap::new();
+        for line in &self.lines {
+            let key = match by {
+                RollupBy::Category => RollupKey::Category(line.category),
+                RollupBy::AccountType => RollupKey::AccountType(line.type_id),
+                RollupBy::TaxTreatment => RollupKey::TaxTreatment(line.tax_treatment_id),
+                RollupBy::TaxClass => RollupKey::TaxClass(line.tax_class),
+                RollupBy::Institution => RollupKey::Institution(line.institution.clone()),
+                RollupBy::Currency => RollupKey::Currency(line.amount.currency),
+                RollupBy::Group => RollupKey::Group(line.group_id),
+                RollupBy::PartKind => RollupKey::PartKind(line.kind),
+                RollupBy::Account => RollupKey::Account(line.account_id),
+            };
+            let total = totals.entry(key).or_insert(Money::zero(self.currency));
+            total.amount += line.net.amount;
+        }
+        totals.into_iter().collect()
+    }
+
+    /// The total of the book values of counted asset entries that have one.
+    pub fn book_value(&self) -> Money {
+        Money::new(
+            self.book_lines.iter().map(|b| b.book_value.amount).sum(),
+            self.currency,
+        )
+    }
+
+    /// Value minus book value, over every counted asset entry with a book value.
+    pub fn appreciation(&self) -> Money {
+        Money::new(
+            self.book_lines
+                .iter()
+                .map(|b| b.appreciation().amount)
+                .sum(),
+            self.currency,
+        )
+    }
+
+    fn sum(&self, keep: impl Fn(&Line) -> bool, pick: impl Fn(&Line) -> Money) -> Money {
+        Money::new(
+            self.lines
+                .iter()
+                .filter(|l| keep(l))
+                .map(|l| pick(l).amount)
+                .sum(),
+            self.currency,
+        )
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Growth metrics.
+
+/// Net worth at one check-in, with the spreadsheet's growth metrics. A metric
+/// is `None` when it can't be computed yet (for example YoY in the first year).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct HistoryRow {
+    /// The check-in date. Several check-ins on one date make one row.
+    pub date: NaiveDate,
+    pub net_worth: Money,
+    /// Net worth now minus at the previous check-in date.
+    pub change_since_previous: Option<Money>,
+    /// Net worth now minus as of the same date one year earlier.
+    pub yoy_change: Option<Money>,
+    /// `yoy_change` as a fraction of net worth a year earlier (0.25 is 25%).
+    /// `None` when net worth a year earlier was zero.
+    pub yoy_percent: Option<Decimal>,
+    /// Change since the first check-in, per 30 days.
+    pub avg_monthly_since_start: Option<Money>,
+    /// Change over the last two years, per 30 days.
+    pub avg_monthly_2y: Option<Money>,
+    /// Change since the previous check-in, per 30 days.
+    pub current_monthly: Option<Money>,
+}
+
+// ---------------------------------------------------------------------------
+// The ledger.
+
+/// Everything the calculations need, read once from the database.
+#[derive(Clone, Debug)]
+pub struct Ledger {
+    accounts: Vec<Account>,
+    types: HashMap<AccountTypeId, AccountType>,
+    treatments: HashMap<TaxTreatmentId, TaxTreatment>,
+    /// Each account's live entries, oldest first.
+    entries: HashMap<AccountId, Vec<Entry>>,
+    /// The distinct check-in dates, oldest first.
+    checkin_dates: Vec<NaiveDate>,
+    fx: FxTable,
+}
+
+impl Ledger {
+    /// Reads accounts, lists, entries, check-ins and FX rates.
+    pub fn load(q: &impl Queries) -> Result<Ledger> {
+        let accounts = q.accounts()?;
+        let types = q.account_types()?.into_iter().map(|t| (t.id, t)).collect();
+        let treatments = q.tax_treatments()?.into_iter().map(|t| (t.id, t)).collect();
+        let mut entries: HashMap<AccountId, Vec<Entry>> = HashMap::new();
+        for entry in q.entries()? {
+            entries.entry(entry.account_id).or_default().push(entry);
+        }
+        for list in entries.values_mut() {
+            list.sort_by_key(|e| e.date);
+        }
+        let checkin_dates: BTreeSet<NaiveDate> =
+            q.checkins()?.into_iter().map(|c| c.date).collect();
+        Ok(Ledger {
+            accounts,
+            types,
+            treatments,
+            entries,
+            checkin_dates: checkin_dates.into_iter().collect(),
+            fx: FxTable::new(&q.fx_rates()?),
+        })
+    }
+
+    /// The FX rates, for lookups.
+    pub fn fx(&self) -> &FxTable {
+        &self.fx
+    }
+
+    /// Net worth as of `date` in `currency` (spec 001, "Net worth as of a
+    /// date"): each account's latest entry on or before `date`, unless the
+    /// account closed on or before `date`; each part times the entry's
+    /// ownership, converted at the rate for `date`; assets add, liabilities
+    /// subtract. Fails with [`Error::MissingFxRates`] naming every pair that
+    /// has no rate, rather than guessing.
+    pub fn net_worth(&self, date: NaiveDate, currency: Currency) -> Result<Valuation> {
+        let mut lines = Vec::new();
+        let mut book_lines = Vec::new();
+        let mut missing = BTreeSet::new();
+        for account in &self.accounts {
+            if account.closed_on.is_some_and(|closed| closed <= date) {
+                continue;
+            }
+            let Some(entry) = self.latest_entry(account.id, date) else {
+                continue;
+            };
+            let account_type = self.types.get(&account.type_id).ok_or_else(|| {
+                Error::Corrupt(format!("account {} has an unknown type", account.id))
+            })?;
+            let tax_class = match account.tax_treatment_id {
+                Some(id) => Some(
+                    self.treatments
+                        .get(&id)
+                        .ok_or_else(|| {
+                            Error::Corrupt(format!(
+                                "account {} has an unknown tax treatment",
+                                account.id
+                            ))
+                        })?
+                        .tax_class,
+                ),
+                None => None,
+            };
+            let ownership = entry.ownership.value();
+            let mut entry_value = Decimal::ZERO;
+            let mut entry_complete = true;
+            for part in &entry.parts {
+                let Some(fx) = self.fx.rate(date, part.value.currency, currency) else {
+                    missing.insert((part.value.currency, currency));
+                    entry_complete = false;
+                    continue;
+                };
+                let value = Money::new(part.value.amount * ownership * fx.rate, currency);
+                entry_value += value.amount;
+                let net = match account_type.category {
+                    Category::Asset => value,
+                    Category::Liability => -value,
+                };
+                lines.push(Line {
+                    account_id: account.id,
+                    entry_id: entry.id,
+                    entry_date: entry.date,
+                    kind: part.kind,
+                    category: account_type.category,
+                    type_id: account.type_id,
+                    tax_treatment_id: account.tax_treatment_id,
+                    tax_class,
+                    institution: account.institution.clone(),
+                    group_id: account.group_id,
+                    amount: part.value,
+                    ownership,
+                    fx,
+                    value,
+                    net,
+                });
+            }
+            if let Some(book) = entry.book_value
+                && account_type.category == Category::Asset
+            {
+                match self.fx.rate(date, account.currency, currency) {
+                    Some(fx) if entry_complete => book_lines.push(BookLine {
+                        account_id: account.id,
+                        entry_id: entry.id,
+                        book_value: Money::new(book * ownership * fx.rate, currency),
+                        value: Money::new(entry_value, currency),
+                    }),
+                    Some(_) => {}
+                    None => {
+                        missing.insert((account.currency, currency));
+                    }
+                }
+            }
+        }
+        if !missing.is_empty() {
+            return Err(Error::MissingFxRates {
+                date,
+                pairs: missing.into_iter().collect(),
+            });
+        }
+        let net_worth = Money::new(lines.iter().map(|l| l.net.amount).sum(), currency);
+        Ok(Valuation {
+            date,
+            currency,
+            net_worth,
+            lines,
+            book_lines,
+        })
+    }
+
+    /// Net worth and growth metrics at every check-in date, oldest first.
+    pub fn history(&self, currency: Currency) -> Result<Vec<HistoryRow>> {
+        let Some(&start) = self.checkin_dates.first() else {
+            return Ok(Vec::new());
+        };
+        let start_worth = self.net_worth(start, currency)?.net_worth;
+        let mut rows: Vec<HistoryRow> = Vec::with_capacity(self.checkin_dates.len());
+        for &date in &self.checkin_dates {
+            let worth = self.net_worth(date, currency)?.net_worth;
+            let previous = rows.last().map(|r| (r.date, r.net_worth));
+            let change_since_previous = previous.map(|(_, w)| worth - w);
+            let current_monthly = previous.and_then(|(d, w)| per_month(worth - w, d, date));
+            let avg_monthly_since_start = if date > start {
+                per_month(worth - start_worth, start, date)
+            } else {
+                None
+            };
+            let (yoy_change, yoy_percent) = match years_before(date, 1).filter(|d| *d >= start) {
+                Some(year_ago) => {
+                    let then = self.net_worth(year_ago, currency)?.net_worth;
+                    let change = worth - then;
+                    let percent = (!then.amount.is_zero()).then(|| change.amount / then.amount);
+                    (Some(change), percent)
+                }
+                None => (None, None),
+            };
+            let avg_monthly_2y = match years_before(date, 2).filter(|d| *d >= start) {
+                Some(two_years_ago) => {
+                    let then = self.net_worth(two_years_ago, currency)?.net_worth;
+                    per_month(worth - then, two_years_ago, date)
+                }
+                None => None,
+            };
+            rows.push(HistoryRow {
+                date,
+                net_worth: worth,
+                change_since_previous,
+                yoy_change,
+                yoy_percent,
+                avg_monthly_since_start,
+                avg_monthly_2y,
+                current_monthly,
+            });
+        }
+        Ok(rows)
+    }
+
+    /// The history row for the latest check-in on or before `date`, if any.
+    pub fn growth(&self, date: NaiveDate, currency: Currency) -> Result<Option<HistoryRow>> {
+        let cutoff = self.checkin_dates.partition_point(|d| *d <= date);
+        if cutoff == 0 {
+            return Ok(None);
+        }
+        let mut trimmed = self.clone();
+        trimmed.checkin_dates.truncate(cutoff);
+        Ok(trimmed.history(currency)?.pop())
+    }
+
+    fn latest_entry(&self, account: AccountId, date: NaiveDate) -> Option<&Entry> {
+        let list = self.entries.get(&account)?;
+        let after = list.partition_point(|e| e.date <= date);
+        after.checked_sub(1).map(|i| &list[i])
+    }
+}
+
+/// `change` spread over the days from `from` to `to`, per 30 days.
+fn per_month(change: Money, from: NaiveDate, to: NaiveDate) -> Option<Money> {
+    let days = (to - from).num_days();
+    (days > 0).then(|| {
+        Money::new(
+            change.amount * Decimal::from(DAYS_PER_MONTH) / Decimal::from(days),
+            change.currency,
+        )
+    })
+}
+
+/// The same calendar date `years` earlier (29 February becomes 28 February).
+fn years_before(date: NaiveDate, years: u32) -> Option<NaiveDate> {
+    date.checked_sub_months(Months::new(12 * years))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use rust_decimal::dec;
+
+    fn d(text: &str) -> NaiveDate {
+        text.parse().unwrap()
+    }
+
+    fn rate(date: &str, from: Currency, to: Currency, r: Decimal) -> FxRate {
+        FxRate::new(d(date), from, to, r, FxSource::Manual)
+    }
+
+    #[test]
+    fn same_currency_needs_no_rate() {
+        let fx = FxTable::new(&[]);
+        assert_eq!(
+            fx.rate(d("2026-01-01"), Currency::CAD, Currency::CAD)
+                .unwrap()
+                .rate,
+            Decimal::ONE
+        );
+        assert_eq!(fx.rate(d("2026-01-01"), Currency::USD, Currency::CAD), None);
+    }
+
+    #[test]
+    fn uses_the_latest_rate_on_or_before_the_date() {
+        let fx = FxTable::new(&[
+            rate("2026-11-01", Currency::USD, Currency::CAD, dec!(1.40)),
+            rate("2026-10-01", Currency::USD, Currency::CAD, dec!(1.35)),
+        ]);
+        let q = |day| fx.rate(d(day), Currency::USD, Currency::CAD);
+        assert_eq!(q("2026-09-30"), None);
+        assert_eq!(q("2026-10-01").unwrap().rate, dec!(1.35));
+        assert_eq!(q("2026-10-31").unwrap().rate, dec!(1.35));
+        assert_eq!(q("2026-11-15").unwrap().rate, dec!(1.40));
+        assert_eq!(q("2026-11-15").unwrap().rate_date, Some(d("2026-11-01")));
+    }
+
+    #[test]
+    fn inverts_the_opposite_pair_when_it_is_more_recent() {
+        let fx = FxTable::new(&[
+            rate("2026-01-01", Currency::USD, Currency::CAD, dec!(1.25)),
+            rate("2026-06-01", Currency::CAD, Currency::USD, dec!(0.8)),
+        ]);
+        let q = fx
+            .rate(d("2026-07-01"), Currency::USD, Currency::CAD)
+            .unwrap();
+        assert_eq!(q.rate, dec!(1.25));
+        assert!(q.inverted);
+        let back = fx
+            .rate(d("2026-03-01"), Currency::CAD, Currency::USD)
+            .unwrap();
+        assert_eq!(back.rate, dec!(0.8));
+        assert!(back.inverted);
+        // On the same date, the pair itself wins.
+        let both = FxTable::new(&[
+            rate("2026-01-01", Currency::USD, Currency::CAD, dec!(1.25)),
+            rate("2026-01-01", Currency::CAD, Currency::USD, dec!(0.5)),
+        ]);
+        let q = both
+            .rate(d("2026-01-01"), Currency::USD, Currency::CAD)
+            .unwrap();
+        assert_eq!((q.rate, q.inverted), (dec!(1.25), false));
+    }
+
+    #[test]
+    fn per_month_uses_30_day_months() {
+        let m = per_month(
+            Money::new(dec!(3650), Currency::CAD),
+            d("2025-01-01"),
+            d("2026-01-01"),
+        )
+        .unwrap();
+        assert_eq!(m.amount, dec!(300));
+        assert_eq!(
+            per_month(Money::zero(Currency::CAD), d("2026-01-01"), d("2026-01-01")),
+            None
+        );
+    }
+
+    #[test]
+    fn years_before_handles_leap_days() {
+        assert_eq!(years_before(d("2024-02-29"), 1), Some(d("2023-02-28")));
+        assert_eq!(years_before(d("2026-10-01"), 2), Some(d("2024-10-01")));
+    }
+}

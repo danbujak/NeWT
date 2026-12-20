@@ -25,7 +25,7 @@ A spec describes one piece of work well enough that someone (a person or an AI a
 | 002 | [UI mockups](002-ui-mockups.md) (dashboard, accounts list, account detail, update all; clickable, made-up data) | 1 | Done |
 | 003 | [Repository scaffold and CI](003-repo-scaffold.md) (Cargo workspace, Tauri + SvelteKit app, CI on macOS and Windows) | 1 | Done |
 | 004 | [Core types and storage](004-core-storage.md) (migrations, write path, validation) | 1 | Done |
-| 005 | Net worth calculations and growth metrics | 1 | Not written |
+| 005 | [Net worth calculations and growth metrics](005-calculations.md) | 1 | Done |
 | 006 | Spreadsheet history import and golden test | 1 | Not written |
 | 007 | App shell and accounts screens | 1 | Not written |
 | 008 | Export, daily backup, and restore from a backup file | 1 | Not written |
