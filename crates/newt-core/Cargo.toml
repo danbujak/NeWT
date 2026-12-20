@@ -8,16 +8,19 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+calamine = { version = "0.40.0", features = ["chrono"] }
 chrono = { version = "0.4.46", default-features = false, features = ["std", "clock"] }
 rusqlite = { version = "0.44.0", features = ["bundled"] }
 rust_decimal = "1.43.0"
 serde.workspace = true
 serde_json.workspace = true
 thiserror = "2.0.21"
+toml = "1.2.3"
 uuid = { version = "1.29.3", features = ["v7"] }
 
 [dev-dependencies]
 rusqlite = "0.44.0"
 rust_decimal = { version = "1.43.0", features = ["macros"] }
+rust_xlsxwriter = { version = "0.106.0", features = ["chrono"] }
 serde_json.workspace = true
 tempfile = "3.27.0"

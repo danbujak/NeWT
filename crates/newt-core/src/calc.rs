@@ -345,6 +345,11 @@ impl Ledger {
         })
     }
 
+    /// The distinct check-in dates, oldest first.
+    pub fn checkin_dates(&self) -> &[NaiveDate] {
+        &self.checkin_dates
+    }
+
     /// The FX rates, for lookups.
     pub fn fx(&self) -> &FxTable {
         &self.fx

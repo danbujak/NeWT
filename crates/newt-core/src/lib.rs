@@ -9,6 +9,7 @@
 //!   logs every write in the `changes` table.
 //! - [`calc`]: net worth as of a date, rollups, appreciation and growth
 //!   metrics.
+//! - [`import`]: the spreadsheet history import.
 //! - [`store`]: create, read, update and delete for each record, with the
 //!   validation rules.
 
@@ -16,6 +17,7 @@ pub mod calc;
 pub mod db;
 pub mod error;
 pub mod ids;
+pub mod import;
 pub mod model;
 pub mod money;
 mod seed;
@@ -25,6 +27,8 @@ pub use calc::Ledger;
 pub use db::{Db, Writer};
 pub use error::{Error, Result};
 pub use money::{Currency, Money, Ownership};
+/// Exact decimal numbers, re-exported so callers use the same version.
+pub use rust_decimal::Decimal;
 pub use seed::{STARTING_ACCOUNT_TYPES, STARTING_TAX_TREATMENTS};
 pub use store::Queries;
 
