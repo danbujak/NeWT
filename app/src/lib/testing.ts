@@ -486,6 +486,7 @@ export const emptyDashboard: DashboardScreen = {
 	composition: null,
 	chart: { types: [], points: [], left_out: 0 },
 	trends: []
+};
 
 // --- Settings (spec 008) ---------------------------------------------------
 
