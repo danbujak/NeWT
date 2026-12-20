@@ -172,4 +172,4 @@ All answered. Kept with their answers.
 
 ## Lesson
 
-A good base for lesson 4 in [LEARNING.md](../LEARNING.md) (how a desktop app with a web UI works): follow `app_version` from the Svelte page through `invoke`, the webview boundary, the Tauri command and into `newt-core`, then look at the generated `bindings.ts`. It also covers Cargo workspaces and what CI does on each PR (lesson 6).
+Lesson 2 in [LEARNING.md](../LEARNING.md), [The scaffold, file by file](../lessons/02-the-scaffold.md): a tour of every file, Cargo workspaces, the first Rust code line by line, `app_version` followed from the Svelte page through `invoke`, the Tauri command and into `newt-core`, and what CI does on each PR.
