@@ -1,0 +1,9 @@
+[package]
+name = "newt-core"
+description = "NeWT's core library: all the rules, the money math and storage"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]

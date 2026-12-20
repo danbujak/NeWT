@@ -9,4 +9,4 @@ Last updated: 20 Dec 2026. The ordered list of what to do next. Unresolved quest
 3. [x] **UI mockups.** Clickable mockups of the dashboard, accounts list, account detail, "update all" and the assistant panel are in [docs/mockups/](mockups/), with every design question answered in [spec 002](specs/002-ui-mockups.md) (Done). Spec 007 builds the screens from it.
 4. [ ] **Lessons plan.** Decide the format of the lessons that accompany the build. Goals, options and topics are in [LEARNING.md](LEARNING.md).
 5. [x] **GitHub repository.** Created at [danbujak/NeWT](https://github.com/danbujak/NeWT) (private), with these docs in it.
-6. [ ] **Build phase 1.** Core net worth tracking, including the history import from the spreadsheet. Milestones, specs, build order and testing are in [PHASE_1_PLAN.md](PHASE_1_PLAN.md).
+6. [ ] **Build phase 1.** Core net worth tracking, including the history import from the spreadsheet. Milestones, specs, build order and testing are in [PHASE_1_PLAN.md](PHASE_1_PLAN.md). In progress: [spec 003](specs/003-repo-scaffold.md), the repository scaffold.
