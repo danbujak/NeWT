@@ -1,6 +1,6 @@
 # 010: Update all and Record snapshot
 
-Status: Done (first version PR 28, rework PR 31, Balance unchanged addition built to its section in the [build plan](010-update-all-plan.md)). The manual check waits for milestone M3.
+Status: Ready for the "Mark the rest unchanged" addition (backlog #19), built to its section in the [build plan](010-update-all-plan.md). Everything else is Done (first version PR 28, rework PR 31, Balance unchanged PR 35); the manual check waits for milestone M3.
 Phase: 1
 Depends on: [001 data model](001-data-model.md), [002 UI mockups](002-ui-mockups.md), [005 calculations](005-calculations.md), [007 accounts screens](007-accounts-screens.md), [009 FX fetch](009-fx-fetch.md)
 Last updated: 2026-12-20
@@ -25,7 +25,7 @@ Snapshots (check-ins) stay the points that `newt history`, the growth figures an
 
 In:
 - `newt_core::screens::update_all`: the screen's read, checking a row as it is typed, saving one row, saving a stale row's balance as unchanged, undoing a row saved in this visit, and the rate box (fetch, apply, tag).
-- `newt_core::screens::snapshot`: checking a date before recording (which accounts are stale, the net worth it would record), recording the snapshot, and undoing one just recorded.
+- `newt_core::screens::snapshot`: checking a date before recording (which accounts are stale, the net worth it would record), recording the snapshot, and undoing one just recorded; marking every stale account that has a balance as unchanged at once, and undoing that.
 - The rewritten Update all screen, and a `RecordSnapshot` component that the dashboard (spec 011) reuses.
 - Removing the draft: the `checkin_draft` key in `local_settings` is no longer used, and a migration deletes any stored one.
 - Entries no longer need a check-in: Update all saves entries with no check-in, and the account screen drops its "not in a check-in" label.
@@ -33,7 +33,7 @@ In:
 
 Out (and where it goes instead):
 - The Record snapshot button on the dashboard: spec 011 places the same component there.
-- Editing or deleting a past check-in from a screen, other than undoing one just recorded: [BACKLOG.md](../BACKLOG.md) #15.
+- Editing or deleting a past check-in from a screen, other than undoing one just recorded: [spec 014](014-snapshots-list.md), the Snapshots screen (backlog #15).
 - Asset allocation against targets at each snapshot: phase 2 (REQUIREMENTS). It is computed from holdings and the targets in force on the snapshot date, so nothing more is stored at a snapshot now.
 - Notes on entries: the entry form (spec 007) edits notes. A same-day entry updated from Update all keeps its notes.
 - Rates other than USD to CAD, and the assistant panel: as before (spec 009, phase 4).
@@ -168,6 +168,24 @@ It returns `SnapshotRecorded { checkin_id, date, created, net_worth }`. The pane
 
 `RecordSnapshot.svelte` takes the date to start from and a callback for when a snapshot is recorded or undone, so spec 011 can put it on the dashboard unchanged. On the dashboard it has no rate box, so it passes an empty `RateBox` and relies on stored rates.
 
+### Mark the rest unchanged
+
+Going through many accounts whose balances didn't change one Balance unchanged at a time is tedious just before recording a snapshot. The Record snapshot panel therefore offers to mark all of them at once (backlog #19).
+
+`snapshot_check` takes one more argument, `skip`: account IDs to leave out of the count (Update all passes the rows that have unsaved typed values, see below; the dashboard passes none). `SnapshotCheck` gains `unchanged_count`: how many stale accounts have a latest entry on or before the date (so Balance unchanged could save them) and aren't in `skip`. Each `StaleAccount` gains `has_balance` (it has such an entry).
+
+`mark_unchanged(db, date, skip, today, display_currency)`:
+
+1. Refuses as `snapshot_check` does for the date (empty, unreadable or after today, on `date`), and with "no accounts to mark unchanged" when `unchanged_count` would be 0 (all have no balance, or all are skipped).
+2. In one write, for each stale account with a latest entry that isn't in `skip`, saves the same entry `save_unchanged_row` would (a copy of the latest entry's parts with new part IDs, ownership and book value, dated `date`, no notes, no check-in). No rate is read or saved.
+3. Returns `MarkedUnchanged { entry_ids, account_ids, check }`: the new entries, the accounts they belong to (in screen order), and the fresh `SnapshotCheck` for the date with the same `skip`.
+
+`undo_mark_unchanged(db, date, entry_ids, skip, today, display_currency)` deletes, in one write, each of those entries that is still live, and returns the fresh `SnapshotCheck`.
+
+In the panel, when `stale` isn't empty and `unchanged_count` is above 0, a **Mark 5 unchanged** button sits under the stale list, with the line "Saves each one's last balance again, dated 2026-12-20. Accounts with no balance yet stay listed." After it, the panel shows "Marked 5 accounts unchanged" with **Undo** and the refreshed list (usually only accounts with no balance are left, so the button reads Record snapshot again when none are). Undo is offered until the panel closes, its date changes, or a snapshot is recorded.
+
+`RecordSnapshot.svelte` takes two more optional props: `skip` (account IDs) and `onmarked(date, accountIds)`, called after marking and after its undo; it also calls `onchange` then, so the dashboard reloads its charts. On Update all, `skip` is the rows with unsaved changes (the same test as the date-change prompt: typed and not saved, with no answer yet, changed, or not readable), so marking never overwrites something typed; those rows stay listed in the panel. When the panel's date is the screen date, `onmarked` reloads the screen and replaces the marked rows (and the summary), keeping every other row's typed values, saved state and Undo. The marked rows show as not stale with no row Undo; the panel's Undo covers them. When the panel's date isn't the screen date, Update all only reloads its summary.
+
 ### Entries and check-ins
 
 - An entry's `checkin_id` stays in the schema (migration 0001 has shipped). The spreadsheet import still sets it for the entries of each imported snapshot, and the first version of Update all set it on the entries it saved. Nothing else sets it now, and no calculation reads it. Check-ins with linked entries can't be deleted (spec 004), which matters for [BACKLOG.md](../BACKLOG.md) #15.
@@ -181,7 +199,7 @@ Migration `0002_drop_checkin_draft.sql` deletes the `checkin_draft` row from `lo
 
 Removed: `checkin_screen`, `update_checkin_draft`, `fetch_checkin_rate`, `save_checkin`, `discard_checkin_draft`.
 
-Added, each returning `Result<T, ScreenError>`: `update_all_screen(date)`, `check_update_row(date, row, rate)`, `save_update_row(date, row, rate)`, `save_unchanged_row(date, account_id)`, `undo_update_row(date, undo)`, `rate_view(date, rate)`, `fetch_update_rate(date, rate)` (async, fetch on a background thread then apply under the lock), `snapshot_check(date)`, `record_snapshot(date, rate)`, `undo_snapshot(checkin_id)`. Commands that need it take the display currency as the first version's did, and pass `screens::today()`. Bindings are regenerated.
+Added, each returning `Result<T, ScreenError>`: `update_all_screen(date)`, `check_update_row(date, row, rate)`, `save_update_row(date, row, rate)`, `save_unchanged_row(date, account_id)`, `undo_update_row(date, undo)`, `rate_view(date, rate)`, `fetch_update_rate(date, rate)` (async, fetch on a background thread then apply under the lock), `snapshot_check(date, skip)`, `mark_unchanged(date, skip)`, `undo_mark_unchanged(date, entry_ids, skip)`, `record_snapshot(date, rate)`, `undo_snapshot(checkin_id)`. Commands that need it take the display currency as the first version's did, and pass `screens::today()`. Bindings are regenerated.
 
 ### Bindings in debug builds
 
@@ -206,7 +224,8 @@ The sidebar link and the accounts list's Update all button stay.
 5. A row never needs a rate to be saved (the entry form doesn't either); a missing rate shows in the net worth bar instead. A typed rate is saved when a row or a snapshot first uses it, only for the date it was typed for, and Undo doesn't remove it.
 6. `entries.checkin_id` is kept rather than dropped by a migration: it records which entries came from each imported snapshot, and dropping a column means rebuilding the table in SQLite for no gain.
 7. Balance unchanged writes a copy of the latest entry dated the screen date, rather than storing a separate "confirmed on" mark. Staleness, the progress count and Record snapshot already work from entry dates, so a new entry makes the account count as updated with no schema change, and the account's history shows that its balance was checked on that date. It is offered only on stale rows, so it never writes a same-day duplicate or a needless entry for an account already updated since the last snapshot.
-8. Balance unchanged is one button per row, not a "mark all the rest unchanged" button, so each account is still looked at. A bulk version is [BACKLOG.md](../BACKLOG.md) #19.
+8. Balance unchanged is one button per row, so each account can be looked at. The bulk version (backlog #19) came after.
+9. "Mark the rest unchanged" sits in the Record snapshot panel, beside the list it acts on, not on Update all's rows: it is the step just before recording, and the panel already shows exactly which accounts it will touch. It writes the same entries as Balance unchanged, in one write with one Undo, and skips rows with unsaved typed values so nothing typed is lost.
 
 ## Acceptance criteria
 
@@ -217,6 +236,8 @@ The sidebar link and the accounts list's Update all button stay.
 - [x] `offer_unchanged` is true only for a stale row with a latest entry; `save_unchanged_row` writes one logged entry dated the screen date that copies the latest entry's parts, ownership and book value with no notes and no check-in, saves no rate, returns a row that is no longer stale and a summary whose `updated` went up by one, and is undone by `undo_update_row`; it refuses an account with no entry, one already updated since the last snapshot, a closed account and a future date, writing nothing (core tests).
 - [x] Component tests: Balance unchanged shows only on an offered row with no unsaved changes, hides once a value is typed, sends `save_unchanged_row` with the date and account, then shows Saved and Undo; a refusal shows its message on the row. The flow test also marks one stale row Balance unchanged and checks it is no longer listed by Record snapshot.
 - [x] `rate_view` clears a rate for another date and tags typed and stored rates; `apply_update_rate` follows spec 009's rules, keeps a typed box and ignores a fetch for another date; a failed fetch changes nothing (core tests with a fake rate source).
+- [ ] `snapshot_check` reports `has_balance` per stale account and `unchanged_count` leaving out `skip`; `mark_unchanged` writes one logged entry per counted account in one write (copies as `save_unchanged_row` makes them, no rate saved), skips accounts in `skip` and accounts with no balance, refuses a future date and a count of 0 writing nothing, and returns a check where those accounts are no longer stale; `undo_mark_unchanged` deletes them (core tests).
+- [ ] Component tests: the panel shows Mark N unchanged only when `unchanged_count` is above 0, sends `mark_unchanged` with its date and `skip`, shows the message, Undo and the refreshed list, and hides Undo after recording; Update all passes its unsaved rows as `skip` and, after `onmarked`, replaces only the marked rows and keeps a typed value in another row. The flow test marks the rest unchanged and records a snapshot with no account listed except one with no balance.
 - [x] `snapshot_check` lists stale accounts and the net worth to be recorded; `record_snapshot` refuses a future date and missing rates, saves a typed rate for that date when it is the only gap (and ignores one typed for another date), creates one check-in, and returns the existing one for a date that has one; `undo_snapshot` deletes it (core tests).
 - [x] Migration 0002 deletes a stored `checkin_draft` and leaves other `local_settings` alone (core test).
 - [x] The account screen no longer reports `in_checkin` (core and component tests updated).
