@@ -34,13 +34,17 @@ All data in it is made up: 11 accounts (Example Bank, Example Broker, a joint pr
 
 ### Screens
 
-**Dashboard.** Today's net worth (your share, after debts) leads, with four growth figures in the same card: change since the last check-in, change over a year, and average monthly growth over 2 years and since the start. Beside it, "What it's made of": a ring (pie) chart of assets by type and a list of each type with its amount and share of assets, then each debt type, adding up to net worth. Below that, one large net worth chart with 1Y, 3Y, 5Y and All ranges, a hover tooltip and a table view. Below that, a Trends section with three smaller charts: value by type over time, value by part kind (cash, invested, property and vehicles) over time, and the change in net worth at each check-in. A CAD / USD switch changes every amount. Each type keeps one colour on every screen.
+Every amount shows its currency code, CAD included. Each account type keeps one colour on every screen.
+
+**Dashboard.** Today's net worth (your share, after debts) leads, with four growth figures in the same card: change since the last check-in, change over a year, and average monthly growth over 2 years and since the start. Beside it, "What it's made of": a ring (pie) chart of assets by type and a list of each type with its amount and share of assets, then each debt type, adding up to net worth. Below that, one large chart with value stacked by type (assets above zero, debts below) and net worth as a line on top, with 1Y, 3Y, 5Y and All ranges, a hover tooltip and a table view. Below that, a Trends carousel of single-total charts (cash, investments, property, vehicles, total debt, and the change at each check-in), scrolled with arrow buttons, arrow keys or a swipe. A "Choose charts" button is reserved for picking which charts show (backlog). A CAD / USD switch changes every amount.
 
 **Accounts list.** Every open account with tax treatment, currency, ownership, balance in its own currency, your share in CAD and the date of its latest entry. Grouped by type, then by institution within each type, with subtotals at both levels. A switch offers "Institution, then type" and "Account group". "Show closed" reveals closed accounts. Clicking a row opens the account.
 
 **Account detail.** The account's fields, a chart of its value over time in its own currency (with book value as a dashed line for property and vehicles), and its entries newest first. Each entry row shows its parts as labels (for example "cash $730.91 USD", "invested $29,240.56 USD"), the total, ownership, your share in CAD, notes, and Edit and Delete. An entry made outside a check-in is marked.
 
-**Update all.** A check-in date and the USD to CAD rate at the top. The rate starts as the latest stored rate, says which date it comes from, and is highlighted until you type the day's rate or tick "use this one". One row per open account, grouped by type with a colour stripe per type, showing the last balance and date and one field per part, filled with the last amount. A changed field turns green and shows the difference. "+ Add part" adds a part in another currency. Property and vehicles also show a book value field. Ownership shows only when it isn't 100%, and can be changed for this entry. Each row has Confirm and Skip: confirming locks the row and turns it green, skipping greys it out, and unticking makes it editable again. "Confirm all unchanged" confirms every row you haven't edited. A progress counter shows how many rows are done. Save check-in stays off until every row is confirmed or skipped; only confirmed rows are saved as entries. A bar at the bottom shows the net worth these balances give and the change since the last check-in, updating as you type. The draft is kept when you leave the screen and come back. A "Paste from statement" button marks where phase 4's LLM import will start.
+**Update all.** A check-in date and the USD to CAD rate at the top. The rate is fetched from the Bank of Canada for the latest business day on or before the check-in date, and a small tag under it shows the source and the rate's date ("Bank of Canada, Dec 18, 2026"). Typing over the rate changes the tag to "Typed by you". One row per open account, grouped by type with a colour stripe per type, showing the last balance and date and one field per part, filled with the last amount. A changed field turns green and shows the difference. "+ Add part" adds a part in another currency. Property and vehicles also show a book value field. Ownership shows only when it isn't 100%, and can be changed for this entry. Each row has Confirm and Skip: confirming locks the row and turns it green, skipping greys it out, and unticking makes it editable again. A progress counter shows how many rows are done. Save check-in stays off until every row is confirmed or skipped; only confirmed rows are saved as entries. A bar at the bottom shows the net worth these balances give and the change since the last check-in, updating as you type. The draft is kept until you save or press Start over.
+
+**Assistant side panel (phase 4).** An "Assistant" item in the sidebar opens a panel on the right of any screen. In Update all, you paste a statement or text copied from a bank or broker dashboard; the assistant lists the balances it found, and "Fill in" puts them into the matching rows, tagged "From assistant". Those rows still need Confirm. On other screens you ask questions about trends, and answers use your own numbers. It uses your own Claude API key. The mockup's replies are canned. Phase 1 builds none of it, but the layout leaves room for it.
 
 ## Acceptance criteria
 
@@ -51,32 +55,33 @@ All data in it is made up: 11 accounts (Example Bank, Example Broker, a joint pr
 
 ## Open questions
 
-Each open or changed item is marked in the mockups with a pink label that opens the same text: "Check N" for an answered item whose design changed and should be looked at again, "Guess N" for a new question. Agreed items have no label.
+The mockups label each item that still needs a look: "Check N" for an answered item whose design changed and should be looked at again, "Guess N" for a new question. Agreed items have no label. Each label opens the same text as below.
 
-Agreed as shown:
+Agreed:
 
 1. **Layout.** A fixed sidebar with Dashboard, Accounts and Update all. Settings, import and export are added later.
 4. **Display currency.** A CAD / USD switch on the dashboard. Account screens show the account's own currency plus your share in CAD.
+6. **Accounts list grouping.** By type, then institution, with options for institution first or account group.
 7. **Closed accounts.** Hidden by default, with a "Show closed" switch.
 8. **Entry history.** One row per entry, parts shown as labels, Edit and Delete on each row.
+9. **Update all rows.** Type colour stripes, rows coloured by state, draft kept when switching screens.
+10. **Confirm or Skip.** Every row needs one before Save. No "Confirm all unchanged" button.
 11. **Ownership in Update all.** Only shown when it isn't 100%, and can be changed per entry.
 13. **Property book value.** Shown beside market value in Update all and charted on the account screen.
 14. **Dark mode.** Follows the system setting.
+16. **Paste from statement button.** Rejected. Pasting goes through the assistant side panel (17), or values are typed by hand.
 
-Answered, with design changes to double check:
+Changed after feedback, to double check:
 
-2. **Headline numbers.** Answer: lead with today's net worth, and show value by type (with a pie chart) up front, as the spreadsheet does. Changed: the "What it's made of" card beside net worth; growth figures moved into the net worth card.
-3. **Main chart.** Answer: one large net worth chart front and centre, with smaller trend charts tiled below, or on a separate trends screen. Changed: as described under Dashboard. Still open: keep trends on the dashboard or move them to a Trends screen? Recommended: the dashboard for now, a Trends screen once there are more charts.
-5. **Totals by type and part kind.** Answer: not as bars; value by type goes up front and trends by type and part kind are charts. Changed: the bar cards are removed.
-6. **Accounts list grouping.** Answer: by type, then institution, with options for institution first or account group. Changed: two-level grouping with subtotals.
-9. **Update all rows.** Answer: more colour to separate rows, a way to mark each value as confirmed, and the draft kept when switching screens, because this is where pasted or LLM-filled values will land. Changed: type colour stripes, row colours by state, Confirm beside Skip, draft kept.
-10. **Unchanged accounts on Save.** Answer: save every account, made explicit by requiring Confirm or Skip on each row. Changed: Save stays off until every row has one; "Confirm all unchanged" speeds this up.
-12. **FX rate in Update all.** The earlier wording ("filled with the most recent rate") was unclear. Without fetching, the app only knows rates already stored, so the field starts with the rate from the last check-in, shows that date, and stays highlighted until you type the day's rate or accept the old one. Still open: bring automatic fetching from the Bank of Canada (a Should in REQUIREMENTS) into phase 1, so the field fills itself with the day's official rate? Recommended: yes, as its own small spec, with manual override kept.
+2. **Headline numbers.** Answers: value by type with a pie chart up front; show the currency on CAD amounts too. Changed: "What it's made of" card beside net worth; every amount carries its currency code.
+3. **Main chart.** Answers: one large chart front and centre; use stacked colours for investments, cash, property and so on. Changed: value stacked by type, with net worth as a line on top.
+5. **Trends.** Answer: single-total charts (total debt, total cash and so on) that scroll with arrows; choosing which charts show is backlog. Changed: a carousel of six charts with arrow buttons. The chart picker is in NEXT_STEPS as a backlog idea.
+12. **FX rate in Update all.** Answer: fetching the rate is a Must, with a date tag on the rate box. Changed: the rate is fetched from the Bank of Canada for the check-in date and tagged with its source and date. REQUIREMENTS and DECISIONS are updated.
+15. **Where the draft is kept.** Asked: same database, a separate entry type, or a temporary JSON file? Recommended: the same database, with no new entry type and no extra file. The data model already has a `local_settings` table for values that belong to one device and are never synced or logged. The draft is saved there as one JSON value (key `checkin_draft`) as you type, and deleted when the check-in is saved or Start over is pressed. That is as simple as a separate JSON file, but it lives inside `newt.db`, so there is nothing extra to find, back up or clean up, and a half-written file can't be left behind. Nothing in it counts in net worth until saved.
 
 New:
 
-15. **Where the draft is kept.** In the real app, an unsaved Update all is stored in the database as a draft check-in, so it survives closing the app, and doesn't count in net worth until saved. This adds a draft state to check-ins in [spec 001](001-data-model.md). The alternative is to keep it only while the app is open. Recommended: store it as a draft.
-16. **Paste from a statement or dashboard.** A "Paste from statement" button at the top of Update all. In phase 4 it sends the pasted text to the built-in LLM, which fills matching fields; filled fields still need Confirm. Recommended: reserve this spot now, build it in phase 4.
+17. **Assistant side panel.** As described under Screens. It was left out of the first round because the LLM is planned for phase 4; it is now shown so the layout leaves room for it. Recommended: phase 1 leaves space for the panel but doesn't build it; the phase 4 spec designs it in full, including what data is sent (an open item in NEXT_STEPS).
 
 ## Lesson
 

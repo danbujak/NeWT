@@ -33,3 +33,4 @@ A running list of Dan's ideas, with a first take on each. When an idea is settle
 | 4 | Discuss the right tech stack | 2026-12-19 | Decided | Local-first, see ARCHITECTURE.md |
 | 5 | Lessons so Dan understands what's being built | 2026-12-19 | Open | Next step 4, see [LEARNING.md](LEARNING.md) |
 | 6 | Capture everything of value in repository docs so work can be handed to agents | 2026-12-19 | Decided | AGENTS.md, CONTEXT.md and specs/ |
+| 7 | Choose which trend charts show on the dashboard | 2026-12-20 | Backlog | The Trends carousel in [spec 002](specs/002-ui-mockups.md) has a "Choose charts" button reserved for this |

@@ -14,7 +14,7 @@
 --side:light-dark(#04140d,#04140d);--sideink:#d9e6df;--accent:#00a86b;--accent-ink:light-dark(#00804f,#3fd39a);
 --pink:light-dark(#ffd6e0,#4a2430);--pinkink:light-dark(#7a1f38,#ffc2d1);
 --up:light-dark(#00804f,#3fd39a);--down:light-dark(#c62b3a,#ff7b86);
---s-cash:light-dark(#00b894,#00a888);--s-inv:light-dark(#257de0,#338ced);--s-oth:light-dark(#f47230,#e76624);--s-debt:light-dark(#ec4647,#eb6263);--s-veh:light-dark(#f2a600,#d28e05)}
+--s-cash:light-dark(#00b894,#00a888);--s-inv:light-dark(#257de0,#338ced);--s-oth:light-dark(#f47230,#e76624);--s-debt:light-dark(#ec4647,#eb6263);--s-veh:light-dark(#f2a600,#d28e05);--s-cc:light-dark(#ee7fac,#e24d8b)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Schibsted Grotesk",system-ui,sans-serif;overflow-x:clip;font-variant-numeric:tabular-nums}
@@ -43,7 +43,7 @@ h2{font-size:19px;margin:0 0 12px}
 .hero{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,2fr);gap:20px;margin:18px 0 26px}
 .big{background:var(--pink);color:var(--pinkink);border-radius:14px;padding:22px}
 .big .v{font-size:clamp(32px,3.4vw,46px);font-weight:800;line-height:1.05;letter-spacing:-.02em;color:light-dark(#1a0710,#fff)}
-.big .l{font-size:14px}
+.big .l{font-size:14px}.big .v small{font-size:.45em;font-weight:600}
 .tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 .tile{border:1px solid var(--line);border-radius:12px;padding:14px 16px}
 .tile .l{font-size:13px;color:var(--ink2)}.tile .v{font-size:22px;font-weight:600}
@@ -129,6 +129,21 @@ input.stale{border-color:#e08a00;background:light-dark(#fff4e0,#33240a)}
 .prog{margin-left:auto;min-width:200px}.prog b{display:block}.pbar{height:8px;background:var(--line);border-radius:4px;display:flex;overflow:hidden;margin-top:4px}
 .btn.off{opacity:.55}
 @media(max-width:860px){.splitin{grid-template-columns:minmax(0,1fr)}.ring{margin:auto}}
+.navbtn{background:none;border:1px solid #2c4a3b;color:var(--sideink);text-align:left;padding:10px 12px;border-radius:8px;min-height:44px;cursor:pointer;margin-top:12px}.navbtn[aria-expanded=true]{background:#2a1f4d;border-color:#6a4ce2;color:#fff}.navbtn:focus-visible{outline:3px solid var(--accent)}
+.side{position:fixed;top:0;right:0;bottom:0;width:min(380px,100vw);background:var(--bg);border-left:1px solid var(--line);z-index:7;display:none;flex-direction:column;box-shadow:-8px 0 24px #0002}
+body.so .side{display:flex}body.so main{padding-right:410px}body.so .bar{right:380px}
+.side header{display:flex;align-items:center;gap:8px;padding:14px 16px;border-bottom:1px solid var(--line)}.side header b{font-size:17px}.side header .sp{flex:1}
+.msgs{flex:1;overflow-y:auto;padding:14px 16px;display:flex;flex-direction:column;gap:12px}
+.msg{border-radius:12px;padding:10px 12px;font-size:14px;max-width:92%}.msg.you{background:var(--panel);align-self:flex-end;white-space:pre-wrap}.msg.ai{background:light-dark(#efeafd,#221c3a);align-self:flex-start}
+.msg ul{margin:6px 0;padding-left:18px}
+.side form{display:flex;gap:8px;padding:12px 16px;border-top:1px solid var(--line)}.side textarea{flex:1;border:1px solid var(--line);border-radius:8px;padding:8px;font:inherit;font-size:16px;min-height:44px;resize:vertical;background:var(--bg);color:var(--ink)}
+.side .muted{padding:0 16px 10px}
+.llm{display:inline-block;font-size:12px;font-weight:600;color:light-dark(#5b3fc4,#c3b5ff);background:light-dark(#efeafd,#221c3a);border-radius:999px;padding:1px 8px;margin-left:6px}
+.acct.src-llm{border-color:light-dark(#8b73e6,#7a66d6)}
+.fxtag{display:inline-block;margin-top:4px;font-size:12px;color:var(--ink2);background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:1px 8px}
+.car{display:flex;gap:20px;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:6px}.car>.card{flex:0 0 calc((100% - 40px)/3);min-width:260px;scroll-snap-align:start;margin-bottom:0}
+.arrow{font-size:22px;line-height:1;width:44px;padding:0}
+@media(max-width:1100px){body.so main{padding-right:clamp(16px,3vw,40px)}body.so .bar{right:0}}
 @media(max-width:860px){.hero{grid-template-columns:minmax(0,1fr)}.acct{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:760px){.app{grid-template-columns:minmax(0,1fr)}nav{position:static;height:auto;flex-direction:row;flex-wrap:wrap;align-items:center;padding:10px}nav .logo{padding:0 10px 0 4px;font-size:22px}nav .foot{display:none}.bar{left:0}}
 @media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--ink2)}.stack td:empty{display:none}.stack tr.grp{display:block}.stack tr.grp td{padding-inline-start:8px}.stack tr.grp td::before{display:none}}
@@ -143,9 +158,11 @@ input.stale{border-color:#e08a00;background:light-dark(#fff4e0,#33240a)}
   <a href="#dashboard" data-r="dashboard">Dashboard</a>
   <a href="#accounts" data-r="accounts">Accounts</a>
   <a href="#update-all" data-r="update-all">Update all</a>
+  <button class="navbtn" id="asst" aria-expanded="false" aria-controls="side">Assistant</button>
   <div class="foot">Mock-up with made-up numbers.<br><a href="#guesses">Guesses to review</a></div>
 </nav>
 <main id="view">Loading mock-up…</main>
+<aside class="side" id="side" aria-label="Assistant"></aside>
 </div>
 <div class="pop" id="pop" role="dialog" aria-live="polite"><h3 id="popT"></h3><p id="popB"></p><button class="btn" id="popX">Close</button></div>
 <div class="toast" id="toast"></div>
@@ -154,21 +171,22 @@ input.stale{border-color:#e08a00;background:light-dark(#fff4e0,#33240a)}
 /* ---------- Guesses: design choices. ok = agreed (no label shown); check = changed after feedback, to double check; new = not yet answered ---------- */
 const GUESSES=[
  ['Layout','A fixed sidebar with three screens: Dashboard, Accounts and Update all. Settings, import and export are added to the sidebar later.','ok'],
- ['Headline numbers','Changed: today\'s net worth still leads, and value by type now sits right beside it: a ring (pie) chart of assets by type, and a list of each type with its amount and share of assets, then debts and the net worth they add up to. The four growth figures moved into the net worth card. Types come from the editable type list.','check'],
- ['Main chart','Changed: one large net worth chart, front and centre, with no breakdown inside it. Below it, three smaller trend charts: value by type, cash vs invested vs property, and the change at each check-in. Still open: keep these on the dashboard, or move them to a Trends screen? Recommended: dashboard for now, a Trends screen once there are more charts.','check'],
+ ['Headline numbers','Changed again: every amount now shows its currency code, including CAD. Today\'s net worth leads, with the four growth figures in the same card, and "What it\'s made of" (a ring chart of assets by type, then debts) beside it.','check'],
+ ['Main chart','Changed again: the large chart now stacks value by type (cash, investments, property, vehicles above zero, mortgage and credit card below) with net worth as a black line on top. Each type keeps the same colour on every screen.','check'],
  ['Display currency','A CAD / USD switch on the dashboard changes every amount on it. Account screens show the account\'s own currency plus your share in CAD.','ok'],
- ['Totals by type and part kind','Changed: the bar cards are gone. Value by type is up front (guess 2), and trends by type and by part kind are now charts in the Trends section (guess 3).','check'],
- ['Accounts list grouping','Changed: grouped by type, then institution under each type, with a subtotal at each level. The switch now offers "Institution, then type" and "Account group". Each type has its own colour, matching the dashboard.','check'],
+ ['Trends','Changed: the Trends row is now a carousel of single-total charts: cash, investments, property, vehicles, total debt and the change at each check-in. Use the arrows (or swipe) to scroll through them. "Choose charts", to pick which ones show, is on the backlog and does nothing here yet.','check'],
+ ['Accounts list grouping','Grouped by type, then institution, with "Institution, then type" and "Account group" as options.','ok'],
  ['Closed accounts','Hidden by default, with a "Show closed" switch.','ok'],
  ['Entry history','One row per entry, parts shown as labels, Edit and Delete at the end of each row.','ok'],
- ['Update all rows','Changed: each type has a colour stripe, and rows show their state by colour: plain until you act, green when confirmed, grey when skipped. Fields still start at the last amount and turn green when changed. Your draft is kept when you switch screens (and in this mock-up, even if you reload).','check'],
- ['Confirm or Skip','Changed: every row has Confirm and Skip. Save stays off until each row has one of them, and a counter shows how many are left. Confirming locks the row; untick it to edit again. "Confirm all unchanged" ticks every row you haven\'t touched.','check'],
+ ['Update all rows','Type colour stripes, rows coloured by state, draft kept when you switch screens.','ok'],
+ ['Confirm or Skip','Every row needs Confirm or Skip before Save. "Confirm all unchanged" has been removed.','ok'],
  ['Ownership in Update all','Only shown when it isn\'t 100%, as a "50% yours" label you can change for this entry.','ok'],
- ['FX rate in Update all','Changed: the app can\'t know today\'s rate without fetching it, so the field starts with the latest stored rate (from the last check-in), says which date it is from, and stays orange until you type today\'s rate or confirm it. Option: bring Bank of Canada fetching (a Should today) into phase 1, so the field fills itself with the day\'s official rate.','check'],
+ ['FX rate in Update all','Changed: the rate is fetched from the Bank of Canada for the check-in date (now a Must). A small tag under the box shows where it came from and the date of the rate, for example "Bank of Canada, Dec 18, 2026". The Bank publishes on business days only, so a weekend check-in uses the Friday rate. Typing over it changes the tag to "Typed by you". If the app is offline, the box is empty until you type a rate. Change the check-in date to see the tag follow it.','check'],
  ['Property book value','Book value beside market value in Update all, charted as a dashed line on the account screen.','ok'],
  ['Dark mode','The app follows the system light or dark setting.','ok'],
- ['Where the draft is kept','New: in the real app, an unsaved Update all is stored in the database as a draft check-in, so it survives closing the app. It doesn\'t count in net worth until saved. This adds a draft state to check-ins in the data model (spec 001). The alternative is to keep it only while the app is open.','new'],
- ['Paste from a statement or dashboard','New: a "Paste from statement" button at the top of Update all. In phase 4 it sends the pasted text to the built-in LLM, which fills in matching fields; filled fields still need Confirm. The button is shown here to place it but does nothing yet.','new'],
+ ['Where the draft is kept','Answer to your question: same database, no new entry type, and no extra file. The data model already has a local_settings table for things that belong to one device and are never synced or logged. The draft is saved there as one JSON value (key "checkin_draft") each time you type, and deleted when you save the check-in or press Start over. That is as simple as a separate .json file, but it lives inside the one newt.db file, so there is nothing extra to find, back up or clean up, and a half-written file can\'t be left behind. Nothing counts in net worth until you save.','check'],
+ ['Paste from statement','Removed. The assistant side panel (guess 17) replaces it.','ok'],
+ ['Assistant side panel','New: an "Assistant" button at the top right of every screen opens a side panel for the built-in LLM (phase 4). In Update all you paste a statement or dashboard text into it, it lists the balances it found, and "Fill in" puts them into the matching rows, tagged "From assistant". Those rows still need Confirm. On other screens you can ask about trends; its answers use your real numbers. It uses your own Claude API key and sends only what you paste and your account names. It was left out of the first round because the LLM is planned for phase 4; it is shown now so the layout leaves room for it. The replies here are canned.','new'],
 ];
 const g=n=>GUESSES[n-1][2]==='ok'?'':`<button class="guess ${GUESSES[n-1][2]}" data-g="${n}" aria-label="Guess ${n}: ${GUESSES[n-1][0]}">${GUESSES[n-1][2]==='check'?'Check':'Guess'} ${n}</button>`;
 
@@ -214,7 +232,7 @@ function snapshot(d,disp){
  return r}
 const MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 const fd=d=>{const[y,m,dd]=d.split('-');return`${MON[+m-1]} ${+dd}, ${y}`};
-const fm=(cents,cur='CAD',sign=false)=>{const s=new Intl.NumberFormat('en-CA',{style:'currency',currency:cur,currencyDisplay:'narrowSymbol'}).format(Math.abs(cents)/100);const pre=cents<0?'−':(sign&&cents>0?'+':'');return pre+s+(cur!=='CAD'?' '+cur:'')};
+const fm=(cents,cur='CAD',sign=false)=>{const s=new Intl.NumberFormat('en-CA',{style:'currency',currency:cur,currencyDisplay:'narrowSymbol'}).format(Math.abs(cents)/100);const pre=cents<0?'−':(sign&&cents>0?'+':'');return pre+s+' '+cur};
 const fshort=(cents)=>{const v=cents/100,a=Math.abs(v),s=v<0?'−':'';return s+'$'+(a>=1e6?(a/1e6).toFixed(a>=1e7?0:1)+'M':a>=1e3?Math.round(a/1e3)+'k':Math.round(a))};
 const esc=s=>String(s??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
 const pct=(a,b)=>b?((a-b)/Math.abs(b)*100).toFixed(1)+'%':'';
@@ -225,9 +243,9 @@ const checkinDates=()=>CHECKINS.map(x=>x.date).sort();
 /* ---------- State ---------- */
 let disp='CAD',range='all',groupBy='type-inst',showClosed=false,draft=null;
 try{disp=localStorage.getItem('newt-disp')||'CAD'}catch(e){}
-try{const d=JSON.parse(localStorage.getItem('newt-draft')||'null');if(d&&d.rows&&d.fxFrom)draft=d}catch(e){}
+try{const d=JSON.parse(localStorage.getItem('newt-draft')||'null');if(d&&d.rows&&d.v===2)draft=d}catch(e){}
 const V=document.getElementById('view');
-const TYPE_COLOR={Investment:'--s-inv',Property:'--s-oth',Cash:'--s-cash',Vehicle:'--s-veh',Mortgage:'--s-debt','Credit card':'--s-debt'};
+const TYPE_COLOR={Investment:'--s-inv',Property:'--s-oth',Cash:'--s-cash',Vehicle:'--s-veh',Mortgage:'--s-debt','Credit card':'--s-cc'};
 const PIE_ORDER=['Investment','Property','Cash','Vehicle'];
 
 /* ---------- Charts ---------- */
@@ -275,6 +293,16 @@ function ring(items,total){
  return`<svg viewBox="0 0 180 180" class="ring" role="img" aria-label="Assets by type">${s}<text x="90" y="86" text-anchor="middle" font-size="12" fill="var(--ink2)">Assets</text><text x="90" y="104" text-anchor="middle" font-size="17" font-weight="600" fill="var(--ink)">${fshort(total)}</text></svg>`}
 
 /* ---------- Dashboard ---------- */
+const chg=v=>{const a=v[0],b=v[v.length-1];return`${fm(b,disp)} now, ${fm(b-a,disp,true)} over this range`};
+const TRENDS=[
+ {l:'Cash',c:'--s-cash',f:s=>s.byType.Cash||0},
+ {l:'Investments',c:'--s-inv',f:s=>s.byType.Investment||0},
+ {l:'Property',c:'--s-oth',f:s=>s.byType.Property||0},
+ {l:'Vehicles',c:'--s-veh',f:s=>s.byType.Vehicle||0},
+ {l:'Total debt',c:'--s-debt',f:s=>s.debt},
+ {l:'Change at each check-in',bars:1},
+].map(t=>({...t,sub:t.bars?()=>'Net worth change since the check-in before':sn=>chg(sn.map(t.f))}));
+
 function dashboard(){
  const cds=checkinDates(),dates=allDates().filter(d=>d<=TODAY);
  const now=snapshot(TODAY,disp),last=cds[cds.length-1],prev=cds[cds.length-2];
@@ -289,44 +317,36 @@ function dashboard(){
  const assets=PIE_ORDER.filter(k=>now.byType[k]>0).map(k=>({l:k,v:now.byType[k],c:TYPE_COLOR[k]})),totA=assets.reduce((s,x)=>s+x.v,0);
  const debts=TYPE_ORDER.filter(k=>TYPES[k].cat==='liability'&&now.byType[k]).map(k=>[k,now.byType[k]]);
  const types=TYPE_ORDER.filter(k=>snaps.some(s=>s.byType[k]));
+ const typeStacks0=['Cash','Investment','Property','Vehicle','Mortgage','Credit card'].filter(k=>types.includes(k));
  const cis=cds.filter(d=>d>=cut&&d<=TODAY),ciN=cis.map(d=>snapshot(d,disp).nw),ciCh=ciN.map((v,i)=>i?v-ciN[i-1]:0).slice(1),ciD=cis.slice(1);
  V.innerHTML=`
  <div class="top"><div><h1>Your net worth is up ${pct(nLast,nYear)} over the last year</h1></div>
   <div class="seg" role="group" aria-label="Display currency">${['CAD','USD'].map(x=>`<button data-disp="${x}" class="${x===disp?'on':''}">${x}</button>`).join('')}</div></div>
  <p class="sub">As of ${fd(TODAY)}. Last check-in ${fd(last)}.</p>
  <div class="hero">
-  <div class="big"><div class="l">Net worth today</div><div class="v">${fm(now.nw,disp)}</div><div class="l">Your share, after debts</div>
+  <div class="big"><div class="l">Net worth today</div><div class="v">${fm(now.nw,disp).replace(/ (CAD|USD)$/,' <small>$1</small>')}</div><div class="l">Your share, after debts</div>
    <div class="mini">${[['Since last check-in',nLast-nPrev],['Over the last year',nLast-nYear],['Per month, 2 years',Math.round((nLast-nTwo)/months(twoAgo,last))],['Per month, all time',Math.round((nLast-nStart)/months(start,last))]].map(([l,v])=>`<div><span>${l}</span><b>${fm(v,disp,true)}</b></div>`).join('')}</div></div>
   <div class="card split"><h2>What it's made of${g(2)}</h2><div class="splitin">${ring(assets,totA)}
    <table class="types"><tbody>${assets.map(x=>`<tr><td><i style="background:var(${x.c})"></i>${esc(x.l)}</td><td class="n">${fm(x.v,disp)}</td><td class="n muted">${Math.round(x.v/totA*100)}%</td></tr>`).join('')}
-   ${debts.map(([k,v])=>`<tr><td><i style="background:var(--s-debt)"></i>${esc(k)}</td><td class="n">${fm(v,disp)}</td><td></td></tr>`).join('')}
+   ${debts.map(([k,v])=>`<tr><td><i style="background:var(${TYPE_COLOR[k]})"></i>${esc(k)}</td><td class="n">${fm(v,disp)}</td><td></td></tr>`).join('')}
    <tr class="tot"><td>Net worth</td><td class="n">${fm(now.nw,disp)}</td><td></td></tr></tbody></table></div></div>
  </div>
  <div class="card">
   <div class="top"><h2>Net worth over time${g(3)}</h2>
    <div class="seg" role="group" aria-label="Time range">${[['1y','1Y'],['3y','3Y'],['5y','5Y'],['all','All']].map(([k,l])=>`<button data-range="${k}" class="${k===range?'on':''}">${l}</button>`).join('')}</div></div>
-  <div class="chart" id="nwc"><svg role="img" aria-label="Net worth over time" style="height:380px"></svg><div class="tip"></div></div>
+  <div class="chart" id="nwc"><svg role="img" aria-label="Net worth over time, stacked by type" style="height:400px"></svg><div class="tip"></div></div>
+  <div class="legend"><span><i style="background:var(--ink)"></i>Net worth</span>${typeStacks0.map(k=>`<span><i style="background:var(${TYPE_COLOR[k]})"></i>${esc(k)}</span>`).join('')}</div>
   <details><summary>Show as a table</summary><div class="scroll"><table><thead><tr><th>Date</th><th class="n">Net worth</th>${types.map(k=>`<th class="n">${esc(k)}</th>`).join('')}</tr></thead><tbody>
    ${ds.map((d,i)=>`<tr><td>${fd(d)}</td><td class="n">${fm(snaps[i].nw,disp)}</td>${types.map(k=>`<td class="n">${fm(snaps[i].byType[k]||0,disp)}</td>`).join('')}</tr>`).reverse().join('')}</tbody></table></div></details>
  </div>
- <h2 style="margin-top:6px">Trends${g(5)}</h2>
- <div class="cols3">
-  <div class="card"><h3>Value by type</h3><div class="chart small" id="c-type"><svg role="img" aria-label="Value by type over time"></svg><div class="tip"></div></div>
-   <div class="legend">${types.map(k=>`<span><i style="background:var(${TYPE_COLOR[k]})"></i>${esc(k)}</span>`).join('')}</div></div>
-  <div class="card"><h3>Cash, invested and property</h3><div class="chart small" id="c-kind"><svg role="img" aria-label="Value by part kind over time"></svg><div class="tip"></div></div>
-   <div class="legend">${kinds.map(([,l,v])=>`<span><i style="background:var(${v})"></i>${l}</span>`).join('')}</div></div>
-  <div class="card"><h3>Change at each check-in</h3><div class="chart small" id="c-ch"><svg role="img" aria-label="Change in net worth at each check-in"></svg><div class="tip"></div></div>
-   <div class="legend"><span><i style="background:var(--up)"></i>Up</span><span><i style="background:var(--down)"></i>Down</span></div></div>
+ <div class="top" style="margin-top:6px;align-items:center"><h2 style="margin:0">Trends${g(5)}</h2><div style="display:flex;gap:8px"><button class="btn" data-nyi="Choosing which charts show (on the backlog)">Choose charts</button><button class="btn arrow" id="car-prev" aria-label="Previous charts">‹</button><button class="btn arrow" id="car-next" aria-label="Next charts">›</button></div></div>
+ <div class="car" id="car" tabindex="0" aria-label="Trend charts">${TRENDS.map((t,k)=>`<div class="card"><h3>${t.l}</h3><div class="muted">${t.sub(snaps)}</div><div class="chart small" id="tr-${k}"><svg role="img" aria-label="${t.l} over time"></svg><div class="tip"></div></div></div>`).join('')}
  </div>`;
- chart(document.getElementById('nwc'),{dates:ds,lines:[{v:snaps.map(s=>s.nw),color:'var(--accent)',w:3,fill:1}],
-  tip:i=>`<b>${fd(ds[i])}</b>Net worth ${fm(snaps[i].nw,disp)}`});
  const typeStacks=['Cash','Investment','Property','Vehicle','Mortgage','Credit card'].filter(k=>types.includes(k));
- chart(document.getElementById('c-type'),{dates:ds,ticks:4,stacks:typeStacks.map(k=>({v:snaps.map(s=>s.byType[k]||0),color:`var(${TYPE_COLOR[k]})`})),
-  tip:i=>`<b>${fd(ds[i])}</b>${typeStacks.map(k=>`${esc(k)} ${fshort(snaps[i].byType[k]||0)}`).join('<br>')}`});
- chart(document.getElementById('c-kind'),{dates:ds,ticks:4,stacks:kinds.map(([k,,v])=>({v:snaps.map(s=>s[k]),color:`var(${v})`})),
-  tip:i=>`<b>${fd(ds[i])}</b>${kinds.map(([k,l])=>`${l} ${fshort(snaps[i][k])}`).join('<br>')}`});
- chart(document.getElementById('c-ch'),{dates:ciD,ticks:4,bars:{v:ciCh,pos:'var(--up)',neg:'var(--down)'},
-  tip:i=>`<b>${fd(ciD[i])}</b>${fm(ciCh[i],disp,true)} since ${fd(cis[i])}`});
+ chart(document.getElementById('nwc'),{dates:ds,stacks:typeStacks.map(k=>({v:snaps.map(s=>s.byType[k]||0),color:`var(${TYPE_COLOR[k]})`})),lines:[{v:snaps.map(s=>s.nw),color:'var(--ink)',w:3}],
+  tip:i=>`<b>${fd(ds[i])}</b>Net worth ${fm(snaps[i].nw,disp)}<br>${typeStacks.map(k=>`${esc(k)} ${fshort(snaps[i].byType[k]||0)}`).join('<br>')}`});
+ TRENDS.forEach((t,k)=>{if(t.bars){chart(document.getElementById('tr-'+k),{dates:ciD,ticks:4,bars:{v:ciCh,pos:'var(--up)',neg:'var(--down)'},tip:i=>`<b>${fd(ciD[i])}</b>${fm(ciCh[i],disp,true)} since ${fd(cis[i])}`});return}
+  const v=snaps.map(t.f);chart(document.getElementById('tr-'+k),{dates:ds,ticks:4,lines:[{v,color:`var(${t.c})`,w:2.5,fill:1}],tip:i=>`<b>${fd(ds[i])}</b>${t.l} ${fm(v[i],disp)}`})});
 }
 
 /* ---------- Accounts list ---------- */
@@ -379,8 +399,12 @@ function account(id){
 /* ---------- Update all ---------- */
 const parseAmt=s=>{s=String(s).replace(/[$,\s]/g,'');if(!/^-?\d+(\.\d{0,2})?$/.test(s))return null;const neg=s.startsWith('-'),[w,f='']=s.replace('-','').split('.');return(neg?-1:1)*(+w*100+ +(f+'00').slice(0,2))};
 const toStr=c=>(c<0?'-':'')+Math.floor(Math.abs(c)/100)+'.'+String(Math.abs(c)%100).padStart(2,'0');
+function fetchFx(d){/* stands in for a Bank of Canada lookup: latest business day on or before d */
+ let dt=new Date(d+'T12:00:00Z');if(isNaN(dt))dt=new Date(TODAY+'T12:00:00Z');const lim=new Date('2026-12-18T12:00:00Z');if(dt>lim)dt=lim;
+ while(dt.getUTCDay()===0||dt.getUTCDay()===6)dt=new Date(dt-864e5);const iso=dt.toISOString().slice(0,10);
+ const base=fxOn(iso)||13500,h=[...iso].reduce((a,ch)=>a*31+ch.charCodeAt(0)|0,7);return{date:iso,raw:((base+Math.abs(h)%160-80)/10000).toFixed(4)}}
 function newDraft(){const last=checkinDates().pop();
- return{date:TODAY,fxRaw:(fxOn(last)/10000).toFixed(4),fxFrom:last,fxOk:false,rows:ACCOUNTS.filter(a=>!a.closed).map(a=>{const e=latest(a.id,TODAY);
+ const fx=fetchFx(TODAY);return{v:2,date:TODAY,fxRaw:fx.raw,fxSrc:'boc',fxDate:fx.date,rows:ACCOUNTS.filter(a=>!a.closed).map(a=>{const e=latest(a.id,TODAY);
   return{id:a.id,st:'',own:String(e?e.own/100:a.own/100),ownOpen:false,book:a.book!=null?toStr(e?.book??a.book):null,
    parts:(e?e.parts:[{kind:TYPES[a.type].kind,cur:a.cur,amt:0}]).map(p=>({kind:p.kind,cur:p.cur,val:toStr(p.amt),was:p.amt}))}})}}
 const touched=r=>r.parts.some(p=>parseAmt(p.val)!==p.was);
@@ -391,6 +415,7 @@ function draftTotals(){
   nw+=(TYPES[a.type].cat==='asset'?1:-1)*share(v,own||0)}
  const ok=draft.rows.filter(r=>r.st==='ok').length,skip=draft.rows.filter(r=>r.st==='skip').length;
  return{nw,bad,ok,skip,left:draft.rows.length-ok-skip}}
+const fxTag=()=>draft.fxSrc==='boc'?`Bank of Canada, ${fd(draft.fxDate)}`:'Typed by you';
 function updateAll(){
  if(!draft)draft=newDraft();
  const last=checkinDates().pop(),lastNw=snapshot(last,'CAD').nw;
@@ -399,7 +424,7 @@ function updateAll(){
  for(const r of rows){const a=A[r.id],e=latest(a.id,TODAY),lock=r.st!=='';
   if(a.type!==curType){if(curType)html+='</div>';curType=a.type;html+=`<div class="tgroup" style="--c:var(${TYPE_COLOR[a.type]})"><div class="typehdr">${esc(a.type)}</div>`}
   const ri=draft.rows.indexOf(r);
-  html+=`<div class="acct st-${r.st||'none'}" data-row="${ri}"><div><div class="nm">${esc(a.name)}</div><div class="muted">${esc([a.inst,a.tax].filter(Boolean).join(' · '))}</div>
+  html+=`<div class="acct st-${r.st||'none'} ${r.src==='llm'&&r.st!=='ok'?'src-llm':''}" data-row="${ri}"><div><div class="nm">${esc(a.name)}${r.src==='llm'?'<span class="llm">From assistant</span>':''}</div><div class="muted">${esc([a.inst,a.tax].filter(Boolean).join(' · '))}</div>
    ${+r.own!==100||r.ownOpen?(r.ownOpen&&!lock?`<label class="part" style="margin-top:6px"><label>Yours (%)</label><input type="text" inputmode="decimal" class="amt" style="width:6em" id="own-${r.id}" data-own value="${esc(r.own)}"></label>`:`<button class="own" data-ownopen ${lock?'disabled':''}>${esc(r.own)}% yours</button>`):''}</div>
    <div class="muted">Last: ${e?fm(entryTotal(e,a.cur,e.date),a.cur):'none'}<br>${e?fd(e.date):''}</div>
    <div class="parts">${r.parts.map((p,pi)=>{const v=parseAmt(p.val),ch=v!=null&&v!==p.was;
@@ -410,10 +435,9 @@ function updateAll(){
  html+='</div>';
  const tt=draftTotals();
  V.innerHTML=`<div class="top"><div><h1>Update all</h1><p class="sub">Type each account's balance from its statement, then Confirm it, or Skip it.${g(9)}</p></div>
-  <div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn" data-nyi="Pasting from a statement (phase 4)">Paste from statement</button>${g(16)}<button class="btn" id="ua-okall">Confirm all unchanged</button></div></div>
+  </div>
  <div class="ua-head"><label class="f">Check-in date<input type="date" id="ua-date" value="${draft.date}"></label>
-  <div><label class="f">1 USD in CAD<input type="text" inputmode="decimal" id="ua-fx" class="${draft.fxOk?'':'stale'}" value="${esc(draft.fxRaw)}" style="width:8em"></label></div>
-  <div class="fxnote">${draft.fxOk?'Rate set for this check-in.':`Latest stored rate, from ${fd(draft.fxFrom)}. Type today's rate, or <label><input type="checkbox" id="ua-fxok"> use this one</label>`}${g(12)}</div>
+  <div><label class="f">1 USD in CAD<input type="text" inputmode="decimal" id="ua-fx" value="${esc(draft.fxRaw)}" style="width:8em"></label><div class="fxtag" id="ua-fxtag">${fxTag()}</div></div>${g(12)}
   <div class="prog" id="ua-prog"></div></div>
  <div id="ua-rows">${html}</div>
  <div class="bar"><div><div class="l">Net worth with these balances</div><div class="v" id="ua-nw">${fm(tt.nw)}</div></div>
@@ -442,17 +466,39 @@ function guesses(){const sec=(st,h,p)=>{const l=GUESSES.map((x,i)=>[i+1,...x]).f
  V.innerHTML=`<h1>Guesses to review</h1><p class="sub">Pink labels in the mock-ups mark choices to look at. "Check" means it was changed after your answer; "Guess" means it is new.</p>
  ${sec('check','Changed, please double check','Each says what changed.')}${sec('new','New guesses','Not answered yet.')}${sec('ok','Agreed','No label in the mock-ups any more.')}`}
 
+
+/* ---------- Assistant side panel (phase 4; canned replies in this mock-up) ---------- */
+let sideOpen=false,filled=false;
+const PASTE=`Example Broker - Account summary
+TFSA ****0392   Cash 1,204.18   Investments 126,880.42
+RRSP ****0577   Cash 911.07     Investments 103,402.55`;
+const FILL={tfsa:['1204.18','126880.42'],rrsp:['911.07','103402.55']};
+function side(){const el=document.getElementById('side');document.body.classList.toggle('so',sideOpen);document.getElementById('asst').setAttribute('aria-expanded',String(sideOpen));if(!sideOpen){el.innerHTML='';return}
+ const h=location.hash.slice(1)||'dashboard';let m='';
+ if(h==='update-all'){m=`<div class="msg ai">Paste a statement, or text copied from your broker's or bank's dashboard, and I'll find the balances for this check-in.</div><div class="msg you">${esc(PASTE)}</div>
+  <div class="msg ai">I found balances for 2 accounts:<ul><li>Example Broker TFSA: cash 1,204.18 CAD, invested 126,880.42 CAD</li><li>Example Broker RRSP: cash 911.07 CAD, invested 103,402.55 CAD</li></ul>${filled?'Filled in. Check them and press Confirm on each row.':'<button class="btn pri" id="llm-fill">Fill in 2 accounts</button>'}</div>`}
+ else{const cds=checkinDates(),last=cds[cds.length-1],ya=cds.filter(d=>d<=String(+last.slice(0,4)-1)+last.slice(4)).pop();const a=snapshot(last,disp).byType.Investment||0,b=snapshot(ya,disp).byType.Investment||0;
+  m=`<div class="msg ai">Ask me about your numbers. I look them up rather than guess.</div><div class="msg you">How much did my investments grow over the last year?</div>
+  <div class="msg ai">Your investment accounts went from ${fm(b,disp)} on ${fd(ya)} to ${fm(a,disp)} on ${fd(last)}, up ${fm(a-b,disp,true)} (${pct(a,b)}). This counts your share only and includes contributions.</div>`}
+ el.innerHTML=`<header><b>Assistant</b>${g(17)}<span class="sp"></span><button class="btn" id="side-x" aria-label="Close assistant">Close</button></header>
+ <div class="msgs">${m}</div><p class="muted">Phase 4. Uses your own Claude API key. Replies here are canned.</p>
+ <form id="side-f"><textarea id="side-in" rows="2" placeholder="Paste text or ask a question" aria-label="Message to the assistant"></textarea><button class="btn pri">Send</button></form>`}
+
 /* ---------- Router and events ---------- */
 const pop=document.getElementById('pop'),toastEl=document.getElementById('toast');let tt0;
 function toast(m){toastEl.textContent=m;toastEl.style.display='block';clearTimeout(tt0);tt0=setTimeout(()=>toastEl.style.display='none',4200)}
 function route(){const h=location.hash.slice(1)||'dashboard';
  document.querySelectorAll('nav a[data-r]').forEach(a=>a.classList.toggle('on',a.dataset.r===h||(h.startsWith('acct-')&&a.dataset.r==='accounts')));
  if(h==='accounts')accounts();else if(h.startsWith('acct-'))account(h.slice(5));else if(h==='update-all')updateAll();else if(h==='guesses')guesses();else dashboard();
- window.scrollTo(0,0)}
+ side();window.scrollTo(0,0)}
 function save(){try{localStorage.setItem('newt-draft',JSON.stringify(draft))}catch(e){}try{window.claude?.hot?.snapshot?.(()=>({draft,disp,range,groupBy,showClosed}))}catch(e){}}
 document.addEventListener('click',ev=>{const t=ev.target.closest('button,tr[data-acct]');if(!t)return;
  if(t.dataset.g){const[a,b,st]=GUESSES[t.dataset.g-1];document.getElementById('popT').textContent=`${st==='check'?'Check':'Guess'} ${t.dataset.g}: ${a}`;document.getElementById('popB').textContent=b;pop.classList.add('show');return}
  if(t.id==='popX'){pop.classList.remove('show');return}
+ if(t.id==='car-prev'||t.id==='car-next'){const c=document.getElementById('car'),w=c.firstElementChild.offsetWidth+20;c.scrollBy({left:t.id==='car-next'?w:-w,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});return}
+ if(t.id==='asst'){sideOpen=!sideOpen;side();document.getElementById('side-in')?.focus();return}
+ if(t.id==='side-x'){sideOpen=false;side();document.getElementById('asst').focus();return}
+ if(t.id==='llm-fill'){if(!draft)draft=newDraft();let k=0;for(const r of draft.rows){const f=FILL[r.id];if(!f||r.st)continue;f.forEach((v,i)=>{if(r.parts[i])r.parts[i].val=v});r.src='llm';k++}filled=true;updateAll();side();save();toast(`Filled in ${k} account(s). Check each one and press Confirm.`);return}
  if(t.dataset.disp){disp=t.dataset.disp;try{localStorage.setItem('newt-disp',disp)}catch(e){}dashboard();return}
  if(t.dataset.range){range=t.dataset.range;dashboard();return}
  if(t.dataset.group){groupBy=t.dataset.group;accounts();return}
@@ -466,15 +512,13 @@ document.addEventListener('click',ev=>{const t=ev.target.closest('button,tr[data
    if(r.parts.some(p=>p.kind===kind&&p.cur===cur)){toast('This account already has that part. Pick the kind and currency in the real app.');return}
    r.parts.push({kind,cur,val:'0.00',was:0});updateAll();save();toast(`Added a ${kind} ${cur} part. The real app lets you pick the kind and currency.`);return}}
  if(t.id==='ua-reset'){draft=null;updateAll();save();return}
- if(t.id==='ua-okall'&&draft){let k=0;for(const r of draft.rows)if(!r.st&&!touched(r)){r.st='ok';k++}updateAll();save();toast(`Confirmed ${k} unchanged account(s).`);return}
  if(t.id==='ua-save'){saveDraft();return}});
-document.addEventListener('keydown',ev=>{if(ev.key==='Enter'&&ev.target.dataset?.acct)location.hash='#acct-'+ev.target.dataset.acct;if(ev.key==='Escape')pop.classList.remove('show')});
+document.addEventListener('keydown',ev=>{if(ev.key==='Enter'&&ev.target.dataset?.acct)location.hash='#acct-'+ev.target.dataset.acct;if(ev.key==='Escape')pop.classList.remove('show');if(ev.target.id==='car'&&(ev.key==='ArrowRight'||ev.key==='ArrowLeft')){ev.preventDefault();document.getElementById(ev.key==='ArrowRight'?'car-next':'car-prev').click()}});
 document.addEventListener('input',ev=>{const t=ev.target;
  if(t.id==='showClosed'){showClosed=t.checked;accounts();return}
  if(!draft)return;
- if(t.id==='ua-date'){draft.date=t.value;save();return}
- if(t.id==='ua-fx'){draft.fxRaw=t.value;if(!draft.fxOk){draft.fxOk=true;t.classList.remove('stale');document.querySelector('.fxnote').innerHTML='Rate set for this check-in.'+g(12)}refreshTotals();save();return}
- if(t.id==='ua-fxok'){draft.fxOk=true;updateAll();save();return}
+ if(t.id==='ua-date'){draft.date=t.value;if(draft.fxSrc==='boc'){const fx=fetchFx(t.value);draft.fxRaw=fx.raw;draft.fxDate=fx.date;document.getElementById('ua-fx').value=fx.raw;document.getElementById('ua-fxtag').textContent=fxTag();refreshTotals()}save();return}
+ if(t.id==='ua-fx'){draft.fxRaw=t.value;draft.fxSrc='manual';document.getElementById('ua-fxtag').textContent=fxTag();refreshTotals();save();return}
  const row=t.closest('[data-row]');if(!row)return;const r=draft.rows[+row.dataset.row];
  if(t.dataset.part!=null){const p=r.parts[+t.dataset.part];p.val=t.value;const v=parseAmt(t.value),ch=v!=null&&v!==p.was;
   t.classList.toggle('changed',ch);t.classList.toggle('bad',v==null);t.parentElement.querySelector('[data-delta]').innerHTML=ch?fm(v-p.was,p.cur,true):'&nbsp;'}
@@ -484,7 +528,8 @@ document.addEventListener('input',ev=>{const t=ev.target;
  refreshTotals();save()});
 document.addEventListener('change',ev=>{if(ev.target.id==='showClosed'){showClosed=ev.target.checked;accounts()}});
 addEventListener('hashchange',route);
-const start=d=>{if(d&&typeof d==='object'){draft=d.draft?.fxFrom?d.draft:draft;disp=d.disp||disp;range=d.range||range;groupBy=['type-inst','inst-type','group'].includes(d.groupBy)?d.groupBy:groupBy;showClosed=!!d.showClosed}route()};
+document.addEventListener('submit',ev=>{if(ev.target.id==='side-f'){ev.preventDefault();toast('The assistant is not connected in this mock-up.')}});
+const start=d=>{if(d&&typeof d==='object'){draft=d.draft?.v===2?d.draft:draft;disp=d.disp||disp;range=d.range||range;groupBy=['type-inst','inst-type','group'].includes(d.groupBy)?d.groupBy:groupBy;showClosed=!!d.showClosed}route()};
 window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??{});
 }
 </script>
