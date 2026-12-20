@@ -322,7 +322,7 @@ Lesson 8 covers Svelte properly. For now, what each piece does:
 | UI checks and tests | macOS | `npm ci` (install exactly what `package-lock.json` says), `svelte-check` (types), Vitest, a static build, Playwright |
 | App build | macOS and Windows | Build the real installers (`.dmg`, `.msi`, `.exe`) and attach them to the run for 7 days |
 
-`strategy.matrix` is how one job runs on several machines. A red job blocks the merge, and AGENTS.md forbids skipping a test to get green. Because the app build job keeps the installers, you can download and try any PR's app from its CI run page without building it yourself (they are unsigned, so macOS says the app is "damaged" until you clear its quarantine flag; the steps are under "Trying a PR's build" in [AGENTS.md](../../AGENTS.md)).
+`strategy.matrix` is how one job runs on several machines. A red job blocks the merge, and AGENTS.md forbids skipping a test to get green. Because the app build job keeps the installers, you can download and try any PR's app from its CI run page without building it yourself (macOS builds are ad-hoc signed but not notarized, so the first launch must be allowed with Open Anyway in System Settings; the steps are under "Trying a PR's build" in [AGENTS.md](../../AGENTS.md)).
 
 ## Recap
 

@@ -3,7 +3,7 @@
 Status: Done
 Phase: 1
 Depends on: [ARCHITECTURE.md](../ARCHITECTURE.md) (layout and stack), [PHASE_1_PLAN.md](../PHASE_1_PLAN.md) (testing approach), [DECISIONS.md](../DECISIONS.md) (macOS and Windows only for now)
-Last updated: 2026-12-20
+Last updated: 2026-12-20 (macOS builds ad-hoc signed)
 
 ## Goal
 
@@ -32,7 +32,7 @@ In:
 Out (and where it goes instead):
 - Any domain types, database or migrations: spec 004.
 - App layout, navigation and real screens: spec 007.
-- Code signing, notarization and installers for friends: a later publishing spec.
+- Signing with an Apple Developer ID, notarization, Windows signing and installers for friends: a later publishing spec. (macOS builds are ad-hoc signed, see "Ad-hoc signing on macOS" below.)
 - Ubuntu: not a target for now ([DECISIONS.md](../DECISIONS.md)).
 - Automatic dependency updates (Dependabot or similar): [BACKLOG.md](../BACKLOG.md).
 
@@ -142,9 +142,13 @@ Runs on every pull request and every push to `main`. Jobs run in parallel; all m
 | --- | --- | --- |
 | `rust` | macOS, Windows | `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace` (includes the bindings check) |
 | `ui` | macOS | `npm ci`, `npm run check`, `npm run test`, `npm run build`, install Playwright's Chromium, `npm run test:e2e` |
-| `app` | macOS, Windows | `npm ci`, `npm run tauri build`, upload the built app as a CI artifact kept for 7 days (see open question 2) |
+| `app` | macOS, Windows | `npm ci`, `npm run tauri build` (ad-hoc signed on macOS), check the macOS app is ad-hoc signed, upload the built app as a CI artifact kept for 7 days (see open question 2) |
 
 Rust builds are cached between runs (`Swatinem/rust-cache`), as are npm downloads, to keep CI time down. The `rust` job needs the UI's `build/` folder to exist for the Tauri crate to compile, so it creates an empty placeholder `app/build/index.html` first; the `app` job does a real UI build.
+
+### Ad-hoc signing on macOS
+
+`tauri.conf.json` sets `bundle.macOS.signingIdentity` to `"-"`, so every macOS build, in CI and locally, is ad-hoc signed: `codesign` signs the whole app with no certificate. It costs nothing and needs no secrets. An ad-hoc signature proves the app hasn't changed since it was built, but not who built it, so it is not notarized and macOS still treats a downloaded copy as coming from an unidentified developer. The difference is what the user sees: without any signature, macOS calls a downloaded app "damaged" and offers only to move it to the Trash, which can be fixed only with `xattr` in Terminal; with an ad-hoc signature, macOS blocks the first launch with its normal warning, and the user allows it once under System Settings > Privacy & Security > **Open Anyway**. Steps are in AGENTS.md, "Trying a PR's build". Windows builds stay unsigned.
 
 ### AGENTS.md
 
@@ -168,7 +172,7 @@ Replace "Build and run commands will be added here once the workspace exists" wi
 All answered. Kept with their answers.
 
 1. **What is the app's bundle identifier?** The operating system uses it to tell apps apart, and it names the folder where `newt.db` will live. It can be changed in one line, but once people have data, a change makes the app look in a new, empty folder unless extra code moves the data over. It is normally a reversed domain name the owner controls. Recommended: `io.github.danbujak.newt`, the usual choice for a project without its own domain. Answered: `io.github.danbujak.newt`.
-2. **Should CI keep the built app for download?** Each PR would then have a downloadable NeWT for macOS and Windows for 7 days, which you could open without building it yourself. They are unsigned, so macOS quarantines a downloaded copy and reports it as damaged until the quarantine flag is removed with `xattr -cr` (steps in AGENTS.md, "Trying a PR's build"). Answered: yes.
+2. **Should CI keep the built app for download?** Each PR would then have a downloadable NeWT for macOS and Windows for 7 days, which you could open without building it yourself. They are unsigned, so macOS quarantines a downloaded copy and reports it as damaged until the quarantine flag is removed with `xattr -cr` (steps in AGENTS.md, "Trying a PR's build"). Answered: yes. Later, macOS builds were ad-hoc signed so they open through Open Anyway instead (see "Ad-hoc signing on macOS").
 
 ## Lesson
 
