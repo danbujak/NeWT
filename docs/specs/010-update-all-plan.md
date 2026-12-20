@@ -125,3 +125,75 @@ Tests in `tests/snapshot.rs` (reuse the fixture; move shared helpers into the ex
 ## Manual check
 
 As in spec 010's acceptance criteria, done by the owner with milestone M3.
+
+## Addition: Balance unchanged
+
+Built after the rework (PR 31), in its own branch and PR; the steps above are already built. The behaviour is in spec 010, "Balance unchanged". Read that section, then `crates/newt-core/src/screens/update_all.rs`, `crates/newt-core/tests/update_all.rs` and `app/src/lib/UpdateAll.svelte`. Everything below reuses what is already there; nothing new is stored and there is no migration.
+
+### Step A1: core (`crates/newt-core/src/screens/update_all.rs`)
+
+- `UpdateRow`: add `pub offer_unchanged: bool` after `stale`, with a doc comment ("Balance unchanged can save this row: it is stale and has a latest entry."). Set it in `Context::update_row` as `self.stale(a) && a.latest.is_some()`. Since the Terms make a stale row's latest entry dated on or before the last snapshot, that entry is always before the screen date; don't add another date check.
+- New public function, after `save_update_row`:
+
+  ```rust
+  pub fn save_unchanged_row(
+      db: &mut Db,
+      date: &str,
+      account_id: &str,
+      today: NaiveDate,
+      display_currency: &str,
+  ) -> ScreenResult<RowSaved>
+  ```
+
+  1. `let context = Context::load(db, date, today, display_currency)?;` (this refuses a bad or future date on `date`), then `let account = context.account(account_id)?;` (an account that isn't open on the date is already a general error there).
+  2. `let Some(latest) = &account.latest else { return Err(ScreenError::general("nothing to carry forward: this account has no balance yet")) };` and `if !context.stale(account) { return Err(ScreenError::general("already updated since the last snapshot")) }`.
+  3. Build `let mut entry = Entry::new(&account.account, context.date, latest.parts.clone());` then copy `ownership` and `book_value` from `latest`. Leave `notes` empty and `checkin_id` `None` (`Entry::new`'s defaults; check them).
+  4. `db.write(|w| w.save_entry(&entry))`, mapping errors as `save_update_row` does. Factor that `map_err` closure into a small `fn row_write_error(e: Error) -> ScreenError` and use it in both functions.
+  5. Return `RowSaved { row, summary, undo: RowUndo { entry_id, previous: None } }`, with `row` and `summary` from `refreshed(...)`.
+- `screens/mod.rs` re-exports everything in `update_all` already; check `save_unchanged_row` is reachable as `newt_core::screens::save_unchanged_row`.
+- Update the module's doc comment if it lists the public functions.
+
+### Step A2: core tests (`crates/newt-core/tests/update_all.rs`)
+
+Use the existing fixture (check-in on 2026-09-30, entries on and before it) and a screen date after it, with `today_date()`. One test each:
+
+1. `offer_unchanged`: true for a stale account with an entry; false after that account gets an entry dated after the snapshot (save one with `save_update_row`); false for an account with no entry. With no snapshot before the date (a screen date on or before 2026-09-30, or a fresh database with one entry and no check-in), nothing is stale and nothing is offered.
+2. `save_unchanged_row` on a stale account: count `changes` rows before and after (one new entry row logged, nothing else, so no FX rate row); the account's entry on the screen date has the latest entry's parts, ownership and book value (use the property account with a book value and the account with partial ownership, if the fixture has one, otherwise set them up), `notes` empty and `checkin_id` `None`; the returned row has `stale: false` and `offer_unchanged: false`; `summary.updated` is one more than before; `undo.previous` is `None`.
+3. A USD account is saved with no rate in the database at all, and the entry keeps its USD parts.
+4. `undo_update_row` with the returned undo deletes the entry and the row is stale and offered again.
+5. Refusals, each writing nothing (compare the `changes` count): an account with no entry, an account already updated since the snapshot, a closed account (closed before the screen date), and a date after today (error field `date`).
+
+### Step A3: Tauri command and bindings (`app/src-tauri/src/lib.rs`)
+
+- Add `save_unchanged_row(state, date: String, account_id: String, display_currency: String) -> Result<RowSaved, ScreenError>`, copying `save_update_row`'s shape (`db.with(|db| screens::save_unchanged_row(db, &date, &account_id, screens::today(), &display_currency))`).
+- Add it to `collect_commands!` after `save_update_row`.
+- Regenerate the bindings with `cargo test -p newt-app -- --ignored write_bindings` and commit `app/src/lib/bindings.ts`. `UpdateRow` gains `offer_unchanged`, so every TypeScript fixture that builds an `UpdateRow` needs the field (`app/src/lib/testing.ts`; `app/tests/update-all.spec.ts` builds rows in its `row()` helper). `npm run check` finds any that were missed.
+
+### Step A4: the UI (`app/src/lib/UpdateAll.svelte`)
+
+- Add `async function keepUnchanged(id: string)`, a copy of `save` that calls `commands.saveUnchangedRow(screen.date, id, DISPLAY_CURRENCY)` and handles the answer exactly as `save` does (replace the row and summary, reset `rows[id]` from `answer.row.start`, store `saved[id] = answer.undo`, clear `dirty`, `checks` and `rowError` for the row, bump `sent[id]`). Better: share the answer handling in one helper used by both.
+- In the row's actions, in the not-saved branch, before Save: show `<button class="btn" type="button">Balance unchanged</button>` when `account.offer_unchanged && !checks[account.id]?.changed`. Disable it only while `busy[account.id]`; it doesn't depend on `fetching`, since it uses no rate. Use the row's current `RowCheck` from the core for `changed`, not a comparison in the component.
+- Errors from it show in the row's general error line (`rowError[id]`), as Save's do.
+- No other screen changes. Undo after it works unchanged (it is `undo_update_row` with `previous: null`).
+
+### Step A5: UI tests
+
+- `app/src/lib/testing.ts`: add `offer_unchanged` to the row fixtures: `true` on one stale row with a last balance, `false` elsewhere.
+- `app/src/lib/UpdateAll.test.ts`, new tests:
+  1. Balance unchanged shows on the offered row only, and not on a row whose fixture has `offer_unchanged: false`.
+  2. After typing a value that the fake `check_update_row` reports as changed, the button is gone; it is back when the check reports unchanged.
+  3. Pressing it sends `save_unchanged_row` with the screen date and the account ID (and no row or rate), then the row shows Saved and Undo, and the bottom bar shows the answer's summary. Undo sends `undo_update_row` with `previous: null`.
+  4. A refusal (the fake throws a `ScreenError` with an empty field) shows its message on the row, and the row stays editable.
+- `app/tests/update-all.spec.ts`: add a `save_unchanged_row` handler to the fakes (set `s.entries[id] = a.amount` so the account counts as updated with its amount kept, and add `'unchanged ' + id` to `s.log`), have `row()` set `offer_unchanged: stale(s, a.id)` (every fake account has a last balance), and extend the flow: mark one stale row Balance unchanged, then open Record snapshot and check that account isn't in the stale list while the other stale one is.
+
+### Step A6: docs in the same PR
+
+- Spec 010: tick the two new acceptance criteria and set Status back to Done (manual check with milestone M3).
+- `docs/specs/README.md`: 010's status back to Done (manual check with M3).
+- `docs/ARCHITECTURE.md`: in "How data flows", step 4, add one sentence: Balance unchanged (`save_unchanged_row`) writes a copy of the latest entry dated the screen date, undone the same way.
+- `docs/NEXT_STEPS.md`: note that Balance unchanged is built.
+- Lesson 10 gets a short paragraph on it afterwards, in the lessons PR, not here.
+
+### Checks before opening the PR
+
+`cargo fmt --all`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace` (which also checks the bindings are current), and from `app/`: `npm run check`, `npm run test`, `npm run test:e2e`. The build environment notes at the top of this plan apply.

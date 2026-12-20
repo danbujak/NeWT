@@ -1,6 +1,6 @@
 # 010: Update all and Record snapshot
 
-Status: Done (the rework of the first version, which was built in PR 28; build plan in [010-update-all-plan.md](010-update-all-plan.md)). The manual check waits for milestone M3.
+Status: Ready for the Balance unchanged addition (see "Balance unchanged" below and its section in the [build plan](010-update-all-plan.md)). The rest is Done: the rework of the first version, which was built in PR 28, was built in PR 31. The manual check waits for milestone M3.
 Phase: 1
 Depends on: [001 data model](001-data-model.md), [002 UI mockups](002-ui-mockups.md), [005 calculations](005-calculations.md), [007 accounts screens](007-accounts-screens.md), [009 FX fetch](009-fx-fetch.md)
 Last updated: 2026-12-20
@@ -9,7 +9,7 @@ Last updated: 2026-12-20
 
 Two separate jobs that the first version of this spec bundled into one form:
 
-1. **Update balances.** The Update all screen is a review list of every open account with its latest balance. Typing a new balance and pressing **Save** on a row saves that entry straight away. You can stop at any time: whatever was saved is kept.
+1. **Update balances.** The Update all screen is a review list of every open account with its latest balance. Typing a new balance and pressing **Save** on a row saves that entry straight away. An account whose balance didn't change since the last snapshot (a fixed-rate GIC, say) is marked updated with **Balance unchanged** instead. You can stop at any time: whatever was saved is kept.
 2. **Record a snapshot.** A separate **Record snapshot** button records a check-in for a chosen date, using every account's latest balance on that date. It warns, and asks before recording, when some accounts haven't been updated since the last snapshot.
 
 Snapshots (check-ins) stay the points that `newt history`, the growth figures and the charts are measured at. Balances can be updated as often as you like between them.
@@ -24,7 +24,7 @@ Snapshots (check-ins) stay the points that `newt history`, the growth figures an
 ## Scope
 
 In:
-- `newt_core::screens::update_all`: the screen's read, checking a row as it is typed, saving one row, undoing a row saved in this visit, and the rate box (fetch, apply, tag).
+- `newt_core::screens::update_all`: the screen's read, checking a row as it is typed, saving one row, saving a stale row's balance as unchanged, undoing a row saved in this visit, and the rate box (fetch, apply, tag).
 - `newt_core::screens::snapshot`: checking a date before recording (which accounts are stale, the net worth it would record), recording the snapshot, and undoing one just recorded.
 - The rewritten Update all screen, and a `RecordSnapshot` component that the dashboard (spec 011) reuses.
 - Removing the draft: the `checkin_draft` key in `local_settings` is no longer used, and a migration deletes any stored one.
@@ -57,6 +57,7 @@ Out (and where it goes instead):
   - id, name, institution, tax treatment, type name, category, main currency;
   - `last_balance` and `last_on`: the latest entry on or before the screen date, its parts converted into the account's currency at its date, before ownership; or none ("No entries yet");
   - `stale` (see Terms);
+  - `offer_unchanged`: the row can be saved with Balance unchanged, which is true when it is `stale` and has a latest entry (see "Balance unchanged");
   - `show_ownership` (the starting ownership isn't 100%) and `show_book_value` (asset accounts whose latest entry has a book value, or whose type's default part kind is `other`), as before;
   - `start`: the row's starting values as a `RowInput` (below): the latest entry's parts, ownership and book value, or for an account with no entry one part of its type's default kind in its main currency, amount `0`, and the account's default ownership;
 - `summary` (`UpdateSummary`):
@@ -105,6 +106,22 @@ The UI calls `check_update_row` on every change to a row, ignores an answer that
 It returns `RowSaved`: the row as `update_all_screen` would now show it (`row`, no longer stale), the new `summary`, and an `undo` value (`RowUndo { entry_id, previous: Option<EntryInput> }`): `previous` is the same-day entry as it was before the save, in spec 007's `EntryInput` shape, or none when the save created the entry.
 
 `undo_update_row(db, date, undo, today, display_currency)` puts things back in one write: with no `previous` it deletes the entry, otherwise it saves `previous` over it (its parts, ownership, book value and notes). A saved rate is left in place, since a correct rate does no harm. It returns the refreshed `row` and `summary`.
+
+### Balance unchanged
+
+An account whose balance really didn't change (a fixed GIC, a property not revalued, a loan with no payment due) can't be saved with Save, because an unchanged row has nothing to save. Without another way to mark it, it stays stale, and Record snapshot lists it every time. **Balance unchanged** fills that gap.
+
+`save_unchanged_row(db, date, account_id, today, display_currency)`:
+
+1. Refuses a date that doesn't read or is after today (on `date`), an account that isn't open on `date` (general error), and an account whose row isn't `offer_unchanged`: "nothing to carry forward: this account has no balance yet" when it has no entry on or before `date`, and "already updated since the last snapshot" when it isn't stale.
+2. In one write, saves a new entry dated `date`, with no check-in and no notes, whose parts, ownership and book value are copied from the account's latest entry on or before `date`. Because the account is stale, that entry is dated on or before the last snapshot, so there is never a same-day entry to update. No rate is read or saved: the parts keep their own currencies, as in the latest entry.
+3. Returns `RowSaved`, as `save_update_row` does, with `undo` `{ entry_id, previous: None }`, so `undo_update_row` deletes the entry.
+
+The entry is a normal entry: the account screen lists it, and its net worth in the display currency can differ from the last one when the USD to CAD rate moved, because "unchanged" means unchanged in the account's own currencies.
+
+On the screen, a row whose `offer_unchanged` is true shows a **Balance unchanged** button beside Save while the row has no unsaved changes (its latest `RowCheck` says `changed` is false, or nothing was typed yet). Once something is typed, Save is the way to save it and Balance unchanged is hidden. Balance unchanged stays on while a rate is being fetched, since it uses no rate. After it, the row is saved and shows Undo, as after Save.
+
+An account with no entries isn't offered Balance unchanged: there is no balance to carry forward. Its row starts at 0, which Save treats as unchanged, so an account that truly holds 0 and has never had an entry still can't be saved from Update all; that rare case is entered on the account screen.
 
 On the screen a saved row turns green, says "Saved", is locked, and shows **Undo**. Undo is offered until you leave the screen or change its date; after that, an entry is edited or deleted on the account screen. After Undo the row is editable again from the restored values.
 
@@ -164,7 +181,7 @@ Migration `0002_drop_checkin_draft.sql` deletes the `checkin_draft` row from `lo
 
 Removed: `checkin_screen`, `update_checkin_draft`, `fetch_checkin_rate`, `save_checkin`, `discard_checkin_draft`.
 
-Added, each returning `Result<T, ScreenError>`: `update_all_screen(date)`, `check_update_row(date, row, rate)`, `save_update_row(date, row, rate)`, `undo_update_row(date, undo)`, `rate_view(date, rate)`, `fetch_update_rate(date, rate)` (async, fetch on a background thread then apply under the lock), `snapshot_check(date)`, `record_snapshot(date, rate)`, `undo_snapshot(checkin_id)`. Commands that need it take the display currency as the first version's did, and pass `screens::today()`. Bindings are regenerated.
+Added, each returning `Result<T, ScreenError>`: `update_all_screen(date)`, `check_update_row(date, row, rate)`, `save_update_row(date, row, rate)`, `save_unchanged_row(date, account_id)`, `undo_update_row(date, undo)`, `rate_view(date, rate)`, `fetch_update_rate(date, rate)` (async, fetch on a background thread then apply under the lock), `snapshot_check(date)`, `record_snapshot(date, rate)`, `undo_snapshot(checkin_id)`. Commands that need it take the display currency as the first version's did, and pass `screens::today()`. Bindings are regenerated.
 
 ### Bindings in debug builds
 
@@ -175,7 +192,7 @@ A debug build of the app writes `app/src/lib/bindings.ts` as it starts, to keep 
 `app/src/routes/update-all/+page.svelte` renders `app/src/lib/UpdateAll.svelte`:
 
 - A header with the screen date, the "1 USD in CAD" box with its tag and Fetch rate, and "6 of 9 accounts updated since 2026-09-30" with a bar (with no snapshot before the date: "6 of 9 accounts have a balance").
-- One block per type with its colour stripe, one row per account: name, institution and tax treatment, "Last: 1,000.00 CAD on 2026-09-30", the ownership label when shown, one field per part (an added part has a kind choice, a currency field and Remove), the book value field when shown, "+ Add part", and **Save**. A stale row has an amber edge and "Not updated since 2026-09-30". A saved row is green with "Saved" and Undo.
+- One block per type with its colour stripe, one row per account: name, institution and tax treatment, "Last: 1,000.00 CAD on 2026-09-30", the ownership label when shown, one field per part (an added part has a kind choice, a currency field and Remove), the book value field when shown, "+ Add part", **Save**, and **Balance unchanged** when offered. A stale row has an amber edge and "Not updated since 2026-09-30". A saved row is green with "Saved" and Undo.
 - A bar fixed at the bottom: "Net worth on 2026-12-20", "Change since 2026-09-30", and **Record snapshot**.
 
 The sidebar link and the accounts list's Update all button stay.
@@ -188,6 +205,8 @@ The sidebar link and the accounts list's Update all button stay.
 4. A row's Undo is only offered within the visit that saved it; after that the account screen is where entries are changed. This keeps undo simple and avoids keeping state between visits, which is what the draft was removed for.
 5. A row never needs a rate to be saved (the entry form doesn't either); a missing rate shows in the net worth bar instead. A typed rate is saved when a row or a snapshot first uses it, only for the date it was typed for, and Undo doesn't remove it.
 6. `entries.checkin_id` is kept rather than dropped by a migration: it records which entries came from each imported snapshot, and dropping a column means rebuilding the table in SQLite for no gain.
+7. Balance unchanged writes a copy of the latest entry dated the screen date, rather than storing a separate "confirmed on" mark. Staleness, the progress count and Record snapshot already work from entry dates, so a new entry makes the account count as updated with no schema change, and the account's history shows that its balance was checked on that date. It is offered only on stale rows, so it never writes a same-day duplicate or a needless entry for an account already updated since the last snapshot.
+8. Balance unchanged is one button per row, not a "mark all the rest unchanged" button, so each account is still looked at. A bulk version is [BACKLOG.md](../BACKLOG.md) #19.
 
 ## Acceptance criteria
 
@@ -195,6 +214,8 @@ The sidebar link and the accounts list's Update all button stay.
 - [x] `check_update_row` reports per-part differences, field errors relative to the row, and `changed` (core tests with hand-worked numbers).
 - [x] `save_update_row` writes one entry with no check-in, updates a same-day entry keeping its ID, notes and check-in, saves a typed rate as `manual` only when the row uses it and it is for that date, saves a USD row with no rate at all (net worth then lists the missing pair), logs every write, and returns the refreshed row and summary; a failing write saves nothing and names the field (core tests).
 - [x] `undo_update_row` deletes an entry the save created and restores a same-day entry the save changed (core tests).
+- [ ] `offer_unchanged` is true only for a stale row with a latest entry; `save_unchanged_row` writes one logged entry dated the screen date that copies the latest entry's parts, ownership and book value with no notes and no check-in, saves no rate, returns a row that is no longer stale and a summary whose `updated` went up by one, and is undone by `undo_update_row`; it refuses an account with no entry, one already updated since the last snapshot, a closed account and a future date, writing nothing (core tests).
+- [ ] Component tests: Balance unchanged shows only on an offered row with no unsaved changes, hides once a value is typed, sends `save_unchanged_row` with the date and account, then shows Saved and Undo; a refusal shows its message on the row. The flow test also marks one stale row Balance unchanged and checks it is no longer listed by Record snapshot.
 - [x] `rate_view` clears a rate for another date and tags typed and stored rates; `apply_update_rate` follows spec 009's rules, keeps a typed box and ignores a fetch for another date; a failed fetch changes nothing (core tests with a fake rate source).
 - [x] `snapshot_check` lists stale accounts and the net worth to be recorded; `record_snapshot` refuses a future date and missing rates, saves a typed rate for that date when it is the only gap (and ignores one typed for another date), creates one check-in, and returns the existing one for a date that has one; `undo_snapshot` deletes it (core tests).
 - [x] Migration 0002 deletes a stored `checkin_draft` and leaves other `local_settings` alone (core test).
@@ -202,7 +223,7 @@ The sidebar link and the accounts list's Update all button stay.
 - [x] A debug launch doesn't rewrite `bindings.ts` when nothing changed (unit test).
 - [x] Component tests for `UpdateAll` (including the date-change prompt) and `RecordSnapshot`, and a flow test: save two rows, undo one, record a snapshot with one stale account listed and Record anyway, and only the saved row's entry and the snapshot are sent.
 - [x] `cargo fmt`, `cargo clippy -- -D warnings`, `cargo test`, `npm run check`, `npm run test` and `npm run test:e2e` pass, and the bindings are current.
-- [ ] Manual check (with milestone M3): on the imported database, open Update all, check the rate and its tag, change one balance and Save it, Undo it, Save it again, leave and come back to see it saved and not stale, open Record snapshot to see the other accounts listed as not updated, Record anyway, then check `newt history` shows the new snapshot and its net worth.
+- [ ] Manual check (with milestone M3): on the imported database, open Update all, check the rate and its tag, change one balance and Save it, Undo it, Save it again, leave and come back to see it saved and not stale, mark one stale account Balance unchanged and see it counted as updated, open Record snapshot to see the other accounts listed as not updated and that one not listed, Record anyway, then check `newt history` shows the new snapshot and its net worth.
 - [x] Docs updated (ARCHITECTURE, NEXT_STEPS, BACKLOG, PHASE_1_PLAN, specs index).
 
 The first version's manual check at the end of milestone M2 was waived by the owner on 2026-12-20, because the screen was being reworked.
@@ -213,4 +234,4 @@ None that need the owner. The owner chose to separate balance updates from snaps
 
 ## Lesson
 
-How the design changed once the owner used the screen: from one all-or-nothing form with a saved draft to small saves you can undo, and why a snapshot can be just a date when everything else is computed. Lesson 10 ([LEARNING.md](../LEARNING.md)) should cover this design rather than the first version's draft: written after this rework merges, or updated if it was already written.
+How the design changed once the owner used the screen (and, with Balance unchanged, once more: an unchanged balance is still an update): from one all-or-nothing form with a saved draft to small saves you can undo, and why a snapshot can be just a date when everything else is computed. Lesson 10 ([LEARNING.md](../LEARNING.md)) should cover this design rather than the first version's draft: written after this rework merges, or updated if it was already written.
