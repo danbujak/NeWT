@@ -1,6 +1,6 @@
 # Specs
 
-A spec describes one piece of work well enough that someone (a person or an AI agent) can complete it with no other context. Write one before any feature or phase; small fixes don't need one.
+A spec describes one piece of work well enough that someone (a person or an AI agent) can complete it with no other context. Write one before any feature or phase. Every later change in behaviour, however small, updates the spec it touches or gets a new one, so that the specs together describe the whole app and could be used to rebuild it. A bug fix that makes the code match what a spec already says needs no spec change.
 
 ## How to write one
 
