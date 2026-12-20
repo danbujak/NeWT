@@ -142,7 +142,7 @@ A hidden `--valet-url` option on `fetch` points it at another server, for tests 
 
 | File | What |
 | --- | --- |
-| `crates/newt-core/src/fx.rs` | `RateSource`, `BankOfCanada`, `FetchError`, `parse_observations`, `fetch_usd_cad`, `Fetched`, `FetchOutcome` |
+| `crates/newt-core/src/fx.rs` | `RateSource`, `BankOfCanada`, `FetchError`, `parse_observations`, `bank_rate_for`, `fetch_usd_cad`, `store_bank_rate` (the storing half of `fetch_usd_cad`, so the app can fetch without holding the database, spec 010), `Fetched`, `FetchOutcome` |
 | `crates/newt-core/src/store.rs` | `Queries::fx_rate_in_force` |
 | `crates/newt-core/src/error.rs` | `Error::Fetch` |
 | `crates/newt-core/tests/data/valet-fxusdcad.json` | Saved sample response (made-up rates) |

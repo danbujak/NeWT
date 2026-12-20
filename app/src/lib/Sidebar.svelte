@@ -7,6 +7,7 @@
 
 	const version = commands.appVersion();
 	const onAccounts = $derived(path.startsWith('/accounts') || path.startsWith('/groups'));
+	const onUpdateAll = $derived(path.startsWith('/update-all'));
 </script>
 
 <nav aria-label="Main">
@@ -15,7 +16,11 @@
 	<a class={["item", { on: onAccounts }]} href="/accounts" aria-current={onAccounts ? 'page' : undefined}
 		>Accounts</a
 	>
-	<span class="item off" aria-disabled="true">Update all <small>Coming soon</small></span>
+	<a
+		class={["item", { on: onUpdateAll }]}
+		href="/update-all"
+		aria-current={onUpdateAll ? 'page' : undefined}>Update all</a
+	>
 	<div class="foot">
 		{#await version then value}
 			NeWT {value}

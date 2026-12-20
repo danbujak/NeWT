@@ -253,6 +253,25 @@ pub struct Fetched {
 /// for that day is kept. Nothing is saved when the fetch fails.
 pub fn fetch_usd_cad(db: &mut Db, source: &impl RateSource, date: NaiveDate) -> Result<Fetched> {
     let (published, bank_rate) = bank_rate_for(source, date)?;
+    store_bank_rate(db, date, published, bank_rate)
+}
+
+/// Stores a Bank of Canada rate fetched for `date` and published on
+/// `published`, following the same rules as [`fetch_usd_cad`]. Split out so a
+/// caller can fetch without holding the database (the app fetches on a
+/// background thread, spec 010).
+pub fn store_bank_rate(
+    db: &mut Db,
+    date: NaiveDate,
+    published: NaiveDate,
+    bank_rate: Decimal,
+) -> Result<Fetched> {
+    if published > date {
+        return Err(Error::invalid(
+            "date",
+            "a rate published after the date asked for can't be used",
+        ));
+    }
     let fetched = FxRate::new(
         published,
         Currency::USD,
