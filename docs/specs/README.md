@@ -24,10 +24,13 @@ A spec describes one piece of work well enough that someone (a person or an AI a
 | 001 | [Data model](001-data-model.md) (accounts, entries, parts, FX rates, annotations, check-ins, change log; holdings-ready) | 1 | Ready |
 | 002 | [UI mockups](002-ui-mockups.md) (dashboard, accounts list, account detail, update all; clickable, made-up data) | 1 | Done |
 | 003 | Repository scaffold: Cargo workspace, Tauri + SvelteKit app, CI | 1 | Not written |
-| 004 | Core storage and migrations | 1 | Not written |
+| 004 | Core types and storage (migrations, write path, validation) | 1 | Not written |
 | 005 | Net worth calculations and growth metrics | 1 | Not written |
 | 006 | Spreadsheet history import and golden test | 1 | Not written |
-| 007 | Phase 1 screens | 1 | Not written |
+| 007 | App shell and accounts screens | 1 | Not written |
 | 008 | Export, daily backup, and restore from a backup file | 1 | Not written |
+| 009 | FX rates from the Bank of Canada | 1 | Not written |
+| 010 | Update all (check-in screen) | 1 | Not written |
+| 011 | Dashboard and charts | 1 | Not written |
 
-The list after 002 is a first cut and will change once the data model is agreed.
+Specs 003 to 011 are the phase 1 build. What each adds, the order they are built in and how each is tested are in [PHASE_1_PLAN.md](../PHASE_1_PLAN.md).
