@@ -165,7 +165,7 @@ A hidden `--valet-url` option on `fetch` points it at another server, for tests 
 - [ ] `cargo fmt`, `cargo clippy -- -D warnings` and `cargo test` pass
 - [ ] Docs updated (DECISIONS, ARCHITECTURE, BACKLOG, NEXT_STEPS, specs index)
 
-Manual check at the M2 milestone: on a computer with internet, run `newt fx fetch` and compare the rate with the Bank of Canada's [daily exchange rates](https://www.bankofcanada.ca/rates/exchange/daily-exchange-rates/) page for the same day.
+Manual check at the M2 milestone (accepted by the owner on 2026-12-20): on a computer with internet, run `newt fx fetch` and compare the rate with the Bank of Canada's [daily exchange rates](https://www.bankofcanada.ca/rates/exchange/daily-exchange-rates/) page for the same day.
 
 ## Open questions
 

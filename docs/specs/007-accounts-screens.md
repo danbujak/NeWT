@@ -1,6 +1,6 @@
 # 007: App shell and accounts screens
 
-Status: Done (manual check at the end of milestone M2)
+Status: Done
 Phase: 1
 Depends on: [001 data model](001-data-model.md), [002 UI mockups](002-ui-mockups.md), [004 core storage](004-core-storage.md), [005 calculations](005-calculations.md)
 Last updated: 2026-12-20
@@ -87,7 +87,7 @@ The screen has the Group by switch, a "Show closed" checkbox, an **Add account**
 
 `account_detail(id, display_currency, today)` returns the account's fields for display (type, tax treatment, institution, main currency, default ownership, group, account number hint, credit limit, opened, closed, notes) and its entries newest first. Each entry row has:
 
-- the date, and whether it belongs to a check-in (rows that don't are marked "not in a check-in");
+- the date (the "not in a check-in" mark was removed by [spec 010](010-update-all.md), since an entry made outside a snapshot is now the normal case);
 - each part with its kind and amount, in its own currency;
 - the total in the account's currency (all parts converted at the entry's date), before ownership, as a positive amount;
 - ownership %;
@@ -174,12 +174,12 @@ Recorded here rather than in DECISIONS.md, because none changes an earlier decis
 - [x] The app opens `newt.db` from the app-data folder, the same file the CLI uses, and shows the error in place of the accounts list if it can't.
 - [x] The sidebar shows Dashboard, Accounts and Update all; Accounts works, the other two say "Coming soon" (Update all works since spec 010).
 - [x] The accounts list groups by type then institution by default, with the other two groupings, subtotals, Show closed, and correct handling of accounts with no entries and of missing FX rates (core tests and component tests).
-- [x] The account screen shows the account's details and every entry newest first, with parts, totals, ownership, your share, book value and appreciation, and marks entries not in a check-in.
+- [x] The account screen shows the account's details and every entry newest first, with parts, totals, ownership, your share, book value and appreciation (it also marked entries not in a check-in, until spec 010 removed that).
 - [x] Accounts can be added, edited, closed, reopened and deleted; entries can be added, edited and deleted; groups can be added, renamed and deleted. Every write goes through the core's write path and is logged (core tests).
 - [x] A rule broken in any form shows the core's message beside the right field, and nothing is saved (core tests per rule the forms add; component tests for the display).
 - [x] No business logic or money arithmetic in Svelte or in Tauri commands; amounts cross as strings.
 - [x] `cargo fmt`, `cargo clippy -- -D warnings`, `cargo test`, `npm run check`, `npm run test` and `npm run test:e2e` pass, and the generated bindings are current.
-- [ ] Manual check at the end of milestone M2: open the app on the imported database, check that the accounts and their latest balances match `newt accounts`, open an account and check its entries against `newt history`, add a test account, give it an entry, edit and delete the entry, close and reopen the account, then delete it.
+- [x] Manual check at the end of milestone M2 (accepted by the owner on 2026-12-20): open the app on the imported database, check that the accounts and their latest balances match `newt accounts`, open an account and check its entries against `newt history`, add a test account, give it an entry, edit and delete the entry, close and reopen the account, then delete it.
 - [x] Docs updated (ARCHITECTURE, NEXT_STEPS, BACKLOG, specs index).
 
 ## Open questions

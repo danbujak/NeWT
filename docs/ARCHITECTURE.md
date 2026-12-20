@@ -50,7 +50,7 @@ flowchart TB
     CORE -. "statement text, questions" .-> LLM
 ```
 
-**An "update all" check-in.** What happens while you type and when you press Save ([spec 010](specs/010-update-all.md)).
+**Updating balances and recording a snapshot.** What happens when you save a row in Update all, and when you record a snapshot ([spec 010](specs/010-update-all.md)).
 
 ```mermaid
 sequenceDiagram
@@ -60,23 +60,27 @@ sequenceDiagram
     participant Core as newt-core
     participant DB as newt.db
     You->>UI: Open "Update all"
-    UI->>Shell: invoke("checkin_screen")
-    Shell->>Core: screens::checkin_screen()
-    Core->>DB: SELECT accounts, entries, rates, saved draft
-    Core-->>UI: rows with last balances, the draft, a preview
-    UI->>Shell: invoke("fetch_checkin_rate")
+    UI->>Shell: invoke("update_all_screen", date)
+    Shell->>Core: screens::update_all_screen()
+    Core->>DB: SELECT accounts, entries, rates, check-ins
+    Core-->>UI: rows with latest balances, which are stale, net worth
+    UI->>Shell: invoke("fetch_update_rate", date, rate box)
     Shell->>Core: fetch on a background thread, then store the rate
-    You->>UI: Type a balance, tick Confirm or Skip
-    UI->>Shell: invoke("update_checkin_draft", draft)
-    Shell->>Core: screens::update_checkin_draft()
-    Core->>DB: save the draft in local_settings
-    Core-->>UI: differences, errors, progress, net worth with these balances
-    You->>UI: Press Save check-in
-    UI->>Shell: invoke("save_checkin", draft)
-    Shell->>Core: screens::save_checkin()
-    Core->>DB: BEGIN, check-in + entries + typed rate + changes rows, delete draft, COMMIT
-    DB-->>Core: ok (all or nothing)
-    Core-->>UI: check-in saved, with how many entries
+    You->>UI: Type a balance
+    UI->>Shell: invoke("check_update_row", row)
+    Core-->>UI: differences and errors (nothing saved)
+    You->>UI: Press Save on the row
+    UI->>Shell: invoke("save_update_row", row, rate)
+    Shell->>Core: screens::save_update_row()
+    Core->>DB: BEGIN, entry + parts + typed rate + changes rows, COMMIT
+    Core-->>UI: the row as saved, new net worth, an undo value
+    You->>UI: Press Record snapshot
+    UI->>Shell: invoke("snapshot_check", date)
+    Core-->>UI: accounts not updated since the last snapshot, net worth
+    You->>UI: Record anyway
+    UI->>Shell: invoke("record_snapshot", date, rate)
+    Core->>DB: BEGIN, check-in + changes row, COMMIT
+    Core-->>UI: snapshot recorded
 ```
 
 **How the code is split.** Arrows point from a piece of code to the code it depends on. Nothing depends on the UI or the shells, so the core can be tested alone.
@@ -132,7 +136,7 @@ Tauri's path API picks the app-data folder for each platform, so the code never 
 - Storage: SQLite via `rusqlite` (with SQLite bundled in, so there is nothing to install), plus numbered schema migrations (`crates/newt-core/migrations/`) that run when the file is opened. Reads go through the `Queries` trait; writes go through `Db::write`, which runs a closure in one transaction. Details in [spec 004](specs/004-core-storage.md).
 - Import (`import/`): reads the spreadsheet's Archive, year and History tabs (via the `calamine` crate), proposes a map of spreadsheet names to accounts that the person importing edits (a TOML file kept outside the repository), writes accounts, check-ins, entries, FX rates and notes in one transaction, and compares NeWT's totals with the History tab. Details in [spec 006](specs/006-spreadsheet-import.md).
 - FX rates (`fx.rs`): fetches the USD to CAD rate for a date from the Bank of Canada's Valet API with one HTTPS request (the `ureq` crate, using the operating system's TLS), and stores it tagged with its source and the day it was published. This is the only network call NeWT makes in phase 1; the network sits behind a `RateSource` trait, so tests use a saved sample. Details in [spec 009](specs/009-fx-fetch.md).
-- Screens (`screens/`): what each app screen reads, already converted and formatted for display, and the parsing of what its forms send, so no rule lives in the UI or the Tauri commands. Amounts cross to the UI as strings. Details in [spec 007](specs/007-accounts-screens.md); Update all, its draft and its live preview are in [spec 010](specs/010-update-all.md).
+- Screens (`screens/`): what each app screen reads, already converted and formatted for display, and the parsing of what its forms send, so no rule lives in the UI or the Tauri commands. Amounts cross to the UI as strings. Details in [spec 007](specs/007-accounts-screens.md); Update all and Record snapshot are in [spec 010](specs/010-update-all.md).
 - Export: everything to CSV or JSON, plus a full backup file that can be imported again to restore all data.
 - Every write goes through one function that saves the change **and** a row in a `changes` table (what changed, when, on which device) inside the same transaction. IDs are UUIDv7, so two devices can create records offline without clashing.
 
@@ -146,12 +150,13 @@ Tauri's path API picks the app-data folder for each platform, so the code never 
 - A `newt serve` mode: the same core behind a small Axum web server on localhost, for a browser instead of the desktop window.
 - Phone: Tauri 2 can build iOS and Android apps from the same code once sync exists.
 
-## How data flows: an "update all" check-in
+## How data flows: updating balances and recording a snapshot
 
-1. The Update all screen asks the core for every open account with its last balance, and for the saved draft if there is one (`checkin_screen`). With no draft, the core makes a fresh one from each account's latest entry.
-2. The screen fetches the USD to CAD rate for the check-in date (`fetch_checkin_rate`). The Tauri command makes the request on a background thread, so the window keeps working, then the core stores the rate with spec 009's rules and puts it in the draft with its source and date.
-3. Each time you type or tick Confirm or Skip, the screen sends the whole draft (`update_checkin_draft`). The core saves it in `local_settings` and answers with a preview: each field's difference from the last balance, errors beside the fields they belong to, progress, and net worth with these balances. The UI does no arithmetic.
-4. Save (`save_checkin`) checks everything again, then writes the check-in, one entry per confirmed row, a typed rate and their `changes` rows, and deletes the draft, in a single transaction. Either everything is saved or nothing is.
+1. The Update all screen asks the core for every account open on the screen date with its latest balance on or before that date, which accounts haven't been updated since the last snapshot, and net worth on that date (`update_all_screen`).
+2. The screen fetches the USD to CAD rate for the date (`fetch_update_rate`). The Tauri command makes the request on a background thread, so the window keeps working, then the core stores the rate with spec 009's rules and returns it with its source and date.
+3. As you type in a row, the screen sends that row (`check_update_row`). The core answers with each field's difference from the latest balance and any errors. Nothing is saved and the UI does no arithmetic.
+4. Save on a row (`save_update_row`) writes that one entry, a typed rate if the row needs it, and their `changes` rows in one transaction, and returns the row as saved with an undo value. Undo (`undo_update_row`) deletes the entry or restores the one it replaced.
+5. Record snapshot (`snapshot_check`, then `record_snapshot`) lists the accounts not updated since the last snapshot, then records a check-in for the chosen date. A check-in is only a date: `newt history` and the growth figures work out net worth at each one from the entries on or before it.
 
 ## Repository layout
 

@@ -1,6 +1,6 @@
 # Requirements
 
-Last updated: 20 Dec 2026 (data model, UI mockups, export and restore). This is a living document. Change it as needs change, and record significant changes in [DECISIONS.md](DECISIONS.md).
+Last updated: 20 Dec 2026 (data model, UI mockups, export and restore, separate snapshots). This is a living document. Change it as needs change, and record significant changes in [DECISIONS.md](DECISIONS.md).
 
 Priorities:
 - **Must:** phase 1, a better version of the spreadsheet.
@@ -25,7 +25,8 @@ Phase numbers refer to the plan in the [README](../README.md).
 - **Must:** An entry can split its balance into parts (for example cash and invested), and the account total is the sum of the parts.
 - **Must:** Liabilities are stored as positive amounts owed and shown as negative in net worth. The credit limit is an optional field on the account.
 - **Must:** Past entries can be edited or deleted.
-- **Must:** An "update all" screen lists every open account with its last balance, so a check-in is one pass. Using it is optional: any account can get an entry on any date.
+- **Must:** An "update all" screen lists every open account with its last balance and marks the ones not updated since the last snapshot. Each balance is saved on its own as you go. Using it is optional: any account can get an entry on any date.
+- **Must:** Record a snapshot (a check-in) for a chosen date, separately from updating balances. It uses each account's latest balance on that date, and warns before recording when some accounts haven't been updated since the last snapshot. History and growth figures are measured at snapshots.
 - **Should:** Assets such as property and vehicles keep both a book value and a market value, so appreciation is calculated instead of entered as its own row.
 - **Should (phase 2):** Holdings level tracking (tickers and quantities) for brokerage accounts, with prices pulled automatically. The data model must allow this from day one.
 
@@ -41,7 +42,7 @@ Phase numbers refer to the plan in the [README](../README.md).
 
 - **Must:** Each account has a main currency, and an entry can hold amounts in several currencies (for example USD and CAD cash in one brokerage account). CAD is the default display currency, with USD available as a toggle.
 - **Must:** The FX rate used on each date is stored, so past totals don't change when today's rate changes.
-- **Must:** FX rates are fetched automatically from the Bank of Canada for each check-in date (the latest business day on or before it) and can be overridden by hand. The rate's source and date are shown wherever it is used. Without a connection, the rate is typed by hand.
+- **Must:** FX rates are fetched automatically from the Bank of Canada for the date balances are updated or a snapshot is recorded (the latest business day on or before it) and can be overridden by hand. The rate's source and date are shown wherever it is used. Without a connection, the rate is typed by hand.
 - **Should:** Historical FX rates for past dates are filled in automatically from the same source.
 
 ## Charts and insights
@@ -50,6 +51,7 @@ Phase numbers refer to the plan in the [README](../README.md).
 - **Must:** History charts for a single account and for a single type.
 - **Must:** The spreadsheet's growth metrics: change since the last check-in, YoY change and %, and average monthly growth since the start, over 2 years and for the latest period.
 - **Should (phase 2):** Current allocation vs target allocation, calculated from holdings.
+- **Should (phase 2):** Each snapshot shows the asset allocation on its date against the targets in force on that date. It is computed from holdings and the date-versioned targets, not stored with the snapshot.
 - **Should (phase 2):** Target allocations keep their history. Each set of targets has an effective date, and a new set doesn't overwrite the old one. A past date's allocation is compared with the targets in force on that date, and the history of target changes can be viewed.
 - **Should (phase 3):** Goals by bucket and year, projections with a coast curve, and retirement levels with a safe withdrawal rate.
 - **Could (phase 4):** Tracking of income, tax and savings rate.

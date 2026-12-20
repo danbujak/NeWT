@@ -19,7 +19,7 @@ A few terms used below:
 
 - **Entry:** the balance of one account on one date, as you would read it off a statement.
 - **Part:** a slice of an entry, such as the cash and the invested money inside one brokerage account. An entry's value is the sum of its parts.
-- **Check-in:** one "update all" pass, the equivalent of a recorded snapshot in the spreadsheet.
+- **Check-in (snapshot):** a recorded snapshot date, the equivalent of a recorded snapshot in the spreadsheet. Net worth at a check-in is worked out from each account's latest entry on or before its date. Balances are updated separately, as often as you like ([spec 010](010-update-all.md)).
 - **Soft delete:** a row is marked deleted instead of removed, so the deletion can be sent to other devices later.
 
 ## Scope
@@ -146,7 +146,7 @@ Ties related accounts together so they can show as one item, for example a prope
 
 #### `checkins`
 
-One row per "update all" pass, and one per snapshot imported from the spreadsheet (open question 5).
+One row per snapshot: recorded with Record snapshot ([spec 010](010-update-all.md)), or imported from the spreadsheet (open question 5). A check-in stores only its date; its net worth comes from the entries on or before that date.
 
 | Column | Type | Notes |
 | --- | --- | --- |
@@ -155,7 +155,7 @@ One row per "update all" pass, and one per snapshot imported from the spreadshee
 | `notes` | TEXT NULL | |
 | `deleted_at` | TEXT NULL | |
 
-"Change since the last check-in" compares net worth at the latest check-in date with the one before it. Entries added outside a check-in still count in net worth; they just don't start a new check-in.
+"Change since the last check-in" compares net worth at the latest check-in date with the one before it. Entries don't need a check-in: every entry counts in net worth, and a check-in only marks a date to measure history and growth at.
 
 #### `entries`
 
@@ -164,7 +164,7 @@ One row per "update all" pass, and one per snapshot imported from the spreadshee
 | `id` | TEXT PK | |
 | `account_id` | TEXT FK → `accounts` | |
 | `date` | TEXT | The day the balance applies to |
-| `checkin_id` | TEXT NULL FK → `checkins` | Set when saved from "update all" |
+| `checkin_id` | TEXT NULL FK → `checkins` | Set by the spreadsheet import for the entries of each imported snapshot (and by the first version of Update all). Nothing sets it now and no calculation reads it ([spec 010](010-update-all.md)) |
 | `ownership` | TEXT | Fraction of this entry that is yours, copied from the account by default |
 | `book_value` | TEXT NULL | Purchase or book value, for assets such as property and vehicles. Appreciation = value − book value |
 | `notes` | TEXT NULL | |
@@ -230,7 +230,7 @@ Key and value pairs that should be the same on every device, for example `displa
 
 Values that belong to this device only, starting with `device_id` (a UUIDv7 generated on first run) and the window size. Writes here don't go to the change log.
 
-It also holds the unsaved "update all" draft under the key `checkin_draft`: one JSON value, rewritten as you type and deleted in the same transaction that saves the check-in (or when you start over). Nothing in it counts in net worth. See [spec 002](002-ui-mockups.md).
+The first version of Update all kept an unsaved draft here under the key `checkin_draft`. Update all now saves each row as you go, so there is no draft, and migration 0002 deletes any stored one ([spec 010](010-update-all.md)).
 
 #### `changes` (the change log)
 
@@ -418,7 +418,7 @@ All answered. Kept here with their answers so the reasoning stays with the desig
 4. **How should History tab totals be stored?**
    Answered: they aren't stored. The Archive tab and the year tabs hold per-account rows for every snapshot back to 2012, so all history imports as accounts and entries. The History tab is only used by the golden test, to check that NeWT's totals match. Matching History rows to snapshots whose dates were rounded is part of spec 006.
 5. **Should a check-in be a stored record?**
-   Answered: yes, a `checkins` table. "Update all" creates one, each imported snapshot becomes one, and "change since the last check-in" uses it.
+   Answered: yes, a `checkins` table. Record snapshot creates one (originally "Update all" did; changed in [spec 010](010-update-all.md)), each imported snapshot becomes one, and "change since the last check-in" uses it.
 6. **How much of an account number to store?**
    Answered: the last 4 digits only. Enough to tell accounts apart, and the data file is less sensitive if it leaks or is shared.
 7. **Is the starting list of types right?**
