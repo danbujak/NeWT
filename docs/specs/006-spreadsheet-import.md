@@ -27,7 +27,7 @@ In:
 - CLI commands `newt import-map`, `newt import`, `newt networth` and `newt history`.
 
 Out (and where it goes instead):
-- Commands to list accounts and growth figures: [spec 012](012-cli-queries.md).
+- Commands to list accounts and growth figures, and a change column for `newt history`: spec 012.
 - Importing from the app's screens: later, if friends need it (it reuses this code).
 - The planning tabs (Income, Portfolio, Goals, Target, Retirement, Estate): phases 2 to 4.
 - A sample database built from the made-up workbook: [BACKLOG.md](../BACKLOG.md).
@@ -92,8 +92,8 @@ reason = "History was saved before a correction"
 `newt import-map` writes a first draft with `propose_map`:
 
 - Names that differ only in case, punctuation, spacing or a trailing street word (`St`, `Street`, `Rd`, `Road`, `Ave`, `Avenue`) are grouped into one account. Digits in brackets are kept apart, so "(1234)" and "(5678)" stay two accounts.
-- The account name is the latest spelling, with bracketed numbers removed; the last 4 digits of a bracketed number become `number_hint`. If two accounts would get the same name, the later ones get " (2)", " (3)" and so on.
-- Type comes from the row Type and Sub type: Asset becomes Property, Vehicle or Other asset; Credit becomes Line of credit, Credit card or Loan; Investment and Cash keep their names. Tax treatment comes from Sub type (TFSA, RRSP, RESP and so on; Crypto is Unregistered). Currency and institution come from the latest row.
+- The account name is the latest spelling, with bracketed numbers removed; the last 4 digits of a bracketed number become `number_hint`. If two accounts would get the same name, all but the first (in the order of their matching keys) get " (2)", " (3)" and so on, and their loan names follow.
+- Type comes from the row Type and Sub type: Asset becomes Property, Vehicle or Other asset; Credit becomes Line of credit, Credit card or Loan; Investment and Cash keep their names. Tax treatment comes from Sub type: TFSA, RRSP, Unregistered, 401k and IRA keep their names, Crypto becomes Unregistered, and anything else is left empty. Currency and institution come from the latest row.
 - An asset gets `loan_name` and `loan_type` when any of its rows has a non-zero Balance: Mortgage for Property, otherwise Loan.
 
 The map is checked before anything is written: names present and unique, no spreadsheet name under two accounts, currencies valid, loan fields given together, each correction naming exactly one of `skip` or `new_amount`, and dates and amounts valid. Every spreadsheet name must be in the map; missing names are listed and nothing is imported.
@@ -112,7 +112,7 @@ Each snapshot becomes one check-in, dated as the snapshot, with the note "Import
 | Appreciation | Added to the asset's "other" part (market value = book value + appreciation) |
 | Credit | An "other" part of −Balance in CAD (Balance is negative when owed, so the part is positive, and a liability's positive part is owed). Amount is the credit limit, kept on the account when it is in the account's currency. |
 
-- Rows for one account in one snapshot must have the same Ownership. Two rows for the same part (for example, a row listed twice) are added together, as the spreadsheet's own totals do, with a warning; a correction can drop the extra row.
+- Rows for one account in one snapshot must have the same Ownership. Two rows of the same Type and currency for one account in one snapshot (a row listed twice, or two names in the map that both appear) are added together, as the spreadsheet's own totals do, with a warning; a correction can drop the extra row. An Asset row and its Appreciation row are the normal pair and aren't reported.
 - Each asset with a loan gets an account group holding both.
 - An account that disappears from the spreadsheet closes on the date of the first snapshot it is missing from. If it is missing from a snapshot and comes back later, it gets a zero entry for the gap, so the earlier balance isn't carried forward.
 - An account's default ownership is the one in its latest row.
@@ -121,13 +121,15 @@ Each snapshot becomes one check-in, dated as the snapshot, with the note "Import
 
 **Older rows are in CAD.** Before the newer layout, the spreadsheet stored USD accounts in CAD with no rate. Those rows import as CAD parts on the account, as the spreadsheet shows them. The account's currency (from the latest row) can still be USD; NeWT values each part in its own currency, so totals are unchanged.
 
-**Importing again changes nothing.** Accounts are found by name and updated, check-ins by date, entries by account and check-in, FX rates by pair and date, and annotations by date and text. An update that changes nothing writes nothing, so a second import adds no rows to the change log. Edits to the map (a merge, a rename, a type) are followed on the next import.
+**Importing again changes nothing.** Accounts are found by name and updated, check-ins by date, entries by account and check-in, FX rates by pair and date, and annotations by date and text. An update that changes nothing writes nothing, so a second import adds no rows to the change log.
 
-`import_workbook` returns an `ImportReport`: snapshots read, accounts and check-ins created, entries and FX rates saved, annotations added, change-log rows written, and every warning.
+**Edits to the map are followed on the next import into the same database.** Before saving accounts, the import deletes any entry on a snapshot's check-in that the new import doesn't produce: for example, the entries of an account that was renamed or merged into another, or the entry for a row a new correction skips. This happens before accounts are saved, so a closing date can move earlier. An account the map no longer names whose entries were all deleted this way is deleted too, with a warning. The report counts both.
+
+`import_workbook` returns an `ImportReport`: snapshots read, accounts and check-ins created, entries and FX rates saved, annotations added, entries and accounts removed, change-log rows written, and every warning.
 
 ### Comparing with the History tab
 
-`compare_with_history(ledger, history)` matches each History row to the nearest check-in within 45 days (History dates are rounded to the month), using each check-in at most once, and puts NeWT's CAD net worth beside the History total. A row matches when the two are within 0.01. The map's `accepted` entries mark differences the person importing has checked, matched to the cent.
+`compare_with_history(ledger, history)` matches each History row to the nearest check-in within 45 days (History dates are rounded to the month), using each check-in at most once, and puts NeWT's CAD net worth beside the History total. A row matches when the two are within 0.01. The map's `accepted` entries mark differences the person importing has checked, matched to the cent. An `accepted` entry with no `difference` accepts a History row that no snapshot matches.
 
 ### Commands
 
@@ -165,9 +167,11 @@ NEWT_WORKBOOK=~/path/to/NetWorthTracker.xlsx NEWT_IMPORT_MAP=~/path/to/newt-impo
 - [x] Rows become entries and parts as the table above says, including book values, credit limits, groups, closing dates and FX rates.
 - [x] Importing twice writes nothing the second time.
 - [x] Missing names, a loan with no loan account, an unknown type and a bad map are errors and nothing is saved.
-- [x] Edits to the map are followed on the next import.
+- [x] Edits to the map are followed on the next import, also into a database already imported: a renamed account's entries move and the old account is deleted, and a skipped last row closes the account earlier.
 - [x] A copied row is added in with a warning, and a correction can drop it or replace an amount; a correction that matches nothing is an error.
-- [x] An accepted difference must match to the cent.
+- [x] An accepted difference must match to the cent, and an unmatched History row can be accepted.
+- [x] History notes are dated as their matching snapshot.
+- [x] An Asset row listed twice is reported; an asset with its appreciation is not.
 - [x] A refreshed Conversion Rate is replaced by the rows' rate, and rows whose CAD value doesn't follow are reported.
 - [x] The CLI commands work end to end on the made-up workbook.
 - [x] The golden test is skipped when its files are absent.

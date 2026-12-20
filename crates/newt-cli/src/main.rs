@@ -185,6 +185,12 @@ fn import(workbook: &Path, map_path: &Path, db: &DbArg, check: bool) -> Result<(
         report.annotations_created,
         report.changes_written
     );
+    if report.entries_removed > 0 || report.accounts_removed > 0 {
+        println!(
+            "Removed {} entries and {} accounts that the map no longer produces.",
+            report.entries_removed, report.accounts_removed
+        );
+    }
     for warning in &report.warnings {
         println!("  warning: {warning}");
     }

@@ -254,6 +254,8 @@ fn rows_become_accounts_entries_and_parts_as_spec_001_maps_them() {
     let notes = db.annotations().unwrap();
     assert_eq!(notes.len(), 1);
     assert_eq!(notes[0].text, "Started counting the car");
+    // Dated as the matching snapshot, not the History tab's rounded date.
+    assert_eq!(notes[0].date, d("2021-12-31"));
     assert!(db.entries().unwrap().iter().all(|e| e.checkin_id.is_some()));
 }
 
@@ -406,7 +408,11 @@ fn a_copied_row_is_added_in_with_a_warning_and_a_correction_can_skip_it() {
     .unwrap();
     let mut db = Db::open_in_memory().unwrap();
     let report = db.write(|w| import_workbook(w, &book, &map)).unwrap();
-    assert!(!report.warnings.iter().any(|w| w.contains("added together")));
+    assert!(
+        !report.warnings.iter().any(|w| w.contains("added together")),
+        "{:?}",
+        report.warnings
+    );
     let ledger = Ledger::load(&db).unwrap();
     let rows = compare_with_history(&ledger, &book.history).unwrap();
     assert!(rows.iter().all(|r| r.matches()), "{rows:?}");
@@ -504,4 +510,126 @@ fn a_correction_that_matches_no_row_is_an_error() {
         );
         assert!(ImportMap::parse(&text).is_err());
     }
+}
+
+fn totals_match(db: &Db, book: &newt_core::import::Workbook) -> bool {
+    let ledger = Ledger::load(db).unwrap();
+    compare_with_history(&ledger, &book.history)
+        .unwrap()
+        .iter()
+        .all(|r| r.matches())
+}
+
+#[test]
+fn renaming_an_account_and_importing_again_moves_its_entries() {
+    let (_dir, book) = example();
+    let mut map = propose_map(&book);
+    let mut db = Db::open_in_memory().unwrap();
+    db.write(|w| import_workbook(w, &book, &map)).unwrap();
+    let old = account(&db, "Example Chequing");
+
+    map.accounts
+        .iter_mut()
+        .find(|a| a.name == "Example Chequing")
+        .unwrap()
+        .name = "Everyday Chequing".into();
+    let report = db.write(|w| import_workbook(w, &book, &map)).unwrap();
+    assert_eq!(report.accounts_removed, 1);
+    assert!(report.entries_removed > 0);
+    assert!(db.accounts().unwrap().iter().all(|a| a.id != old.id));
+    assert!(db.entries_for_account(old.id).unwrap().is_empty());
+    account(&db, "Everyday Chequing");
+    assert!(totals_match(&db, &book));
+
+    // And once more changes nothing.
+    let again = db.write(|w| import_workbook(w, &book, &map)).unwrap();
+    assert_eq!(again.changes_written, 0);
+}
+
+#[test]
+fn skipping_an_accounts_last_row_and_importing_again_closes_it_earlier() {
+    let (_dir, book) = example();
+    let map = propose_map(&book);
+    let mut db = Db::open_in_memory().unwrap();
+    db.write(|w| import_workbook(w, &book, &map)).unwrap();
+
+    let last = book.snapshots.last().unwrap();
+    let row = last
+        .rows
+        .iter()
+        .find(|r| r.row_type == RowType::Cash)
+        .unwrap();
+    let text = format!(
+        "{}\n[[correction]]\ndate = \"{}\"\nrow = \"{}\"\ntype = \"Cash\"\namount = \"{}\"\nskip = true\n",
+        map.to_toml().unwrap(),
+        last.date,
+        row.name,
+        row.amount
+    );
+    let corrected = ImportMap::parse(&text).unwrap();
+    let report = db.write(|w| import_workbook(w, &book, &corrected)).unwrap();
+    assert!(report.entries_removed >= 1, "{report:?}");
+    let ledger = Ledger::load(&db).unwrap();
+    let rows = compare_with_history(&ledger, &book.history).unwrap();
+    assert!(!rows.last().unwrap().matches());
+    assert!(rows[..rows.len() - 1].iter().all(|r| r.matches()));
+}
+
+#[test]
+fn an_unmatched_history_row_can_be_accepted() {
+    let (_dir, mut book) = example();
+    book.history.push(newt_core::import::HistoryLine {
+        date: d("2030-01-01"),
+        net_worth: dec!(1),
+        notes: None,
+    });
+    let map = propose_map(&book);
+    let mut db = Db::open_in_memory().unwrap();
+    db.write(|w| import_workbook(w, &book, &map)).unwrap();
+    let ledger = Ledger::load(&db).unwrap();
+    let rows = compare_with_history(&ledger, &book.history).unwrap();
+    let unmatched = rows.last().unwrap();
+    assert_eq!(unmatched.checkin_date, None);
+    assert!(!map.accepts(unmatched));
+    let text = format!(
+        "{}\n[[accepted]]\ndate = \"2030-01-01\"\nreason = \"no snapshot\"\n",
+        map.to_toml().unwrap()
+    );
+    let accepting = ImportMap::parse(&text).unwrap();
+    assert!(accepting.accepts(unmatched));
+    // It doesn't accept a matched row on that date with some difference.
+    assert!(!accepting.accepts(&rows[0]));
+}
+
+#[test]
+fn an_asset_row_listed_twice_is_reported() {
+    let (_dir, mut book) = example();
+    let snapshot = book
+        .snapshots
+        .iter_mut()
+        .find(|s| s.rows.iter().any(|r| r.row_type == RowType::Asset))
+        .unwrap();
+    let asset = snapshot
+        .rows
+        .iter()
+        .find(|r| r.row_type == RowType::Asset)
+        .unwrap()
+        .clone();
+    snapshot.rows.push(asset.clone());
+    let map = propose_map(&book);
+    let mut db = Db::open_in_memory().unwrap();
+    let report = db.write(|w| import_workbook(w, &book, &map)).unwrap();
+    let dupes: Vec<&String> = report
+        .warnings
+        .iter()
+        .filter(|w| w.contains("more than one Asset row"))
+        .collect();
+    assert_eq!(dupes.len(), 1, "{:?}", report.warnings);
+    // An asset with its appreciation row is not reported.
+    assert!(
+        !report
+            .warnings
+            .iter()
+            .any(|w| w.contains("Appreciation row"))
+    );
 }

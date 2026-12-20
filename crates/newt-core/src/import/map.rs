@@ -59,7 +59,9 @@ pub struct AcceptedDifference {
     /// The History row's date, YYYY-MM-DD.
     pub date: String,
     /// NeWT minus History, exactly as `newt import --check` prints it.
-    pub difference: String,
+    /// Left out, it accepts a History row that no snapshot matches.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub difference: Option<String>,
     /// Why it is accepted.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
@@ -176,7 +178,9 @@ impl ImportMap {
         for a in &self.accepted {
             let what = format!("the accepted difference on {}", a.date);
             map_date(&what, &a.date)?;
-            map_amount(&what, &a.difference)?;
+            if let Some(d) = &a.difference {
+                map_amount(&what, d)?;
+            }
         }
         Ok(())
     }
@@ -221,14 +225,16 @@ impl ImportMap {
     }
 
     /// Whether the map accepts the difference in `comparison`, compared to
-    /// the cent.
+    /// the cent, or accepts that no snapshot matches its History row.
     pub fn accepts(&self, comparison: &super::Comparison) -> bool {
-        let Some(difference) = comparison.difference() else {
-            return false;
-        };
+        let difference = comparison.difference().map(|d| d.round_dp(2));
         self.accepted.iter().any(|a| {
+            let accepted = match &a.difference {
+                Some(text) => parse_decimal("amount", text.trim()).ok(),
+                None => None,
+            };
             a.date.trim().parse::<NaiveDate>().ok() == Some(comparison.history_date)
-                && parse_decimal("amount", a.difference.trim()).ok() == Some(difference.round_dp(2))
+                && accepted == difference
         })
     }
 
@@ -429,6 +435,9 @@ pub fn propose_map(workbook: &Workbook) -> ImportMap {
         *n += 1;
         if *n > 1 {
             a.name = format!("{} ({})", a.name, n);
+            if let (Some(_), Some(t)) = (&a.loan_name, &a.loan_type) {
+                a.loan_name = Some(format!("{} {}", a.name, t.to_lowercase()));
+            }
         }
     }
     accounts.sort_by(|a, b| (&a.type_name, &a.name).cmp(&(&b.type_name, &b.name)));
@@ -441,6 +450,46 @@ pub fn propose_map(workbook: &Workbook) -> ImportMap {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn accounts_that_clean_to_one_name_get_unique_loan_names() {
+        use super::super::workbook::Snapshot;
+        use rust_decimal::dec;
+        let house = |name: &str| SheetRow {
+            name: name.into(),
+            row_type: RowType::Asset,
+            sub_type: Some("Property".into()),
+            institution: None,
+            amount: dec!(300000),
+            amount_cad: None,
+            currency: Currency::CAD,
+            balance: dec!(-100000),
+            ownership: Decimal::ONE,
+        };
+        let book = Workbook {
+            snapshots: vec![Snapshot {
+                sheet: "Archive".into(),
+                date: NaiveDate::from_ymd_opt(2020, 1, 1).unwrap(),
+                usd_cad: None,
+                rows: vec![house("12 Main (1111)"), house("12 Main (2222)")],
+            }],
+            ..Workbook::default()
+        };
+        let map = propose_map(&book);
+        map.check().unwrap();
+        let loans: BTreeSet<_> = map
+            .accounts
+            .iter()
+            .filter_map(|a| a.loan_name.clone())
+            .collect();
+        assert_eq!(
+            loans,
+            ["12 Main mortgage", "12 Main (2) mortgage"]
+                .map(String::from)
+                .into_iter()
+                .collect()
+        );
+    }
 
     #[test]
     fn match_key_ignores_case_punctuation_and_street_words() {

@@ -5,7 +5,7 @@
 //! accounts are found by name, check-ins by date, entries by account and
 //! date, FX rates by date and pair, and annotations by date and text.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use chrono::NaiveDate;
 use rust_decimal::Decimal;
@@ -28,6 +28,11 @@ pub struct ImportReport {
     pub entries_saved: usize,
     pub fx_rates_saved: usize,
     pub annotations_created: usize,
+    /// Entries an earlier import wrote that this one no longer produces,
+    /// after a change to the map or its corrections.
+    pub entries_removed: usize,
+    /// Accounts an earlier import created that the map no longer names.
+    pub accounts_removed: usize,
     /// Rows in the change log the import added: 0 when nothing was new.
     pub changes_written: usize,
     pub warnings: Vec<String>,
@@ -47,6 +52,9 @@ struct PendingEntry {
     ownership: Decimal,
     book_value: Option<Decimal>,
     parts: BTreeMap<(PartKind, Currency), Decimal>,
+    /// The row types and currencies added so far, to report a row listed
+    /// twice.
+    row_types: Vec<(RowType, Currency)>,
 }
 
 impl PendingEntry {
@@ -55,6 +63,7 @@ impl PendingEntry {
             ownership,
             book_value: None,
             parts: BTreeMap::new(),
+            row_types: Vec::new(),
         }
     }
 }
@@ -188,33 +197,29 @@ pub fn import_workbook(
                     entry.ownership, row.ownership
                 )));
             }
-            // Two rows for one part in one snapshot are added together, as the
-            // spreadsheet's own totals do. Outside an asset and its appreciation
-            // that is usually a copied row, so it is reported.
-            let mut add = |entry: &mut PendingEntry,
-                           kind: PartKind,
-                           currency: Currency,
-                           amount: Decimal,
-                           expected: bool| {
-                if !expected && entry.parts.contains_key(&(kind, currency)) {
-                    report.warnings.push(format!(
-                        "{where_}: more than one row is {kind} in {currency} for \"{account_name}\"; they were added together"
-                    ));
-                }
-                *entry.parts.entry((kind, currency)).or_insert(Decimal::ZERO) += amount;
-            };
+            // Two rows of one type and currency for one account in one snapshot are added
+            // together, as the spreadsheet's own totals do, and reported:
+            // usually a row was copied, or two names in the map both appear.
+            if entry.row_types.contains(&(row.row_type, row.currency)) {
+                report.warnings.push(format!(
+                    "{where_}: more than one {} row in {} for \"{account_name}\"; they were added together",
+                    row.row_type.as_str(),
+                    row.currency
+                ));
+            }
+            entry.row_types.push((row.row_type, row.currency));
+            let add =
+                |entry: &mut PendingEntry, kind: PartKind, currency: Currency, amount: Decimal| {
+                    *entry.parts.entry((kind, currency)).or_insert(Decimal::ZERO) += amount;
+                };
             let mut loan_balance = None;
             let mut credit_limit = None;
             match row.row_type {
-                RowType::Cash => add(entry, PartKind::Cash, row.currency, row.amount, false),
-                RowType::Investment => {
-                    add(entry, PartKind::Invested, row.currency, row.amount, false)
-                }
-                RowType::Appreciation => {
-                    add(entry, PartKind::Other, row.currency, row.amount, true)
-                }
+                RowType::Cash => add(entry, PartKind::Cash, row.currency, row.amount),
+                RowType::Investment => add(entry, PartKind::Invested, row.currency, row.amount),
+                RowType::Appreciation => add(entry, PartKind::Other, row.currency, row.amount),
                 RowType::Asset => {
-                    add(entry, PartKind::Other, row.currency, row.amount, true);
+                    add(entry, PartKind::Other, row.currency, row.amount);
                     if row.currency == account_currency {
                         entry.book_value =
                             Some(entry.book_value.unwrap_or(Decimal::ZERO) + row.amount);
@@ -227,7 +232,7 @@ pub fn import_workbook(
                     loan_balance = Some(row.balance);
                 }
                 RowType::Credit => {
-                    add(entry, PartKind::Other, Currency::CAD, -row.balance, false);
+                    add(entry, PartKind::Other, Currency::CAD, -row.balance);
                     if category == Category::Liability {
                         credit_limit = Some(
                             (row.amount > Decimal::ZERO && row.currency == account_currency)
@@ -286,6 +291,60 @@ pub fn import_workbook(
             if let Some(o) = ownership {
                 target.account.default_ownership = Ownership::new(o)?;
             }
+        }
+    }
+
+    // An account missing from a snapshot between two it appears in gets a
+    // zero entry there, so its older balance doesn't carry forward.
+    let in_gap = |target: &Target, s: usize| {
+        target.present.first().is_some_and(|&f| f < s)
+            && target.present.last().is_some_and(|&l| l > s)
+            && !target.present.contains(&s)
+    };
+
+    // Remove what an earlier import wrote that this one no longer produces
+    // (after the map or its corrections changed), before saving accounts,
+    // so that a closing date can move earlier.
+    let mut produced: HashSet<(&str, NaiveDate)> = HashSet::new();
+    for (s, snapshot) in workbook.snapshots.iter().enumerate() {
+        for (t, target) in targets.iter().enumerate() {
+            if target.present.contains(&s) || in_gap(target, s) {
+                produced.insert((targets[t].account.name.as_str(), snapshot.date));
+            }
+        }
+    }
+    let snapshot_dates: HashSet<NaiveDate> = workbook.snapshots.iter().map(|s| s.date).collect();
+    let names_by_id: HashMap<AccountId, &str> =
+        existing.values().map(|a| (a.id, a.name.as_str())).collect();
+    let mut emptied: Vec<AccountId> = Vec::new();
+    for checkin in w.checkins()? {
+        if !snapshot_dates.contains(&checkin.date) {
+            continue;
+        }
+        for entry in w.entries_for_checkin(checkin.id)? {
+            let keep = names_by_id
+                .get(&entry.account_id)
+                .is_some_and(|name| produced.contains(&(*name, entry.date)));
+            if !keep {
+                w.delete_entry(entry.id)?;
+                report.entries_removed += 1;
+                if !emptied.contains(&entry.account_id) {
+                    emptied.push(entry.account_id);
+                }
+            }
+        }
+    }
+    let target_names: HashSet<&str> = targets.iter().map(|t| t.account.name.as_str()).collect();
+    for id in emptied {
+        let Some(&name) = names_by_id.get(&id) else {
+            continue;
+        };
+        if !target_names.contains(name) && w.entries_for_account(id)?.is_empty() {
+            w.delete_account(id)?;
+            report.accounts_removed += 1;
+            report.warnings.push(format!(
+                "\"{name}\" is no longer in the map and all its entries came from the import, so it was deleted"
+            ));
         }
     }
 
@@ -363,12 +422,9 @@ pub fn import_workbook(
             report.entries_saved += 1;
             written.push(*t);
         }
-        // An account missing from this snapshot but present in a later one
-        // gets a zero entry, so its older balance doesn't carry forward.
+        // Zero entries for gaps.
         for (t, target) in targets.iter().enumerate() {
-            let seen_before = target.present.first().is_some_and(|&f| f < s);
-            let seen_after = target.present.last().is_some_and(|&l| l > s);
-            if seen_before && seen_after && !written.contains(&t) {
+            if in_gap(target, s) && !written.contains(&t) {
                 let kind = types
                     .values()
                     .find(|ty| ty.id == target.account.type_id)
@@ -385,19 +441,23 @@ pub fn import_workbook(
         }
     }
 
-    // History tab notes become annotations.
+    // History tab notes become annotations, dated as the matching snapshot
+    // (History dates are rounded to the month).
     let notes = w.annotations()?;
-    for line in &workbook.history {
+    let dates: Vec<NaiveDate> = workbook.snapshots.iter().map(|s| s.date).collect();
+    let matched = super::match_history(&dates, &workbook.history);
+    for (line, snapshot_date) in workbook.history.iter().zip(matched) {
         let Some(text) = &line.notes else {
             continue;
         };
+        let date = snapshot_date.unwrap_or(line.date);
         if notes
             .iter()
-            .any(|n| n.date == line.date && n.account_id.is_none() && &n.text == text)
+            .any(|n| n.date == date && n.account_id.is_none() && &n.text == text)
         {
             continue;
         }
-        w.create_annotation(&Annotation::new(line.date, None, text.clone()))?;
+        w.create_annotation(&Annotation::new(date, None, text.clone()))?;
         report.annotations_created += 1;
     }
 

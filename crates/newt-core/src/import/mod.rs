@@ -59,23 +59,12 @@ impl Comparison {
 /// [`HISTORY_MATCH_DAYS`] (each check-in used at most once, earliest rows
 /// first) and puts NeWT's CAD net worth beside it.
 pub fn compare_with_history(ledger: &Ledger, history: &[HistoryLine]) -> Result<Vec<Comparison>> {
-    let mut dates = ledger.checkin_dates().to_vec();
+    let matched = match_history(ledger.checkin_dates(), history);
     let mut out = Vec::with_capacity(history.len());
-    for line in history {
-        let nearest = dates
-            .iter()
-            .enumerate()
-            .map(|(i, d)| (i, (*d - line.date).num_days().abs()))
-            .filter(|(_, gap)| *gap <= HISTORY_MATCH_DAYS)
-            .min_by_key(|(_, gap)| *gap)
-            .map(|(i, _)| i);
-        let (checkin_date, newt_net_worth) = match nearest {
-            Some(i) => {
-                let date = dates.remove(i);
-                let worth = ledger.net_worth(date, Currency::CAD)?.net_worth.amount;
-                (Some(date), Some(worth))
-            }
-            None => (None, None),
+    for (line, checkin_date) in history.iter().zip(matched) {
+        let newt_net_worth = match checkin_date {
+            Some(date) => Some(ledger.net_worth(date, Currency::CAD)?.net_worth.amount),
+            None => None,
         };
         out.push(Comparison {
             history_date: line.date,
@@ -85,4 +74,25 @@ pub fn compare_with_history(ledger: &Ledger, history: &[HistoryLine]) -> Result<
         });
     }
     Ok(out)
+}
+
+/// For each History row, the nearest of `dates` within
+/// [`HISTORY_MATCH_DAYS`], each date used at most once, earliest rows first.
+pub(crate) fn match_history(
+    dates: &[NaiveDate],
+    history: &[HistoryLine],
+) -> Vec<Option<NaiveDate>> {
+    let mut dates = dates.to_vec();
+    history
+        .iter()
+        .map(|line| {
+            dates
+                .iter()
+                .enumerate()
+                .map(|(i, d)| (i, (*d - line.date).num_days().abs()))
+                .filter(|(_, gap)| *gap <= HISTORY_MATCH_DAYS)
+                .min_by_key(|(_, gap)| *gap)
+                .map(|(i, _)| dates.remove(i))
+        })
+        .collect()
 }
