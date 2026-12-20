@@ -126,7 +126,7 @@ Tauri's path API picks the app-data folder for each platform, so the code never 
 - Domain types: `Account`, `Entry` (dated balance), `EntryPart` (cash, invested, and so on), `FxRate`, `Annotation`, and a `Money` type that is a `rust_decimal::Decimal` plus a currency. It is never a float.
 - Calculations (`calc.rs`): net worth as of any date (latest entry on or before the date, times ownership %, converted with that date's stored FX rate), totals by category, type, tax treatment, institution, currency, group and part kind, appreciation, and the spreadsheet's growth metrics. A `Ledger` reads the database once and computes in memory. Details in [spec 005](specs/005-calculations.md).
 - Storage: SQLite via `rusqlite` (with SQLite bundled in, so there is nothing to install), plus numbered schema migrations (`crates/newt-core/migrations/`) that run when the file is opened. Reads go through the `Queries` trait; writes go through `Db::write`, which runs a closure in one transaction. Details in [spec 004](specs/004-core-storage.md).
-- Import: reads the spreadsheet's year tabs and History tab (via the `calamine` crate) into accounts and entries.
+- Import (`import/`): reads the spreadsheet's Archive, year and History tabs (via the `calamine` crate), proposes a map of spreadsheet names to accounts that the person importing edits (a TOML file kept outside the repository), writes accounts, check-ins, entries, FX rates and notes in one transaction, and compares NeWT's totals with the History tab. Details in [spec 006](specs/006-spreadsheet-import.md).
 - Export: everything to CSV or JSON, plus a full backup file that can be imported again to restore all data.
 - Every write goes through one function that saves the change **and** a row in a `changes` table (what changed, when, on which device) inside the same transaction. IDs are UUIDv7, so two devices can create records offline without clashing.
 
@@ -157,7 +157,7 @@ NeWT/
 │   ├── newt-core/          Library: types, math, storage, import, export
 │   │   ├── src/
 │   │   └── tests/          Integration tests, incl. the spreadsheet golden test
-│   └── newt-cli/           Small dev tool: `newt import`, `newt networth --as-of`
+│   └── newt-cli/           Command-line tool: `newt import-map`, `newt import`, `newt networth`, `newt history`
 ├── app/
 │   ├── src/                SvelteKit UI (routes, components, charts); src/lib/bindings.ts is generated
 │   ├── tests/              Playwright flow tests, with faked Tauri commands
@@ -173,7 +173,7 @@ The database, the spreadsheet and any statements stay outside the repository. `.
 ## Testing
 
 - Most tests live in `newt-core`, because that is where the rules are. They run on any machine with `cargo test`. No UI is needed.
-- **Golden test:** import the spreadsheet and check that NeWT's net worth for each of the 51 snapshots matches the spreadsheet's History tab. This runs locally only, because the spreadsheet is never committed.
+- **Golden test:** import the spreadsheet and check that NeWT's net worth for each of the 50 snapshots matches the spreadsheet's History tab, or differs by an amount the owner has checked and accepted in the import map. This runs locally only, because the spreadsheet is never committed.
 - CI on GitHub runs formatting, lint and tests on every push.
 
 ## Phase 1 scope

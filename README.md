@@ -4,7 +4,7 @@ NeWT is a personal, local-first net worth tracker that replaces Dan's NetWorthTr
 
 ## Why build it
 
-- **A better version of the spreadsheet.** The spreadsheet has worked since 2012 and holds 51 snapshots of history, but it relies on workarounds. Columns change meaning by account type, one account can take two or three rows, rows are linked only by matching names, and planning numbers are typed in by hand. See [docs/SPREADSHEET.md](docs/SPREADSHEET.md).
+- **A better version of the spreadsheet.** The spreadsheet has worked since 2012 and holds 50 snapshots of history, but it relies on workarounds. Columns change meaning by account type, one account can take two or three rows, rows are linked only by matching names, and planning numbers are typed in by hand. See [docs/SPREADSHEET.md](docs/SPREADSHEET.md).
 - **One tool for everything the spreadsheet does.** That means net worth first, then holdings, then goals, projections, retirement levels and income.
 - **Learning.** The project is also a way to learn Rust, agentic development, application architecture, and how to publish software for others.
 - **Open to others later.** Friends come first, and the project may become open source after that.

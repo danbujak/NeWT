@@ -31,6 +31,10 @@ pub enum Error {
     #[error("no live {table} with id {id}")]
     NotFound { table: &'static str, id: String },
 
+    /// The spreadsheet or the import map couldn't be read or doesn't fit.
+    #[error("import: {0}")]
+    Import(String),
+
     /// The database file was written by a newer version of NeWT.
     #[error(
         "this database is at schema version {found}, but this version of NeWT only knows up to {known}: update NeWT"

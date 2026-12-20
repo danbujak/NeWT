@@ -1085,3 +1085,31 @@ fn an_entry_cannot_move_to_another_account() {
     entry.account_id = other.id;
     assert_rejected(&mut db, "account_id", |w| w.save_entry(&entry));
 }
+
+#[test]
+fn negative_zero_is_stored_as_zero_and_isnt_a_change() {
+    let (mut db, account) = db_with_account();
+    let mut minus_zero = Decimal::ZERO;
+    minus_zero.set_sign_negative(true);
+    let entry = Entry::new(
+        &account,
+        date("2026-10-01"),
+        vec![EntryPart::new(PartKind::Cash, cad(minus_zero))],
+    );
+    db.write(|w| w.save_entry(&entry)).unwrap();
+    let stored = db
+        .entry_on(account.id, date("2026-10-01"))
+        .unwrap()
+        .unwrap();
+    assert_eq!(stored.parts[0].value.amount.to_string(), "0");
+
+    let before = db.changes().unwrap().len();
+    let again = Entry::new(
+        &account,
+        date("2026-10-01"),
+        vec![EntryPart::new(PartKind::Cash, cad(Decimal::ZERO))],
+    );
+    db.write(|w| w.save_entry(&again)).unwrap();
+    db.write(|w| w.save_entry(&entry)).unwrap();
+    assert_eq!(db.changes().unwrap().len(), before);
+}

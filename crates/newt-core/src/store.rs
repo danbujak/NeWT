@@ -78,9 +78,18 @@ fn entry_columns(e: &Entry) -> Columns {
         ("date", Val::text(e.date)),
         ("checkin_id", Val::opt(e.checkin_id)),
         ("ownership", Val::text(e.ownership)),
-        ("book_value", Val::opt(e.book_value)),
+        ("book_value", Val::opt(e.book_value.map(unsigned_zero))),
         ("notes", Val::opt(e.notes.as_ref())),
     ]
+}
+
+/// Zero is stored as `0`, never `-0`, so a value that only changed the sign
+/// of zero (for example after negating a zero balance) isn't a change.
+fn unsigned_zero(mut d: Decimal) -> Decimal {
+    if d.is_zero() {
+        d.set_sign_positive(true);
+    }
+    d
 }
 
 fn part_columns(entry_id: EntryId, p: &EntryPart) -> Columns {
@@ -88,7 +97,7 @@ fn part_columns(entry_id: EntryId, p: &EntryPart) -> Columns {
         ("entry_id", Val::text(entry_id)),
         ("kind", Val::text(p.kind)),
         ("currency", Val::text(p.value.currency)),
-        ("amount", Val::text(p.value.amount)),
+        ("amount", Val::text(unsigned_zero(p.value.amount))),
     ]
 }
 
