@@ -370,12 +370,12 @@ fn files_that_are_not_backups_are_refused_and_nothing_changes() {
     ];
     for (file, kind) in cases {
         let error = backup::restore(&mut db, &file, at("2026-12-20 09:30:00")).unwrap_err();
-        let matched = match (&error, kind) {
-            (Error::NotABackup, "not") => true,
-            (Error::BackupDamaged, "damaged") => true,
-            (Error::BackupTooNew { .. }, "new") => true,
-            _ => false,
-        };
+        let matched = matches!(
+            (&error, kind),
+            (Error::NotABackup, "not")
+                | (Error::BackupDamaged, "damaged")
+                | (Error::BackupTooNew { .. }, "new")
+        );
         assert!(matched, "{file:?}: {error:?}");
         assert_eq!(dump_with_local(&path), before, "{file:?}");
         assert!(

@@ -2,3 +2,5 @@
 *.png binary
 *.ico binary
 *.icns binary
+# The expected CSV exports use CRLF line endings; keep them as written.
+crates/newt-core/tests/data/export-csv/* -text

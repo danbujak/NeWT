@@ -188,7 +188,7 @@ pub fn prune(folder: &Path, keep: usize) -> Result<Vec<PathBuf>> {
             daily.push((date, entry.path()));
         }
     }
-    daily.sort_by(|a, b| b.0.cmp(&a.0));
+    daily.sort_by_key(|(date, _)| std::cmp::Reverse(*date));
     let mut older: Vec<(NaiveDate, PathBuf)> = daily.into_iter().skip(keep).collect();
     // Oldest first, so the first file seen in each month is its earliest.
     older.sort_by_key(|(date, _)| *date);
