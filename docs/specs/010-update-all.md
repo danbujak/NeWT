@@ -91,7 +91,7 @@ When the screen opens, the stored draft is **brought up to date** with the accou
 - **Change since the last check-in:** that net worth minus net worth at the latest check-in dated before the check-in date, or nothing when there is none.
 - **The rate tag:** "Typed by you" when typed, otherwise the stored rate's source label and date, for example "Bank of Canada, 2026-12-18" (spec 009's labels). Changing the date clears a rate that wasn't typed, because it was for another date.
 - **`rate_needs_fetch`:** true when the rate wasn't typed and the box has no rate looked up for this date. The screen fetches the rate when it opens or the date changes and this is true.
-- **`ready`:** every row confirmed or skipped, at least one confirmed, no errors, and a rate when one is needed. The Save check-in button is off until then, and the bar says what is left ("3 to confirm or skip", "2 amounts to fix", "Type the USD to CAD rate").
+- **`ready`:** every row confirmed or skipped, at least one confirmed, no errors, and a rate when one is needed. The Save check-in button is off until then, and the bar says what is left ("2 fields to fix", "3 to confirm or skip", "Confirm at least one account", "Type the USD to CAD rate, or fetch it").
 
 ### The rate
 
@@ -104,12 +104,12 @@ If the fetch fails, nothing changes and the error shows under the box (for examp
 `save_checkin(db, draft, today, display_currency)` checks everything the preview checks, then, in one write (one transaction):
 
 1. Every row must be confirmed or skipped ("3 accounts still need Confirm or Skip"), and at least one confirmed ("Confirm at least one account, or press Start over").
-2. A rate is required when any confirmed row has an amount (a part, or the book value in the account's currency) in USD or CAD that isn't the display currency, because showing it needs the USD to CAD rate. A typed rate is saved as a `manual` USD to CAD rate dated the check-in date (spec 009's override). A fetched or stored rate is already saved.
+2. A rate is required when any confirmed row has an amount (a part, or the book value in the account's currency) in USD or CAD that isn't the display currency, because showing it needs the USD to CAD rate. A typed rate is saved as a `manual` USD to CAD rate dated the check-in date (spec 009's override). A fetched or stored rate is already saved; if it has since been deleted, the rate in the box is saved as `manual` too, so the check-in adds up as the preview showed.
 3. The check-in record: the live check-in on that date if there is one (so the same date never has two), otherwise a new one.
 4. One entry per confirmed row, dated the check-in date, in that check-in, with the row's parts, ownership and book value. If the account already has an entry on that date, that entry is updated (keeping its ID and notes) and moved into the check-in, as the core's `save_entry` does. Skipped rows write nothing.
 5. The draft is deleted.
 
-If any write fails (for example an account closed on or before the check-in date), nothing is saved, the draft stays, and the error shows beside the row it belongs to (`rows.N.date` and so on). The result is the check-in's date, ID, and how many entries were saved and rows skipped.
+If any write fails (for example an account closed on or before the check-in date), nothing is saved, the draft stays, and the error shows on the row it belongs to (`rows.N`, or `rows.N.parts`, `rows.N.ownership` or `rows.N.book_value` when it is about one of those). The result is the check-in's date, ID, and how many entries were saved and rows skipped.
 
 `discard_checkin_draft` deletes the draft (Start over); the screen then reloads a fresh one.
 
@@ -126,7 +126,7 @@ If any write fails (for example an account closed on or before the check-in date
 - A bar fixed at the bottom with "Net worth with these balances", "Change since 2026-09-30", what is left, Start over and Save check-in. Start over asks in place ("Start over? This clears everything typed in this check-in.") with Start over and Cancel buttons; no browser pop-up.
 - After saving, a panel: "Check-in saved for 2026-12-20: 8 entries, 2 accounts skipped", with links to the accounts list and to start another check-in.
 
-The sidebar's Update all item becomes a link, and the accounts list gets an Update all button beside Add account, as in the mockups. The UI keeps no rules: it copies only the statuses and rate fields the core returns, and ignores a preview that arrives after a newer change was sent.
+The sidebar's Update all item becomes a link, and the accounts list gets an Update all button beside Add account, as in the mockups. The UI keeps no rules: it copies only the statuses and rate fields the core returns, ignores a preview that arrives after a newer change was sent, keeps a rate typed while a fetch was on its way, and sends nothing more once the check-in is saved. Save is off while a rate is being fetched.
 
 ### Decisions made in this spec
 

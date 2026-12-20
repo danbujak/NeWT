@@ -33,6 +33,8 @@
 	let ownershipOpen = $state<Record<string, boolean>>({});
 	/** Counts the changes sent, so an answer to an older one is ignored. */
 	let sent = 0;
+	/** Counts the rate fetches, so only the latest one's answer is used. */
+	let fetches = 0;
 
 	$effect(() => {
 		load();
@@ -71,7 +73,8 @@
 
 	/** Sends the draft to the core, which saves it and answers with a preview. */
 	async function changed() {
-		if (!draft) return;
+		// Once saved, the draft is gone: don't write it back.
+		if (!draft || saving || saved) return;
 		const mine = ++sent;
 		try {
 			const state = await commands.updateCheckinDraft($state.snapshot(draft), DISPLAY_CURRENCY);
@@ -90,20 +93,25 @@
 	async function fetchRate() {
 		if (!draft) return;
 		const date = draft.date;
-		const mine = ++sent;
+		const typed = draft.fx_typed;
+		const before = sent;
+		const mine = ++fetches;
 		fetching = true;
 		fetchError = null;
 		try {
 			const state = await commands.fetchCheckinRate($state.snapshot(draft), DISPLAY_CURRENCY);
-			if (!draft) return;
-			if (draft.date === date) adoptRate(state.draft);
-			// Something changed while the rate was coming: send the draft as it is now.
-			if (mine !== sent || draft.date !== date) await changed();
+			if (!draft || saved || saving || mine !== fetches) return;
+			// Keep a rate typed while this one was coming, and ignore a rate for another date.
+			const stillWanted = draft.date === date && draft.fx_typed === typed;
+			if (stillWanted) adoptRate(state.draft);
+			// The core saved the draft as it was when the fetch started: if anything
+			// changed since, send the draft as it is now.
+			if (sent !== before || !stillWanted) await changed();
 			else preview = state.preview;
 		} catch (e) {
-			fetchError = screenError(e).message;
+			if (mine === fetches) fetchError = screenError(e).message;
 		} finally {
-			fetching = false;
+			if (mine === fetches) fetching = false;
 		}
 	}
 
@@ -435,7 +443,7 @@
 		{:else}
 			<button class="btn" type="button" onclick={() => (confirmingReset = true)}>Start over</button>
 		{/if}
-		<button class="btn pri" type="button" onclick={save} disabled={!preview.ready || saving}
+		<button class="btn pri" type="button" onclick={save} disabled={!preview.ready || saving || fetching}
 			>Save check-in</button
 		>
 	</div>

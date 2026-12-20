@@ -893,12 +893,27 @@ pub fn save_checkin(
         .date
         .ok_or_else(|| ScreenError::field("date", "enter a date"))?;
     let by_id = context.by_id();
+    // A typed rate is saved as an override. A fetched or stored one should
+    // already be in the database; if it isn't (it was deleted since), save
+    // the rate the preview used, so the saved check-in adds up the same.
+    let save_rate = match reading.rate {
+        Some(rate) if draft.fx_typed => Some(rate),
+        Some(rate)
+            if preview.rate_needed
+                && context
+                    .ledger
+                    .fx()
+                    .rate(date, Currency::USD, Currency::CAD)
+                    .is_none() =>
+        {
+            Some(rate)
+        }
+        _ => None,
+    };
 
     let mut failing: Option<usize> = None;
     let result = db.write(|w| {
-        if draft.fx_typed
-            && let Some(rate) = reading.rate
-        {
+        if let Some(rate) = save_rate {
             w.save_fx_rate(&FxRate::new(
                 date,
                 Currency::USD,

@@ -734,3 +734,30 @@ fn ownership_and_book_value_typed_in_a_row_are_saved() {
     assert_eq!(house.ownership.value(), dec!(0.6));
     assert_eq!(house.book_value, Some(dec!(410000)));
 }
+
+#[test]
+fn a_fetched_rate_deleted_since_is_saved_with_the_check_in() {
+    let mut f = fixture();
+    let draft = f.draft();
+    let mut draft = fetch(&mut f, draft).unwrap().draft;
+    let fetched =
+        f.db.fx_rate_on(d("2026-12-18"), Currency::USD, Currency::CAD)
+            .unwrap()
+            .unwrap();
+    f.db.write(|w| w.delete_fx_rate(fetched.id)).unwrap();
+    // The 2026-09-30 import rate would otherwise be used instead.
+    f.db.write(|w| {
+        let old = w
+            .fx_rate_on(d("2026-09-30"), Currency::USD, Currency::CAD)?
+            .unwrap();
+        w.delete_fx_rate(old.id)
+    })
+    .unwrap();
+    set_status(&mut draft, [Skipped, Confirmed, Skipped, Skipped]);
+    f.save(draft).unwrap();
+    let rate =
+        f.db.fx_rate_in_force(today(), Currency::USD, Currency::CAD)
+            .unwrap()
+            .unwrap();
+    assert_eq!((rate.rate, rate.date), (dec!(1.375), today()));
+}

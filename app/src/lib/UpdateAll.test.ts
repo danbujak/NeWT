@@ -250,3 +250,31 @@ test('a save the core refuses shows its message and saves nothing', async () => 
 	);
 	expect(screen.queryByText(/Check-in saved/)).toBeNull();
 });
+
+test('a rate typed while the fetch is on its way is kept', async () => {
+	let answer: (state: CheckinState) => void = () => {};
+	const calls = setup({
+		checkin_screen: { ...checkinScreen, preview: checkinPreview({ rate_needs_fetch: true }) },
+		fetch_checkin_rate: (args: Record<string, unknown>) => {
+			const state = echo(args);
+			state.draft = {
+				...state.draft,
+				fx_rate: '1.375',
+				fx_typed: false,
+				fx_source: 'bank_of_canada',
+				fx_rate_date: '2026-12-18',
+				fx_for: '2026-12-20'
+			};
+			return new Promise<CheckinState>((resolve) => (answer = () => resolve(state)));
+		}
+	});
+	render(UpdateAll);
+	await vi.waitFor(() => expect(calls.some((c) => c.cmd === 'fetch_checkin_rate')).toBe(true));
+	expect(screen.getByRole('button', { name: 'Save check-in' })).toBeDisabled();
+	await fireEvent.input(screen.getByLabelText('1 USD in CAD'), { target: { value: '1.40' } });
+	answer(echo({ draft: checkinScreen.draft }));
+	await vi.waitFor(() => expect(screen.getByTestId('fx-tag')).not.toHaveTextContent('Fetching'));
+	expect(screen.getByLabelText('1 USD in CAD')).toHaveValue('1.40');
+	await vi.waitFor(() => expect(lastDraft(calls).fx_typed).toBe(true));
+	expect(lastDraft(calls).fx_rate).toBe('1.40');
+});
