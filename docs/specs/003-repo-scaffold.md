@@ -75,7 +75,7 @@ NeWT/
 │       ├── icons/             placeholder icons made with `npx tauri icon`
 │       ├── build.rs
 │       └── src/
-│           ├── main.rs        calls newt_app::run()
+│           ├── main.rs        calls newt_app_lib::run()
 │           └── lib.rs         app_version command, builder, bindings export, test
 └── .github/workflows/ci.yml
 ```
@@ -87,7 +87,7 @@ NeWT/
 - **Node:** current LTS (24), recorded in `app/.nvmrc` and `engines` in `package.json`. **npm** as the package manager, because it ships with Node and needs no extra install.
 - **SvelteKit 3 specifics:** the SvelteKit options go in the `sveltekit({...})` plugin call in `vite.config.ts` (there is no `svelte.config.js`), and code in `src/lib` is imported as `#lib/...` (a Node "subpath import" declared in `package.json`), because SvelteKit 3 removed the `$lib` alias. TypeScript files are imported with their extension, for example `#lib/bindings.ts`.
 - **Rust crates:** `tauri` 2, `tauri-build` 2, `clap` 4 (derive), `serde`, and `assert_cmd` for the CLI test. Versions live once in `[workspace.dependencies]`.
-- **`tauri-specta` and `specta`:** the versions for Tauri 2 are still release candidates. Pin them exactly (`=2.0.0-rc.30`, with the matching `specta` and `specta-typescript`) so an update never arrives silently; upgrading them is a deliberate change.
+- **`tauri-specta` and `specta`:** the versions for Tauri 2 are still release candidates. Pin them exactly (`tauri-specta =2.0.0-rc.30`, `specta =2.0.0-rc.29`, `specta-typescript =0.0.16`, the versions that work together) so an update never arrives silently; upgrading them is a deliberate change.
 - **UI packages:** `svelte` 5, `@sveltejs/kit` 3, `typescript` 6 (TypeScript 7 support in `svelte-check` is still experimental), `@sveltejs/adapter-static`, `vite`, `svelte-check`, `@types/node`, `@tauri-apps/api` 2, `@tauri-apps/cli` 2, `vitest`, `@testing-library/svelte`, `jsdom`, `@playwright/test`.
 
 ### The one command, end to end
@@ -98,7 +98,6 @@ pub fn version() -> &'static str { env!("CARGO_PKG_VERSION") }
 
 // app/src-tauri/src/lib.rs
 #[tauri::command]
-#[specta::specta]
 fn app_version() -> String { newt_core::version().to_string() }
 ```
 

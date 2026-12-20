@@ -6,10 +6,15 @@ on:
   push:
     branches: [main]
 
-# A newer push to the same branch cancels the run still going for the old one.
+# On a PR, a newer push cancels the run still going for the old one. Runs on
+# main are never cancelled, so every merged commit is fully checked.
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+# CI only reads the repository.
+permissions:
+  contents: read
 
 env:
   CARGO_TERM_COLOR: always
@@ -57,6 +62,8 @@ jobs:
         run: npm run check
       - name: Component tests (Vitest)
         run: npm run test
+      - name: Static build
+        run: npm run build
       - name: Install Playwright's Chromium
         run: npx playwright install chromium
       - name: Flow tests (Playwright)
