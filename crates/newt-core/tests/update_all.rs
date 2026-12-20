@@ -69,9 +69,17 @@ fn part(kind: &str, currency: &str, amount: &str, added: bool) -> RowPart {
 // ---------------------------------------------------------------------------
 // The screen.
 
+/// Gives the fixture's chequing account the last 4 digits "1234".
+fn set_hint(f: &mut Fixture) {
+    f.chequing.number_hint = Some("1234".into());
+    let account = f.chequing.clone();
+    f.db.write(|w| w.update_account(&account)).unwrap();
+}
+
 #[test]
 fn the_screen_lists_open_accounts_from_their_latest_entry() {
-    let f = fixture();
+    let mut f = fixture();
+    set_hint(&mut f);
     let s = screen(&f, TODAY);
     assert_eq!(s.date, TODAY);
     assert_eq!(s.display_currency, CAD);
@@ -81,6 +89,8 @@ fn the_screen_lists_open_accounts_from_their_latest_entry() {
     let rows: Vec<&UpdateRow> = s.sections.iter().flat_map(|t| &t.accounts).collect();
     let names: Vec<&str> = rows.iter().map(|r| r.name.as_str()).collect();
     assert_eq!(names, ["Chequing", "Brokerage", "12 Main St.", "Visa"]);
+    assert_eq!(rows[0].number_hint.as_deref(), Some("1234"));
+    assert_eq!(rows[1].number_hint, None);
 
     let starts: Vec<Vec<(&str, &str, &str)>> = rows
         .iter()

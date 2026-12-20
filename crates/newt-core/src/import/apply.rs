@@ -46,6 +46,10 @@ struct Target {
     entry: Option<PendingEntry>,
     /// The snapshots (by index) this account appears in.
     present: Vec<usize>,
+    /// Found among the existing accounts (to update), not new.
+    existed: bool,
+    /// Its name before this import, when it existed.
+    old_name: Option<String>,
 }
 
 struct PendingEntry {
@@ -114,28 +118,23 @@ pub fn import_workbook(
             ))
         })
     };
-    let existing: HashMap<String, Account> = w
-        .accounts()?
-        .into_iter()
-        .map(|a| (a.name.clone(), a))
-        .collect();
-    let groups: HashMap<String, AccountGroup> = w
-        .groups()?
-        .into_iter()
-        .map(|g| (g.name.clone(), g))
-        .collect();
+    let existing: Vec<Account> = w.accounts()?;
+    let mut groups: Vec<AccountGroup> = w.groups()?;
+    let (matched_accounts, matched_loans) = match_existing(map, &existing)?;
 
     // Build the target accounts (not saved yet: closing dates come first).
     let mut targets: Vec<Target> = Vec::new();
     let mut loan_of: HashMap<usize, usize> = HashMap::new();
     // The target index of each map account (loan targets sit between them).
     let mut target_of: Vec<usize> = Vec::with_capacity(map.accounts.len());
-    for mapped in &map.accounts {
+    for (i, mapped) in map.accounts.iter().enumerate() {
         let account_type = type_named(&mapped.type_name)?;
-        let mut account = existing
-            .get(&mapped.name)
-            .cloned()
-            .unwrap_or_else(|| Account::new(&mapped.name, account_type.id, Currency::CAD));
+        let found = matched_accounts[i].map(|e| existing[e].clone());
+        let existed = found.is_some();
+        let old_name = found.as_ref().map(|a| a.name.clone());
+        let mut account =
+            found.unwrap_or_else(|| Account::new(&mapped.name, account_type.id, Currency::CAD));
+        account.name = mapped.name.clone();
         account.type_id = account_type.id;
         account.currency = Currency::new(&mapped.currency)?;
         account.institution = mapped.institution.clone();
@@ -157,21 +156,28 @@ pub fn import_workbook(
             account,
             entry: None,
             present: Vec::new(),
+            existed,
+            old_name,
         });
         if let (Some(loan_name), Some(loan_type)) = (&mapped.loan_name, &mapped.loan_type) {
             let loan_type = type_named(loan_type)?;
-            let mut loan = existing
-                .get(loan_name)
-                .cloned()
-                .unwrap_or_else(|| Account::new(loan_name, loan_type.id, Currency::CAD));
+            let found = matched_loans[i].map(|e| existing[e].clone());
+            let existed = found.is_some();
+            let old_name = found.as_ref().map(|a| a.name.clone());
+            let mut loan =
+                found.unwrap_or_else(|| Account::new(loan_name, loan_type.id, Currency::CAD));
+            loan.name = loan_name.clone();
             loan.type_id = loan_type.id;
             loan.currency = Currency::CAD;
             loan.institution = mapped.institution.clone();
+            loan.number_hint = mapped.number_hint.clone();
             loan_of.insert(t, targets.len());
             targets.push(Target {
                 account: loan,
                 entry: None,
                 present: Vec::new(),
+                existed,
+                old_name,
             });
         }
     }
@@ -308,26 +314,24 @@ pub fn import_workbook(
     // Remove what an earlier import wrote that this one no longer produces
     // (after the map or its corrections changed), before saving accounts,
     // so that a closing date can move earlier.
-    let mut produced: HashSet<(&str, NaiveDate)> = HashSet::new();
+    let mut produced: HashSet<(AccountId, NaiveDate)> = HashSet::new();
     for (s, snapshot) in workbook.snapshots.iter().enumerate() {
         for (t, target) in targets.iter().enumerate() {
             if target.present.contains(&s) || in_gap(target, s) {
-                produced.insert((targets[t].account.name.as_str(), snapshot.date));
+                produced.insert((targets[t].account.id, snapshot.date));
             }
         }
     }
     let snapshot_dates: HashSet<NaiveDate> = workbook.snapshots.iter().map(|s| s.date).collect();
     let names_by_id: HashMap<AccountId, &str> =
-        existing.values().map(|a| (a.id, a.name.as_str())).collect();
+        existing.iter().map(|a| (a.id, a.name.as_str())).collect();
     let mut emptied: Vec<AccountId> = Vec::new();
     for checkin in w.checkins()? {
         if !snapshot_dates.contains(&checkin.date) {
             continue;
         }
         for entry in w.entries_for_checkin(checkin.id)? {
-            let keep = names_by_id
-                .get(&entry.account_id)
-                .is_some_and(|name| produced.contains(&(*name, entry.date)));
+            let keep = produced.contains(&(entry.account_id, entry.date));
             if !keep {
                 w.delete_entry(entry.id)?;
                 report.entries_removed += 1;
@@ -337,12 +341,12 @@ pub fn import_workbook(
             }
         }
     }
-    let target_names: HashSet<&str> = targets.iter().map(|t| t.account.name.as_str()).collect();
+    let target_ids: HashSet<AccountId> = targets.iter().map(|t| t.account.id).collect();
     for id in emptied {
         let Some(&name) = names_by_id.get(&id) else {
             continue;
         };
-        if !target_names.contains(name) && w.entries_for_account(id)?.is_empty() {
+        if !target_ids.contains(&id) && w.entries_for_account(id)?.is_empty() {
             w.delete_account(id)?;
             report.accounts_removed += 1;
             report.warnings.push(format!(
@@ -351,27 +355,70 @@ pub fn import_workbook(
         }
     }
 
-    // Groups for assets with a loan.
-    for (&asset, &loan) in &loan_of {
+    // Groups for assets with a loan: keep the asset's own group (renamed
+    // with the asset when the import named it), else reuse or create one.
+    // Groups the assets already own count as used first, so a new asset
+    // with the same name can't take one of them.
+    let mut used_groups: HashSet<AccountGroupId> = loan_of
+        .keys()
+        .filter_map(|&asset| targets[asset].account.group_id)
+        .collect();
+    let mut loan_pairs: Vec<(usize, usize)> = loan_of.iter().map(|(&a, &l)| (a, l)).collect();
+    loan_pairs.sort_unstable();
+    for (asset, loan) in loan_pairs {
         let name = targets[asset].account.name.clone();
-        let group = match groups.get(&name) {
-            Some(g) => g.id,
+        let old_name = targets[asset].old_name.clone();
+        let own = targets[asset]
+            .account
+            .group_id
+            .and_then(|id| groups.iter().position(|g| g.id == id));
+        let group = match own {
+            Some(i) => {
+                if old_name.as_deref() == Some(groups[i].name.as_str()) && groups[i].name != name {
+                    groups[i].name = name;
+                    w.update_group(&groups[i])?;
+                }
+                groups[i].id
+            }
             None => {
-                let group = AccountGroup {
-                    id: AccountGroupId::new(),
-                    name,
-                    notes: None,
-                };
-                w.create_group(&group)?
+                match groups
+                    .iter()
+                    .find(|g| g.name == name && !used_groups.contains(&g.id))
+                {
+                    Some(g) => g.id,
+                    None => {
+                        let group = AccountGroup {
+                            id: AccountGroupId::new(),
+                            name,
+                            notes: None,
+                        };
+                        let id = w.create_group(&group)?;
+                        groups.push(group);
+                        id
+                    }
+                }
             }
         };
+        used_groups.insert(group);
         targets[asset].account.group_id = Some(group);
         targets[loan].account.group_id = Some(group);
     }
 
+    // Account names that still include their institution.
+    for target in &targets {
+        if let Some(institution) = &target.account.institution
+            && super::map::name_includes_institution(&target.account.name, institution)
+        {
+            report.warnings.push(format!(
+                "\"{}\" includes its institution \"{institution}\"; account names leave it out (spec 015)",
+                target.account.name
+            ));
+        }
+    }
+
     // Save the accounts.
     for target in &targets {
-        if existing.contains_key(&target.account.name) {
+        if target.existed {
             w.update_account(&target.account)?;
         } else {
             w.create_account(&target.account)?;
@@ -487,4 +534,114 @@ pub fn import_workbook(
 
     report.changes_written = w.changes()?.len() - changes_before;
     Ok(report)
+}
+
+/// Which existing account each map account and loan account is: two passes,
+/// exact name, institution and number hint first, then by name or previous
+/// name. Returns indexes into `existing`, per map account.
+#[allow(clippy::type_complexity)]
+fn match_existing(
+    map: &ImportMap,
+    existing: &[Account],
+) -> Result<(Vec<Option<usize>>, Vec<Option<usize>>)> {
+    struct Wanted<'a> {
+        name: &'a str,
+        institution: Option<&'a str>,
+        hint: Option<&'a str>,
+        previous: &'a [String],
+    }
+    let mut wanted: Vec<(usize, bool, Wanted<'_>)> = Vec::new();
+    for (i, m) in map.accounts.iter().enumerate() {
+        wanted.push((
+            i,
+            false,
+            Wanted {
+                name: &m.name,
+                institution: m.institution.as_deref(),
+                hint: m.number_hint.as_deref(),
+                previous: &m.previous_names,
+            },
+        ));
+        if let Some(loan) = &m.loan_name {
+            wanted.push((
+                i,
+                true,
+                Wanted {
+                    name: loan,
+                    institution: m.institution.as_deref(),
+                    hint: m.number_hint.as_deref(),
+                    previous: &m.loan_previous_names,
+                },
+            ));
+        }
+    }
+    let mut taken = vec![false; existing.len()];
+    let mut found: Vec<Option<usize>> = vec![None; wanted.len()];
+    for (k, (_, _, want)) in wanted.iter().enumerate() {
+        if let Some(e) = existing.iter().enumerate().position(|(e, a)| {
+            !taken[e]
+                && a.name == want.name
+                && a.institution.as_deref() == want.institution
+                && a.number_hint.as_deref() == want.hint
+        }) {
+            taken[e] = true;
+            found[k] = Some(e);
+        }
+    }
+    for (k, (_, _, want)) in wanted.iter().enumerate() {
+        if found[k].is_some() {
+            continue;
+        }
+        let candidates: Vec<usize> = existing
+            .iter()
+            .enumerate()
+            .filter(|(e, a)| {
+                !taken[*e]
+                    && ((a.name == want.name
+                        && (a.institution.is_none()
+                            || want.institution.is_none()
+                            || a.institution.as_deref() == want.institution))
+                        || want.previous.contains(&a.name))
+            })
+            .map(|(e, _)| e)
+            .collect();
+        match candidates.as_slice() {
+            [] => {}
+            [e] => {
+                taken[*e] = true;
+                found[k] = Some(*e);
+            }
+            many => {
+                let list = many
+                    .iter()
+                    .map(|&e| {
+                        let a = &existing[e];
+                        let mut parts: Vec<String> = Vec::new();
+                        parts.extend(a.institution.clone());
+                        parts.extend(a.number_hint.as_ref().map(|h| format!("ending {h}")));
+                        if parts.is_empty() {
+                            format!("\"{}\"", a.name)
+                        } else {
+                            format!("\"{}\" ({})", a.name, parts.join(", "))
+                        }
+                    })
+                    .collect::<Vec<_>>()
+                    .join(" and ");
+                return Err(Error::Import(format!(
+                    "\"{}\" in the map could be {list}; add the institution or number hint in the map so they can be told apart",
+                    want.name
+                )));
+            }
+        }
+    }
+    let mut accounts = vec![None; map.accounts.len()];
+    let mut loans = vec![None; map.accounts.len()];
+    for (k, (i, is_loan, _)) in wanted.iter().enumerate() {
+        if *is_loan {
+            loans[*i] = found[k];
+        } else {
+            accounts[*i] = found[k];
+        }
+    }
+    Ok((accounts, loans))
 }

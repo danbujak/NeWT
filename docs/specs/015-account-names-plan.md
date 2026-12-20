@@ -1,5 +1,7 @@
 # 015 build plan: account names, institutions and last 4 digits
 
+Build note: a loan account also gets its asset's last 4 digits (`number_hint`), so two loans that share a name and institution stay distinguishable when the import looks accounts up.
+
 How to implement [spec 015](015-account-names.md). The spec is the source of truth for behaviour; this plan says where each piece goes, in the order to build it. One branch, one PR against `main`, squash merged. Paste a short version of this plan into the PR description and link this file. If the build differs from this plan, say how in one line at the top of this file.
 
 Spec 014's build also regenerates the bindings and edits `testing.ts`, so don't build it at the same time as this one; whichever merges second rebases and regenerates. Build this before the "Mark the rest unchanged" addition to spec 010 (its plan is in [010-update-all-plan.md](010-update-all-plan.md)): both add fields to `StaleAccount` and touch `RecordSnapshot.svelte` and `UpdateAll.svelte`, so building them one after the other avoids conflicts.

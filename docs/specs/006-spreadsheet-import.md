@@ -59,13 +59,15 @@ The map is a TOML file the person importing keeps outside the repository, becaus
 
 ```toml
 [[account]]
-name = "12 Main St."            # the account's name in NeWT
+name = "12 Main St."            # the account's name in NeWT (without the institution)
+previous_names = ["Example Bank 12 Main St."]   # optional: names it had in NeWT before (spec 015)
 type = "Property"               # an account type by name
 currency = "CAD"
 institution = "Example Bank"
 rows = ["12 Main", "12 Main St."]   # every name it had in the spreadsheet
 loan_name = "12 Main St. mortgage"  # assets whose Balance column holds a loan
 loan_type = "Mortgage"
+loan_previous_names = ["Example Bank 12 Main St. mortgage"]   # optional, needs loan_name
 
 [[account]]
 name = "Example Card"
@@ -96,11 +98,13 @@ reason = "History was saved before a correction"
 `newt import-map` writes a first draft with `propose_map`:
 
 - Names that differ only in case, punctuation, spacing or a trailing street word (`St`, `Street`, `Rd`, `Road`, `Ave`, `Avenue`) are grouped into one account. Digits in brackets are kept apart, so "(1234)" and "(5678)" stay two accounts.
-- The account name is the latest spelling, with bracketed numbers removed; the last 4 digits of a bracketed number become `number_hint`. If two accounts would get the same name, all but the first (in the order of their matching keys) get " (2)", " (3)" and so on, and their loan names follow.
+- The account name is the latest spelling, with bracketed numbers removed and the institution left out when the name starts or ends with it as whole words (case ignored, with the separator between them: "Example Bank TFSA" and "TFSA - Example Bank" both become "TFSA"; a name that is only the institution stays). The last 4 digits of a bracketed number become `number_hint`. Accounts are unique by name, institution and number hint together, so " (2)", " (3)" and so on are added only when all three match (the later ones, in the order of their matching keys), and their loan names follow. ([Spec 015](015-account-names.md).)
 - Type comes from the row Type and Sub type: Asset becomes Property, Vehicle or Other asset; Credit becomes Line of credit, Credit card or Loan; Investment and Cash keep their names. Tax treatment comes from Sub type: TFSA, RRSP, Unregistered, 401k and IRA keep their names, Crypto becomes Unregistered, and anything else is left empty. Currency and institution come from the latest row.
 - An asset gets `loan_name` and `loan_type` when any of its rows has a non-zero Balance: Mortgage for Property, otherwise Loan.
 
-The map is checked before anything is written: names present and unique, dated notes with a valid date and some text, no spreadsheet name under two accounts, currencies valid, loan fields given together, each correction naming exactly one of `skip` or `new_amount`, and dates and amounts valid. Every spreadsheet name must be in the map; missing names are listed and nothing is imported.
+The map is checked before anything is written: names present and unique by name, institution and number hint together (a loan account takes its asset's institution and number hint; `previous_names` aren't checked here, so a freed name can be reused), `loan_previous_names` only with `loan_name`, dated notes with a valid date and some text, no spreadsheet name under two accounts, currencies valid, loan fields given together, each correction naming exactly one of `skip` or `new_amount`, and dates and amounts valid. Every spreadsheet name must be in the map; missing names are listed and nothing is imported.
+
+**Finding existing accounts** ([spec 015](015-account-names.md)). The import matches each map account (and loan account) to an existing live account in two passes, never giving one existing account to two map accounts. First, the account whose name, institution and number hint all equal the map's. Then, for those still unmatched and in map order, among existing accounts not yet taken: those whose name equals the map name and whose institution equals the map's (or either is empty), plus those whose name is one of `previous_names` (`loan_previous_names` for a loan), whatever their institution. Exactly one is the match; more than one is an error naming them, asking for the institution or number hint in the map; none creates a new account. A matched account is updated with the map's values, including its new name, so editing a name in the map and adding the old one to `previous_names` renames the account in place and keeps its ID, entries, notes and group. Without the old name in `previous_names`, a renamed account is a new account. The pass that removes entries and accounts an earlier import wrote compares accounts by ID, so a renamed account's entries are kept. An asset keeps its existing group, which is renamed with the asset only if it still has the asset's old name. The import warns about each account whose name still contains its institution as whole words (a name that is only the institution is allowed). A loan account takes its asset's last 4 digits on every import. Don't replace the map with a freshly drafted one: renamed accounts would be created anew unless their old names are in `previous_names`.
 
 **Account notes.** `notes` sets the account's notes; left out, the account's notes are not changed, so notes written in the app survive a new import. Each `[[account.note]]` becomes a dated note (an annotation) on that account, once: importing again doesn't repeat it. Two identical notes on one account are an error. Changing or removing a note in the map doesn't change or remove a note already imported; edit those in the app. These keep history the spreadsheet doesn't hold, such as earlier names and card numbers, or a card converted into another.
 
@@ -127,7 +131,7 @@ Each snapshot becomes one check-in, dated as the snapshot, with the note "Import
 
 **Older rows are in CAD.** Before the newer layout, the spreadsheet stored USD accounts in CAD with no rate. Those rows import as CAD parts on the account, as the spreadsheet shows them. The account's currency (from the latest row) can still be USD; NeWT values each part in its own currency, so totals are unchanged.
 
-**Importing again changes nothing.** Accounts are found by name and updated, check-ins by date, entries by account and check-in, FX rates by pair and date, and annotations by date and text. An update that changes nothing writes nothing, so a second import adds no rows to the change log.
+**Importing again changes nothing.** Accounts are found as described under "Finding existing accounts" and updated, check-ins by date, entries by account and check-in, FX rates by pair and date, and annotations by date and text. An update that changes nothing writes nothing, so a second import adds no rows to the change log.
 
 **Edits to the map are followed on the next import into the same database.** Before saving accounts, the import deletes any entry on a snapshot's check-in that the new import doesn't produce: for example, the entries of an account that was renamed or merged into another, or the entry for a row a new correction skips. This happens before accounts are saved, so a closing date can move earlier. An account the map no longer names whose entries were all deleted this way is deleted too, with a warning. The report counts both.
 

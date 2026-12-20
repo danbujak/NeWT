@@ -40,6 +40,9 @@ test('lists accounts by type then institution, with totals from the core', async
 	expect(within(mortgage).getByText('50%')).toBeInTheDocument();
 	expect(within(mortgage).getByText('-600,000.00 CAD')).toBeInTheDocument();
 
+	// Grouped by type and institution, the institution is a subheading, not repeated.
+	expect(chequing).not.toHaveTextContent('· Example Bank');
+
 	const empty = screen.getByRole('link', { name: 'Second mortgage' }).closest('tr')!;
 	expect(empty).toHaveTextContent('No entries yet');
 });
@@ -90,3 +93,13 @@ test('shows the error when the database could not be opened', async () => {
 function amountZero() {
 	return { amount: '0', currency: 'CAD', text: '0.00' };
 }
+
+test('grouped by account group, each row shows its institution', async () => {
+	fakeCore({ accounts_overview: overview });
+	render(AccountsList);
+	await screen.findByText('Chequing');
+	await fireEvent.click(screen.getByRole('button', { name: 'Account group' }));
+	await screen.findByRole('columnheader', { name: 'Type' });
+	const chequing = screen.getByRole('link', { name: 'Chequing' }).closest('tr')!;
+	expect(chequing).toHaveTextContent('ending 1234 · Example Bank');
+});

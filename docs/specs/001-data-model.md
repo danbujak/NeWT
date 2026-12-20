@@ -129,7 +129,7 @@ Ties related accounts together so they can show as one item, for example a prope
 | Column | Type | Notes |
 | --- | --- | --- |
 | `id` | TEXT PK | Stable forever; renaming never touches history |
-| `name` | TEXT | For example "Example Bank TFSA" |
+| `name` | TEXT | For example "TFSA". Names leave out the institution, which is its own field; two accounts can share a name (spec 015) |
 | `institution` | TEXT NULL | Free text, for example "Example Bank" |
 | `type_id` | TEXT FK → `account_types` | Category (asset or liability) comes from the type |
 | `tax_treatment_id` | TEXT NULL FK → `tax_treatments` | |

@@ -449,3 +449,20 @@ test('changing the date asks first when a typed amount does not read', async () 
 	await changeDate('2026-12-19');
 	expect(screen.getByText(/Values not yet saved will be cleared/)).toBeInTheDocument();
 });
+
+test('a row shows the last 4 digits when the account has them', async () => {
+	setup();
+	render(UpdateAll);
+	const row = await screen.findByRole('group', { name: 'Chequing' });
+	expect(row).toHaveTextContent('Chequing ending 1234');
+	expect(row).toHaveTextContent('Example Bank');
+});
+
+test('a row without a number shows no ending', async () => {
+	const screenWithout = structuredClone(updateAllScreen);
+	screenWithout.sections[0].accounts[0].number_hint = null;
+	setup({ update_all_screen: screenWithout });
+	render(UpdateAll);
+	const row = await screen.findByRole('group', { name: 'Chequing' });
+	expect(row).not.toHaveTextContent('ending');
+});

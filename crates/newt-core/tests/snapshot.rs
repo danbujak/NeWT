@@ -51,15 +51,25 @@ fn update_chequing(f: &mut Fixture, date: &str, amount: &str) {
     .unwrap();
 }
 
+/// Gives the fixture's chequing account the last 4 digits "1234".
+fn set_hint(f: &mut Fixture) {
+    f.chequing.number_hint = Some("1234".into());
+    let account = f.chequing.clone();
+    f.db.write(|w| w.update_account(&account)).unwrap();
+}
+
 #[test]
 fn the_check_lists_stale_accounts_in_screen_order_with_net_worth_and_change() {
     let mut f = fixture();
+    set_hint(&mut f);
     let c = check(&f, TODAY).unwrap();
     assert!(!c.existing);
     let names: Vec<&str> = c.stale.iter().map(|a| a.name.as_str()).collect();
     assert_eq!(names, ["Chequing", "Brokerage", "12 Main St.", "Visa"]);
     assert_eq!(c.stale[0].last_on.as_deref(), Some("2026-09-30"));
     assert_eq!(c.stale[0].institution.as_deref(), Some("Example Bank"));
+    assert_eq!(c.stale[0].number_hint.as_deref(), Some("1234"));
+    assert_eq!(c.stale[1].number_hint, None);
     assert_eq!(c.stale[3].last_on, None);
     assert_eq!(c.net_worth.as_ref().unwrap().text, "302,300.00");
     assert_eq!(c.last_snapshot.as_deref(), Some("2026-09-30"));

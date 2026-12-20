@@ -97,6 +97,8 @@ pub struct UpdateSection {
 pub struct UpdateRow {
     pub id: String,
     pub name: String,
+    /// Last 4 digits of the account number.
+    pub number_hint: Option<String>,
     pub institution: Option<String>,
     pub tax_treatment: Option<String>,
     pub type_name: String,
@@ -465,6 +467,7 @@ impl Context {
         UpdateRow {
             id: a.account.id.to_string(),
             name: a.account.name.clone(),
+            number_hint: a.account.number_hint.clone(),
             institution: a.account.institution.clone(),
             tax_treatment: a.treatment.clone(),
             type_name: a.account_type.name.clone(),

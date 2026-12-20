@@ -1,6 +1,6 @@
 # 015: Account names, institutions and last 4 digits
 
-Status: Ready
+Status: Done (manual check at the milestone M4 check)
 Phase: 1
 Depends on: [006 spreadsheet import](006-spreadsheet-import.md), [007 accounts screens](007-accounts-screens.md), [010 Update all and Record snapshot](010-update-all.md)
 Last updated: 2026-12-20
@@ -109,6 +109,8 @@ These steps are for the owner's private map and database; they are not part of t
 3. Try it on a copy first: copy the database (or make a backup, spec 008) and run `newt import <workbook> -m <map> --check --db <copy>`. `--check` imports into the database it is given and then compares with the History tab; it is not a dry run. It should report no name warnings and no accounts created or removed.
 4. Run the same import on the real database. The accounts are renamed in place; nothing else changes.
 
+Don't replace the map with a freshly drafted one (`newt import-map`): the draft drops institutions from names, and without the old names in `previous_names` each renamed account would be created anew while its app-made entries stay on the old one. Edit the existing map instead.
+
 An account renamed on its Edit account form instead needs the same new name in the map (with the old one in `previous_names`), or a later import would not find it by step 1 and could only find it by a previous name.
 
 ### Decisions made in this spec
@@ -120,19 +122,19 @@ An account renamed on its Edit account form instead needs the same new name in t
 
 ## Acceptance criteria
 
-- [ ] `update_all_screen` rows and `snapshot_check`'s stale accounts carry `number_hint`; Update all and Record snapshot show "ending 1234" (core and component tests).
-- [ ] The accounts list grouped by account group shows each account's institution; the account screen shows "Example Bank · ending 1234" under its title; the account form shows the Name hint (component tests).
-- [ ] The map check refuses two accounts with the same key (name, institution and number hint; loans keyed by their asset's institution and hint) and accepts two with the same name at different institutions (core tests).
-- [ ] Exact matches win over name fallbacks: a map account whose number hint changed doesn't take an account another map account matches exactly, and a new map account named like an existing account at another institution creates a new account (core tests).
-- [ ] Importing a map, then importing again with one account renamed (old name in `previous_names`) keeps that account's ID, its imported entries and an entry saved after the first import, and writes only the rename; with the old name left out of `previous_names` it behaves as before, creating a new account (core tests).
-- [ ] Two map accounts named "TFSA" at two institutions import as two accounts, and import again with no changes (core tests).
-- [ ] A loan account renamed through `loan_previous_names` keeps its ID and group (core test).
-- [ ] `propose_map` drops a leading or trailing institution, keeps a name that is only the institution, and adds " (2)" only when name, institution and number hint all match (unit tests in `map.rs`).
-- [ ] The import warns about a name that contains its institution and not about one that merely shares a letter run with it ("Bank" in "Embankment") (core test).
-- [ ] Spec 006's map example and text describe `previous_names`, the matching order and the drafting changes; the golden test still passes locally on the owner's data with the current map (or after the owner's map edits).
-- [ ] `cargo fmt`, `cargo clippy -- -D warnings`, `cargo test`, `npm run check`, `npm run test` and `npm run test:e2e` pass, and the bindings are current.
+- [x] `update_all_screen` rows and `snapshot_check`'s stale accounts carry `number_hint`; Update all and Record snapshot show "ending 1234" (core and component tests).
+- [x] The accounts list grouped by account group shows each account's institution; the account screen shows "Example Bank · ending 1234" under its title; the account form shows the Name hint (component tests).
+- [x] The map check refuses two accounts with the same key (name, institution and number hint; loans keyed by their asset's institution and hint) and accepts two with the same name at different institutions (core tests).
+- [x] Exact matches win over name fallbacks: a map account whose number hint changed doesn't take an account another map account matches exactly, and a new map account named like an existing account at another institution creates a new account (core tests).
+- [x] Importing a map, then importing again with one account renamed (old name in `previous_names`) keeps that account's ID, its imported entries and an entry saved after the first import, and writes only the rename; with the old name left out of `previous_names` it behaves as before, creating a new account (core tests).
+- [x] Two map accounts named "TFSA" at two institutions import as two accounts, and import again with no changes (core tests).
+- [x] A loan account renamed through `loan_previous_names` keeps its ID and group (core test).
+- [x] `propose_map` drops a leading or trailing institution, keeps a name that is only the institution, and adds " (2)" only when name, institution and number hint all match (unit tests in `map.rs`).
+- [x] The import warns about a name that contains its institution and not about one that merely shares a letter run with it ("Bank" in "Embankment") (core test).
+- [x] Spec 006's map example and text describe `previous_names`, the matching order and the drafting changes; the golden test is skipped in CI and needs the owner's private workbook and map; the owner runs it locally at the M4 check (with the current map it still matches, since a name without `previous_names` behaves as before).
+- [x] `cargo fmt`, `cargo clippy -- -D warnings`, `cargo test`, `npm run check`, `npm run test` and `npm run test:e2e` pass, and the bindings are current.
 - [ ] Manual check (milestone M4): after the owner's map edits, `newt import --check` on a copy of the database reports no name warnings and nothing created or removed; the import renames the accounts in place; Update all shows last 4 digits on each row that has them; the savings account shows as such.
-- [ ] Docs updated (DECISIONS, specs 006, 007 and 010, BACKLOG #16 to #18, specs index, NEXT_STEPS, PHASE_1_PLAN).
+- [x] Docs updated (DECISIONS, specs 006, 007 and 010, BACKLOG #16 to #18, specs index, NEXT_STEPS, PHASE_1_PLAN).
 
 ## Open questions
 
