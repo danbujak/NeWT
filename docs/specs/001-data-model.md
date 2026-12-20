@@ -374,6 +374,11 @@ The History tab's category totals map to rollups: Asset = sum of `book_value` on
 - `prices`: security, date, price, source.
 - `entry_holdings`: entry, security, quantity, and the price used.
 
+- `allocation_targets`: an effective date and a note, one row per set of targets.
+- `allocation_target_lines`: target set, asset class, target percentage (an exact decimal, like money). The lines of one set add up to 100%.
+
+Targets are versioned by date, not edited in place: changing them adds a new set with a new effective date, so the targets in force on any date are those of the latest set dated on or before it. Past allocation comparisons use the targets in force on their own date. Whether targets can also be set per account or group, and not only for the whole portfolio, is for the phase 2 spec.
+
 An entry's `invested` part then equals the value of its holdings. The core either computes the part from the holdings or checks that they agree, which the phase 2 spec decides. Accounts and entries without holdings keep working as they do now. A holding is in its own currency and is valued through `fx_rates`, the same way parts are.
 
 **Tags (Should).** A `tags` table and an `account_tags` join table. Nothing above changes.
