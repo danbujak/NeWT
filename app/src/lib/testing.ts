@@ -6,12 +6,13 @@ import type {
 	AccountInput,
 	AccountsOverview,
 	Amount,
-	CheckinDraft,
-	CheckinPreview,
-	CheckinScreen,
 	EntryForm,
 	FormChoices,
-	GroupRow
+	GroupRow,
+	RowCheck,
+	SnapshotCheck,
+	UpdateAllScreen,
+	UpdateSummary
 } from './bindings.ts';
 
 export function amount(text: string, currency = 'CAD'): Amount {
@@ -130,7 +131,6 @@ export const detail: AccountDetail = {
 		{
 			id: 'ent-2',
 			date: '2026-12-01',
-			in_checkin: false,
 			parts: [
 				{ kind: 'cash', amount: amount('100.00', 'USD') },
 				{ kind: 'invested', amount: amount('900.00', 'USD') }
@@ -145,7 +145,6 @@ export const detail: AccountDetail = {
 		{
 			id: 'ent-1',
 			date: '2026-09-30',
-			in_checkin: true,
 			parts: [{ kind: 'invested', amount: amount('800.00', 'USD') }],
 			total: amount('800.00', 'USD'),
 			ownership_percent: '100',
@@ -229,64 +228,26 @@ export function fakeCore(
 
 // --- Update all (spec 010) -------------------------------------------------
 
-export const checkinDraft: CheckinDraft = {
-	version: 1,
-	date: '2026-12-20',
-	fx_rate: '',
-	fx_typed: false,
-	fx_source: '',
-	fx_rate_date: '',
-	fx_for: '',
-	rows: [
-		{
-			account_id: 'acc-chequing',
-			status: 'open',
-			ownership: '100',
-			book_value: '',
-			parts: [{ kind: 'cash', currency: 'CAD', amount: '1000', added: false }]
-		},
-		{
-			account_id: 'acc-house',
-			status: 'open',
-			ownership: '50',
-			book_value: '400000',
-			parts: [{ kind: 'other', currency: 'CAD', amount: '600000', added: false }]
-		}
-	]
+export const updateSummary: UpdateSummary = {
+	net_worth: amount('301,000.00'),
+	missing_rates: [],
+	last_snapshot: '2026-09-30',
+	change: amount('+600.00'),
+	updated: 0,
+	total: 2,
+	snapshot_on_date: false
 };
 
-export function checkinPreview(over: Partial<CheckinPreview> = {}): CheckinPreview {
-	return {
-		rows: [
-			{ status: 'open', parts: [{ changed: false, difference: null }] },
-			{ status: 'open', parts: [{ changed: false, difference: null }] }
-		],
-		errors: [],
-		confirmed: 0,
-		skipped: 0,
-		left: 2,
-		net_worth: amount('301,000.00'),
-		change: amount('+600.00'),
-		last_checkin: '2026-09-30',
-		missing_rates: [],
-		fx_tag: null,
-		rate_needed: false,
-		rate_needs_fetch: false,
-		ready: false,
-		to_do: '2 to confirm or skip',
-		...over
-	};
-}
-
-export const checkinScreen: CheckinScreen = {
-	display_currency: 'CAD',
+export const updateAllScreen: UpdateAllScreen = {
+	date: '2026-12-20',
 	today: '2026-12-20',
+	display_currency: 'CAD',
+	summary: updateSummary,
 	sections: [
 		{
 			type_name: 'Cash',
 			accounts: [
 				{
-					row: 0,
 					id: 'acc-chequing',
 					name: 'Chequing',
 					institution: 'Example Bank',
@@ -296,8 +257,15 @@ export const checkinScreen: CheckinScreen = {
 					currency: 'CAD',
 					last_balance: amount('1,000.00'),
 					last_on: '2026-09-30',
+					stale: true,
 					show_ownership: false,
-					show_book_value: false
+					show_book_value: false,
+					start: {
+						account_id: 'acc-chequing',
+						ownership: '100',
+						book_value: '',
+						parts: [{ kind: 'cash', currency: 'CAD', amount: '1000', added: false }]
+					}
 				}
 			]
 		},
@@ -305,7 +273,6 @@ export const checkinScreen: CheckinScreen = {
 			type_name: 'Property',
 			accounts: [
 				{
-					row: 1,
 					id: 'acc-house',
 					name: '12 Main St.',
 					institution: null,
@@ -315,12 +282,34 @@ export const checkinScreen: CheckinScreen = {
 					currency: 'CAD',
 					last_balance: amount('600,000.00'),
 					last_on: '2026-09-30',
+					stale: true,
 					show_ownership: true,
-					show_book_value: true
+					show_book_value: true,
+					start: {
+						account_id: 'acc-house',
+						ownership: '50',
+						book_value: '400000',
+						parts: [{ kind: 'other', currency: 'CAD', amount: '600000', added: false }]
+					}
 				}
 			]
 		}
-	],
-	draft: checkinDraft,
-	preview: checkinPreview()
+	]
 };
+
+export function rowCheck(over: Partial<RowCheck> = {}): RowCheck {
+	return { parts: [{ changed: false, difference: null }], errors: [], changed: false, ...over };
+}
+
+export function snapshotCheck(over: Partial<SnapshotCheck> = {}): SnapshotCheck {
+	return {
+		date: '2026-12-20',
+		existing: false,
+		stale: [],
+		net_worth: amount('301,000.00'),
+		missing_rates: [],
+		last_snapshot: '2026-09-30',
+		change: amount('+600.00'),
+		...over
+	};
+}

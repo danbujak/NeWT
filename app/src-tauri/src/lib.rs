@@ -9,9 +9,9 @@ use std::sync::Mutex;
 use newt_core::Db;
 use newt_core::fx::BankOfCanada;
 use newt_core::screens::{
-    self, AccountDetail, AccountInput, AccountsOverview, CheckinDraft, CheckinScreen, CheckinState,
-    EntryForm, EntryInput, FormChoices, GroupInput, GroupRow, Grouping, SavedCheckin, ScreenError,
-    ScreenResult,
+    self, AccountDetail, AccountInput, AccountsOverview, EntryForm, EntryInput, FormChoices,
+    GroupInput, GroupRow, Grouping, RateBox, RateView, RowCheck, RowInput, RowSaved, RowUndo,
+    RowUndone, ScreenError, ScreenResult, SnapshotCheck, SnapshotRecorded, UpdateAllScreen,
 };
 use specta_typescript::Typescript;
 use tauri::{Manager, State};
@@ -152,60 +152,105 @@ fn delete_group(db: State<'_, Database>, id: String) -> Result<(), ScreenError> 
     db.with(|db| screens::delete_group(db, &id))
 }
 
-/// Update all as it opens: the stored draft, or a fresh one dated today.
+/// Update all for `date`: every open account with its latest balance.
 #[tauri::command]
-fn checkin_screen(
+fn update_all_screen(
     db: State<'_, Database>,
+    date: String,
     display_currency: String,
-) -> Result<CheckinScreen, ScreenError> {
-    db.with(|db| screens::checkin_screen(db, screens::today(), &display_currency))
+) -> Result<UpdateAllScreen, ScreenError> {
+    db.with(|db| screens::update_all_screen(db, &date, screens::today(), &display_currency))
 }
 
-/// Saves the Update all draft and returns it with its preview.
+/// Reads a typed row: differences, errors and whether it changed.
 #[tauri::command]
-fn update_checkin_draft(
+fn check_update_row(
     db: State<'_, Database>,
-    draft: CheckinDraft,
+    date: String,
+    row: RowInput,
+    rate: RateBox,
     display_currency: String,
-) -> Result<CheckinState, ScreenError> {
-    db.with(|db| screens::update_checkin_draft(db, draft, screens::today(), &display_currency))
+) -> Result<RowCheck, ScreenError> {
+    db.with(|db| {
+        screens::check_update_row(db, &date, &row, &rate, screens::today(), &display_currency)
+    })
 }
 
-/// Fetches the USD to CAD rate for the draft's date from the Bank of Canada,
-/// then stores it and puts it in the draft. The request runs on a background
+/// Saves one row as an entry dated `date`.
+#[tauri::command]
+fn save_update_row(
+    db: State<'_, Database>,
+    date: String,
+    row: RowInput,
+    rate: RateBox,
+    display_currency: String,
+) -> Result<RowSaved, ScreenError> {
+    db.with(|db| {
+        screens::save_update_row(db, &date, &row, &rate, screens::today(), &display_currency)
+    })
+}
+
+/// Puts back a row saved in this visit.
+#[tauri::command]
+fn undo_update_row(
+    db: State<'_, Database>,
+    date: String,
+    undo: RowUndo,
+    display_currency: String,
+) -> Result<RowUndone, ScreenError> {
+    db.with(|db| screens::undo_update_row(db, &date, &undo, screens::today(), &display_currency))
+}
+
+/// The rate box for `date`, with its tag.
+#[tauri::command]
+fn rate_view(date: String, rate: RateBox) -> Result<RateView, ScreenError> {
+    screens::rate_view(&date, &rate)
+}
+
+/// Fetches the USD to CAD rate for `date` from the Bank of Canada, then
+/// stores it and returns the rate box. The request runs on a background
 /// thread without holding the database, so the window and other commands
 /// keep working while it waits (spec 010).
 #[tauri::command]
-async fn fetch_checkin_rate(
+async fn fetch_update_rate(
     db: State<'_, Database>,
-    draft: CheckinDraft,
-    display_currency: String,
-) -> Result<CheckinState, ScreenError> {
-    let date = draft.date.clone();
+    date: String,
+    rate: RateBox,
+) -> Result<RateView, ScreenError> {
+    let asked = date.clone();
     let fetched = tauri::async_runtime::spawn_blocking(move || {
-        screens::fetch_checkin_rate(&BankOfCanada::new(), &date)
+        screens::fetch_update_rate(&BankOfCanada::new(), &asked)
     })
     .await
     .map_err(|e| ScreenError::general(format!("the rate fetch stopped: {e}")))??;
-    db.with(|db| {
-        screens::apply_checkin_rate(db, draft, &fetched, screens::today(), &display_currency)
-    })
+    db.with(|db| screens::apply_update_rate(db, &date, &rate, &fetched))
 }
 
-/// Saves the check-in and deletes the draft.
+/// What recording a snapshot on `date` would do.
 #[tauri::command]
-fn save_checkin(
+fn snapshot_check(
     db: State<'_, Database>,
-    draft: CheckinDraft,
+    date: String,
     display_currency: String,
-) -> Result<SavedCheckin, ScreenError> {
-    db.with(|db| screens::save_checkin(db, draft, screens::today(), &display_currency))
+) -> Result<SnapshotCheck, ScreenError> {
+    db.with(|db| screens::snapshot_check(db, &date, screens::today(), &display_currency))
 }
 
-/// Deletes the Update all draft (Start over).
+/// Records a snapshot on `date`.
 #[tauri::command]
-fn discard_checkin_draft(db: State<'_, Database>) -> Result<(), ScreenError> {
-    db.with(screens::discard_checkin_draft)
+fn record_snapshot(
+    db: State<'_, Database>,
+    date: String,
+    rate: RateBox,
+    display_currency: String,
+) -> Result<SnapshotRecorded, ScreenError> {
+    db.with(|db| screens::record_snapshot(db, &date, &rate, screens::today(), &display_currency))
+}
+
+/// Deletes a snapshot just recorded.
+#[tauri::command]
+fn undo_snapshot(db: State<'_, Database>, checkin_id: String) -> Result<(), ScreenError> {
+    db.with(|db| screens::undo_snapshot(db, &checkin_id))
 }
 
 /// The list of commands the UI can call. Adding a command means adding it here.
@@ -232,11 +277,15 @@ fn specta_builder() -> Builder<tauri::Wry> {
             groups_list,
             save_group,
             delete_group,
-            checkin_screen,
-            update_checkin_draft,
-            fetch_checkin_rate,
-            save_checkin,
-            discard_checkin_draft,
+            update_all_screen,
+            check_update_row,
+            save_update_row,
+            undo_update_row,
+            rate_view,
+            fetch_update_rate,
+            snapshot_check,
+            record_snapshot,
+            undo_snapshot,
         ])
 }
 
@@ -254,6 +303,27 @@ pub fn export_bindings(path: &Path) -> Result<(), specta_typescript::Error> {
     specta_builder().export(Typescript::default(), path)
 }
 
+/// Writes the TypeScript bindings to `path` only when they differ from what
+/// is there, and says whether it wrote. A debug launch calls this, so the dev
+/// server doesn't see the file change (and reload the page) on every start.
+pub fn write_bindings_if_changed(path: &Path) -> Result<bool, String> {
+    let name = path
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let fresh = std::env::temp_dir().join(format!("newt-bindings-{}-{name}", std::process::id()));
+    export_bindings(&fresh).map_err(|e| e.to_string())?;
+    let generated = std::fs::read_to_string(&fresh).map_err(|e| e.to_string());
+    let _ = std::fs::remove_file(&fresh);
+    let generated = generated?;
+    let on_disk = std::fs::read_to_string(path).unwrap_or_default();
+    if on_disk == generated {
+        return Ok(false);
+    }
+    std::fs::write(path, generated).map_err(|e| e.to_string())?;
+    Ok(true)
+}
+
 /// Starts the desktop app.
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -261,7 +331,7 @@ pub fn run() {
 
     // While developing, keep the bindings in step with the commands.
     #[cfg(debug_assertions)]
-    if let Err(error) = export_bindings(&bindings_path()) {
+    if let Err(error) = write_bindings_if_changed(&bindings_path()) {
         eprintln!("Could not write TypeScript bindings: {error}");
     }
 
@@ -330,6 +400,26 @@ mod tests {
             "app/src/lib/bindings.ts is out of date. Regenerate it with:\n  \
              cargo test -p newt-app -- --ignored write_bindings"
         );
+    }
+
+    #[test]
+    fn bindings_are_rewritten_only_when_they_changed() {
+        let dir = std::env::temp_dir().join(format!("newt-bindings-test-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        let path = dir.join("bindings.ts");
+        assert!(write_bindings_if_changed(&path).expect("first write"));
+        let first = std::fs::metadata(&path)
+            .and_then(|m| m.modified())
+            .expect("modified time");
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        assert!(!write_bindings_if_changed(&path).expect("second write"));
+        let second = std::fs::metadata(&path)
+            .and_then(|m| m.modified())
+            .expect("modified time");
+        assert_eq!(first, second);
+        std::fs::write(&path, "stale").expect("make it stale");
+        assert!(write_bindings_if_changed(&path).expect("third write"));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// Regenerates `bindings.ts`. Ignored by default; run it on purpose.

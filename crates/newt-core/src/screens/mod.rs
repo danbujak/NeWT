@@ -14,14 +14,16 @@
 //! feature, so `tauri-specta` can generate their TypeScript types.
 
 mod accounts;
-mod checkin;
 mod entries;
 mod groups;
+mod snapshot;
+mod update_all;
 
 pub use accounts::*;
-pub use checkin::*;
 pub use entries::*;
 pub use groups::*;
+pub use snapshot::*;
+pub use update_all::*;
 
 use std::str::FromStr;
 

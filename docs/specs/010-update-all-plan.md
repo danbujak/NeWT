@@ -1,6 +1,6 @@
 # 010 build plan: separate balance updates from snapshots
 
-How to implement the reworked [spec 010](010-update-all.md). The spec is the source of truth for behaviour; this plan says where each piece goes, in the order to build it. One branch, one PR against `main`, squash merged. Paste a short version of this plan into the PR description and link this file.
+Built as described, with two small differences: `check_update_row` also takes `today`, and an empty screen date means today. How to implement the reworked [spec 010](010-update-all.md). The spec is the source of truth for behaviour; this plan says where each piece goes, in the order to build it. One branch, one PR against `main`, squash merged. Paste a short version of this plan into the PR description and link this file.
 
 Before starting, read [AGENTS.md](../../AGENTS.md), spec 010, and the code it replaces: `crates/newt-core/src/screens/checkin.rs`, `crates/newt-core/tests/checkin.rs`, `app/src/lib/UpdateAll.svelte` and its tests. Much of that code is reused (the row reading, differences, rate handling, sections), so move and adapt it rather than writing it fresh.
 

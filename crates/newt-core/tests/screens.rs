@@ -362,7 +362,6 @@ fn account_detail_lists_entries_newest_first() {
     let dates: Vec<_> = detail.entries.iter().map(|e| e.date.as_str()).collect();
     assert_eq!(dates, ["2026-07-01", "2026-02-01"]);
     let latest = &detail.entries[0];
-    assert!(!latest.in_checkin);
     assert_eq!(latest.parts.len(), 2);
     // 100 USD + 150 CAD / 1.50 = 200 USD in the account's currency.
     assert_eq!(text(&latest.total), Some("200.00"));
@@ -393,7 +392,7 @@ fn account_detail_lists_entries_newest_first() {
 }
 
 #[test]
-fn entries_from_a_checkin_are_marked() {
+fn editing_an_entry_from_the_form_keeps_its_checkin() {
     let mut app = App::new();
     let bank = app.account("Chequing", "Cash", "Example Bank", "CAD");
     let account = app.db.account(bank.parse().unwrap()).unwrap();
@@ -413,9 +412,6 @@ fn entries_from_a_checkin_are_marked() {
             w.save_entry(&entry)
         })
         .unwrap();
-    let detail = account_detail(&app.db, &bank, "CAD", d(TODAY)).unwrap();
-    assert!(detail.entries[0].in_checkin);
-
     // Editing it from the entry form keeps its check-in.
     let mut form = entry_form(&app.db, &bank, Some(&entry.id.to_string()), d(TODAY))
         .unwrap()

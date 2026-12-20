@@ -451,8 +451,6 @@ pub struct AccountDetail {
 pub struct EntryRow {
     pub id: String,
     pub date: String,
-    /// False for an entry added on its own, outside update all.
-    pub in_checkin: bool,
     pub parts: Vec<PartRow>,
     /// All parts in the account's currency at the entry's date, before
     /// ownership. `None` when an FX rate is missing.
@@ -519,7 +517,6 @@ pub fn account_detail(
             EntryRow {
                 id: e.id.to_string(),
                 date: e.date.to_string(),
-                in_checkin: e.checkin_id.is_some(),
                 parts: e
                     .parts
                     .iter()

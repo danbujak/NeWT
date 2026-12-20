@@ -665,8 +665,7 @@ impl Writer<'_> {
         Ok(())
     }
 
-    /// Removes a device-only value, for example the `checkin_draft` once the
-    /// check-in is saved. Not logged.
+    /// Removes a device-only value. Not logged.
     pub fn delete_local_setting(&mut self, key: &str) -> Result<()> {
         required_name("key", key)?;
         if key == "device_id" {

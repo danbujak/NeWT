@@ -47,6 +47,28 @@ pub struct EntryForm {
     pub account_currency: String,
 }
 
+/// An entry as the entry form's fields, for editing it or putting it back
+/// as it was.
+pub fn entry_input(e: &Entry) -> EntryInput {
+    EntryInput {
+        id: e.id.to_string(),
+        account_id: e.account_id.to_string(),
+        date: e.date.to_string(),
+        ownership: percent_text(e.ownership.value()),
+        book_value: e.book_value.map(|b| b.to_string()).unwrap_or_default(),
+        notes: e.notes.clone().unwrap_or_default(),
+        parts: e
+            .parts
+            .iter()
+            .map(|p| PartInput {
+                kind: p.kind.to_string(),
+                currency: p.value.currency.to_string(),
+                amount: p.value.amount.to_string(),
+            })
+            .collect(),
+    }
+}
+
 /// The entry form for account `account_id`: filled with entry `entry_id`, or
 /// for a new entry dated `today`, with the kinds and currencies of the
 /// account's latest entry and empty amounts (so an old balance can't be
@@ -67,23 +89,7 @@ pub fn entry_form(
                     "that entry belongs to another account",
                 ));
             }
-            EntryInput {
-                id: e.id.to_string(),
-                account_id: account.id.to_string(),
-                date: e.date.to_string(),
-                ownership: percent_text(e.ownership.value()),
-                book_value: e.book_value.map(|b| b.to_string()).unwrap_or_default(),
-                notes: e.notes.unwrap_or_default(),
-                parts: e
-                    .parts
-                    .iter()
-                    .map(|p| PartInput {
-                        kind: p.kind.to_string(),
-                        currency: p.value.currency.to_string(),
-                        amount: p.value.amount.to_string(),
-                    })
-                    .collect(),
-            }
+            entry_input(&e)
         }
         None => {
             let latest = db
