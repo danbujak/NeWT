@@ -140,6 +140,9 @@ pub fn import_workbook(
         account.currency = Currency::new(&mapped.currency)?;
         account.institution = mapped.institution.clone();
         account.number_hint = mapped.number_hint.clone();
+        if mapped.notes.is_some() {
+            account.notes = mapped.notes.clone();
+        }
         account.tax_treatment_id = match &mapped.tax_treatment {
             Some(name) => Some(*treatments.get(name).ok_or_else(|| {
                 Error::Import(format!(
@@ -459,6 +462,27 @@ pub fn import_workbook(
         }
         w.create_annotation(&Annotation::new(date, None, text.clone()))?;
         report.annotations_created += 1;
+    }
+
+    // Dated notes from the map become notes on their accounts.
+    let notes = w.annotations()?;
+    for (i, mapped) in map.accounts.iter().enumerate() {
+        let account_id = targets[target_of[i]].account.id;
+        for note in &mapped.dated_notes {
+            let date: NaiveDate =
+                note.date.trim().parse().map_err(|_| {
+                    Error::Import(format!("a note on \"{}\": bad date", mapped.name))
+                })?;
+            let text = note.text.trim();
+            if notes
+                .iter()
+                .any(|n| n.date == date && n.account_id == Some(account_id) && n.text == text)
+            {
+                continue;
+            }
+            w.create_annotation(&Annotation::new(date, Some(account_id), text))?;
+            report.annotations_created += 1;
+        }
     }
 
     report.changes_written = w.changes()?.len() - changes_before;
