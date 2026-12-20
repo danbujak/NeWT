@@ -111,13 +111,13 @@ flowchart LR
 
 ## Where files live
 
-Tauri's path API picks the app-data folder for each platform, so the code never hard-codes a path:
+Tauri's path API picks the app-data folder for each platform, so the code never hard-codes a path. The folder is named after the app's bundle identifier, `io.github.danbujak.newt`:
 
 | Platform | Data folder (typical) |
 | --- | --- |
-| macOS | `~/Library/Application Support/NeWT` |
-| Windows | `%APPDATA%\NeWT` |
-| Ubuntu (later) | `~/.local/share/NeWT` |
+| macOS | `~/Library/Application Support/io.github.danbujak.newt` |
+| Windows | `%APPDATA%\io.github.danbujak.newt` |
+| Ubuntu (later) | `~/.local/share/io.github.danbujak.newt` |
 
 ## Components
 
@@ -158,12 +158,13 @@ NeWT/
 │   │   └── tests/          Integration tests, incl. the spreadsheet golden test
 │   └── newt-cli/           Small dev tool: `newt import`, `newt networth --as-of`
 ├── app/
-│   ├── src/                SvelteKit UI (routes, components, charts)
+│   ├── src/                SvelteKit UI (routes, components, charts); src/lib/bindings.ts is generated
+│   ├── tests/              Playwright flow tests, with faked Tauri commands
 │   ├── src-tauri/          Tauri shell (Rust)
 │   └── package.json
 ├── AGENTS.md               How to work in this repository (CLAUDE.md points here)
 ├── docs/                   These documents; specs/ holds work specs
-└── .github/workflows/      CI: cargo fmt, clippy, test; svelte-check
+└── .github/workflows/      CI on macOS and Windows: fmt, clippy, tests, svelte-check, Vitest, Playwright, app build
 ```
 
 The database, the spreadsheet and any statements stay outside the repository. `.gitignore` already blocks them.

@@ -1,0 +1,19 @@
+[package]
+name = "newt-cli"
+description = "NeWT's command-line tool"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "newt"
+path = "src/main.rs"
+
+[dependencies]
+newt-core.workspace = true
+clap.workspace = true
+
+[dev-dependencies]
+assert_cmd.workspace = true

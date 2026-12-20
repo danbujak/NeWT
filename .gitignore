@@ -44,3 +44,11 @@ dist/
 .DS_Store
 .idea/
 .vscode/
+
+# UI build output and test reports
+/app/build/
+/app/.svelte-kit/
+/app/test-results/
+/app/playwright-report/
+/app/src-tauri/target/
+/app/src-tauri/gen/schemas/
