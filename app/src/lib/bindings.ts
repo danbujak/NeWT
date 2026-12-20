@@ -36,6 +36,13 @@ export const commands = {
 	saveGroup: (input: GroupInput, options?: InvokeOptions) => __TAURI_INVOKE<string>("save_group", { input }, options),
 	/** Deletes a group no account is in. */
 	deleteGroup: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("delete_group", { id }, options),
+	listsScreen: (options?: InvokeOptions) => __TAURI_INVOKE<ListsScreen>("lists_screen", undefined, options),
+	saveAccountType: (input: TypeInput, options?: InvokeOptions) => __TAURI_INVOKE<string>("save_account_type", { input }, options),
+	deleteAccountType: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("delete_account_type", { id }, options),
+	moveAccountType: (id: string, direction: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("move_account_type", { id, direction }, options),
+	saveTaxTreatment: (input: TaxTreatmentInput, options?: InvokeOptions) => __TAURI_INVOKE<string>("save_tax_treatment", { input }, options),
+	deleteTaxTreatment: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("delete_tax_treatment", { id }, options),
+	moveTaxTreatment: (id: string, direction: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("move_tax_treatment", { id, direction }, options),
 	/** Update all for `date`: every open account with its latest balance. */
 	updateAllScreen: (date: string, displayCurrency: string, options?: InvokeOptions) => __TAURI_INVOKE<UpdateAllScreen>("update_all_screen", { date, displayCurrency }, options),
 	/** Reads a typed row: differences, errors and whether it changed. */
@@ -438,6 +445,21 @@ export type GrowthFigures = {
 	unavailable: boolean,
 };
 
+/**  One choice in a select: the stored text and what the user reads. */
+export type ListChoice = {
+	value: string,
+	label: string,
+};
+
+/**  Both lists, with the choices their forms need. */
+export type ListsScreen = {
+	types: TypeRow[],
+	tax_treatments: TaxTreatmentRow[],
+	categories: ListChoice[],
+	part_kinds: ListChoice[],
+	tax_classes: ListChoice[],
+};
+
 export type NetWorthChart = {
 	/**  Types shown, in list order. */
 	types: ChartType[],
@@ -630,6 +652,24 @@ export type SuggestedPaths = {
 	json: string,
 };
 
+/**  The tax treatment form's fields, as typed. */
+export type TaxTreatmentInput = {
+	/**  Empty for a new tax treatment. */
+	id: string,
+	name: string,
+	tax_class: string,
+};
+
+/**  One tax treatment on the Lists screen. */
+export type TaxTreatmentRow = {
+	id: string,
+	name: string,
+	tax_class: string,
+	account_count: number,
+	first: boolean,
+	last: boolean,
+};
+
 export type Trend = {
 	/**  A type name, "Total debt" or "Change at each snapshot". */
 	title: string,
@@ -662,6 +702,27 @@ export type TypeChoice = {
 	name: string,
 	/**  `asset` or `liability`: only liabilities have a credit limit. */
 	category: string,
+};
+
+/**  The type form's fields, as typed. */
+export type TypeInput = {
+	/**  Empty for a new type. */
+	id: string,
+	name: string,
+	category: string,
+	default_part_kind: string,
+};
+
+/**  One account type on the Lists screen. */
+export type TypeRow = {
+	id: string,
+	name: string,
+	category: string,
+	default_part_kind: string,
+	/**  Live accounts (open or closed) with this type. */
+	account_count: number,
+	first: boolean,
+	last: boolean,
 };
 
 /**  Everything Update all shows for a date. */

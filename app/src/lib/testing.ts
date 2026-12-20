@@ -11,6 +11,7 @@ import type {
 	EntryForm,
 	FormChoices,
 	GroupRow,
+	ListsScreen,
 	RestorePreview,
 	RowCheck,
 	SettingsScreen,
@@ -213,6 +214,70 @@ export const groups: GroupRow[] = [
 		account_count: 2
 	}
 ];
+
+export const listsScreen: ListsScreen = {
+	types: [
+		{
+			id: 'ty-cash',
+			name: 'Cash',
+			category: 'asset',
+			default_part_kind: 'cash',
+			account_count: 2,
+			first: true,
+			last: false
+		},
+		{
+			id: 'ty-inv',
+			name: 'Investment',
+			category: 'asset',
+			default_part_kind: 'invested',
+			account_count: 1,
+			first: false,
+			last: false
+		},
+		{
+			id: 'ty-mtg',
+			name: 'Mortgage',
+			category: 'liability',
+			default_part_kind: 'other',
+			account_count: 0,
+			first: false,
+			last: true
+		}
+	],
+	tax_treatments: [
+		{
+			id: 'tx-tfsa',
+			name: 'TFSA',
+			tax_class: 'tax_free',
+			account_count: 1,
+			first: true,
+			last: false
+		},
+		{
+			id: 'tx-unr',
+			name: 'Unregistered',
+			tax_class: 'taxable',
+			account_count: 0,
+			first: false,
+			last: true
+		}
+	],
+	categories: [
+		{ value: 'asset', label: 'Asset' },
+		{ value: 'liability', label: 'Liability' }
+	],
+	part_kinds: [
+		{ value: 'cash', label: 'Cash' },
+		{ value: 'invested', label: 'Invested' },
+		{ value: 'other', label: 'Other' }
+	],
+	tax_classes: [
+		{ value: 'tax_free', label: 'Tax free' },
+		{ value: 'tax_deferred', label: 'Tax deferred' },
+		{ value: 'taxable', label: 'Taxable' }
+	]
+};
 
 export type Call = { cmd: string; args: Record<string, unknown> };
 

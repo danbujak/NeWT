@@ -10,9 +10,10 @@ use newt_core::Db;
 use newt_core::fx::BankOfCanada;
 use newt_core::screens::{
     self, AccountChart, AccountDetail, AccountInput, AccountsOverview, DashboardScreen, EntryForm,
-    EntryInput, FormChoices, GroupInput, GroupRow, Grouping, RateBox, RateView, RestorePreview,
-    RowCheck, RowInput, RowSaved, RowUndo, RowUndone, ScreenError, ScreenResult, SettingsScreen,
-    SnapshotCheck, SnapshotRecorded, SuggestedPaths, UpdateAllScreen,
+    EntryInput, FormChoices, GroupInput, GroupRow, Grouping, ListsScreen, RateBox, RateView,
+    RestorePreview, RowCheck, RowInput, RowSaved, RowUndo, RowUndone, ScreenError, ScreenResult,
+    SettingsScreen, SnapshotCheck, SnapshotRecorded, SuggestedPaths, TaxTreatmentInput, TypeInput,
+    UpdateAllScreen,
 };
 use specta_typescript::Typescript;
 use tauri::{Manager, State};
@@ -226,6 +227,53 @@ fn save_group(db: State<'_, Database>, input: GroupInput) -> Result<String, Scre
 #[tauri::command]
 fn delete_group(db: State<'_, Database>, id: String) -> Result<(), ScreenError> {
     db.with(|db| screens::delete_group(db, &id))
+}
+
+// Account type and tax treatment lists (spec 013).
+#[tauri::command]
+fn lists_screen(db: State<'_, Database>) -> Result<ListsScreen, ScreenError> {
+    db.with(|db| screens::lists_screen(db))
+}
+
+#[tauri::command]
+fn save_account_type(db: State<'_, Database>, input: TypeInput) -> Result<String, ScreenError> {
+    db.with(|db| screens::save_account_type(db, &input))
+}
+
+#[tauri::command]
+fn delete_account_type(db: State<'_, Database>, id: String) -> Result<(), ScreenError> {
+    db.with(|db| screens::delete_account_type(db, &id))
+}
+
+#[tauri::command]
+fn move_account_type(
+    db: State<'_, Database>,
+    id: String,
+    direction: String,
+) -> Result<(), ScreenError> {
+    db.with(|db| screens::move_account_type(db, &id, &direction))
+}
+
+#[tauri::command]
+fn save_tax_treatment(
+    db: State<'_, Database>,
+    input: TaxTreatmentInput,
+) -> Result<String, ScreenError> {
+    db.with(|db| screens::save_tax_treatment(db, &input))
+}
+
+#[tauri::command]
+fn delete_tax_treatment(db: State<'_, Database>, id: String) -> Result<(), ScreenError> {
+    db.with(|db| screens::delete_tax_treatment(db, &id))
+}
+
+#[tauri::command]
+fn move_tax_treatment(
+    db: State<'_, Database>,
+    id: String,
+    direction: String,
+) -> Result<(), ScreenError> {
+    db.with(|db| screens::move_tax_treatment(db, &id, &direction))
 }
 
 /// Update all for `date`: every open account with its latest balance.
@@ -442,6 +490,13 @@ fn specta_builder() -> Builder<tauri::Wry> {
             groups_list,
             save_group,
             delete_group,
+            lists_screen,
+            save_account_type,
+            delete_account_type,
+            move_account_type,
+            save_tax_treatment,
+            delete_tax_treatment,
+            move_tax_treatment,
             update_all_screen,
             check_update_row,
             save_update_row,
