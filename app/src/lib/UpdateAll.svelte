@@ -211,7 +211,7 @@
 	}
 
 	/** After a snapshot is recorded or undone: new totals and staleness, typed values kept. */
-	async function refreshSummary() {
+	async function refreshSummary(ids: string[] = []) {
 		if (!screen) return;
 		try {
 			const answer = await commands.updateAllScreen(screen.date, DISPLAY_CURRENCY);
@@ -219,8 +219,19 @@
 			for (const section of answer.sections)
 				for (const a of section.accounts) fresh.set(a.id, a);
 			for (const section of screen.sections)
-				for (const a of section.accounts) {
+				for (let i = 0; i < section.accounts.length; i++) {
+					const a = section.accounts[i];
 					const f = fresh.get(a.id);
+					if (f && ids.includes(a.id)) {
+						// Marked unchanged (or its undo): take the core's row whole and
+						// drop anything typed, since marking never touches typed rows.
+						section.accounts[i] = f;
+						rows[a.id] = clone(f.start);
+						delete dirty[a.id];
+						delete checks[a.id];
+						delete rowError[a.id];
+						continue;
+					}
 					a.stale = f?.stale ?? a.stale;
 					a.offer_unchanged = f?.offer_unchanged ?? a.offer_unchanged;
 				}
@@ -277,14 +288,19 @@
 		}
 	}
 
-	/** True when a row holds values that aren't saved. */
-	const unsaved = $derived(
-		Object.keys(dirty).some((id) => {
+	/** Rows that hold values that aren't saved: typed in and not yet answered, changed, or not readable. */
+	const unsavedIds = $derived(
+		Object.keys(dirty).filter((id) => {
 			const c = checks[id];
-			// Typed in and not yet answered, changed, or not readable.
 			return !saved[id] && (!c || c.changed || c.errors.length > 0);
 		})
 	);
+	const unsaved = $derived(unsavedIds.length > 0);
+
+	/** Mark the rest unchanged (or its undo) changed these rows on the panel's date. */
+	function marked(date: string, ids: string[]) {
+		if (screen && date === screen.date) refreshSummary(ids);
+	}
 
 	function dateChanged() {
 		if (!screen || dateInput === screen.date) return;
@@ -592,7 +608,13 @@
 				<span>No rate for {screen.summary.missing_rates.join(', ')}.</span>
 			{/if}
 		</div>
-		<RecordSnapshot date={screen.date} {rate} onchange={refreshSummary} />
+		<RecordSnapshot
+			date={screen.date}
+			{rate}
+			skip={unsavedIds}
+			onmarked={marked}
+			onchange={() => refreshSummary()}
+		/>
 	</div>
 {:else}
 	<p class="muted">Loading…</p>

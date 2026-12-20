@@ -12,9 +12,17 @@ const stale = [
 		name: 'Chequing',
 		number_hint: '1234',
 		institution: 'Example Bank',
-		last_on: '2026-09-30'
+		last_on: '2026-09-30',
+		has_balance: true
 	},
-	{ id: 'acc-2', name: 'Visa', number_hint: null, institution: null, last_on: null }
+	{
+		id: 'acc-2',
+		name: 'Visa',
+		number_hint: null,
+		institution: null,
+		last_on: null,
+		has_balance: false
+	}
 ];
 
 async function open() {
@@ -28,7 +36,7 @@ test('lists accounts not updated since the last snapshot and offers Record anywa
 	const panel = await open();
 	expect(calls[0]).toEqual({
 		cmd: 'snapshot_check',
-		args: { date: '2026-12-20', displayCurrency: 'CAD' }
+		args: { date: '2026-12-20', skip: [], displayCurrency: 'CAD' }
 	});
 	await vi.waitFor(() =>
 		expect(panel).toHaveTextContent('Not updated since the last snapshot (2026-09-30)')
@@ -102,4 +110,73 @@ test('an error from the core shows in the panel', async () => {
 	const panel = await open();
 	await fireEvent.click(await within(panel).findByRole('button', { name: 'Record snapshot' }));
 	expect(await within(panel).findByRole('alert')).toHaveTextContent('no USD to CAD rate');
+});
+
+test('Mark N unchanged shows only when the count is above 0', async () => {
+	fakeCore({ snapshot_check: snapshotCheck({ stale, unchanged_count: 1 }) });
+	render(RecordSnapshot, { date: '2026-12-20' });
+	const panel = await open();
+	expect(await within(panel).findByRole('button', { name: 'Mark 1 unchanged' })).toBeInTheDocument();
+	expect(panel).toHaveTextContent("Saves each one's last balance again, dated 2026-12-20");
+});
+
+test('no Mark button when nothing can be marked', async () => {
+	fakeCore({ snapshot_check: snapshotCheck({ stale: [stale[1]], unchanged_count: 0 }) });
+	render(RecordSnapshot, { date: '2026-12-20' });
+	const panel = await open();
+	await within(panel).findByRole('button', { name: 'Record anyway' });
+	expect(within(panel).queryByRole('button', { name: /Mark/ })).toBeNull();
+});
+
+test('marking sends the date and skip, shows the refreshed list and Undo, and Undo reverses it', async () => {
+	const onchange = vi.fn();
+	const onmarked = vi.fn();
+	const after = snapshotCheck({ stale: [stale[1]], unchanged_count: 0 });
+	const calls = fakeCore({
+		snapshot_check: snapshotCheck({ stale, unchanged_count: 1 }),
+		mark_unchanged: { entry_ids: ['ent-1'], account_ids: ['acc-1'], check: after },
+		undo_mark_unchanged: snapshotCheck({ stale, unchanged_count: 1 })
+	});
+	render(RecordSnapshot, { date: '2026-12-20', skip: ['acc-9'], onchange, onmarked });
+	const panel = await open();
+	await fireEvent.click(await within(panel).findByRole('button', { name: 'Mark 1 unchanged' }));
+
+	await vi.waitFor(() => expect(panel).toHaveTextContent('Marked 1 account unchanged.'));
+	expect(calls.find((c) => c.cmd === 'mark_unchanged')!.args).toEqual({
+		date: '2026-12-20',
+		skip: ['acc-9'],
+		displayCurrency: 'CAD'
+	});
+	expect(onmarked).toHaveBeenCalledWith('2026-12-20', ['acc-1']);
+	expect(onchange).toHaveBeenCalledTimes(1);
+	expect(panel.textContent).not.toContain('Chequing');
+	expect(within(panel).getByRole('button', { name: 'Record anyway' })).toBeInTheDocument();
+
+	await fireEvent.click(within(panel).getByRole('button', { name: 'Undo' }));
+	await vi.waitFor(() => expect(onmarked).toHaveBeenCalledTimes(2));
+	expect(calls.find((c) => c.cmd === 'undo_mark_unchanged')!.args).toEqual({
+		date: '2026-12-20',
+		entryIds: ['ent-1'],
+		skip: ['acc-9'],
+		displayCurrency: 'CAD'
+	});
+	expect(onchange).toHaveBeenCalledTimes(2);
+	expect(panel).not.toHaveTextContent('Marked');
+	expect(panel).toHaveTextContent('Chequing');
+});
+
+test('after Record snapshot the marking Undo is gone', async () => {
+	const after = snapshotCheck({ stale: [stale[1]], unchanged_count: 0 });
+	fakeCore({
+		snapshot_check: snapshotCheck({ stale, unchanged_count: 1 }),
+		mark_unchanged: { entry_ids: ['ent-1'], account_ids: ['acc-1'], check: after },
+		record_snapshot: { checkin_id: 'c', date: '2026-12-20', created: true, net_worth: amount('1.00') }
+	});
+	render(RecordSnapshot, { date: '2026-12-20' });
+	const panel = await open();
+	await fireEvent.click(await within(panel).findByRole('button', { name: 'Mark 1 unchanged' }));
+	await vi.waitFor(() => expect(panel).toHaveTextContent('Marked 1 account unchanged.'));
+	await fireEvent.click(within(panel).getByRole('button', { name: 'Record anyway' }));
+	await vi.waitFor(() => expect(panel).toHaveTextContent('Snapshot recorded'));
+	expect(panel).not.toHaveTextContent('Marked 1 account');
 });

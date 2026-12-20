@@ -5,7 +5,9 @@
 use chrono::NaiveDate;
 use serde::Serialize;
 
-use super::update_all::{Context, RateBox, parse_screen_date, typed_rate};
+use super::update_all::{
+    Context, RateBox, parse_screen_date, row_write_error, typed_rate, unchanged_copy,
+};
 use super::*;
 use crate::calc::Ledger;
 use crate::db::Db;
@@ -25,6 +27,8 @@ pub struct StaleAccount {
     pub institution: Option<String>,
     /// The date of its latest entry on or before the snapshot date.
     pub last_on: Option<String>,
+    /// It has a latest entry, so Balance unchanged can save it.
+    pub has_balance: bool,
 }
 
 /// What recording a snapshot on a date would do.
@@ -42,6 +46,19 @@ pub struct SnapshotCheck {
     /// The latest snapshot dated before `date`.
     pub last_snapshot: Option<String>,
     pub change: Option<Amount>,
+    /// Stale accounts with a balance that aren't in `skip`.
+    pub unchanged_count: u32,
+}
+
+/// What Mark the rest unchanged did.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct MarkedUnchanged {
+    /// The entries it saved.
+    pub entry_ids: Vec<String>,
+    /// Their accounts, in screen order.
+    pub account_ids: Vec<String>,
+    pub check: SnapshotCheck,
 }
 
 /// What recording did.
@@ -65,16 +82,22 @@ fn require_date(date: &str) -> ScreenResult<()> {
 }
 
 /// Which accounts are stale on `date`, and the net worth it would record.
+/// Accounts in `skip` aren't counted in `unchanged_count` (they stay listed).
 pub fn snapshot_check(
     db: &Db,
     date: &str,
+    skip: &[String],
     today: NaiveDate,
     display_currency: &str,
 ) -> ScreenResult<SnapshotCheck> {
     require_date(date)?;
     let context = Context::load(db, date, today, display_currency)?;
+    check(&context, skip)
+}
+
+fn check(context: &Context, skip: &[String]) -> ScreenResult<SnapshotCheck> {
     let valuation = context.valuation()?;
-    let stale = context
+    let stale: Vec<StaleAccount> = context
         .accounts
         .iter()
         .filter(|a| context.stale(a))
@@ -84,8 +107,13 @@ pub fn snapshot_check(
             number_hint: a.account.number_hint.clone(),
             institution: a.account.institution.clone(),
             last_on: a.latest.as_ref().map(|e| e.date.to_string()),
+            has_balance: a.latest.is_some(),
         })
         .collect();
+    let unchanged_count = stale
+        .iter()
+        .filter(|a| a.has_balance && !skip.contains(&a.id))
+        .count() as u32;
     Ok(SnapshotCheck {
         date: context.date.to_string(),
         existing: context.ledger.checkin_dates().contains(&context.date),
@@ -94,7 +122,79 @@ pub fn snapshot_check(
         missing_rates: valuation.missing_rates,
         last_snapshot: context.last_snapshot.map(|d| d.to_string()),
         change: valuation.change,
+        unchanged_count,
     })
+}
+
+/// Marks every stale account with a balance (except those in `skip`) as
+/// Balance unchanged on `date`, in one write.
+pub fn mark_unchanged(
+    db: &mut Db,
+    date: &str,
+    skip: &[String],
+    today: NaiveDate,
+    display_currency: &str,
+) -> ScreenResult<MarkedUnchanged> {
+    require_date(date)?;
+    let context = Context::load(db, date, today, display_currency)?;
+    let mut account_ids = Vec::new();
+    let mut entries = Vec::new();
+    for a in context.accounts.iter().filter(|a| context.stale(a)) {
+        let id = a.account.id.to_string();
+        if skip.contains(&id) {
+            continue;
+        }
+        if let Some(entry) = unchanged_copy(a, context.date) {
+            account_ids.push(id);
+            entries.push(entry);
+        }
+    }
+    if entries.is_empty() {
+        return Err(ScreenError::general("no accounts to mark unchanged"));
+    }
+    let ids = db
+        .write(|w| {
+            entries
+                .iter()
+                .map(|e| w.save_entry(e))
+                .collect::<Result<Vec<_>, _>>()
+        })
+        .map_err(row_write_error)?;
+    let context = Context::load(db, date, today, display_currency)?;
+    Ok(MarkedUnchanged {
+        entry_ids: ids.iter().map(|i| i.to_string()).collect(),
+        account_ids,
+        check: check(&context, skip)?,
+    })
+}
+
+/// Deletes the entries `mark_unchanged` saved that are still there, in one
+/// write.
+pub fn undo_mark_unchanged(
+    db: &mut Db,
+    date: &str,
+    entry_ids: &[String],
+    skip: &[String],
+    today: NaiveDate,
+    display_currency: &str,
+) -> ScreenResult<SnapshotCheck> {
+    require_date(date)?;
+    let mut live = Vec::new();
+    for raw in entry_ids {
+        let id = super::accounts::entry_id(raw)?;
+        match db.entry(id) {
+            Ok(_) => live.push(id),
+            Err(Error::NotFound { .. }) => {}
+            Err(other) => return Err(other.into()),
+        }
+    }
+    db.write(|w| {
+        for id in &live {
+            w.delete_entry(*id)?;
+        }
+        Ok(())
+    })?;
+    snapshot_check(db, date, skip, today, display_currency)
 }
 
 /// Records a snapshot on `date`. A snapshot already there is returned

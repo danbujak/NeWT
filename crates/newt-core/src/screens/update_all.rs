@@ -790,7 +790,7 @@ pub fn save_update_row(
 }
 
 /// Maps a failed row write to what the screen shows.
-fn row_write_error(e: Error) -> ScreenError {
+pub(super) fn row_write_error(e: Error) -> ScreenError {
     match e {
         Error::Invalid { field, message }
             if matches!(field, "parts" | "book_value" | "ownership") =>
@@ -800,6 +800,22 @@ fn row_write_error(e: Error) -> ScreenError {
         Error::Invalid { message, .. } => ScreenError::general(message),
         other => other.into(),
     }
+}
+
+/// The entry Balance unchanged saves: a copy of the account's latest entry's
+/// parts (new part IDs), ownership and book value dated `date`, with no notes
+/// and no check-in. `None` when the account has no entry.
+pub(super) fn unchanged_copy(account: &RowAccount, date: NaiveDate) -> Option<Entry> {
+    let latest = account.latest.as_ref()?;
+    let parts = latest
+        .parts
+        .iter()
+        .map(|p| EntryPart::new(p.kind, p.value))
+        .collect();
+    let mut entry = Entry::new(&account.account, date, parts);
+    entry.ownership = latest.ownership;
+    entry.book_value = latest.book_value;
+    Some(entry)
 }
 
 /// Saves a copy of the account's latest entry dated `date` (Balance
@@ -813,24 +829,19 @@ pub fn save_unchanged_row(
 ) -> ScreenResult<RowSaved> {
     let context = Context::load(db, date, today, display_currency)?;
     let account = context.account(account_id)?;
-    let Some(latest) = &account.latest else {
+    if account.latest.is_none() {
         return Err(ScreenError::general(
             "nothing to carry forward: this account has no balance yet",
         ));
-    };
+    }
     if !context.stale(account) {
         return Err(ScreenError::general(
             "already updated since the last snapshot",
         ));
     }
-    let parts = latest
-        .parts
-        .iter()
-        .map(|p| EntryPart::new(p.kind, p.value))
-        .collect();
-    let mut entry = Entry::new(&account.account, context.date, parts);
-    entry.ownership = latest.ownership;
-    entry.book_value = latest.book_value;
+    let entry = unchanged_copy(account, context.date).ok_or_else(|| {
+        ScreenError::general("nothing to carry forward: this account has no balance yet")
+    })?;
     let entry_id = db
         .write(|w| w.save_entry(&entry))
         .map_err(row_write_error)?;

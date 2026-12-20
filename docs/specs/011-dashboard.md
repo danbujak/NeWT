@@ -109,7 +109,7 @@ A two-button switch; the chosen currency is saved in `local_settings` under the 
 
 ### Record snapshot
 
-The `RecordSnapshot` component from spec 010 sits in the top bar, with today as its date and an empty rate box. After a snapshot is recorded or undone, the dashboard reloads, so the headline, growth figures and the snapshot bars update.
+The `RecordSnapshot` component from spec 010 sits in the top bar, with today as its date and an empty rate box. The panel's Mark the rest unchanged works here too, with an empty `skip`; after it and its undo the dashboard reloads through `onchange`, like a record or undo. After a snapshot is recorded or undone, the dashboard reloads, so the headline, growth figures and the snapshot bars update.
 
 ### Empty and error states
 

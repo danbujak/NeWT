@@ -466,3 +466,45 @@ test('a row without a number shows no ending', async () => {
 	const row = await screen.findByRole('group', { name: 'Chequing' });
 	expect(row).not.toHaveTextContent('ending');
 });
+
+test('Mark the rest unchanged skips a typed row, replaces the marked row and keeps the typed value', async () => {
+	let loaded = 0;
+	const fresh = structuredClone(updateAllScreen);
+	fresh.sections[1].accounts[0].stale = false;
+	fresh.sections[1].accounts[0].offer_unchanged = false;
+	const staleHouse = {
+		id: 'acc-house',
+		name: '12 Main St.',
+		number_hint: null,
+		institution: null,
+		last_on: '2026-09-30',
+		has_balance: true
+	};
+	const calls = setup({
+		check_update_row: changedRow,
+		update_all_screen: () => (loaded++ === 0 ? updateAllScreen : fresh),
+		snapshot_check: snapshotCheck({ stale: [staleHouse], unchanged_count: 1 }),
+		mark_unchanged: {
+			entry_ids: ['ent-9'],
+			account_ids: ['acc-house'],
+			check: snapshotCheck({ stale: [], unchanged_count: 0 })
+		}
+	});
+	render(UpdateAll);
+	const chequing = await screen.findByRole('group', { name: 'Chequing' });
+	const field = within(chequing).getByLabelText('Cash CAD');
+	await fireEvent.input(field, { target: { value: '1,250' } });
+	await vi.waitFor(() => expect(field).toHaveClass('changed'));
+
+	await fireEvent.click(screen.getByRole('button', { name: 'Record snapshot' }));
+	const panel = await screen.findByRole('group', { name: 'Record snapshot' });
+	await fireEvent.click(await within(panel).findByRole('button', { name: 'Mark 1 unchanged' }));
+	await vi.waitFor(() => expect(panel).toHaveTextContent('Marked 1 account unchanged.'));
+
+	expect(lastArgs(calls, 'mark_unchanged').skip).toEqual(['acc-chequing']);
+	// Only the marked row was replaced; the typed value stays.
+	await vi.waitFor(() => expect(loaded).toBeGreaterThan(1));
+	await vi.waitFor(() => expect(screen.getByRole('group', { name: '12 Main St.' })).not.toHaveTextContent('Not updated since'));
+	expect(screen.getByRole('group', { name: 'Chequing' })).toBe(chequing);
+	expect(within(chequing).getByLabelText('Cash CAD')).toHaveValue('1,250');
+});
