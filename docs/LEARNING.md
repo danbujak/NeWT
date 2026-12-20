@@ -56,7 +56,7 @@ A small interactive page or diagram can be added to a lesson when a concept is e
 | 10 | Spec 010, update all | State that survives closing the app, and testing the UI with faked commands (Vitest, `mockIPC`, Playwright) | Planned |
 | 11 | Spec 011, dashboard and charts | Charts with ECharts, and deriving what a chart shows from the core's data | Planned |
 | 12 | Spec 008, export and backup | File formats with `serde`, safe file writes, round-trip tests | Planned |
-| 13 | Any time after spec 003 | Agentic workflow: writing specs, approving plans, reviewing agent PRs, CI as the guardrail | Planned |
+| 13 | Any time after spec 003 | Agentic workflow: writing specs, when the owner steps in (open questions, milestone checks), reviewer agents, CI as the guardrail | Planned |
 | 14 | Before sharing with friends | Publishing: installers for macOS and Windows, signing, updates, licences | Planned |
 | 15 | Sync (later) | Local-first sync, change messages, encryption | Planned |
 

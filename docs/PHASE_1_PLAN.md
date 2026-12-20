@@ -2,7 +2,7 @@
 
 Last updated: 20 Dec 2026. Status: agreed.
 
-This is the map of phase 1 (core net worth, see the [README](../README.md)): the stages, what each spec adds, the order they are built in, and how each one is tested. Each spec still gets written in full in [specs/](specs/) and approved before it is built. This doc is the overview that ties them together; where a spec and this doc disagree, the spec wins and this doc gets fixed.
+This is the map of phase 1 (core net worth, see the [README](../README.md)): the stages, what each spec adds, the order they are built in, and how each one is tested. Each spec still gets written in full in [specs/](specs/) before it is built, and is built straight away unless it raises an open question for the owner (see "Working without waiting on the owner" in [AGENTS.md](../AGENTS.md)). This doc is the overview that ties them together; where a spec and this doc disagree, the spec wins and this doc gets fixed.
 
 ## Milestones
 
@@ -89,7 +89,7 @@ The UI tests use fake commands rather than driving the real desktop window, beca
 - Test data is always made up ("Example Bank", "12 Main St.", round numbers).
 - Money in tests is `Decimal` or a string, never a float, including in TypeScript.
 - CI must be green before review. No test is skipped or disabled to get there.
-- A fresh reviewer agent reviews each PR before the owner does.
+- A fresh reviewer agent reviews each PR, and it merges once CI is green and the reviewer's findings are fixed. The owner checks the result at each milestone.
 
 ## Lessons alongside
 
