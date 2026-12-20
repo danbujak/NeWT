@@ -20,6 +20,8 @@ Before starting, read [AGENTS.md](../../AGENTS.md), spec 011, the Dashboard and 
 
 - `crates/newt-core/src/calc.rs`: make `years_before` `pub` (the dashboard uses it for range starts) and re-export it if `calc` items are re-exported from `lib.rs`. No behaviour change.
 - Move `signed_amount` from `screens/update_all.rs` to `screens/mod.rs` as `pub(super) fn signed_amount`, and update its users. No behaviour change.
+- Add to `screens/mod.rs`: `pub(super) fn missing_rate_note(pairs: &[(Currency, Currency)], date: NaiveDate) -> String` ("No USD to CAD rate on or before 2026-12-20."; several pairs joined as "No USD to CAD or EUR to CAD rate on or before …"), with a unit test. The accounts list keeps its own wording; don't change it in this PR.
+- Add to `screens/mod.rs`: `pub(super) fn dashboard_currency_code(field: &str, text: &str) -> ScreenResult<Currency>`: trims, upper-cases, and accepts only CAD and USD, else `ScreenError::field(field, "Pick CAD or USD.")`. Used by `dashboard_screen` and `set_dashboard_currency`.
 - Add to `screens/mod.rs`: `pub(super) fn whole_percent(fraction: Decimal) -> String` (`0.1234` → `"12%"`, rounded half away from zero, `-0` shown as `0%`), with a unit test.
 
 ## Step 2: `screens::dashboard` types (core)
@@ -41,8 +43,8 @@ pub struct DashboardScreen {
     pub composition: Option<Composition>,   // None when today's valuation is missing a rate
     pub chart: NetWorthChart,
     pub trends: Vec<Trend>,
-    pub missing_rates: Vec<String>,         // today's missing pairs, "USD to CAD"
-    pub notes: Vec<String>,                 // full sentences shown under the chart or headline
+    pub missing_rates: Vec<String>,         // today's missing pairs, "USD to CAD" (for tests and logic; not shown)
+    pub notes: Vec<String>,                 // the full sentences the screen shows, in order
 }
 
 pub struct GrowthFigures {
@@ -120,11 +122,11 @@ Use `String` for `kind`, `category` and `range` (as the existing screen structs 
 pub fn dashboard_screen(db: &Db, range: &str, display_currency: &str, today: NaiveDate) -> ScreenResult<DashboardScreen>
 ```
 
-1. Parse `display_currency` with `parse_currency("display_currency", …)`. Parse `range`: `"1y" | "3y" | "5y" | "all"`, else `ScreenError::field("range", "Pick 1Y, 3Y, 5Y or All.")`.
+1. Parse `display_currency` with `dashboard_currency_code("display_currency", …)` (CAD or USD only). Parse `range`: `"1y" | "3y" | "5y" | "all"`, else `ScreenError::field("range", "Pick 1Y, 3Y, 5Y or All.")`.
 2. `let ledger = Ledger::load(db)?;` and `let types = db.account_types()?` sorted by `sort_order` then name, as a lookup from `AccountTypeId` to name and category.
-3. **Today.** `ledger.net_worth(today, cur)`. On `Ok(v)`: `net_worth = Amount::new(v.net_worth)`, and build the composition from `v.rollup(RollupBy::AccountType)` (see below). On `Err(Error::MissingFxRates { pairs, .. })`: `net_worth = None`, `composition = None`, `missing_rates = pair_texts(&pairs)`, and push the accounts list's note ("No USD to CAD rate on or before 2026-12-20"; reuse the same wording function if one exists in `accounts.rs`, else write one in `mod.rs` and use it from both). Other errors propagate.
+3. **Today.** `ledger.net_worth(today, cur)`. On `Ok(v)`: `net_worth = Amount::new(v.net_worth)`, and build the composition from `v.rollup(RollupBy::AccountType)` (see below). On `Err(Error::MissingFxRates { pairs, .. })`: `net_worth = None`, `composition = None`, `missing_rates = pair_texts(&pairs)`, and push `missing_rate_note(&pairs, today)` to `notes`. Other errors propagate.
 4. **Last snapshot.** The latest `ledger.checkin_dates()` entry `<= today` (not the strictly-before `last_snapshot` helper in `update_all.rs`). `since_last_snapshot`: when both today and the snapshot date value, `signed_amount(today − snapshot)`.
-5. **Growth.** `ledger.growth(today, cur)`: `Ok(Some(row))` → `GrowthFigures` from the row (all through `signed_amount`); `Ok(None)` → `None`; `MissingFxRates` → `Some(GrowthFigures { date: last snapshot, all figures None, unavailable: true })` plus a note "Growth figures need a USD to CAD rate on or before …" naming the pairs. **Title**: from `row.yoy_percent`: `Some(p)` → `"Your net worth is {up|down} {whole_percent(p.abs())} over the last year"` (`up` when `p >= 0`); otherwise `"Dashboard"`.
+5. **Growth.** `ledger.growth(today, cur)`: `Ok(Some(row))` → `GrowthFigures` from the row (all through `signed_amount`); `Ok(None)` → `None`; `MissingFxRates` → `Some(GrowthFigures { date: last snapshot, all figures None, unavailable: true })` plus the note "Growth figures need a USD to CAD rate on or before {date}." (the `date` from the error). **Title**: from `row.yoy_percent`: `Some(p)` → `"Your net worth is {up|down} {whole_percent(p.abs())} over the last year"` (`up` when `p >= 0`); otherwise `"Dashboard"`.
 6. **Composition** (only on `Ok(v)`): for each type in list order whose rollup value is not zero: assets first, then liabilities. `assets_total` is the sum of positive asset values. `share = whole_percent(value / assets_total)` for positive assets when `assets_total > 0`. `net_worth` is `v.net_worth`. Add a unit test that rows sum to net worth.
 7. **Chart dates.** Collect into a `BTreeSet<NaiveDate>`: every live entry date (`ledger` exposes entries per account through `latest_entry` only; add `pub fn entry_dates(&self) -> BTreeSet<NaiveDate>` to `Ledger` that returns all live entry dates), every check-in date, and `today`. Keep dates `<= today` and `>= first entry date` (no first entry → no points). Range start: `years_before(today, n)` for `1y/3y/5y`, none for `all`. With a start: drop dates before it, and insert the start itself when the first entry is before it.
 8. **Values per date.** For each date, `ledger.net_worth(date, cur)`. Keep a `BTreeMap<NaiveDate, Valuation>` of successes; on `MissingFxRates` count the date as left out and record each pair with the latest date it was missing on. Other errors propagate. When any were left out, push one note: `"{n} date(s) left out: no USD to CAD rate on or before {date}."` (one clause per pair, joined with "; "). Set `chart.left_out = n`.
@@ -143,7 +145,7 @@ Valuing a few hundred dates against tens of accounts is fast; don't cache across
 pub fn account_chart(db: &Db, id: &str) -> ScreenResult<AccountChart>
 ```
 
-Parse the ID as `account_detail` does, load the account, its type (for `owed`), the `Ledger`, and `db.entries_for_account(id)` sorted oldest first. For each entry: `entry_total(&ledger, e, e.date, Decimal::ONE, account.currency, &mut missing)`; skip the entry when `None`. The value is the total as a positive amount (the same number as the Total column on the account screen; check how `account_detail` makes it positive for liabilities and do the same). `book_value`: the entry's `book_value` as an `Amount` in the account's currency, if any. `has_book_value` is true when any point has one.
+Parse the ID as `account_detail` does, load the account, its type (for `owed`), the `Ledger`, and `db.entries_for_account(id)` sorted oldest first. For each entry: `entry_total(&ledger, e, e.date, Decimal::ONE, account.currency, &mut missing)`; skip the entry when `None`. Use the `entry_total(...)` result as is: liability entries are already stored as positive amounts owed (the core's `Ledger::net_worth` subtracts them), so don't apply `signed`. It is the same number as the Total column on the account screen. `book_value`: the entry's `book_value` as an `Amount` in the account's currency, if any. `has_book_value` is true when any point has one.
 
 ```rust
 pub const DASHBOARD_CURRENCY_KEY: &str = "dashboard_currency";
@@ -151,7 +153,7 @@ pub fn dashboard_currency(db: &Db) -> ScreenResult<String>
 pub fn set_dashboard_currency(db: &mut Db, currency: &str) -> ScreenResult<()>
 ```
 
-`dashboard_currency` reads `db.local_setting(DASHBOARD_CURRENCY_KEY)`: `"CAD"` or `"USD"` as stored, anything else or missing → `"CAD"`. `set_dashboard_currency` trims and upper-cases, accepts only CAD and USD (else `ScreenError::field("display_currency", "Pick CAD or USD.")`) and calls `db.set_local_setting`. `local_settings` writes are device-only and not logged, by design (spec 001); add a line to `ARCHITECTURE.md` or spec 004 only if they list the keys.
+`dashboard_currency` reads `db.local_setting(DASHBOARD_CURRENCY_KEY)`: `"CAD"` or `"USD"` as stored, anything else or missing → `"CAD"`. `set_dashboard_currency` checks the code with `dashboard_currency_code("display_currency", …)` and stores it with `db.write(|w| w.set_local_setting(DASHBOARD_CURRENCY_KEY, code))?` (`set_local_setting` is on `Writer`, not `Db`, in `store.rs`; reading needs `use crate::store::Queries`). `local_settings` rows are device-only and not logged in `changes`, by design (spec 001); check that the write path keeps it that way.
 
 ## Step 5: core tests
 
@@ -164,19 +166,19 @@ New `crates/newt-core/tests/dashboard.rs`, with its own small made-up fixture (o
 | 12 Main St. | Property | 2024-01-01: 500,000, 50% yours, book 400,000 |
 | Mortgage | Mortgage | 2024-01-01: 300,000, 50% yours |
 
-Check-ins on 2024-01-01 and 2025-01-01. `today` = 2026-12-20. Work every expected number out by hand in a comment above each test, as `tests/calculations.rs` does.
+Check-ins on 2024-01-01, 2025-01-01 and 2026-06-01. `today` = 2026-12-20. Expected (checked by hand): net worth 102,250 CAD on 2024-01-01 (1,000 + 1,000 × 1.25 + 250,000 − 150,000), 104,600 on 2025-01-01, 105,600 on 2026-06-01 and today; YoY at the last snapshot (2026-06-01, compared with 2025-06-01, which carries 2025-01-01 forward) is 1,000 / 104,600, so the title says "up 1%". Recheck every figure by hand before writing the test. Work every expected number out by hand in a comment above each test, as `tests/calculations.rs` does.
 
 One test each:
 
 1. Net worth today, `since_last_snapshot` and the four growth figures equal what `Ledger::net_worth` and `Ledger::growth` give for the same dates; the title says "up N%" from the YoY %.
 2. Composition: asset rows then liability rows, shares as whole percents of positive assets, rows sum to net worth, `in_ring` only for positive assets.
 3. Chart dates for `all`: exactly the entry dates, check-in dates and today. For `1y`: starts on 2025-12-20 (inserted), then 2026-06-01, then today. Each point's types sum to its net worth.
-4. Trends: one line per asset type shown, Total debt positive, summaries (latest and signed change); snapshot bars with `since`, including a bar whose previous snapshot is before the range.
+4. Trends: one line per asset type shown, Total debt positive, summaries (latest and signed change); snapshot bars with `since`. For `1y` there is one bar, 2026-06-01 since 2025-01-01 (the previous snapshot is before the range); for `all` there are two.
 5. CAD and USD: the same screen in USD equals the CAD one converted by the ledger (compare with `Ledger::net_worth(date, USD)`), and every `Amount` has currency USD.
-6. Missing rates: delete or leave out the 2024 rate so 2024-01-01 can't be valued; the point is left out, `left_out` is 1 and the note names the pair; a missing rate today gives `net_worth: None`, `composition: None` and `missing_rates`.
+6. Missing rates, two separate setups. (a) Leave out the 2024-01-01 rate: 2024-01-01 can't be valued (rates are looked up on or before a date, in either direction, so later dates still value), that point is left out, `left_out` is 1 and the note names the pair; growth also needs 2024-01-01 (the start), so `growth.unavailable` is true with the growth note. (b) Store no USD/CAD rate at all: today gives `net_worth: None`, `composition: None`, `missing_rates == ["USD to CAD"]` and today's note, and every point from 2024-01-01 on is left out (they all hold the USD Brokerage), so the chart has no points.
 7. Empty database: `has_accounts` false, no points, no trends, `growth` None, title "Dashboard". Accounts with no entries: `has_entries` false, net worth 0.
-8. A bad `range` and a bad currency are field errors.
-9. `account_chart`: the property has values and book values oldest first; the mortgage is `owed` with positive values; an entry with a missing rate is skipped; an unknown ID is an error.
+8. A bad `range` (`"2y"`) is an error on `range`; `"EUR"` as the display currency is an error on `display_currency`.
+9. `account_chart`: the property has values and book values oldest first; the mortgage is `owed` with positive values; an entry with a part in another currency and no rate is skipped (add a 2023-06-01 Brokerage entry with a CAD part, before any rate); an unknown ID is an error.
 10. `dashboard_currency` is CAD by default, USD after `set_dashboard_currency("usd")`, and `set_dashboard_currency("EUR")` is a field error that stores nothing.
 
 ## Step 6: Tauri commands and bindings (`app/src-tauri/src/lib.rs`)
@@ -192,10 +194,11 @@ Add them to `collect_commands!` in `specta_builder`, regenerate `app/src/lib/bin
 
 ## Step 7: ECharts and the chart component (UI)
 
-- `cd app && npm install echarts@^6.1.0` (a runtime dependency; Apache-2.0 licence). Import only what is used, from `echarts/core`: `LineChart`, `BarChart`, `PieChart`, `GridComponent`, `TooltipComponent`, `SVGRenderer`, registered once with `echarts.use([...])`.
-- `app/src/lib/echarts.ts`: the only file that imports ECharts. Exports `createChart(el: HTMLElement): { setOption(o): void; resize(): void; dispose(): void }` (wrapping `echarts.init(el, null, { renderer: 'svg' })`) and the `EChartsOption` type. Component tests mock this module with `vi.mock`, so jsdom never runs ECharts.
+- `cd app && npm install echarts@^6.1.0` (a runtime dependency; Apache-2.0 licence). Import only what is used: `use` and `init` from `echarts/core`, `LineChart`, `BarChart`, `PieChart` from `echarts/charts`, `GridComponent`, `TooltipComponent`, `GraphicComponent` from `echarts/components`, `SVGRenderer` from `echarts/renderers`, registered once with `use([...])`.
+- `app/src/lib/echarts.ts`: the only file that imports ECharts. Exports `createChart(el: HTMLElement): { setOption(option: EChartsOption, opts?: { notMerge?: boolean }): void; resize(): void; dispose(): void }` (wrapping `echarts.init(el, null, { renderer: 'svg' })`) and the `EChartsOption` type. Component tests mock this module with `vi.mock`, so jsdom never runs ECharts.
 - `app/src/lib/Chart.svelte`: props `option: (resolve: (cssVar: string) => string) => EChartsOption`, `label: string`, `height = 220`. Renders `<div role="img" aria-label={label} style="height:{height}px">`; on mount calls `createChart`, then `setOption(option(resolve), { notMerge: true })` in an `$effect` whenever `option` changes; a `ResizeObserver` calls `resize()`; a `matchMedia('(prefers-color-scheme: dark)')` listener re-runs `setOption` so colours follow the system; the cleanup disposes the chart and removes listeners.
 - `resolve(cssVar)`: CSS variables here use `light-dark()`, so `getComputedStyle(...).getPropertyValue('--s-cash')` returns the unresolved text. Instead set a hidden element's `style.color = 'var(--s-cash)'` and read `getComputedStyle(el).color`. Accept both `'--s-cash'` and `'var(--s-cash)'` (what `typeColor` returns).
+- `app/src/app.css`: add `--up: light-dark(#00804f, #3fd39a);` beside `--down` (copied from the mockups), and an `.up` text class beside the existing `.down` styles for the headline figures.
 - `app/src/lib/charts.ts`: pure option builders, no arithmetic on amounts, values passed as the `Amount.amount` strings:
   - `netWorthOption(chart: NetWorthChart, resolve)`: `xAxis: { type: 'time' }`, `yAxis: { type: 'value', axisLabel: { formatter: compactTick } }`, one `line` series per type with `stack: 'types'`, `areaStyle`, `showSymbol: false`, colour `resolve(typeColor(name))`, data `[[point.date, point.by_type[i].amount], …]`; then the net worth `line` series (not stacked, width 3, colour `--ink`). ECharts' default stack strategy (`samesign`) stacks negatives below zero, as the mockup does. `tooltip: { trigger: 'axis', formatter }` where the formatter finds the point by `dataIndex` and prints the date and the core's `text` values (escape the type names).
   - `compositionOption(c: Composition, resolve)`: one `pie` series, `radius: ['58%', '90%']`, data from rows with `in_ring`, value `row.value.amount`, tooltip `"{type}: {text} {currency} ({share})"`, and a centre label "Assets" over `assets_total.text` via `graphic` or the series `label` with `position: 'center'`.
@@ -207,7 +210,7 @@ Add them to `collect_commands!` in `specta_builder`, regenerate `app/src/lib/bin
 ## Step 8: the dashboard screen (UI)
 
 - `app/src/lib/Dashboard.svelte`. State: `currency` (from `dashboard_currency()` on load), `range` (`'all'` by default), `screen` (`DashboardScreen | null`), `error`. Load: `dashboardCurrency()` then `dashboardScreen(range, currency)`; ignore an answer to an older request (a counter, as `UpdateAll.svelte` does). Changing the switch calls `setDashboardCurrency` then reloads; changing the range reloads.
-- Layout (class names and CSS from the mockup, moved into the component's `<style>` or `app.css` where shared): top bar with title, "As of … Last snapshot …" (format dates the way `AccountDetail.svelte` does, or show them as the core gives them if that is the existing pattern), the CAD / USD `seg` switch, and `<RecordSnapshot date={screen.today} onchange={reload} />`. Then the hero row (headline card, What it's made of with `<Chart>` + table), the large chart card with the `seg` range switch, legend and `<details>` table, then Trends.
+- Layout (class names and CSS from the mockup, moved into the component's `<style>` or `app.css` where shared): top bar with title, "As of 2026-12-20. Last snapshot 2026-12-01." (dates as the core gives them, `YYYY-MM-DD`, like the other screens), the CAD / USD `seg` switch, and `<RecordSnapshot date={screen.today} onchange={reload} />`. Then the hero row (headline card, What it's made of with `<Chart>` + table), the large chart card with the `seg` range switch, legend and `<details>` table, then Trends.
 - Show amounts with `Amount.svelte` (or `{a.text} {a.currency}`), and up/down colour by whether `text` starts with `+` or `-`.
 - Trends carousel: a `div.car` with `overflow-x: auto; scroll-snap-type: x mandatory`, `tabindex="0"`, `aria-label="Trend charts"`; each card `scroll-snap-align: start`. ‹ and › call `car.scrollBy({ left: ±card width })`; `keydown` ArrowLeft/ArrowRight does the same. Swipe comes from native scrolling.
 - Empty and error states exactly as the spec lists them.
@@ -229,7 +232,7 @@ Add them to `collect_commands!` in `specta_builder`, regenerate `app/src/lib/bin
   3. Clicking 3Y calls `dashboard_screen` with `3y` and the charts are redrawn with the new points.
   4. Clicking USD calls `set_dashboard_currency('USD')`, then `dashboard_screen` with USD, and every amount shown ends in USD.
   5. The trends: one card per trend, summaries shown; › and ArrowRight call `scrollBy` (stub `Element.prototype.scrollBy`).
-  6. Notes and `missing_rates` show; net worth unavailable when `net_worth` is null.
+  6. Each of `notes` shows once; `missing_rates` is not shown separately; net worth shows as unavailable when `net_worth` is null.
   7. Empty states: no accounts, no entries; a failed command shows its message.
   8. Recording a snapshot through `RecordSnapshot` reloads the dashboard (the fake `dashboard_screen` is called again).
 - Flow test `app/tests/dashboard.spec.ts` (Playwright, real ECharts in Chromium): the app opens on the dashboard from `/`; the headline and table show the fake values; switching to USD and back changes the amounts; 1Y changes the table rows; an SVG chart is drawn inside each chart container. Add the four commands to the fakes it uses.
@@ -239,9 +242,10 @@ Add them to `collect_commands!` in `specta_builder`, regenerate `app/src/lib/bin
 
 - Spec 011: tick the acceptance criteria as they pass; Status "Done (manual check with M3)"; note any difference from this plan in one line at the top of this plan, as the 010 plan does.
 - Spec 005: add `Ledger::entry_dates` to "The code", and that `years_before` is public.
-- Spec 007: in Scope "Out" and decision 5, note that spec 011 now opens the app on the dashboard and adds the account chart.
+- Spec 007: in Scope "Out" and decision 5, note that spec 011 now opens the app on the dashboard and adds the account chart; and fix the line saying the dashboard's switch "will pass USD" to the account reads (the account screens stay in CAD; the dashboard has its own saved currency).
+- Spec 001: add `dashboard_currency` to the list of `local_settings` keys.
 - `docs/specs/README.md`: 011's status.
-- `docs/ARCHITECTURE.md`: mention `screens::dashboard`, `Chart.svelte` / `charts.ts` as the only ECharts code, and `dashboard_currency` in `local_settings` if the doc lists local settings.
+- `docs/ARCHITECTURE.md`: mention `screens::dashboard`, `echarts.ts` as the only file importing ECharts, with `Chart.svelte` and `charts.ts` on top of it.
 - `docs/NEXT_STEPS.md`: 011 done.
 - `docs/PHASE_1_PLAN.md`: nothing unless the tests differ from its 011 row.
 - Lesson 11 is written afterwards in its own PR (spec 011's Lesson section).

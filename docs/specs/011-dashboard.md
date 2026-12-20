@@ -52,7 +52,7 @@ Out (and where it goes instead):
 
 From top to bottom, as in the mockups:
 
-1. **Top bar.** The title, then on the right the CAD / USD switch and the Record snapshot button. Under the title: "As of Dec 20, 2026. Last snapshot Dec 1, 2026." (or "No snapshots yet.").
+1. **Top bar.** The title, then on the right the CAD / USD switch and the Record snapshot button. Under the title: "As of 2026-12-20. Last snapshot 2026-12-01." (or "No snapshots yet.").
    - The title is "Your net worth is up 12% over the last year" (or "down 3%") when the last snapshot has a YoY % (spec 005); otherwise "Dashboard". The percentage is the last snapshot's `yoy_percent`, rounded to a whole percent. "Up" when it is zero or more.
 2. **Headline card** (left) and **What it's made of** (right), side by side on a wide window, stacked on a narrow one.
 3. **Net worth over time**, full width.
@@ -61,7 +61,7 @@ From top to bottom, as in the mockups:
 ### Headline card
 
 - "Net worth today", the amount in the display currency, and "Your share, after debts".
-- Under it, "+1,234.00 CAD since the last snapshot (Dec 1, 2026)": net worth today minus net worth on the last snapshot's date. Shown only when there is a last snapshot. This tells the owner how much the balances saved since the snapshot have moved things.
+- Under it, "+1,234.00 CAD since the last snapshot (2026-12-01)": net worth today minus net worth on the last snapshot's date. Shown only when there is a last snapshot. This tells the owner how much the balances saved since the snapshot have moved things.
 - Four growth figures from the last snapshot's history row (`Ledger::growth(today, currency)`), in a small grid headed "At the last snapshot":
 
 | Label | Field of `HistoryRow` |
@@ -73,7 +73,7 @@ From top to bottom, as in the mockups:
 
 A figure that is `None` shows "Not enough history". With no snapshot at all, the grid is replaced by "Record a snapshot to start tracking growth."
 
-Figures and changes are signed: a positive amount shows a leading "+", and is coloured as up; a negative one is coloured as down.
+Dates show as `YYYY-MM-DD`, as on the other screens. Figures and changes are signed: a positive amount shows a leading "+", and is coloured as up; a negative one is coloured as down.
 
 ### What it's made of
 
@@ -101,7 +101,7 @@ A row of small cards (about 3 visible on a wide window) that scrolls sideways, w
 
 1. One **line** card per asset type shown in the large chart, in type order, titled with the type's name ("Cash", "Investment"). Summary: "52,000.00 CAD now, +4,000.00 CAD over this range" (the last point, and the last point minus the first).
 2. **Total debt**, if any liability type is shown: the total owed (positive) at each point. Same summary.
-3. **Change at each snapshot**: a bar per check-in date in the range, the net worth on that date minus on the check-in date before it (which may be before the range), green for up and red for down. Hovering shows "+1,200.00 CAD since Sep 30, 2026". Shown when there is at least one bar. Summary: "Net worth change since the snapshot before".
+3. **Change at each snapshot**: a bar per check-in date in the range, the net worth on that date minus on the check-in date before it (which may be before the range), green for up and red for down (the app's `--up` and `--down` colours; `--up` is added to `app.css` from the mockups). Hovering shows "+1,200.00 CAD since 2026-09-30". Shown when there is at least one bar. Summary: "Net worth change since the snapshot before".
 
 ### CAD / USD switch
 
@@ -115,7 +115,9 @@ The `RecordSnapshot` component from spec 010 sits in the top bar, with today as 
 
 - **No accounts:** the dashboard shows "No accounts yet" with links to Add account (`/accounts/new`) and to Accounts, instead of the cards. The top bar still shows the switch.
 - **Accounts but no entries:** net worth is 0.00; the charts are replaced by "No history yet. Add balances on Update all." with a link.
-- **Missing rate today:** net worth, the "since the last snapshot" line and What it's made of show as unavailable, with the same note as the accounts list ("No USD to CAD rate on or before 2026-12-20"). Growth figures that fail for a missing rate show as unavailable with that note.
+- **Missing rate today:** net worth, the "since the last snapshot" line and What it's made of show as unavailable, with the note "No USD to CAD rate on or before 2026-12-20."
+- **Missing rate for growth:** the growth figures need net worth at older dates (the start, a year and two years back), so they can fail when today values fine. Each figure then shows "Unavailable", with the note "Growth figures need a USD to CAD rate on or before 2024-01-01."
+- Every note is a full sentence worded by the core; the screen shows them as given.
 - **The database didn't open, or a command fails:** the error shows in place of the dashboard, as on the accounts list.
 
 ### Account screen chart
@@ -141,7 +143,7 @@ pub fn dashboard_currency(db: &Db) -> ScreenResult<String>;        // "CAD" or "
 pub fn set_dashboard_currency(db: &mut Db, currency: &str) -> ScreenResult<()>;
 ```
 
-`range` is `1y`, `3y`, `5y` or `all`; anything else is an error on `range`. `set_dashboard_currency` accepts only CAD and USD (an error on `display_currency` otherwise).
+`range` is `1y`, `3y`, `5y` or `all`; anything else is an error on `range`. Both `dashboard_screen` and `set_dashboard_currency` accept only CAD and USD (an error on `display_currency` otherwise).
 
 `dashboard_screen` loads one `Ledger` and returns everything the screen shows, already worded and rounded for display: the title, the "as of" and last snapshot dates, the net worth, the signed change since the last snapshot, the growth figures, the composition rows and shares, the chart's types and points, the table rows (the same points), the trends with their summaries, the snapshot bars, and the missing-rate notes. Exact field names are in the build plan.
 
@@ -155,8 +157,9 @@ Chart values cross as `Amount`, like every other amount: the UI draws from `amou
 
 ### UI
 
-- `app/src/lib/Chart.svelte`: the one place ECharts is used. It takes an ECharts option object and an accessible label, draws with ECharts' SVG renderer, resizes with its container, redraws when the system switches between light and dark mode, and disposes of the chart when removed.
-- `app/src/lib/charts.ts`: pure functions that turn the core's data into ECharts options (`netWorthOption`, `compositionOption`, `trendOption`, `snapshotBarsOption`, `accountOption`). They map fields and pick colours; they do no arithmetic on amounts. Stacking is done by ECharts.
+- `app/src/lib/echarts.ts`: the only file that imports ECharts, a thin wrapper so tests can replace it.
+- `app/src/lib/Chart.svelte`: the component every chart uses. It takes an ECharts option object and an accessible label, draws with ECharts' SVG renderer, resizes with its container, redraws when the system switches between light and dark mode, and disposes of the chart when removed.
+- `app/src/lib/charts.ts`: pure functions that turn the core's data into ECharts options (`netWorthOption`, `compositionOption`, `trendOption`, which also draws the snapshot bars, and `accountOption`). They map fields and pick colours; they do no arithmetic on amounts. Stacking is done by ECharts.
 - Colours: the type colours are CSS variables using `light-dark()`, which ECharts can't read, so `charts.ts` gets a `resolve(cssVar)` function from `Chart.svelte` that returns the computed colour.
 - Axis tick labels are ECharts' own numbers, shown compactly ("1.2M", "250k"). They are the only numbers on screen that don't come from the core's text, because ECharts chooses the ticks.
 - `app/src/lib/Dashboard.svelte`, routed at `/dashboard`; `/` redirects to `/dashboard`; the sidebar's Dashboard item becomes a link and "Coming soon" goes.
@@ -199,7 +202,7 @@ None changes an earlier decision; the ones someone might question are also in [D
 - [ ] Empty database, accounts with no entries, and a failed command each show their message (component tests).
 - [ ] `cargo fmt`, `cargo clippy -- -D warnings`, `cargo test`, `npm run check`, `npm run test` and `npm run test:e2e` pass, and the generated bindings are current.
 - [ ] Manual check with milestone M3: open the app on the imported database; compare net worth today and at the last snapshot with `newt networth --as-of` and `newt growth`; compare a few points of the large chart (hover, or Show as a table) with `newt history`; switch to USD and back, and quit and reopen to see the choice kept; try each range; scroll the trends with the buttons and the keyboard; record a snapshot from the dashboard and undo it; open a property account and see value and book value over time.
-- [ ] Docs updated (ARCHITECTURE, NEXT_STEPS, specs index, spec 007's sidebar note).
+- [ ] Docs updated (ARCHITECTURE, NEXT_STEPS, specs index, spec 007's sidebar note and display currency line, spec 001's list of `local_settings` keys).
 
 ## Open questions
 
