@@ -12,7 +12,7 @@ mod map;
 mod workbook;
 
 pub use apply::{ImportReport, import_workbook};
-pub use map::{ImportMap, MappedAccount, propose_map};
+pub use map::{AcceptedDifference, Correction, DatedNote, ImportMap, MappedAccount, propose_map};
 pub use workbook::{HistoryLine, RowType, SheetRow, Snapshot, Workbook, read_workbook};
 
 use chrono::NaiveDate;

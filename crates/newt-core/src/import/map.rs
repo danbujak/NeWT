@@ -107,6 +107,23 @@ pub struct MappedAccount {
     /// The loan account's type, for example "Mortgage".
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub loan_type: Option<String>,
+    /// The account's notes, for example earlier names or numbers. Left out,
+    /// the account's notes aren't changed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub notes: Option<String>,
+    /// Dated notes about the account, for example "Converted from another
+    /// card". Each becomes a note on the account on that date.
+    #[serde(default, rename = "note", skip_serializing_if = "Vec::is_empty")]
+    pub dated_notes: Vec<DatedNote>,
+}
+
+/// A note about one account on one date.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DatedNote {
+    /// YYYY-MM-DD.
+    pub date: String,
+    pub text: String,
 }
 
 impl ImportMap {
@@ -147,6 +164,22 @@ impl ImportMap {
                     "\"{}\" in the map lists no spreadsheet rows",
                     a.name
                 )));
+            }
+            let mut seen_notes = BTreeSet::new();
+            for n in &a.dated_notes {
+                map_date(&format!("a note on \"{}\"", a.name), &n.date)?;
+                if !seen_notes.insert((n.date.trim(), n.text.trim())) {
+                    return Err(Error::Import(format!(
+                        "\"{}\" in the map has the same note twice",
+                        a.name
+                    )));
+                }
+                if n.text.trim().is_empty() {
+                    return Err(Error::Import(format!(
+                        "a note on \"{}\" in the map has no text",
+                        a.name
+                    )));
+                }
             }
             for row in &a.rows {
                 if let Some(other) = seen.insert(row.as_str(), a.name.as_str()) {
@@ -425,6 +458,8 @@ pub fn propose_map(workbook: &Workbook) -> ImportMap {
                 rows: names.into_iter().collect(),
                 loan_name,
                 loan_type,
+                notes: None,
+                dated_notes: Vec::new(),
             }
         })
         .collect();

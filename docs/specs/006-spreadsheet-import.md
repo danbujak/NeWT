@@ -68,17 +68,21 @@ loan_name = "12 Main St. mortgage"  # assets whose Balance column holds a loan
 loan_type = "Mortgage"
 
 [[account]]
-name = "Example TFSA"
-type = "Investment"
-currency = "CAD"
-tax_treatment = "TFSA"
-number_hint = "1234"
-rows = ["Example TFSA (1234)"]
+name = "Example Card"
+type = "Credit card"
+currency = "USD"
+number_hint = "5678"
+rows = ["Example Rewards Card", "Example Rewards Card (4321)", "Example Card (5678)"]
+notes = "Opened as Example Rewards Card (4321)"   # optional: the account's notes
+
+[[account.note]]                # optional: a dated note on the account
+date = "2021-06-15"
+text = "Converted from Example Rewards Card (4321) to Example Card (5678)"
 
 [[correction]]                  # a row that is wrong in the spreadsheet
 date = "2020-05-01"             # the snapshot
-row = "Example TFSA (1234)"
-type = "Investment"
+row = "Example Card (5678)"
+type = "Credit"
 amount = "5000"                 # the Amount the spreadsheet has, to pick the row
 skip = true                     # drop it, or: new_amount = "500"
 note = "Copied from the month before"
@@ -96,7 +100,9 @@ reason = "History was saved before a correction"
 - Type comes from the row Type and Sub type: Asset becomes Property, Vehicle or Other asset; Credit becomes Line of credit, Credit card or Loan; Investment and Cash keep their names. Tax treatment comes from Sub type: TFSA, RRSP, Unregistered, 401k and IRA keep their names, Crypto becomes Unregistered, and anything else is left empty. Currency and institution come from the latest row.
 - An asset gets `loan_name` and `loan_type` when any of its rows has a non-zero Balance: Mortgage for Property, otherwise Loan.
 
-The map is checked before anything is written: names present and unique, no spreadsheet name under two accounts, currencies valid, loan fields given together, each correction naming exactly one of `skip` or `new_amount`, and dates and amounts valid. Every spreadsheet name must be in the map; missing names are listed and nothing is imported.
+The map is checked before anything is written: names present and unique, dated notes with a valid date and some text, no spreadsheet name under two accounts, currencies valid, loan fields given together, each correction naming exactly one of `skip` or `new_amount`, and dates and amounts valid. Every spreadsheet name must be in the map; missing names are listed and nothing is imported.
+
+**Account notes.** `notes` sets the account's notes; left out, the account's notes are not changed, so notes written in the app survive a new import. Each `[[account.note]]` becomes a dated note (an annotation) on that account, once: importing again doesn't repeat it. Two identical notes on one account are an error. Changing or removing a note in the map doesn't change or remove a note already imported; edit those in the app. These keep history the spreadsheet doesn't hold, such as earlier names and card numbers, or a card converted into another.
 
 **Corrections** are applied to the rows before importing. Each must match a row in its snapshot by Name, Type and Amount; when identical rows match, the first is changed. A correction that matches nothing is an error, so a stale map can't silently do nothing.
 
@@ -172,6 +178,7 @@ NEWT_WORKBOOK=~/path/to/NetWorthTracker.xlsx NEWT_IMPORT_MAP=~/path/to/newt-impo
 - [x] An accepted difference must match to the cent, and an unmatched History row can be accepted.
 - [x] History notes are dated as their matching snapshot.
 - [x] An Asset row listed twice is reported; an asset with its appreciation is not.
+- [x] Account notes and dated notes in the map are saved once, and a map without notes leaves an account's notes alone.
 - [x] A refreshed Conversion Rate is replaced by the rows' rate, and rows whose CAD value doesn't follow are reported.
 - [x] The CLI commands work end to end on the made-up workbook.
 - [x] The golden test is skipped when its files are absent.

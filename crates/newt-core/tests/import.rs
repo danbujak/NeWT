@@ -633,3 +633,69 @@ fn an_asset_row_listed_twice_is_reported() {
             .any(|w| w.contains("Appreciation row"))
     );
 }
+
+#[test]
+fn notes_in_the_map_are_kept_on_the_account() {
+    let (_dir, book) = example();
+    let mut map = propose_map(&book);
+    let chequing = map
+        .accounts
+        .iter_mut()
+        .find(|a| a.name == "Example Chequing")
+        .unwrap();
+    chequing.notes = Some("Was Example Savings (9999) until 2021".into());
+    chequing.dated_notes.push(newt_core::import::DatedNote {
+        date: "2021-06-15".into(),
+        text: "Converted from a savings account".into(),
+    });
+    // The TOML form reads back the same.
+    let map = ImportMap::parse(&map.to_toml().unwrap()).unwrap();
+    let mut db = Db::open_in_memory().unwrap();
+    db.write(|w| import_workbook(w, &book, &map)).unwrap();
+    let a = account(&db, "Example Chequing");
+    assert_eq!(
+        a.notes.as_deref(),
+        Some("Was Example Savings (9999) until 2021")
+    );
+    let notes: Vec<_> = db
+        .annotations()
+        .unwrap()
+        .into_iter()
+        .filter(|n| n.account_id == Some(a.id))
+        .collect();
+    assert_eq!(notes.len(), 1);
+    assert_eq!(notes[0].date, d("2021-06-15"));
+    assert_eq!(notes[0].text, "Converted from a savings account");
+
+    // Importing again adds nothing.
+    let again = db.write(|w| import_workbook(w, &book, &map)).unwrap();
+    assert_eq!(again.changes_written, 0);
+
+    // A map without notes leaves the account's notes alone.
+    let plain = propose_map(&book);
+    db.write(|w| import_workbook(w, &book, &plain)).unwrap();
+    assert_eq!(
+        account(&db, "Example Chequing").notes.as_deref(),
+        Some("Was Example Savings (9999) until 2021")
+    );
+}
+
+#[test]
+fn a_dated_note_needs_a_date_and_text() {
+    let (_dir, book) = example();
+    let base = propose_map(&book).to_toml().unwrap();
+    assert!(ImportMap::parse(&base).is_ok());
+    let bad_date = format!(
+        "{}\n[[account.note]]\ndate = \"soon\"\ntext = \"x\"\n",
+        base.trim_end()
+    );
+    assert!(ImportMap::parse(&bad_date).is_err());
+    let no_text = format!(
+        "{}\n[[account.note]]\ndate = \"2020-01-01\"\ntext = \" \"\n",
+        base.trim_end()
+    );
+    assert!(ImportMap::parse(&no_text).is_err());
+    let note = "\n[[account.note]]\ndate = \"2020-01-01\"\ntext = \"x\"\n";
+    let twice = format!("{}{note}{note}", base.trim_end());
+    assert!(ImportMap::parse(&twice).is_err());
+}
