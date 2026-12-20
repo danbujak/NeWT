@@ -27,7 +27,7 @@ In:
 - CLI commands `newt import-map`, `newt import`, `newt networth` and `newt history`.
 
 Out (and where it goes instead):
-- Commands to list accounts and growth figures, and a change column for `newt history`: spec 012.
+- Commands to list accounts with their balances and to summarize one date: spec 012.
 - Importing from the app's screens: later, if friends need it (it reuses this code).
 - The planning tabs (Income, Portfolio, Goals, Target, Retirement, Estate): phases 2 to 4.
 - A sample database built from the made-up workbook: [BACKLOG.md](../BACKLOG.md).
@@ -138,7 +138,7 @@ Each snapshot becomes one check-in, dated as the snapshot, with the note "Import
 | `newt import-map <workbook> -o <map.toml> [--force]` | Writes the proposed map. Refuses to replace an existing file without `--force`. |
 | `newt import <workbook> -m <map.toml> [--db <file>] [--check]` | Imports, prints the report, and with `--check` prints the History comparison and fails if any row neither matches nor is accepted. |
 | `newt networth [--as-of <date>] [--currency CAD] [--db <file>]` | Net worth as of a date (default today). |
-| `newt history [--currency CAD] [--db <file>]` | Net worth at each check-in. |
+| `newt history [--currency CAD] [--db <file>]` | Net worth at each check-in, with spec 005's growth metrics: change since the last check-in, YoY change and %, and average monthly growth since the start, over two years and for the latest period. |
 
 Without `--db`, the database is `newt.db` in the app's data folder: the OS data directory followed by `io.github.danbujak.newt` (on macOS `~/Library/Application Support/io.github.danbujak.newt/newt.db`). Spec 007 opens the same file in the desktop app, so data imported from the command line shows up there.
 
