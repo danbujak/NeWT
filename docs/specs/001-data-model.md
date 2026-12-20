@@ -1,6 +1,6 @@
 # 001: Data model
 
-Status: Ready
+Status: Done (built by [004](004-core-storage.md), [005](005-calculations.md) and [006](006-spreadsheet-import.md); the phase 2 and later tables in "How later features attach" are built by their own specs)
 Phase: 1 (designed so phase 2 holdings and later sync fit without reshaping it)
 Depends on: [ARCHITECTURE.md](../ARCHITECTURE.md), [DECISIONS.md](../DECISIONS.md) (local-first, SQLite, exact decimals, UUIDv7, change log)
 Last updated: 2026-12-20
