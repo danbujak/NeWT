@@ -165,8 +165,15 @@ impl ImportMap {
                     a.name
                 )));
             }
+            let mut seen_notes = BTreeSet::new();
             for n in &a.dated_notes {
                 map_date(&format!("a note on \"{}\"", a.name), &n.date)?;
+                if !seen_notes.insert((n.date.trim(), n.text.trim())) {
+                    return Err(Error::Import(format!(
+                        "\"{}\" in the map has the same note twice",
+                        a.name
+                    )));
+                }
                 if n.text.trim().is_empty() {
                     return Err(Error::Import(format!(
                         "a note on \"{}\" in the map has no text",

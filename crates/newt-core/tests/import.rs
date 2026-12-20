@@ -695,4 +695,7 @@ fn a_dated_note_needs_a_date_and_text() {
         base.trim_end()
     );
     assert!(ImportMap::parse(&no_text).is_err());
+    let note = "\n[[account.note]]\ndate = \"2020-01-01\"\ntext = \"x\"\n";
+    let twice = format!("{}{note}{note}", base.trim_end());
+    assert!(ImportMap::parse(&twice).is_err());
 }
