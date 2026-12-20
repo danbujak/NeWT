@@ -50,13 +50,13 @@
 
 	async function pickCurrency(code: string) {
 		if (code === currency) return;
-		currency = code;
 		try {
 			await commands.setDashboardCurrency(code);
 		} catch (e) {
 			error = screenError(e).message;
 			return;
 		}
+		currency = code;
 		await load();
 	}
 
@@ -186,7 +186,7 @@
 
 			<div class="card made">
 				<h2>What it's made of</h2>
-				{#if composition}
+				{#if composition && screen.has_entries}
 					<div class="splitin">
 						<Chart
 							option={(r) => compositionOption(composition, r)}
@@ -212,7 +212,7 @@
 							</tbody>
 						</table>
 					</div>
-				{:else}
+				{:else if !composition}
 					<p class="muted">Unavailable</p>
 				{/if}
 			</div>
@@ -293,7 +293,7 @@
 					aria-label="Trend charts"
 					onkeydown={onCarKey}
 				>
-					{#each screen.trends as t (t.title)}
+					{#each screen.trends as t, i (i)}
 						<div class="card">
 							<h3>{t.title}</h3>
 							<div class="muted">

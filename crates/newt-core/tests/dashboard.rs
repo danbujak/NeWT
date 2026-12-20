@@ -421,3 +421,51 @@ fn the_dashboard_currency_is_remembered() {
     set_dashboard_currency(&mut db, "CAD").unwrap();
     assert_eq!(db.changes().unwrap().len(), before);
 }
+
+#[test]
+fn a_snapshot_before_the_first_entry_is_not_a_bar_start() {
+    let mut db = full();
+    db.write(|w| w.create_checkin(&Checkin::new(d("2023-01-01"))).map(|_| ()))
+        .unwrap();
+    let s = screen(&db, "all", "CAD");
+    let bars = s.trends.last().unwrap();
+    // The 2024-01-01 snapshot has no snapshot worth anything before it.
+    let dates: Vec<&str> = bars.points.iter().map(|p| p.date.as_str()).collect();
+    assert_eq!(dates, ["2025-01-01", "2026-06-01"]);
+}
+
+#[test]
+fn an_asset_type_below_zero_has_no_share_and_is_not_in_the_ring() {
+    let mut db = full();
+    let car = Account::new("Car", type_id(&db, "Vehicle"), Currency::CAD);
+    db.write(|w| {
+        w.create_account(&car)?;
+        w.save_entry(&Entry::new(
+            &car,
+            d("2026-07-01"),
+            vec![EntryPart::new(PartKind::Other, cad(dec!(-1000)))],
+        ))?;
+        Ok(())
+    })
+    .unwrap();
+    let c = screen(&db, "all", "CAD").composition.unwrap();
+    let row = c.rows.iter().find(|r| r.type_name == "Vehicle").unwrap();
+    assert_eq!((row.share.clone(), row.in_ring), (None, false));
+    assert_eq!(c.assets_total.text, "255,600.00");
+    assert_eq!(c.net_worth.text, "104,600.00");
+}
+
+#[test]
+fn a_missing_rate_at_the_last_snapshot_is_noted() {
+    // Rates only from 2025-01-01: the first snapshot can't be valued, and
+    // with the last snapshot also before any rate nothing could be compared.
+    let db = build(&[fx("2026-07-01", dec!(1.30))]);
+    let s = screen(&db, "1y", "CAD");
+    assert_eq!(s.since_last_snapshot, None);
+    assert!(
+        s.notes
+            .contains(&"No USD to CAD rate on or before 2026-06-01.".to_string()),
+        "{:?}",
+        s.notes
+    );
+}

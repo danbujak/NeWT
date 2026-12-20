@@ -29,8 +29,12 @@
 
 	async function load(accountId: string) {
 		try {
-			detail = await commands.accountDetail(accountId, DISPLAY_CURRENCY);
-			chart = await commands.accountChart(accountId);
+			const [nextDetail, nextChart] = await Promise.all([
+				commands.accountDetail(accountId, DISPLAY_CURRENCY),
+				commands.accountChart(accountId)
+			]);
+			detail = nextDetail;
+			chart = nextChart;
 			error = null;
 		} catch (e) {
 			error = screenError(e).message;

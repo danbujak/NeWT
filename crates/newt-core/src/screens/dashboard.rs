@@ -278,10 +278,13 @@ pub fn dashboard_screen(
     let since_last_snapshot = match (last_snapshot, net_worth.as_ref()) {
         (Some(snapshot), Some(_)) => {
             let now = valuer.on(today)?.map(|v| v.net_worth);
-            let then = valuer.on(snapshot)?.map(|v| v.net_worth);
-            match (now, then) {
-                (Some(now), Some(then)) => Some(signed_amount(now - then)),
-                _ => None,
+            match ledger.net_worth(snapshot, currency) {
+                Ok(then) => now.map(|now| signed_amount(now - then.net_worth)),
+                Err(Error::MissingFxRates { pairs, .. }) => {
+                    notes.push(missing_rate_note(&pairs, snapshot));
+                    None
+                }
+                Err(other) => return Err(other.into()),
             }
         }
         _ => None,
@@ -292,11 +295,14 @@ pub fn dashboard_screen(
     let growth = match ledger.growth(today, currency) {
         Ok(Some(row)) => {
             if let Some(p) = row.yoy_percent {
-                let way = if p >= Decimal::ZERO { "up" } else { "down" };
-                title = format!(
-                    "Your net worth is {way} {} over the last year",
-                    whole_percent(p.abs())
-                );
+                // Up or down is decided on the rounded figure, so "0%" is up.
+                let percent = whole_percent(p.abs());
+                let way = if p < Decimal::ZERO && percent != "0%" {
+                    "down"
+                } else {
+                    "up"
+                };
+                title = format!("Your net worth is {way} {percent} over the last year");
             }
             Some(GrowthFigures {
                 date: row.date.to_string(),
@@ -413,6 +419,10 @@ pub fn dashboard_screen(
             continue;
         }
         let p = all_checkins[i - 1];
+        // A snapshot before the first entry is worth nothing, not a start.
+        if first_entry.is_none_or(|f| p < f) {
+            continue;
+        }
         let now = valuer.on(d)?.map(|v| v.net_worth);
         let then = valuer.on(p)?.map(|v| v.net_worth);
         if let (Some(now), Some(then)) = (now, then) {
@@ -432,6 +442,9 @@ pub fn dashboard_screen(
             points: bars,
         });
     }
+
+    let mut seen = BTreeSet::new();
+    notes.retain(|n| seen.insert(n.clone()));
 
     Ok(DashboardScreen {
         today: today.to_string(),
