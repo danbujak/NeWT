@@ -30,9 +30,11 @@ A spec describes one piece of work well enough that someone (a person or an AI a
 | 007 | [App shell and accounts screens](007-accounts-screens.md) (sidebar, accounts list, account screen, account, entry and group forms) | 1 | Done |
 | 008 | [Export, daily backup, and restore](008-backup-and-export.md) (backup folder you pick, daily copy of the database, restore replaces after a safety copy, CSV and JSON export; [build plan](008-backup-plan.md)) | 1 | Done |
 | 009 | [FX rates from the Bank of Canada](009-fx-fetch.md) (fetch, source and date tag, manual override, `newt fx`) | 1 | Done |
-| 010 | [Update all and Record snapshot](010-update-all.md) (save each balance as you go, fetched rate, separate snapshots; [build plan](010-update-all-plan.md)) | 1 | Done (manual check with M3) |
+| 010 | [Update all and Record snapshot](010-update-all.md) (save each balance as you go, fetched rate, separate snapshots, Mark the rest unchanged; [build plan](010-update-all-plan.md)) | 1 | Ready for the Mark the rest unchanged addition; the rest Done (manual check with M3) |
 | 011 | [Dashboard and charts](011-dashboard.md) (net worth and growth, value by type, stacked history chart, trends, CAD / USD switch, account value chart; [build plan](011-dashboard-plan.md)) | 1 | Done |
 | 012 | [CLI query commands](012-cli-queries.md) (`newt accounts`, `newt growth`) | 1 | Done |
 | 013 | [Editing the type and tax treatment lists](013-list-editing.md) (Lists screen under Settings: add, edit, reorder, delete; category locked while in use; [build plan](013-list-editing-plan.md)) | 1 | Done (manual check at the next milestone check) |
+| 014 | [The snapshots list](014-snapshots-list.md) (list every snapshot with net worth and change, edit notes or date, delete; [build plan](014-snapshots-plan.md)) | 1 | Ready (one owner question pending, built to the recommended answer) |
+| 015 | [Account names, institutions and last 4 digits](015-account-names.md) (last 4 digits on Update all, institution beside the name not in it, import renames through `previous_names`; [build plan](015-account-names-plan.md)) | 1 | Ready |
 
-Specs 003 to 013 are the phase 1 build. What each adds, the order they are built in and how each is tested are in [PHASE_1_PLAN.md](../PHASE_1_PLAN.md).
+Specs 003 to 015 are the phase 1 build. What each adds, the order they are built in and how each is tested are in [PHASE_1_PLAN.md](../PHASE_1_PLAN.md).
