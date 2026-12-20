@@ -1,6 +1,6 @@
 # Next steps and open items
 
-Last updated: 19 Dec 2026.
+Last updated: 20 Dec 2026.
 
 ## Next steps (in order)
 
@@ -33,3 +33,4 @@ A running list of Dan's ideas, with a first take on each. When an idea is settle
 | 4 | Discuss the right tech stack | 2026-12-19 | Decided | Local-first, see ARCHITECTURE.md |
 | 5 | Lessons so Dan understands what's being built | 2026-12-19 | Open | Next step 4, see [LEARNING.md](LEARNING.md) |
 | 6 | Capture everything of value in repository docs so work can be handed to agents | 2026-12-19 | Decided | AGENTS.md, CONTEXT.md and specs/ |
+| 7 | Export all data and import it again, to make backups | 2026-12-20 | Planned, phase 1 | Export to CSV/JSON was already a Must; restoring from the export is now one too. Built in spec 008. The backup file's format, and whether restore replaces or merges with existing data, are open questions for that spec. |

@@ -28,6 +28,6 @@ A spec describes one piece of work well enough that someone (a person or an AI a
 | 005 | Net worth calculations and growth metrics | 1 | Not written |
 | 006 | Spreadsheet history import and golden test | 1 | Not written |
 | 007 | Phase 1 screens | 1 | Not written |
-| 008 | Export and daily backup | 1 | Not written |
+| 008 | Export, daily backup, and restore from a backup file | 1 | Not written |
 
 The list after 002 is a first cut and will change once the data model is agreed.

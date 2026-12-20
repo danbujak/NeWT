@@ -126,7 +126,7 @@ Tauri's path API picks the app-data folder for each platform, so the code never 
 - Calculations: net worth as of any date (latest entry on or before the date, times ownership %, converted with that date's stored FX rate), totals by category, type, institution and currency, and the spreadsheet's growth metrics.
 - Storage: SQLite via `rusqlite` (with SQLite bundled in, so there is nothing to install), plus versioned schema migrations that run on startup.
 - Import: reads the spreadsheet's year tabs and History tab (via the `calamine` crate) into accounts and entries.
-- Export: everything to CSV or JSON.
+- Export: everything to CSV or JSON, plus a full backup file that can be imported again to restore all data.
 - Every write goes through one function that saves the change **and** a row in a `changes` table (what changed, when, on which device) inside the same transaction. IDs are UUIDv7, so two devices can create records offline without clashing.
 
 **Tauri shell (`app/src-tauri`, Rust binary).** Kept thin on purpose. It opens the database file, exposes core functions to the UI as typed commands, stores settings, and later keeps the LLM API key in the OS keychain (macOS Keychain, Windows Credential Manager, or the Secret Service on Ubuntu). `tauri-specta` generates TypeScript types from the Rust command signatures, so the UI and the core can't drift apart.
@@ -176,6 +176,6 @@ The database, the spreadsheet and any statements stay outside the repository. `.
 
 ## Phase 1 scope
 
-In: accounts, entries with parts, stored FX rates, net worth and rollups, growth metrics, the four core screens, net worth and breakdown charts, spreadsheet import, CSV/JSON export, and an automatic daily backup copy of `newt.db`.
+In: accounts, entries with parts, stored FX rates, net worth and rollups, growth metrics, the four core screens, net worth and breakdown charts, spreadsheet import, CSV/JSON export, export to a backup file and restore from it, and an automatic daily backup copy of `newt.db`.
 
 Not yet: sync, phone, LLM, holdings, the localhost server mode, and signed installers for friends. Phase 1 must build and run on macOS, Windows and Ubuntu; CI builds all three.
