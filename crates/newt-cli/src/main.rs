@@ -354,7 +354,10 @@ fn money_text(amount: Decimal) -> String {
 }
 
 fn percent_text(fraction: Decimal) -> String {
-    format!("{}%", (fraction * Decimal::ONE_HUNDRED).round_dp(1))
+    format!(
+        "{}%",
+        (fraction * Decimal::ONE_HUNDRED).round_dp(1).normalize()
+    )
 }
 
 fn accounts(as_of: Option<NaiveDate>, code: &str, all: bool, db: &DbArg) -> Result<(), String> {
@@ -384,6 +387,7 @@ fn accounts(as_of: Option<NaiveDate>, code: &str, all: bool, db: &DbArg) -> Resu
                 type_of(x).map_or(i64::MAX, |t| t.sort_order),
                 type_of(x).map(|t| t.name.clone()),
                 x.institution.clone().unwrap_or_default().to_lowercase(),
+                x.institution.clone().unwrap_or_default(),
                 x.sort_order,
                 x.name.to_lowercase(),
             )
@@ -487,14 +491,20 @@ fn growth(as_of: Option<NaiveDate>, code: &str, db: &DbArg) -> Result<(), String
 
     let types = db.account_types().map_err(|e| e.to_string())?;
     println!("\nBy type");
-    for (key, total) in v.rollup(RollupBy::AccountType) {
-        if let RollupKey::AccountType(id) = key {
-            let name = types
-                .iter()
-                .find(|t| t.id == id)
-                .map_or("(unknown type)", |t| t.name.as_str());
-            line(name, total.amount);
-        }
+    let mut by_type: Vec<_> = v
+        .rollup(RollupBy::AccountType)
+        .into_iter()
+        .filter_map(|(key, total)| match key {
+            RollupKey::AccountType(id) => Some((types.iter().find(|t| t.id == id), total)),
+            _ => None,
+        })
+        .collect();
+    by_type.sort_by_key(|(t, _)| t.map(|t| (t.sort_order, t.name.clone())));
+    for (t, total) in by_type {
+        line(
+            t.map_or("(unknown type)", |t| t.name.as_str()),
+            total.amount,
+        );
     }
     let treatments = db.tax_treatments().map_err(|e| e.to_string())?;
     println!("\nBy tax treatment");

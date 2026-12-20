@@ -64,7 +64,7 @@ Net worth: CAD 238,000.00
 ```
 
 - Grouped by account type (in the types' sort order), then institution ("No institution" when empty), then account sort order and name, case ignored.
-- Each account shows its name with its number hint, the date of the entry used, its parts as stored joined with " + " (followed by " x 50%" when the ownership share isn't 100%), and what it adds to net worth in the chosen currency.
+- Each account shows its name with its number hint, the date of the entry used, its parts as stored joined with " + " (followed by the share, for example " x 50%", when it isn't 100%), and what it adds to net worth in the chosen currency.
 - Each type ends with its total, and the list ends with net worth.
 - `--all` also lists closed accounts ("closed <date>") and accounts with no entry yet ("no entry yet").
 - Amounts are rounded to cents for display and use thousands separators. A missing FX rate is an error, as in `newt networth`.
@@ -74,7 +74,7 @@ Net worth: CAD 238,000.00
 Summarizes one date (default today):
 
 - Net worth, assets, liabilities (owed), book value and appreciation.
-- Totals by account type and by tax treatment ("None" for accounts without one).
+- Totals by account type (in the types' sort order, as in `newt accounts`) and by tax treatment ("None" for accounts without one).
 - Growth at the latest check-in on or before the date: its date, change since the check-in before, year over year change and %, and average monthly growth since the start, over the last two years and for the latest period (spec 005's definitions). A metric that can't be computed yet shows "-". With no check-in yet, it says so.
 
 ## Acceptance criteria

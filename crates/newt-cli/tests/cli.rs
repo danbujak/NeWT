@@ -184,6 +184,7 @@ fn accounts_are_listed_by_type_then_institution_with_their_values() {
     assert!(out.contains("\nCash\n"), "{out}");
     assert!(out.contains("Example Chequing (1234)"), "{out}");
     assert!(out.contains("Total Cash"), "{out}");
+    assert!(out.contains(" x 50%"), "{out}");
     assert!(
         out.trim_end().ends_with("Net worth: CAD 238,000.00"),
         "{out}"
