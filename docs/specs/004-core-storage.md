@@ -86,7 +86,7 @@ Inside, `Writer` has three low-level operations that every validated write uses,
 | update | only the columns whose value changed | `op = update`, `old_values` and `new_values` = only the changed columns. If nothing changed, nothing is written and no change is logged |
 | soft delete | `deleted_at` = now, on a live row | `op = delete`, `old_values = {"deleted_at": null}`, `new_values = {"deleted_at": "<timestamp>"}` |
 
-So each row written produces exactly one `changes` row. Saving an entry with two parts writes three rows and three changes. Values in the JSON are strings for text and decimals (`"48000.00"`), numbers for `sort_order`, and `null` for empty.
+So each row written produces exactly one `changes` row. Saving an entry with two parts writes three rows and three changes. Values in the JSON are strings for text and decimals (`"48000.00"`), numbers for `sort_order`, and `null` for empty. Amounts and book values that are zero are stored as `0`, never `-0`, so negating a zero balance doesn't count as a change.
 
 `settings` rows are keyed by `key`, which is the `row_id` in their changes. `local_settings` is written directly and never logged.
 
