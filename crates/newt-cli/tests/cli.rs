@@ -416,3 +416,135 @@ fn fx_set_and_show_only_take_usd_to_cad() {
     let (ok, _, _) = fx(&["show", "--from", "CAD"], &db);
     assert!(!ok);
 }
+
+#[test]
+fn backup_then_restore_brings_back_the_earlier_data() {
+    use newt_core::{Currency, Db, Queries};
+    let dir = tempfile::tempdir().expect("temp dir");
+    let db_path = dir.path().join("newt.db");
+    let backup = dir.path().join("b.sqlite");
+    let mut db = Db::open(&db_path).unwrap();
+    let cash = db.account_types().unwrap()[0].id;
+    db.write(|w| {
+        w.create_account(&newt_core::model::Account::new(
+            "Before",
+            cash,
+            Currency::CAD,
+        ))
+    })
+    .unwrap();
+    drop(db);
+
+    let (ok, out, err) = newt(&[
+        "backup".as_ref(),
+        backup.as_os_str(),
+        "--db".as_ref(),
+        db_path.as_os_str(),
+    ]);
+    assert!(ok, "{err}");
+    assert!(out.contains("Backed up to"), "{out}");
+
+    let mut db = Db::open(&db_path).unwrap();
+    db.write(|w| {
+        w.create_account(&newt_core::model::Account::new(
+            "Added after",
+            cash,
+            Currency::CAD,
+        ))
+    })
+    .unwrap();
+    drop(db);
+
+    let (ok, out, err) = newt(&[
+        "restore".as_ref(),
+        backup.as_os_str(),
+        "--yes".as_ref(),
+        "--db".as_ref(),
+        db_path.as_os_str(),
+    ]);
+    assert!(ok, "{err}");
+    assert!(out.contains("1 accounts"), "{out}");
+    assert!(
+        out.contains("Restored. A copy of the previous data is in"),
+        "{out}"
+    );
+    let names: Vec<String> = Db::open(&db_path)
+        .unwrap()
+        .accounts()
+        .unwrap()
+        .into_iter()
+        .map(|a| a.name)
+        .collect();
+    assert_eq!(names, ["Before"]);
+    assert_eq!(
+        std::fs::read_dir(dir.path().join("backups"))
+            .unwrap()
+            .count(),
+        1
+    );
+}
+
+#[test]
+fn restoring_a_text_file_fails_with_its_message() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let text = dir.path().join("notes.txt");
+    std::fs::write(&text, "hello").unwrap();
+    let db = dir.path().join("newt.db");
+    let (ok, _, err) = newt(&[
+        "restore".as_ref(),
+        text.as_os_str(),
+        "--yes".as_ref(),
+        "--db".as_ref(),
+        db.as_os_str(),
+    ]);
+    assert!(!ok);
+    assert!(err.contains("This file isn't a NeWT backup"), "{err}");
+}
+
+#[test]
+fn export_json_and_csv_write_their_files_and_daily_backup_runs_once() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let db = dir.path().join("newt.db");
+    let json = dir.path().join("out.json");
+    let (ok, _, err) = newt(&[
+        "export".as_ref(),
+        "json".as_ref(),
+        json.as_os_str(),
+        "--db".as_ref(),
+        db.as_os_str(),
+    ]);
+    assert!(ok, "{err}");
+    assert!(
+        std::fs::read_to_string(&json)
+            .unwrap()
+            .contains("\"format\": \"newt-export\"")
+    );
+
+    let (ok, out, err) = newt(&[
+        "export".as_ref(),
+        "csv".as_ref(),
+        dir.path().as_os_str(),
+        "--db".as_ref(),
+        db.as_os_str(),
+    ]);
+    assert!(ok, "{err}");
+    let folder = std::path::PathBuf::from(out.trim().strip_prefix("Wrote ").unwrap());
+    assert!(folder.join("balances.csv").exists());
+
+    for expected in ["Wrote", "already in the backup folder"] {
+        let (ok, out, err) = newt(&[
+            "backup".as_ref(),
+            "--daily".as_ref(),
+            "--db".as_ref(),
+            db.as_os_str(),
+        ]);
+        assert!(ok, "{err}");
+        assert!(out.contains(expected), "{out}");
+    }
+    assert_eq!(
+        std::fs::read_dir(dir.path().join("backups"))
+            .unwrap()
+            .count(),
+        1
+    );
+}

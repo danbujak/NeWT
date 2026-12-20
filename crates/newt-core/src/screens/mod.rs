@@ -17,6 +17,7 @@ mod accounts;
 mod dashboard;
 mod entries;
 mod groups;
+mod settings;
 mod snapshot;
 mod update_all;
 
@@ -24,6 +25,7 @@ pub use accounts::*;
 pub use dashboard::*;
 pub use entries::*;
 pub use groups::*;
+pub use settings::*;
 pub use snapshot::*;
 pub use update_all::*;
 

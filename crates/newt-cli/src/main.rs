@@ -102,6 +102,49 @@ enum Command {
         #[command(subcommand)]
         action: FxCommand,
     },
+    /// Write a backup of the whole database to a file, or today's daily backup.
+    Backup {
+        /// Where to write the backup (.sqlite).
+        #[arg(required_unless_present = "daily", conflicts_with = "daily")]
+        file: Option<PathBuf>,
+        /// Write today's daily backup to the backup folder if it is missing,
+        /// and prune old ones.
+        #[arg(long)]
+        daily: bool,
+        #[command(flatten)]
+        db: DbArg,
+    },
+    /// Replace all data with a backup, after saving a copy of the current data.
+    Restore {
+        /// The backup file.
+        file: PathBuf,
+        /// Don't ask before replacing.
+        #[arg(long)]
+        yes: bool,
+        #[command(flatten)]
+        db: DbArg,
+    },
+    /// Export every record to read in another tool.
+    Export {
+        #[command(subcommand)]
+        format: ExportFormat,
+    },
+}
+
+#[derive(Subcommand)]
+enum ExportFormat {
+    /// One JSON file.
+    Json {
+        file: PathBuf,
+        #[command(flatten)]
+        db: DbArg,
+    },
+    /// A new folder of CSV files inside the given folder.
+    Csv {
+        folder: PathBuf,
+        #[command(flatten)]
+        db: DbArg,
+    },
 }
 
 #[derive(Subcommand)]
@@ -148,11 +191,15 @@ struct DbArg {
 }
 
 impl DbArg {
+    fn path(&self) -> Result<PathBuf, String> {
+        match &self.db {
+            Some(path) => Ok(path.clone()),
+            None => default_db_path(),
+        }
+    }
+
     fn open(&self) -> Result<Db, String> {
-        let path = match &self.db {
-            Some(path) => path.clone(),
-            None => default_db_path()?,
-        };
+        let path = self.path()?;
         if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
             std::fs::create_dir_all(parent)
                 .map_err(|e| format!("can't create {}: {e}", parent.display()))?;
@@ -209,6 +256,9 @@ fn main() -> ExitCode {
             db,
         }) => growth(as_of, &currency, &db),
         Some(Command::Fx { action }) => fx(action),
+        Some(Command::Backup { file, daily, db }) => backup(file.as_deref(), daily, &db),
+        Some(Command::Restore { file, yes, db }) => restore(&file, yes, &db),
+        Some(Command::Export { format }) => export(format),
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,
@@ -649,6 +699,104 @@ fn growth(as_of: Option<NaiveDate>, code: &str, db: &DbArg) -> Result<(), String
             show("Per month since the start", g.avg_monthly_since_start);
             show("Per month, last 2 years", g.avg_monthly_2y);
             show("Per month, latest period", g.current_monthly);
+        }
+    }
+    Ok(())
+}
+
+fn backup(file: Option<&Path>, daily: bool, db: &DbArg) -> Result<(), String> {
+    let mut db = db.open()?;
+    if daily {
+        let outcome = newt_core::backup::run_daily(
+            &mut db,
+            newt_core::screens::today(),
+            newt_core::screens::now_local(),
+        )
+        .map_err(|e| e.to_string())?;
+        match outcome {
+            newt_core::backup::DailyOutcome::Written(path) => {
+                println!("Wrote {}", path.display());
+            }
+            newt_core::backup::DailyOutcome::AlreadyDone => {
+                println!("Today's backup is already in the backup folder.");
+            }
+        }
+    } else if let Some(file) = file {
+        newt_core::backup::write_backup(&db, file).map_err(|e| e.to_string())?;
+        println!("Backed up to {}", file.display());
+    }
+    Ok(())
+}
+
+fn confirm(question: &str) -> Result<bool, String> {
+    use std::io::Write;
+    print!("{question} [y/N] ");
+    std::io::stdout().flush().map_err(|e| e.to_string())?;
+    let mut answer = String::new();
+    std::io::stdin()
+        .read_line(&mut answer)
+        .map_err(|e| e.to_string())?;
+    Ok(matches!(answer.trim(), "y" | "Y" | "yes" | "Yes"))
+}
+
+fn restore(file: &Path, yes: bool, db: &DbArg) -> Result<(), String> {
+    use newt_core::backup;
+    let summary = backup::inspect(file).map_err(|e| e.to_string())?;
+    let path = db.path()?;
+    println!(
+        "{}: {} accounts, {} entries, {} check-ins, newest change {}.",
+        file.display(),
+        summary.accounts,
+        summary.entries,
+        summary.checkins,
+        summary.newest_change.as_deref().unwrap_or("none")
+    );
+    let now = newt_core::screens::now_local();
+    let report = match Db::open(&path) {
+        Ok(mut open) => {
+            if !yes
+                && !confirm(&format!(
+                    "Replace all data in {} with this backup?",
+                    path.display()
+                ))?
+            {
+                println!("Nothing changed.");
+                return Ok(());
+            }
+            backup::restore(&mut open, file, now)
+        }
+        Err(error) => {
+            println!(
+                "The database can't be opened ({error}); restoring over it. Close NeWT first."
+            );
+            if !yes && !confirm(&format!("Replace {} with this backup?", path.display()))? {
+                println!("Nothing changed.");
+                return Ok(());
+            }
+            backup::restore_unopenable(&path, file, now)
+        }
+    }
+    .map_err(|e| e.to_string())?;
+    println!(
+        "Restored. A copy of the previous data is in {}",
+        report.safety_copy.display()
+    );
+    Ok(())
+}
+
+fn export(format: ExportFormat) -> Result<(), String> {
+    match format {
+        ExportFormat::Json { file, db } => {
+            let db = db.open()?;
+            newt_core::export::write_json(&db, &file, chrono::Utc::now())
+                .map_err(|e| e.to_string())?;
+            println!("Wrote {}", file.display());
+        }
+        ExportFormat::Csv { folder, db } => {
+            let db = db.open()?;
+            let made = newt_core::export::write_csv(&db, &folder, newt_core::screens::today())
+                .map_err(|e| e.to_string())?;
+            println!("Wrote {}", made.display());
         }
     }
     Ok(())
