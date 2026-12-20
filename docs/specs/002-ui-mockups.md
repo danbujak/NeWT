@@ -80,4 +80,4 @@ Agreed:
 
 ## Lesson
 
-A good point to explain how a web UI is put together: HTML for structure, CSS for layout and colour, and JavaScript for state and events, then how Svelte components replace the hand-written rendering in the mockup. See [LEARNING.md](../LEARNING.md), lesson 5.
+A good point to explain how a web UI is put together: HTML for structure, CSS for layout and colour, and JavaScript for state and events, then how Svelte components replace the hand-written rendering in the mockup. See [LEARNING.md](../LEARNING.md), lesson 8.
