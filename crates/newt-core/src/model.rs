@@ -73,6 +73,18 @@ text_enum!(
     }
 );
 
+impl FxSource {
+    /// How the source is named beside a rate, for example "Bank of Canada,
+    /// 2026-12-18" (spec 009).
+    pub fn label(&self) -> &'static str {
+        match self {
+            FxSource::Manual => "typed by hand",
+            FxSource::Import => "imported",
+            FxSource::BankOfCanada => "Bank of Canada",
+        }
+    }
+}
+
 text_enum!(
     /// How a tax treatment is taxed, so planning can group a TFSA with a Roth IRA.
     TaxClass {

@@ -9,6 +9,7 @@
 //!   logs every write in the `changes` table.
 //! - [`calc`]: net worth as of a date, rollups, appreciation and growth
 //!   metrics.
+//! - [`fx`]: USD to CAD rates fetched from the Bank of Canada.
 //! - [`import`]: the spreadsheet history import.
 //! - [`store`]: create, read, update and delete for each record, with the
 //!   validation rules.
@@ -17,6 +18,7 @@
 pub mod calc;
 pub mod db;
 pub mod error;
+pub mod fx;
 pub mod ids;
 pub mod import;
 pub mod model;

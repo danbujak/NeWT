@@ -10,9 +10,11 @@ use chrono::NaiveDate;
 use clap::{Parser, Subcommand};
 use newt_core::calc::RollupBy;
 use newt_core::calc::RollupKey;
+use newt_core::fx::{BankOfCanada, FetchOutcome, fetch_usd_cad};
 use newt_core::import::{
     ImportMap, compare_with_history, import_workbook, propose_map, read_workbook,
 };
+use newt_core::model::{FxRate, FxSource};
 use newt_core::{Currency, Db, Decimal, Ledger, Money, Queries};
 
 /// The app's bundle identifier, which names its data folder on every platform.
@@ -95,6 +97,46 @@ enum Command {
         #[command(flatten)]
         db: DbArg,
     },
+    /// Fetch, type or show FX rates.
+    Fx {
+        #[command(subcommand)]
+        action: FxCommand,
+    },
+}
+
+#[derive(Subcommand)]
+enum FxCommand {
+    /// Fetch the USD to CAD rate from the Bank of Canada and save it.
+    Fetch {
+        /// The date the rate is for (YYYY-MM-DD). Defaults to today. Weekends
+        /// and holidays get the previous business day's rate.
+        #[arg(long)]
+        date: Option<NaiveDate>,
+        #[command(flatten)]
+        db: DbArg,
+        /// Fetch from another server instead of the Bank of Canada (for tests).
+        #[arg(long, hide = true)]
+        valet_url: Option<String>,
+    },
+    /// Save a USD to CAD rate you type, overriding a fetched one, or when offline.
+    Set {
+        /// 1 USD in CAD, for example 1.3750.
+        #[arg(long)]
+        rate: Decimal,
+        /// The date the rate is for (YYYY-MM-DD). Defaults to today.
+        #[arg(long)]
+        date: Option<NaiveDate>,
+        #[command(flatten)]
+        db: DbArg,
+    },
+    /// Show the USD to CAD rate a date uses, with its source and date.
+    Show {
+        /// The date (YYYY-MM-DD). Defaults to today.
+        #[arg(long)]
+        date: Option<NaiveDate>,
+        #[command(flatten)]
+        db: DbArg,
+    },
 }
 
 #[derive(clap::Args)]
@@ -166,6 +208,7 @@ fn main() -> ExitCode {
             currency,
             db,
         }) => growth(as_of, &currency, &db),
+        Some(Command::Fx { action }) => fx(action),
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,
@@ -274,6 +317,90 @@ fn import(workbook: &Path, map_path: &Path, db: &DbArg, check: bool) -> Result<(
         }
     }
     Ok(())
+}
+
+fn today() -> NaiveDate {
+    chrono::Local::now().date_naive()
+}
+
+fn fx(action: FxCommand) -> Result<(), String> {
+    match action {
+        FxCommand::Fetch {
+            date,
+            db,
+            valet_url,
+        } => {
+            let date = date.unwrap_or_else(today);
+            let mut db = db.open()?;
+            let source =
+                valet_url.map_or_else(BankOfCanada::new, |url| BankOfCanada::with_base_url(&url));
+            let fetched = fetch_usd_cad(&mut db, &source, date).map_err(|e| match e {
+                newt_core::Error::Fetch(_) => {
+                    format!("{e}, with `newt fx set --rate <rate>`")
+                }
+                other => other.to_string(),
+            })?;
+            let stored = &fetched.stored;
+            let result = match fetched.outcome {
+                FetchOutcome::Saved => "Saved.".to_string(),
+                FetchOutcome::Updated => "Updated: the Bank of Canada revised it.".to_string(),
+                FetchOutcome::Unchanged => "Already saved.".to_string(),
+                FetchOutcome::KeptExisting => format!(
+                    "Kept: the Bank of Canada's {} wasn't saved over it.",
+                    fetched.bank_rate
+                ),
+            };
+            println!(
+                "USD to CAD for {date}: {} ({}, {}). {result}",
+                stored.rate,
+                stored.source.label(),
+                stored.date
+            );
+            let in_force = &fetched.in_force;
+            if in_force.id != stored.id {
+                println!(
+                    "{date} uses a later rate: {} ({}, {}).",
+                    in_force.rate,
+                    in_force.source.label(),
+                    in_force.date
+                );
+            }
+            Ok(())
+        }
+        FxCommand::Set { rate, date, db } => {
+            let date = date.unwrap_or_else(today);
+            let (from, to) = (Currency::USD, Currency::CAD);
+            let mut db = db.open()?;
+            let r = FxRate::new(date, from, to, rate, FxSource::Manual);
+            db.write(|w| w.save_fx_rate(&r))
+                .map_err(|e| e.to_string())?;
+            println!(
+                "Saved {from} to {to} {rate} for {date} ({}).",
+                FxSource::Manual.label()
+            );
+            Ok(())
+        }
+        FxCommand::Show { date, db } => {
+            let date = date.unwrap_or_else(today);
+            let (from, to) = (Currency::USD, Currency::CAD);
+            let db = db.open()?;
+            match db
+                .fx_rate_in_force(date, from, to)
+                .map_err(|e| e.to_string())?
+            {
+                Some(r) => println!(
+                    "{from} to {to} as of {date}: {} ({}, {})",
+                    r.rate,
+                    r.source.label(),
+                    r.date
+                ),
+                None => println!(
+                    "No {from} to {to} rate on or before {date}. Fetch one with `newt fx fetch` or type one with `newt fx set`."
+                ),
+            }
+            Ok(())
+        }
+    }
 }
 
 fn currency(code: &str) -> Result<Currency, String> {
