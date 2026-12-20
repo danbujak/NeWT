@@ -20,7 +20,7 @@ Spec 007 ("phase 1 screens") is split into three specs (007, 010, 011) so that e
 
 | # | Spec | What it adds | Depends on |
 | --- | --- | --- | --- |
-| 003 | Repository scaffold and CI | The Cargo workspace with empty `newt-core` and `newt-cli` crates, the Tauri 2 + SvelteKit app showing one window that calls one core function (the app version) through a typed command, and CI on macOS. No features yet: it proves every layer is wired together and builds. | none |
+| 003 | Repository scaffold and CI | The Cargo workspace with empty `newt-core` and `newt-cli` crates, the Tauri 2 + SvelteKit app showing one window that calls one core function (the app version) through a typed command, and CI on macOS and Windows. No features yet: it proves every layer is wired together and builds on both platforms. | none |
 | 004 | Core types and storage | The domain types from [spec 001](specs/001-data-model.md) (`Money`, `Currency`, `Ownership`, account, entry, part, FX rate, check-in, group, annotation), the first numbered migration that creates every table, the single write path that saves a record and its `changes` row in one transaction, and create, read, update and delete for each record, with every validation rule from spec 001. Seeds the starting type and tax treatment lists. | 003 |
 | 005 | Net worth calculations and growth metrics | Net worth as of any date in any display currency, rollups (category, type, tax treatment, tax class, institution, currency, group, part kind), appreciation, and the spreadsheet's growth metrics (change since last check-in, YoY change and %, average monthly growth since start, over 2 years and for the latest period). Missing FX rates are reported, never guessed. | 004 |
 | 006 | Spreadsheet history import and golden test | `newt import` in the CLI: reads the Archive and year tabs, maps the spreadsheet's rows onto accounts, entries and parts as spec 001's mapping table describes, matches drifted account names through a mapping file you confirm (kept outside the repository), and creates one check-in and FX rate per snapshot. `newt networth --as-of` prints the total. | 004, 005 |
@@ -64,7 +64,7 @@ Each spec is one branch and one PR, as described in [AGENTS.md](../AGENTS.md).
 | **UI component tests** | A Svelte screen on its own, with the Tauri commands replaced by fakes that return made-up data (Tauri provides `mockIPC` for this) | `app/src/**/*.test.ts`, run with Vitest | Yes |
 | **UI flow tests** | A full flow such as an update-all check-in, clicked through in a real browser against the built UI with faked commands | `app/tests/`, run with Playwright | Yes, on macOS |
 | **Type and lint checks** | `cargo fmt`, `cargo clippy -- -D warnings`, `svelte-check`, and that the generated TypeScript types match the Rust commands | CI | Yes |
-| **App build** | The Tauri app compiles and bundles on each platform | CI | Yes, macOS (Windows CI off for now) |
+| **App build** | The Tauri app compiles and bundles on each platform | CI | Yes, macOS and Windows |
 | **Manual check** | The owner opens the app at the end of each milestone and follows a short checklist in the spec | The spec's acceptance criteria | No |
 
 The UI tests use fake commands rather than driving the real desktop window, because automated testing of the real window isn't supported on macOS. The real wiring between UI, shell and core is covered by the core and CLI tests, the generated types check, and the manual check.
@@ -73,7 +73,7 @@ The UI tests use fake commands rather than driving the real desktop window, beca
 
 | Spec | Main tests |
 | --- | --- |
-| 003 | A core unit test, a CLI test (`newt --version`), a UI component test, the generated types check, and the app building on macOS. Proves CI catches a failure in each layer. |
+| 003 | A core unit test, a CLI test (`newt --version`), a UI component test, the generated types check, and the app building on macOS and Windows. Proves CI catches a failure in each layer. |
 | 004 | One test per validation rule in spec 001, showing a bad write is rejected **and nothing is saved**. Each write produces exactly one `changes` row with the right values. Migrations run on an empty database and on one from the previous version. `Money`, `Currency` and `Ownership` can't be built with invalid values. No `f32`/`f64`/`REAL` for money anywhere (a check in CI). |
 | 005 | Every worked example in spec 001 as a test with its stated numbers. Growth metrics against small hand-worked tables in the spec. A missing FX rate is reported as missing. Net worth for a date before any entry is zero. |
 | 006 | The made-up workbook covers each row type in spec 001's mapping table (cash plus invested, two currencies, property with appreciation, credit, a renamed account). Running the import twice doesn't duplicate anything. The golden test passes locally on the real spreadsheet. |
@@ -101,4 +101,4 @@ Kept with their answers so the reasoning stays with the plan.
 
 1. **Split the screens into three specs (007 accounts, 010 update all, 011 dashboard)?** Answered: yes, one screen area per PR keeps each review to one sitting.
 2. **Test the UI with fake commands (Vitest and Playwright) plus a manual check per milestone, instead of automating the real desktop window?** Answered: yes. Real-window automation isn't supported on macOS, and the core carries the rules anyway.
-3. **Build the desktop app on every platform for every PR, not only after merging?** Answered: yes, on macOS and Windows. Ubuntu is not a target for now (see [DECISIONS.md](DECISIONS.md)), so CI doesn't run on it. Building on both platforms for every PR catches a Windows-only break before it lands. Later, Windows CI was also turned off for now to save CI time (see DECISIONS.md).
+3. **Build the desktop app on every platform for every PR, not only after merging?** Answered: yes, on macOS and Windows. Ubuntu is not a target for now (see [DECISIONS.md](DECISIONS.md)), so CI doesn't run on it. Building on both platforms for every PR catches a Windows-only break before it lands.
