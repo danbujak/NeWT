@@ -1,6 +1,6 @@
 # Requirements
 
-Last updated: 20 Dec 2026 (data model, UI mockups). This is a living document. Change it as needs change, and record significant changes in [DECISIONS.md](DECISIONS.md).
+Last updated: 20 Dec 2026 (data model, UI mockups, export and restore). This is a living document. Change it as needs change, and record significant changes in [DECISIONS.md](DECISIONS.md).
 
 Priorities:
 - **Must:** phase 1, a better version of the spreadsheet.
@@ -57,6 +57,7 @@ Phase numbers refer to the plan in the [README](../README.md).
 ## Data in and out
 
 - **Must:** Export everything to CSV or JSON at any time.
+- **Must:** Export all data to a single backup file, and import that file to restore it, on the same device or a new one. Export then import gives back exactly the same data: every account, entry, part, FX rate, note, check-in and ID.
 - **Should (phase 4):** Upload statement exports and CSVs, which an LLM parses and checks before you confirm the resulting entries.
 - **Not planned:** Bank linking through an aggregator. Values come from manual entry or uploaded statements.
 
@@ -66,7 +67,7 @@ Phase numbers refer to the plan in the [README](../README.md).
 - **Must:** Each user's data is a separate file. Every record has a globally unique ID and every change is logged, so sync can be added later without a rewrite.
 - **Should:** Sync between a user's own devices through a server that only sees encrypted changes.
 - **Could:** An app lock (password or Touch ID) and encryption of the data file at rest.
-- **Should:** Backups, encryption, and an audit trail of edits to past entries.
+- **Should:** Encryption and an audit trail of edits to past entries. (Backups and restore are covered under Data in and out.)
 - **Should:** Open source readiness: no secrets or personal data in the repository, a license, setup docs and easy self-hosting.
 - **Could:** A read-only view to share with a partner, or a beneficiary access feature.
 

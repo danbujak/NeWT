@@ -34,3 +34,4 @@ A running list of Dan's ideas, with a first take on each. When an idea is settle
 | 5 | Lessons so Dan understands what's being built | 2026-12-19 | Open | Next step 4, see [LEARNING.md](LEARNING.md) |
 | 6 | Capture everything of value in repository docs so work can be handed to agents | 2026-12-19 | Decided | AGENTS.md, CONTEXT.md and specs/ |
 | 7 | Choose which trend charts show on the dashboard | 2026-12-20 | Backlog | The Trends carousel in [spec 002](specs/002-ui-mockups.md) has a "Choose charts" button reserved for this |
+| 8 | Export all data and import it again, to make backups | 2026-12-20 | Planned, phase 1 | Export to CSV/JSON was already a Must; restoring from the export is now one too. Built in spec 008. The backup file's format, and whether restore replaces or merges with existing data, are open questions for that spec. |
