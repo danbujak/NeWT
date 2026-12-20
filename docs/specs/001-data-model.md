@@ -62,7 +62,7 @@ Each table below is described by its **columns**: one row of the description per
 
 #### `account_types` (editable list)
 
-The list of account types you can pick from when creating an account. Columns:
+The list of account types you can pick from when creating an account. Edited on the Lists screen ([spec 013](013-list-editing.md)), which also checks names ignoring case (the store's own check stays exact); a type's category is locked while any account uses it. Columns:
 
 | Column | Type | Notes |
 | --- | --- | --- |
@@ -91,7 +91,7 @@ The list of account types you can pick from when creating an account. Columns:
 
 #### `tax_treatments` (editable list)
 
-How an account is taxed, for example TFSA or RRSP. This replaces the spreadsheet's Sub type column, which was mostly used for tax treatment. Optional on each account: a credit card or a house has none. Columns:
+How an account is taxed, for example TFSA or RRSP. This replaces the spreadsheet's Sub type column, which was mostly used for tax treatment. Optional on each account: a credit card or a house has none. Edited on the Lists screen ([spec 013](013-list-editing.md)), which also checks names ignoring case. Columns:
 
 | Column | Type | Notes |
 | --- | --- | --- |

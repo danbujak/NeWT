@@ -31,7 +31,7 @@ Out (and where it goes instead):
 - The dashboard and every chart, including the account screen's "value over time" chart from the mockups: spec 011, which also makes the app open on the dashboard.
 - Update all (check-ins): [spec 010](010-update-all.md), which also turns its sidebar item into a link. The sidebar shows Dashboard greyed out with "Coming soon" until spec 011.
 - Fetching FX rates: spec 009. This spec only reads stored rates.
-- Editing the account type and tax treatment lists (a phase 1 Must in REQUIREMENTS): not in this spec, to keep the PR reviewable. It is added to [BACKLOG.md](../BACKLOG.md) to get its own small spec in phase 1.
+- Editing the account type and tax treatment lists (a phase 1 Must in REQUIREMENTS): not in this spec, to keep the PR reviewable. It is [spec 013](013-list-editing.md).
 - Annotations, settings, import and export screens: later specs.
 - The assistant side panel: phase 4. The layout leaves room for it.
 

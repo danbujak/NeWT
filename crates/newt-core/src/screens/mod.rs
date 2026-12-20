@@ -1,4 +1,4 @@
-//! What the app's screens read and what its forms send (specs 007 and 010).
+//! What the app's screens read and what its forms send (specs 007, 010 and 013).
 //!
 //! The desktop app's Tauri commands are one-line calls into this module, so
 //! every rule stays in the core:
@@ -17,6 +17,7 @@ mod accounts;
 mod dashboard;
 mod entries;
 mod groups;
+mod lists;
 mod settings;
 mod snapshot;
 mod update_all;
@@ -25,6 +26,7 @@ pub use accounts::*;
 pub use dashboard::*;
 pub use entries::*;
 pub use groups::*;
+pub use lists::*;
 pub use settings::*;
 pub use snapshot::*;
 pub use update_all::*;

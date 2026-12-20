@@ -163,3 +163,10 @@ test('when the database did not open, Restore is still offered', async () => {
 	await screen.findByRole('region', { name: 'Restore preview' });
 	expect(calls.some((c) => c.cmd === 'inspect_backup')).toBe(true);
 });
+
+test('the Lists card links to the Lists screen', async () => {
+	fakeCore(base);
+	render(Settings);
+	const link = await screen.findByRole('link', { name: 'Edit lists' });
+	expect(link).toHaveAttribute('href', '/settings/lists');
+});

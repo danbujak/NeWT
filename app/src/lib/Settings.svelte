@@ -232,6 +232,11 @@
 			</section>
 		{/if}
 	</div>
+	<div class="card">
+		<h2>Lists</h2>
+		<p>Account types and tax treatments to choose from when adding an account.</p>
+		<p><a href="/settings/lists">Edit lists</a></p>
+	</div>
 {/if}
 
 <style>

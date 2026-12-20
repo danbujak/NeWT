@@ -1,6 +1,6 @@
 # 013: Editing the account type and tax treatment lists
 
-Status: Ready
+Status: Done (manual check at the next milestone check)
 Phase: 1
 Depends on: [001 data model](001-data-model.md), [004 core storage](004-core-storage.md), [007 accounts screens](007-accounts-screens.md), [008 backup and export](008-backup-and-export.md) (the Settings screen)
 Last updated: 2026-12-20
@@ -122,18 +122,18 @@ Recorded here and in [DECISIONS.md](../DECISIONS.md):
 
 ## Acceptance criteria
 
-- [ ] Settings has a Lists card linking to `/settings/lists`, which shows both lists in order with each item's details and account count.
-- [ ] Types and tax treatments can be added (going last), edited in place, moved up and down, and deleted when unused; each change is one logged write (core tests check the `changes` rows).
-- [ ] A duplicate name (any case), an empty name, an unknown category, part kind or tax class, and a category change on a type in use are refused with the message beside the right field, and nothing is saved (core tests).
-- [ ] Deleting an item in use, or the last type, is refused with the message at the top of its card (core tests; component test for the display).
-- [ ] Moving renumbers the list `1..n` and writes only rows whose order changed (core test, including a list with tied sort orders).
-- [ ] A renamed type shows its new name in `form_choices` and `accounts_overview` (core test).
-- [ ] Up is disabled on the first row and Down on the last; the Category choice is replaced by text when the type is in use (component tests).
-- [ ] A Playwright flow adds a type, renames it, moves it up and deletes it, using the fakes.
-- [ ] No business logic in Svelte or in Tauri commands; labels come from the core.
-- [ ] `cargo fmt`, `cargo clippy -- -D warnings`, `cargo test`, `npm run check`, `npm run test` and `npm run test:e2e` pass, and the generated bindings are current.
+- [x] Settings has a Lists card linking to `/settings/lists`, which shows both lists in order with each item's details and account count.
+- [x] Types and tax treatments can be added (going last), edited in place, moved up and down, and deleted when unused; each change is one logged write (core tests check the `changes` rows).
+- [x] A duplicate name (any case), an empty name, an unknown category, part kind or tax class, and a category change on a type in use are refused with the message beside the right field, and nothing is saved (core tests).
+- [x] Deleting an item in use, or the last type, is refused with the message at the top of its card (core tests; component test for the display).
+- [x] Moving renumbers the list `1..n` and writes only rows whose order changed (core test, including a list with tied sort orders).
+- [x] A renamed type shows its new name in `form_choices` and `accounts_overview` (core test).
+- [x] Up is disabled on the first row and Down on the last; the Category choice is replaced by text when the type is in use (component tests).
+- [x] A Playwright flow adds a type, renames it, moves it up and deletes it, using the fakes.
+- [x] No business logic in Svelte or in Tauri commands; labels come from the core.
+- [x] `cargo fmt`, `cargo clippy -- -D warnings`, `cargo test`, `npm run check`, `npm run test` and `npm run test:e2e` pass, and the generated bindings are current.
 - [ ] Manual check at the next milestone check: open Settings, Edit lists; add a type "Test type", rename it, move it up twice, check it shows in that place in the account form's Type choice, delete it; try to delete Cash and check the message gives the number of accounts.
-- [ ] Docs updated (DECISIONS, BACKLOG #14 and #23, NEXT_STEPS, ARCHITECTURE if the screens list changes, specs index, PHASE_1_PLAN).
+- [x] Docs updated (DECISIONS, BACKLOG #14 and #23, NEXT_STEPS, ARCHITECTURE if the screens list changes, specs index, PHASE_1_PLAN).
 
 ## Open questions
 
