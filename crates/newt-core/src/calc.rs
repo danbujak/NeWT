@@ -419,6 +419,15 @@ impl Ledger {
         &self.fx
     }
 
+    /// `amount` converted into `to` at the rate for `date`, unrounded, the
+    /// same way [`Ledger::net_worth`] converts a part (a zero amount needs no
+    /// rate). `None` when no rate is stored.
+    pub fn convert(&self, date: NaiveDate, amount: Money, to: Currency) -> Option<Money> {
+        self.fx
+            .rate_for(date, amount.amount, amount.currency, to)
+            .map(|fx| Money::new(amount.amount * fx.rate, to))
+    }
+
     /// Net worth as of `date` in `currency` (spec 001, "Net worth as of a
     /// date"): each account's latest entry on or before `date`, unless the
     /// account closed on or before `date`; each part times the entry's
@@ -598,7 +607,9 @@ impl Ledger {
             .pop())
     }
 
-    fn latest_entry(&self, account: AccountId, date: NaiveDate) -> Option<&Entry> {
+    /// The account's latest live entry on or before `date`, whether or not
+    /// the account has closed since.
+    pub fn latest_entry(&self, account: AccountId, date: NaiveDate) -> Option<&Entry> {
         let list = self.entries.get(&account)?;
         let after = list.partition_point(|e| e.date <= date);
         after.checked_sub(1).map(|i| &list[i])

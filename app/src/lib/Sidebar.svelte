@@ -1,0 +1,80 @@
+<script lang="ts">
+	import { commands } from './bindings.ts';
+
+	// The fixed sidebar from the mockups. `path` is the current URL path, so
+	// the matching item is highlighted.
+	let { path }: { path: string } = $props();
+
+	const version = commands.appVersion();
+	const onAccounts = $derived(path.startsWith('/accounts') || path.startsWith('/groups'));
+</script>
+
+<nav aria-label="Main">
+	<div class="logo">Ne<span>W</span>T</div>
+	<span class="item off" aria-disabled="true">Dashboard <small>Coming soon</small></span>
+	<a class={["item", { on: onAccounts }]} href="/accounts" aria-current={onAccounts ? 'page' : undefined}
+		>Accounts</a
+	>
+	<span class="item off" aria-disabled="true">Update all <small>Coming soon</small></span>
+	<div class="foot">
+		{#await version then value}
+			NeWT {value}
+		{:catch}
+			<span role="alert">Could not reach the core</span>
+		{/await}
+	</div>
+</nav>
+
+<style>
+	nav {
+		background: var(--side);
+		color: var(--sideink);
+		padding: 20px 14px;
+		display: flex;
+		flex-direction: column;
+		gap: 4px;
+		position: sticky;
+		top: 0;
+		height: 100vh;
+	}
+	.logo {
+		font-weight: 800;
+		font-size: 26px;
+		letter-spacing: -0.02em;
+		padding: 0 10px 18px;
+		color: #fff;
+	}
+	.logo span {
+		color: var(--accent);
+	}
+	.item {
+		color: var(--sideink);
+		text-decoration: none;
+		padding: 10px 12px;
+		border-radius: 8px;
+		display: block;
+		min-height: 44px;
+	}
+	a.item:hover {
+		background: #0f2a1e;
+	}
+	.item.on {
+		background: var(--accent);
+		color: #04140d;
+		font-weight: 600;
+	}
+	.item.off {
+		color: #6f8a7c;
+		cursor: default;
+	}
+	.item small {
+		display: block;
+		font-size: 12px;
+	}
+	.foot {
+		margin-top: auto;
+		font-size: 13px;
+		color: #8fa79a;
+		padding: 10px;
+	}
+</style>

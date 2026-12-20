@@ -336,21 +336,7 @@ fn history(code: &str, db: &DbArg) -> Result<(), String> {
 
 /// An amount rounded to cents, with thousands separators: `-1,234.50`.
 fn money_text(amount: Decimal) -> String {
-    let text = amount.round_dp(2).abs().to_string();
-    let (whole, cents) = text.split_once('.').unwrap_or((&text, ""));
-    let mut grouped = String::new();
-    for (i, c) in whole.chars().enumerate() {
-        if i > 0 && (whole.len() - i) % 3 == 0 {
-            grouped.push(',');
-        }
-        grouped.push(c);
-    }
-    let sign = if amount.round_dp(2).is_sign_negative() && !amount.round_dp(2).is_zero() {
-        "-"
-    } else {
-        ""
-    };
-    format!("{sign}{grouped}.{cents:0<2}")
+    newt_core::screens::money_text(amount)
 }
 
 fn percent_text(fraction: Decimal) -> String {

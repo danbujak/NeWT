@@ -14,9 +14,16 @@ rusqlite = { version = "0.44.0", features = ["bundled"] }
 rust_decimal = "1.43.0"
 serde.workspace = true
 serde_json.workspace = true
+# Only with the `specta` feature: lets the desktop app export the screen
+# structs to TypeScript.
+specta = { workspace = true, optional = true, features = ["derive"] }
 thiserror = "2.0.21"
 toml = "1.2.3"
 uuid = { version = "1.29.3", features = ["v7"] }
+
+[features]
+# Derives `specta::Type` on the `screens` structs (used by the desktop app).
+specta = ["dep:specta"]
 
 [dev-dependencies]
 rusqlite = "0.44.0"

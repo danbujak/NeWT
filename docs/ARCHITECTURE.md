@@ -127,12 +127,13 @@ Tauri's path API picks the app-data folder for each platform, so the code never 
 - Calculations (`calc.rs`): net worth as of any date (latest entry on or before the date, times ownership %, converted with that date's stored FX rate), totals by category, type, tax treatment, institution, currency, group and part kind, appreciation, and the spreadsheet's growth metrics. A `Ledger` reads the database once and computes in memory. Details in [spec 005](specs/005-calculations.md).
 - Storage: SQLite via `rusqlite` (with SQLite bundled in, so there is nothing to install), plus numbered schema migrations (`crates/newt-core/migrations/`) that run when the file is opened. Reads go through the `Queries` trait; writes go through `Db::write`, which runs a closure in one transaction. Details in [spec 004](specs/004-core-storage.md).
 - Import (`import/`): reads the spreadsheet's Archive, year and History tabs (via the `calamine` crate), proposes a map of spreadsheet names to accounts that the person importing edits (a TOML file kept outside the repository), writes accounts, check-ins, entries, FX rates and notes in one transaction, and compares NeWT's totals with the History tab. Details in [spec 006](specs/006-spreadsheet-import.md).
+- Screens (`screens/`): what each app screen reads, already converted and formatted for display, and the parsing of what its forms send, so no rule lives in the UI or the Tauri commands. Amounts cross to the UI as strings. Details in [spec 007](specs/007-accounts-screens.md).
 - Export: everything to CSV or JSON, plus a full backup file that can be imported again to restore all data.
 - Every write goes through one function that saves the change **and** a row in a `changes` table (what changed, when, on which device) inside the same transaction. IDs are UUIDv7, so two devices can create records offline without clashing.
 
-**Tauri shell (`app/src-tauri`, Rust binary).** Kept thin on purpose. It opens the database file, exposes core functions to the UI as typed commands, stores settings, and later keeps the LLM API key in the OS keychain (macOS Keychain, Windows Credential Manager, or the Secret Service on Ubuntu). `tauri-specta` generates TypeScript types from the Rust command signatures, so the UI and the core can't drift apart.
+**Tauri shell (`app/src-tauri`, Rust binary).** Kept thin on purpose. It opens `newt.db` in the app-data folder when the app starts (the same file the CLI uses) and keeps it in Tauri's managed state behind a mutex, exposes core functions to the UI as typed commands (each one a single call into `newt_core::screens`), stores settings, and later keeps the LLM API key in the OS keychain (macOS Keychain, Windows Credential Manager, or the Secret Service on Ubuntu). `tauri-specta` generates TypeScript types from the Rust command signatures, so the UI and the core can't drift apart.
 
-**UI (`app/`, SvelteKit + TypeScript).** Built as static files that Tauri loads into its window. These are the screens: dashboard, accounts list, account detail, update all, import, and settings. Charts use ECharts. Svelte was picked because it is the least code per screen of the mainstream options, which helps someone new to front-end work.
+**UI (`app/`, SvelteKit + TypeScript).** Built as static files that Tauri loads into its window. These are the screens: dashboard, accounts list, account detail, update all, import, and settings. Each route in `app/src/routes/` is a thin wrapper around a component in `app/src/lib/` (for example `AccountsList.svelte`), which calls the generated commands and shows what the core returns; it does no arithmetic on amounts. Charts use ECharts. Svelte was picked because it is the least code per screen of the mainstream options, which helps someone new to front-end work.
 
 **Later, not in phase 1:**
 - `newt-sync`: a small server that stores and forwards encrypted change-log rows between your devices. It never holds a readable copy of your data.
@@ -157,9 +158,9 @@ NeWT/
 │   ├── newt-core/          Library: types, math, storage, import, export
 │   │   ├── src/
 │   │   └── tests/          Integration tests, incl. the spreadsheet golden test
-│   └── newt-cli/           Command-line tool: `newt import-map`, `newt import`, `newt networth`, `newt history`
+│   └── newt-cli/           Command-line tool: `newt import-map`, `newt import`, `newt networth`, `newt history`, `newt accounts`, `newt growth`
 ├── app/
-│   ├── src/                SvelteKit UI (routes, components, charts); src/lib/bindings.ts is generated
+│   ├── src/                SvelteKit UI: routes/ (one folder per screen), lib/ (components, *.test.ts component tests); lib/bindings.ts is generated
 │   ├── tests/              Playwright flow tests, with faked Tauri commands
 │   ├── src-tauri/          Tauri shell (Rust)
 │   └── package.json

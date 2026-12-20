@@ -4,9 +4,40 @@
 //! rules live in this crate (see AGENTS.md).
 
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 
+use newt_core::Db;
+use newt_core::screens::{
+    self, AccountDetail, AccountInput, AccountsOverview, EntryForm, EntryInput, FormChoices,
+    GroupInput, GroupRow, Grouping, ScreenError, ScreenResult,
+};
 use specta_typescript::Typescript;
+use tauri::{Manager, State};
 use tauri_specta::{Builder, collect_commands};
+
+/// The open database, or why it couldn't be opened. Commands run one at a
+/// time, because the mutex lets only one use the database at once.
+struct Database(Mutex<Result<Db, String>>);
+
+impl Database {
+    /// Runs `f` on the database, or returns the error it couldn't be opened with.
+    fn with<T>(&self, f: impl FnOnce(&mut Db) -> ScreenResult<T>) -> ScreenResult<T> {
+        let mut guard = self.0.lock().map_err(|_| {
+            ScreenError::general("the database is unavailable after an error: restart NeWT")
+        })?;
+        match guard.as_mut() {
+            Ok(db) => f(db),
+            Err(message) => Err(ScreenError::general(message.clone())),
+        }
+    }
+}
+
+/// Opens (creating if needed) `newt.db` in `dir`, the folder the CLI uses too.
+fn open_database(dir: &Path) -> Result<Db, String> {
+    std::fs::create_dir_all(dir).map_err(|e| format!("can't create {}: {e}", dir.display()))?;
+    let path = dir.join("newt.db");
+    Db::open(&path).map_err(|e| format!("can't open {}: {e}", path.display()))
+}
 
 /// Returns NeWT's version, as reported by the core.
 #[tauri::command]
@@ -14,9 +45,136 @@ fn app_version() -> String {
     newt_core::version().to_string()
 }
 
+/// The accounts list as of today, with shares in `display_currency`.
+#[tauri::command]
+fn accounts_overview(
+    db: State<'_, Database>,
+    display_currency: String,
+    grouping: Grouping,
+    show_closed: bool,
+) -> Result<AccountsOverview, ScreenError> {
+    db.with(|db| {
+        screens::accounts_overview(
+            db,
+            screens::today(),
+            &display_currency,
+            grouping,
+            show_closed,
+        )
+    })
+}
+
+/// One account and its entries, newest first.
+#[tauri::command]
+fn account_detail(
+    db: State<'_, Database>,
+    id: String,
+    display_currency: String,
+) -> Result<AccountDetail, ScreenError> {
+    db.with(|db| screens::account_detail(db, &id, &display_currency, screens::today()))
+}
+
+/// The lists the account and entry forms choose from.
+#[tauri::command]
+fn form_choices(db: State<'_, Database>) -> Result<FormChoices, ScreenError> {
+    db.with(|db| screens::form_choices(db))
+}
+
+/// The account form for account `id`, or for a new account.
+#[tauri::command]
+fn account_form(db: State<'_, Database>, id: Option<String>) -> Result<AccountInput, ScreenError> {
+    db.with(|db| screens::account_form(db, id.as_deref()))
+}
+
+/// Saves the account form; returns the account's ID.
+#[tauri::command]
+fn save_account(db: State<'_, Database>, input: AccountInput) -> Result<String, ScreenError> {
+    db.with(|db| screens::save_account(db, &input))
+}
+
+/// Closes an account on `date`.
+#[tauri::command]
+fn close_account(db: State<'_, Database>, id: String, date: String) -> Result<(), ScreenError> {
+    db.with(|db| screens::close_account(db, &id, &date))
+}
+
+/// Clears an account's closing date.
+#[tauri::command]
+fn reopen_account(db: State<'_, Database>, id: String) -> Result<(), ScreenError> {
+    db.with(|db| screens::reopen_account(db, &id))
+}
+
+/// Deletes an account entered by mistake, with its entries.
+#[tauri::command]
+fn delete_account(db: State<'_, Database>, id: String) -> Result<(), ScreenError> {
+    db.with(|db| screens::delete_account(db, &id))
+}
+
+/// The entry form for an account: entry `entry_id`, or a new entry dated today.
+#[tauri::command]
+fn entry_form(
+    db: State<'_, Database>,
+    account_id: String,
+    entry_id: Option<String>,
+) -> Result<EntryForm, ScreenError> {
+    db.with(|db| screens::entry_form(db, &account_id, entry_id.as_deref(), screens::today()))
+}
+
+/// Saves the entry form; returns the entry's ID.
+#[tauri::command]
+fn save_entry(db: State<'_, Database>, input: EntryInput) -> Result<String, ScreenError> {
+    db.with(|db| screens::save_entry(db, &input))
+}
+
+/// Deletes an entry.
+#[tauri::command]
+fn delete_entry(db: State<'_, Database>, id: String) -> Result<(), ScreenError> {
+    db.with(|db| screens::delete_entry(db, &id))
+}
+
+/// Every account group, with how many accounts are in it.
+#[tauri::command]
+fn groups_list(db: State<'_, Database>) -> Result<Vec<GroupRow>, ScreenError> {
+    db.with(|db| screens::groups_list(db))
+}
+
+/// Adds or renames a group; returns its ID.
+#[tauri::command]
+fn save_group(db: State<'_, Database>, input: GroupInput) -> Result<String, ScreenError> {
+    db.with(|db| screens::save_group(db, &input))
+}
+
+/// Deletes a group no account is in.
+#[tauri::command]
+fn delete_group(db: State<'_, Database>, id: String) -> Result<(), ScreenError> {
+    db.with(|db| screens::delete_group(db, &id))
+}
+
 /// The list of commands the UI can call. Adding a command means adding it here.
+///
+/// Serde "phases" are off, so each Rust struct becomes one TypeScript type
+/// (an `Option` field is `field?: T | null`) instead of separate shapes for
+/// sending and receiving.
 fn specta_builder() -> Builder<tauri::Wry> {
-    Builder::<tauri::Wry>::new().commands(collect_commands![app_version])
+    Builder::<tauri::Wry>::new()
+        .disable_serde_phases()
+        .commands(collect_commands![
+            app_version,
+            accounts_overview,
+            account_detail,
+            form_choices,
+            account_form,
+            save_account,
+            close_account,
+            reopen_account,
+            delete_account,
+            entry_form,
+            save_entry,
+            delete_entry,
+            groups_list,
+            save_group,
+            delete_group,
+        ])
 }
 
 /// Where the generated TypeScript bindings live: `app/src/lib/bindings.ts`.
@@ -45,6 +203,18 @@ pub fn run() {
     }
 
     let result = tauri::Builder::default()
+        .setup(|app| {
+            // newt.db lives in the OS app-data folder for NeWT's identifier:
+            // the same file the CLI uses by default (spec 007).
+            let db = match app.path().app_data_dir() {
+                Ok(dir) => open_database(&dir),
+                Err(error) => Err(format!(
+                    "can't find this computer's app-data folder: {error}"
+                )),
+            };
+            app.manage(Database(Mutex::new(db)));
+            Ok(())
+        })
         .invoke_handler(builder.invoke_handler())
         .run(tauri::generate_context!());
     if let Err(error) = result {
@@ -56,6 +226,28 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn commands_use_the_opened_database() {
+        let dir = std::env::temp_dir().join(format!("newt-app-test-{}", std::process::id()));
+        let db = Database(Mutex::new(open_database(&dir.join("data"))));
+        let types = db
+            .with(|db| screens::form_choices(db))
+            .expect("form choices")
+            .types;
+        assert!(types.iter().any(|t| t.name == "Cash"));
+        assert!(dir.join("data").join("newt.db").exists());
+        drop(db);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn commands_report_a_database_that_did_not_open() {
+        let db = Database(Mutex::new(Err("can't open newt.db: too new".to_string())));
+        let error = db.with(|db| screens::form_choices(db)).unwrap_err();
+        assert_eq!(error.message, "can't open newt.db: too new");
+        assert_eq!(error.field, None);
+    }
 
     #[test]
     fn app_version_comes_from_the_core() {

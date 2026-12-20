@@ -5,20 +5,32 @@ import type { Page } from '@playwright/test';
  *
  * The UI tests run the built UI in an ordinary browser, where there is no
  * Tauri process to answer `invoke`. This installs a stand-in before the page
- * loads. Later specs add their commands here.
+ * loads. A fake is either a value or the source of a function that gets the
+ * command's arguments and the fake state (`state`), so a flow can change
+ * what later commands return. All data is made up.
  */
-export const defaultFakes: Record<string, unknown> = {
+export type Fakes = Record<string, unknown>;
+
+export const defaultFakes: Fakes = {
 	app_version: '9.9.9'
 };
 
-export async function fakeTauri(page: Page, fakes: Record<string, unknown> = defaultFakes) {
-	await page.addInitScript((answers) => {
-		(window as unknown as { __TAURI_INTERNALS__: unknown }).__TAURI_INTERNALS__ = {
-			invoke: async (cmd: string) => {
-				if (cmd in answers) return answers[cmd];
-				throw new Error(`No fake for command ${cmd}`);
-			},
-			transformCallback: () => 0
-		};
-	}, fakes);
+export async function fakeTauri(page: Page, fakes: Fakes = defaultFakes, script = '') {
+	await page.addInitScript(
+		({ answers, script }) => {
+			const state: Record<string, unknown> = {};
+			// `script` defines functions on `handlers`, by command name.
+			const handlers: Record<string, (args: Record<string, unknown>) => unknown> = {};
+			new Function('handlers', 'state', script)(handlers, state);
+			(window as unknown as { __TAURI_INTERNALS__: unknown }).__TAURI_INTERNALS__ = {
+				invoke: async (cmd: string, args: Record<string, unknown>) => {
+					if (cmd in handlers) return handlers[cmd](args ?? {});
+					if (cmd in answers) return answers[cmd];
+					throw new Error(`No fake for command ${cmd}`);
+				},
+				transformCallback: () => 0
+			};
+		},
+		{ answers: { ...defaultFakes, ...fakes }, script }
+	);
 }

@@ -12,6 +12,7 @@
 //! - [`import`]: the spreadsheet history import.
 //! - [`store`]: create, read, update and delete for each record, with the
 //!   validation rules.
+//! - [`screens`]: what the app's screens read and its forms send (spec 007).
 
 pub mod calc;
 pub mod db;
@@ -20,6 +21,7 @@ pub mod ids;
 pub mod import;
 pub mod model;
 pub mod money;
+pub mod screens;
 mod seed;
 pub mod store;
 

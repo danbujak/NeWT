@@ -1,0 +1,760 @@
+//! Spec 007: what the accounts screens read and what their forms save.
+//! All data is made up.
+
+use chrono::NaiveDate;
+use newt_core::model::*;
+use newt_core::screens::*;
+use newt_core::{Currency, Db, Money, Queries};
+use rust_decimal::dec;
+
+fn d(text: &str) -> NaiveDate {
+    text.parse().unwrap()
+}
+
+const TODAY: &str = "2026-12-20";
+
+/// A field name and a change to a good form that should break that field.
+type Case<T> = (&'static str, Box<dyn Fn(&mut T)>);
+
+struct App {
+    db: Db,
+}
+
+impl App {
+    fn new() -> App {
+        App {
+            db: Db::open_in_memory().unwrap(),
+        }
+    }
+
+    fn choices(&self) -> FormChoices {
+        form_choices(&self.db).unwrap()
+    }
+
+    fn type_id(&self, name: &str) -> String {
+        self.choices()
+            .types
+            .into_iter()
+            .find(|t| t.name == name)
+            .unwrap()
+            .id
+    }
+
+    fn treatment_id(&self, name: &str) -> String {
+        self.choices()
+            .tax_treatments
+            .into_iter()
+            .find(|t| t.name == name)
+            .unwrap()
+            .id
+    }
+
+    fn input(
+        &self,
+        name: &str,
+        type_name: &str,
+        institution: &str,
+        currency: &str,
+    ) -> AccountInput {
+        AccountInput {
+            name: name.into(),
+            institution: institution.into(),
+            type_id: self.type_id(type_name),
+            currency: currency.into(),
+            default_ownership: "100".into(),
+            ..AccountInput::default()
+        }
+    }
+
+    fn account(
+        &mut self,
+        name: &str,
+        type_name: &str,
+        institution: &str,
+        currency: &str,
+    ) -> String {
+        let input = self.input(name, type_name, institution, currency);
+        save_account(&mut self.db, &input).unwrap()
+    }
+
+    fn entry(&mut self, account: &str, date: &str, parts: &[(&str, &str, &str)]) -> String {
+        let input = EntryInput {
+            id: String::new(),
+            account_id: account.into(),
+            date: date.into(),
+            ownership: "100".into(),
+            book_value: String::new(),
+            notes: String::new(),
+            parts: parts
+                .iter()
+                .map(|(kind, currency, amount)| PartInput {
+                    kind: (*kind).into(),
+                    currency: (*currency).into(),
+                    amount: (*amount).into(),
+                })
+                .collect(),
+        };
+        save_entry(&mut self.db, &input).unwrap()
+    }
+
+    fn rate(&mut self, date: &str, rate: rust_decimal::Decimal) {
+        let r = FxRate::new(
+            d(date),
+            Currency::USD,
+            Currency::CAD,
+            rate,
+            FxSource::Manual,
+        );
+        self.db.write(|w| w.save_fx_rate(&r)).unwrap();
+    }
+
+    fn overview(&self, grouping: Grouping, show_closed: bool) -> AccountsOverview {
+        accounts_overview(&self.db, d(TODAY), "CAD", grouping, show_closed).unwrap()
+    }
+
+    fn change_count(&self) -> usize {
+        self.db.changes().unwrap().len()
+    }
+}
+
+fn text(a: &Option<Amount>) -> Option<&str> {
+    a.as_ref().map(|a| a.text.as_str())
+}
+
+/// Every account row in the order shown.
+fn names(o: &AccountsOverview) -> Vec<String> {
+    o.sections
+        .iter()
+        .flat_map(|s| s.subsections.iter())
+        .flat_map(|s| s.accounts.iter())
+        .map(|a| a.name.clone())
+        .collect()
+}
+
+fn row<'a>(o: &'a AccountsOverview, name: &str) -> &'a AccountRow {
+    o.sections
+        .iter()
+        .flat_map(|s| s.subsections.iter())
+        .flat_map(|s| s.accounts.iter())
+        .find(|a| a.name == name)
+        .unwrap()
+}
+
+/// A small made-up household: two banks, a broker in USD, a house and its
+/// mortgage, and a card with no entries yet.
+fn household() -> App {
+    let mut app = App::new();
+    app.rate("2026-12-01", dec!(1.40));
+    let chequing = app.account("Chequing", "Cash", "Example Bank", "CAD");
+    let savings = app.account("Savings", "Cash", "Example Bank", "CAD");
+    let other = app.account("Wallet", "Cash", "", "CAD");
+    let broker = app.account("Brokerage", "Investment", "Example Broker", "USD");
+    let house = app.account("12 Main St.", "Property", "", "CAD");
+    let mortgage = app.account("Mortgage", "Mortgage", "Example Bank", "CAD");
+    app.account("Card", "Credit card", "Example Bank", "CAD");
+    app.entry(&chequing, "2026-12-01", &[("cash", "CAD", "1,000.00")]);
+    app.entry(&savings, "2026-12-01", &[("cash", "CAD", "4000")]);
+    app.entry(&other, "2026-11-01", &[("cash", "CAD", "50")]);
+    app.entry(
+        &broker,
+        "2026-12-01",
+        &[("cash", "USD", "100"), ("invested", "USD", "900")],
+    );
+    app.entry(&house, "2026-12-01", &[("other", "CAD", "500000")]);
+    app.entry(&mortgage, "2026-12-01", &[("other", "CAD", "300000")]);
+    app
+}
+
+#[test]
+fn overview_groups_by_type_then_institution_with_subtotals() {
+    let app = household();
+    let o = app.overview(Grouping::TypeInstitution, false);
+
+    let titles: Vec<_> = o.sections.iter().map(|s| s.title.as_str()).collect();
+    assert_eq!(
+        titles,
+        ["Cash", "Investment", "Property", "Mortgage", "Credit card"]
+    );
+    let cash = &o.sections[0];
+    assert_eq!(cash.type_name.as_deref(), Some("Cash"));
+    assert_eq!(text(&cash.total), Some("5,050.00"));
+    let subs: Vec<_> = cash
+        .subsections
+        .iter()
+        .map(|s| (s.title.clone().unwrap(), text(&s.total).map(str::to_string)))
+        .collect();
+    // Institutions A to Z, "No institution" last; a total only with 2+ accounts.
+    assert_eq!(
+        subs,
+        [
+            ("Example Bank".to_string(), Some("5,000.00".to_string())),
+            ("No institution".to_string(), None)
+        ]
+    );
+    assert_eq!(
+        names(&o),
+        [
+            "Chequing",
+            "Savings",
+            "Wallet",
+            "Brokerage",
+            "12 Main St.",
+            "Mortgage",
+            "Card"
+        ]
+    );
+
+    // 1000 USD at 1.40 is 1,400 CAD; balance stays in USD.
+    let broker = row(&o, "Brokerage");
+    assert_eq!(text(&broker.balance), Some("1,000.00"));
+    assert_eq!(broker.balance.as_ref().unwrap().currency, "USD");
+    assert_eq!(text(&broker.share), Some("1,400.00"));
+
+    // Debts show as negative, in balance and share.
+    let mortgage = row(&o, "Mortgage");
+    assert_eq!(text(&mortgage.balance), Some("-300,000.00"));
+    assert_eq!(text(&mortgage.share), Some("-300,000.00"));
+    assert_eq!(mortgage.category, "liability");
+
+    // An account with no entry shows no balance and counts as zero.
+    let card = row(&o, "Card");
+    assert!(!card.has_entries);
+    assert_eq!(card.balance, None);
+    assert_eq!(card.updated_on, None);
+    assert_eq!(text(&o.sections[4].total), Some("0.00"));
+
+    // 5,050 + 1,400 + 500,000 - 300,000
+    assert_eq!(text(&o.net_worth), Some("206,450.00"));
+    assert_eq!(o.open_count, 7);
+    assert!(o.missing_rates.is_empty());
+}
+
+#[test]
+fn overview_can_group_by_institution_or_group() {
+    let mut app = household();
+    let by_institution = app.overview(Grouping::InstitutionType, false);
+    let titles: Vec<_> = by_institution
+        .sections
+        .iter()
+        .map(|s| s.title.as_str())
+        .collect();
+    assert_eq!(titles, ["Example Bank", "Example Broker", "No institution"]);
+    let bank_types: Vec<_> = by_institution.sections[0]
+        .subsections
+        .iter()
+        .map(|s| s.title.clone().unwrap())
+        .collect();
+    assert_eq!(bank_types, ["Cash", "Mortgage", "Credit card"]);
+    assert_eq!(by_institution.sections[0].type_name, None);
+
+    let group = save_group(
+        &mut app.db,
+        &GroupInput {
+            id: String::new(),
+            name: "Home".into(),
+            notes: String::new(),
+        },
+    )
+    .unwrap();
+    for name in ["12 Main St.", "Mortgage"] {
+        let id = row(&by_institution, name).id.clone();
+        let mut input = account_form(&app.db, Some(&id)).unwrap();
+        input.group_id = group.clone();
+        save_account(&mut app.db, &input).unwrap();
+    }
+    let by_group = app.overview(Grouping::Group, false);
+    let titles: Vec<_> = by_group.sections.iter().map(|s| s.title.as_str()).collect();
+    assert_eq!(titles, ["Home", "Not grouped"]);
+    assert_eq!(text(&by_group.sections[0].total), Some("200,000.00"));
+    assert_eq!(by_group.sections[0].subsections.len(), 1);
+    assert_eq!(by_group.sections[0].subsections[0].title, None);
+}
+
+#[test]
+fn closed_accounts_are_hidden_unless_asked_for() {
+    let mut app = household();
+    let id = row(&app.overview(Grouping::TypeInstitution, false), "Wallet")
+        .id
+        .clone();
+    close_account(&mut app.db, &id, "2026-12-10").unwrap();
+
+    let o = app.overview(Grouping::TypeInstitution, false);
+    assert!(!names(&o).contains(&"Wallet".to_string()));
+    assert_eq!(o.open_count, 6);
+    assert_eq!(text(&o.net_worth), Some("206,400.00"));
+
+    let all = app.overview(Grouping::TypeInstitution, true);
+    let wallet = row(&all, "Wallet");
+    assert_eq!(wallet.closed_on.as_deref(), Some("2026-12-10"));
+    assert_eq!(wallet.balance, None);
+    assert_eq!(wallet.share, None);
+    assert_eq!(text(&all.sections[0].total), Some("5,000.00"));
+
+    reopen_account(&mut app.db, &id).unwrap();
+    let o = app.overview(Grouping::TypeInstitution, false);
+    assert!(names(&o).contains(&"Wallet".to_string()));
+}
+
+#[test]
+fn a_missing_rate_still_lists_every_account() {
+    let mut app = App::new();
+    let bank = app.account("Chequing", "Cash", "Example Bank", "CAD");
+    let broker = app.account("Brokerage", "Investment", "Example Broker", "USD");
+    app.entry(&bank, "2026-12-01", &[("cash", "CAD", "1000")]);
+    app.entry(&broker, "2026-12-01", &[("invested", "USD", "900")]);
+
+    let o = app.overview(Grouping::TypeInstitution, false);
+    assert_eq!(o.missing_rates, ["USD to CAD"]);
+    assert_eq!(o.net_worth, None);
+    assert_eq!(names(&o), ["Chequing", "Brokerage"]);
+    // Each balance in its own currency needs no rate; shares do.
+    assert_eq!(text(&row(&o, "Chequing").balance), Some("1,000.00"));
+    assert_eq!(text(&row(&o, "Brokerage").balance), Some("900.00"));
+    assert_eq!(row(&o, "Chequing").share, None);
+    assert_eq!(o.sections[0].total, None);
+}
+
+#[test]
+fn account_detail_lists_entries_newest_first() {
+    let mut app = App::new();
+    app.rate("2026-01-01", dec!(1.25));
+    app.rate("2026-06-01", dec!(1.50));
+    let broker = app.account("Brokerage", "Investment", "Example Broker", "USD");
+    app.entry(&broker, "2026-02-01", &[("invested", "USD", "800")]);
+    app.entry(
+        &broker,
+        "2026-07-01",
+        &[("cash", "USD", "100"), ("invested", "CAD", "150")],
+    );
+    let house = app.account("12 Main St.", "Property", "", "CAD");
+    let mut input = EntryInput {
+        id: String::new(),
+        account_id: house.clone(),
+        date: "2026-07-01".into(),
+        ownership: "50".into(),
+        book_value: "400,000".into(),
+        notes: "Appraised".into(),
+        parts: vec![PartInput {
+            kind: "other".into(),
+            currency: "CAD".into(),
+            amount: "500000".into(),
+        }],
+    };
+    save_entry(&mut app.db, &input).unwrap();
+
+    let detail = account_detail(&app.db, &broker, "CAD", d(TODAY)).unwrap();
+    assert_eq!(detail.name, "Brokerage");
+    assert_eq!(detail.type_name, "Investment");
+    assert_eq!(detail.institution.as_deref(), Some("Example Broker"));
+    let dates: Vec<_> = detail.entries.iter().map(|e| e.date.as_str()).collect();
+    assert_eq!(dates, ["2026-07-01", "2026-02-01"]);
+    let latest = &detail.entries[0];
+    assert!(!latest.in_checkin);
+    assert_eq!(latest.parts.len(), 2);
+    // 100 USD + 150 CAD / 1.50 = 200 USD in the account's currency.
+    assert_eq!(text(&latest.total), Some("200.00"));
+    // 100 USD * 1.50 + 150 CAD = 300 CAD.
+    assert_eq!(text(&latest.share), Some("300.00"));
+    // The older entry uses the older rate.
+    assert_eq!(text(&detail.entries[1].share), Some("1,000.00"));
+
+    let home = account_detail(&app.db, &house, "CAD", d(TODAY)).unwrap();
+    let e = &home.entries[0];
+    assert_eq!(e.ownership_percent, "50");
+    assert_eq!(text(&e.total), Some("500,000.00"));
+    assert_eq!(text(&e.share), Some("250,000.00"));
+    assert_eq!(text(&e.book_value), Some("400,000.00"));
+    assert_eq!(text(&e.appreciation), Some("100,000.00"));
+    assert_eq!(e.notes.as_deref(), Some("Appraised"));
+
+    // A debt's share is negative.
+    let card = app.account("Card", "Credit card", "Example Bank", "CAD");
+    input.account_id = card.clone();
+    input.book_value = String::new();
+    input.ownership = "100".into();
+    input.parts[0].amount = "250".into();
+    save_entry(&mut app.db, &input).unwrap();
+    let card = account_detail(&app.db, &card, "CAD", d(TODAY)).unwrap();
+    assert_eq!(text(&card.entries[0].total), Some("250.00"));
+    assert_eq!(text(&card.entries[0].share), Some("-250.00"));
+}
+
+#[test]
+fn entries_from_a_checkin_are_marked() {
+    let mut app = App::new();
+    let bank = app.account("Chequing", "Cash", "Example Bank", "CAD");
+    let account = app.db.account(bank.parse().unwrap()).unwrap();
+    let checkin = Checkin::new(d("2026-03-31"));
+    let mut entry = Entry::new(
+        &account,
+        d("2026-03-31"),
+        vec![EntryPart::new(
+            PartKind::Cash,
+            Money::new(dec!(10), Currency::CAD),
+        )],
+    );
+    entry.checkin_id = Some(checkin.id);
+    app.db
+        .write(|w| {
+            w.create_checkin(&checkin)?;
+            w.save_entry(&entry)
+        })
+        .unwrap();
+    let detail = account_detail(&app.db, &bank, "CAD", d(TODAY)).unwrap();
+    assert!(detail.entries[0].in_checkin);
+
+    // Editing it from the entry form keeps its check-in.
+    let mut form = entry_form(&app.db, &bank, Some(&entry.id.to_string()), d(TODAY))
+        .unwrap()
+        .input;
+    form.parts[0].amount = "20".into();
+    save_entry(&mut app.db, &form).unwrap();
+    let saved = app.db.entry(entry.id).unwrap();
+    assert_eq!(saved.checkin_id, Some(checkin.id));
+    assert_eq!(saved.parts[0].id, entry.parts[0].id);
+    assert_eq!(saved.parts[0].value.amount, dec!(20));
+}
+
+#[test]
+fn account_form_creates_and_edits_accounts() {
+    let mut app = App::new();
+    let blank = account_form(&app.db, None).unwrap();
+    assert_eq!(blank.id, "");
+    assert_eq!(blank.type_id, app.type_id("Cash"));
+    assert_eq!(blank.currency, "CAD");
+    assert_eq!(blank.default_ownership, "100");
+
+    let mut input = app.input("Example TFSA", "Investment", " Example Broker ", "usd");
+    input.tax_treatment_id = app.treatment_id("TFSA");
+    input.default_ownership = "50".into();
+    input.number_hint = "1234".into();
+    input.opened_on = "2020-01-15".into();
+    input.notes = "Made-up account".into();
+    let before = app.change_count();
+    let id = save_account(&mut app.db, &input).unwrap();
+    assert_eq!(app.change_count(), before + 1, "one logged insert");
+
+    let saved = app.db.account(id.parse().unwrap()).unwrap();
+    assert_eq!(saved.institution.as_deref(), Some("Example Broker"));
+    assert_eq!(saved.currency, Currency::USD);
+    assert_eq!(saved.default_ownership.value(), dec!(0.5));
+    assert_eq!(saved.opened_on, Some(d("2020-01-15")));
+
+    let mut form = account_form(&app.db, Some(&id)).unwrap();
+    assert_eq!(form.default_ownership, "50");
+    assert_eq!(form.institution, "Example Broker");
+    form.name = "Example TFSA (renamed)".into();
+    assert_eq!(save_account(&mut app.db, &form).unwrap(), id);
+    assert_eq!(
+        app.db.account(id.parse().unwrap()).unwrap().name,
+        "Example TFSA (renamed)"
+    );
+
+    let detail = account_detail(&app.db, &id, "CAD", d(TODAY)).unwrap();
+    assert_eq!(detail.tax_treatment.as_deref(), Some("TFSA"));
+    assert_eq!(detail.number_hint.as_deref(), Some("1234"));
+    assert_eq!(detail.default_ownership_percent, "50");
+}
+
+#[test]
+fn account_form_errors_name_their_field_and_save_nothing() {
+    let mut app = App::new();
+    let cases: Vec<Case<AccountInput>> = vec![
+        ("name", Box::new(|i| i.name = "  ".into())),
+        ("currency", Box::new(|i| i.currency = "dollars".into())),
+        (
+            "default_ownership",
+            Box::new(|i| i.default_ownership = "0".into()),
+        ),
+        (
+            "default_ownership",
+            Box::new(|i| i.default_ownership = "150".into()),
+        ),
+        ("number_hint", Box::new(|i| i.number_hint = "123456".into())),
+        ("credit_limit", Box::new(|i| i.credit_limit = "5000".into())),
+        ("opened_on", Box::new(|i| i.opened_on = "yesterday".into())),
+        ("type_id", Box::new(|i| i.type_id = String::new())),
+    ];
+    let before = app.change_count();
+    for (field, spoil) in cases {
+        let mut input = app.input("Chequing", "Cash", "Example Bank", "CAD");
+        spoil(&mut input);
+        let err = save_account(&mut app.db, &input).unwrap_err();
+        assert_eq!(err.field.as_deref(), Some(field), "{err:?}");
+    }
+    assert_eq!(app.change_count(), before);
+    assert!(app.db.accounts().unwrap().is_empty());
+
+    // A liability can have a credit limit, but not a negative one.
+    let mut card = app.input("Card", "Credit card", "Example Bank", "CAD");
+    card.credit_limit = "-1".into();
+    assert_eq!(
+        save_account(&mut app.db, &card)
+            .unwrap_err()
+            .field
+            .as_deref(),
+        Some("credit_limit")
+    );
+    card.credit_limit = "10,000".into();
+    let id = save_account(&mut app.db, &card).unwrap();
+    let detail = account_detail(&app.db, &id, "CAD", d(TODAY)).unwrap();
+    assert_eq!(text(&detail.credit_limit), Some("10,000.00"));
+}
+
+#[test]
+fn closing_before_a_later_entry_is_refused() {
+    let mut app = App::new();
+    let bank = app.account("Chequing", "Cash", "Example Bank", "CAD");
+    app.entry(&bank, "2026-06-30", &[("cash", "CAD", "10")]);
+    let err = close_account(&mut app.db, &bank, "2026-06-30").unwrap_err();
+    assert_eq!(err.field.as_deref(), Some("closed_on"));
+    assert_eq!(
+        app.db.account(bank.parse().unwrap()).unwrap().closed_on,
+        None
+    );
+    close_account(&mut app.db, &bank, "2026-07-01").unwrap();
+    let detail = account_detail(&app.db, &bank, "CAD", d(TODAY)).unwrap();
+    assert_eq!(detail.closed_on.as_deref(), Some("2026-07-01"));
+
+    // No entry on or after the closing date.
+    let err = save_entry(
+        &mut app.db,
+        &EntryInput {
+            account_id: bank.clone(),
+            date: "2026-08-01".into(),
+            ownership: "100".into(),
+            parts: vec![PartInput {
+                kind: "cash".into(),
+                currency: "CAD".into(),
+                amount: "5".into(),
+            }],
+            ..EntryInput::default()
+        },
+    )
+    .unwrap_err();
+    assert_eq!(err.field.as_deref(), Some("date"));
+}
+
+#[test]
+fn deleting_an_account_removes_its_entries() {
+    let mut app = App::new();
+    let bank = app.account("Mistake", "Cash", "", "CAD");
+    app.entry(&bank, "2026-06-30", &[("cash", "CAD", "10")]);
+    delete_account(&mut app.db, &bank).unwrap();
+    assert!(app.db.accounts().unwrap().is_empty());
+    assert!(app.db.entries().unwrap().is_empty());
+    assert!(account_detail(&app.db, &bank, "CAD", d(TODAY)).is_err());
+}
+
+#[test]
+fn a_new_entry_form_copies_parts_but_not_amounts() {
+    let mut app = App::new();
+    let broker = app.account("Brokerage", "Investment", "Example Broker", "USD");
+    let empty = entry_form(&app.db, &broker, None, d(TODAY)).unwrap();
+    assert_eq!(empty.input.date, TODAY);
+    assert_eq!(empty.input.ownership, "100");
+    assert!(empty.book_value_allowed);
+    assert_eq!(
+        empty.input.parts,
+        [PartInput {
+            kind: "invested".into(),
+            currency: "USD".into(),
+            amount: String::new()
+        }]
+    );
+
+    app.entry(
+        &broker,
+        "2026-06-30",
+        &[("cash", "CAD", "5"), ("invested", "USD", "10")],
+    );
+    let next = entry_form(&app.db, &broker, None, d(TODAY)).unwrap();
+    let parts: Vec<_> = next
+        .input
+        .parts
+        .iter()
+        .map(|p| (p.kind.as_str(), p.currency.as_str(), p.amount.as_str()))
+        .collect();
+    assert_eq!(parts, [("cash", "CAD", ""), ("invested", "USD", "")]);
+
+    let card = app.account("Card", "Credit card", "", "CAD");
+    assert!(
+        !entry_form(&app.db, &card, None, d(TODAY))
+            .unwrap()
+            .book_value_allowed
+    );
+}
+
+#[test]
+fn entry_form_errors_name_their_field_and_save_nothing() {
+    let mut app = App::new();
+    let bank = app.account("Chequing", "Cash", "Example Bank", "CAD");
+    let card = app.account("Card", "Credit card", "Example Bank", "CAD");
+    app.entry(&bank, "2026-06-30", &[("cash", "CAD", "10")]);
+    let good = EntryInput {
+        id: String::new(),
+        account_id: bank.clone(),
+        date: "2026-07-31".into(),
+        ownership: "100".into(),
+        book_value: String::new(),
+        notes: String::new(),
+        parts: vec![
+            PartInput {
+                kind: "cash".into(),
+                currency: "CAD".into(),
+                amount: "10".into(),
+            },
+            PartInput {
+                kind: "invested".into(),
+                currency: "CAD".into(),
+                amount: "20".into(),
+            },
+        ],
+    };
+    let cases: Vec<Case<EntryInput>> = vec![
+        ("date", Box::new(|i| i.date = String::new())),
+        // A new entry on a date that already has one isn't merged into it.
+        ("date", Box::new(|i| i.date = "2026-06-30".into())),
+        ("ownership", Box::new(|i| i.ownership = "0".into())),
+        (
+            "parts.1.amount",
+            Box::new(|i| i.parts[1].amount = String::new()),
+        ),
+        (
+            "parts.1.amount",
+            Box::new(|i| i.parts[1].amount = "ten".into()),
+        ),
+        (
+            "parts.0.kind",
+            Box::new(|i| i.parts[0].kind = "stock".into()),
+        ),
+        (
+            "parts.0.currency",
+            Box::new(|i| i.parts[0].currency = "XX".into()),
+        ),
+        ("parts", Box::new(|i| i.parts.clear())),
+        ("parts", Box::new(|i| i.parts[1].kind = "cash".into())),
+        ("book_value", Box::new(|i| i.book_value = "abc".into())),
+    ];
+    let before = app.change_count();
+    for (field, spoil) in cases {
+        let mut input = good.clone();
+        spoil(&mut input);
+        let err = save_entry(&mut app.db, &input).unwrap_err();
+        assert_eq!(err.field.as_deref(), Some(field), "{err:?}");
+    }
+    // Book value is for assets only (a core rule).
+    let mut on_card = good.clone();
+    on_card.account_id = card.clone();
+    on_card.book_value = "100".into();
+    let err = save_entry(&mut app.db, &on_card).unwrap_err();
+    assert_eq!(err.field.as_deref(), Some("book_value"));
+    assert_eq!(app.change_count(), before);
+    assert_eq!(app.db.entries().unwrap().len(), 1);
+
+    save_entry(&mut app.db, &good).unwrap();
+    assert_eq!(app.db.entries().unwrap().len(), 2);
+}
+
+#[test]
+fn editing_an_entry_can_move_it_but_not_onto_another() {
+    let mut app = App::new();
+    let bank = app.account("Chequing", "Cash", "Example Bank", "CAD");
+    let first = app.entry(&bank, "2026-06-30", &[("cash", "CAD", "10")]);
+    app.entry(&bank, "2026-07-31", &[("cash", "CAD", "20")]);
+
+    let mut form = entry_form(&app.db, &bank, Some(&first), d(TODAY))
+        .unwrap()
+        .input;
+    assert_eq!(form.date, "2026-06-30");
+    assert_eq!(form.parts[0].amount, "10");
+    form.date = "2026-07-31".into();
+    let err = save_entry(&mut app.db, &form).unwrap_err();
+    assert_eq!(err.field.as_deref(), Some("date"));
+
+    form.date = "2026-06-15".into();
+    form.notes = " moved ".into();
+    assert_eq!(save_entry(&mut app.db, &form).unwrap(), first);
+    let moved = app.db.entry(first.parse().unwrap()).unwrap();
+    assert_eq!(moved.date, d("2026-06-15"));
+    assert_eq!(moved.notes.as_deref(), Some("moved"));
+
+    let before = app.change_count();
+    delete_entry(&mut app.db, &first).unwrap();
+    assert!(app.change_count() > before, "the delete is logged");
+    assert_eq!(app.db.entries().unwrap().len(), 1);
+}
+
+#[test]
+fn groups_are_added_renamed_and_deleted_when_empty() {
+    let mut app = App::new();
+    let home = save_group(
+        &mut app.db,
+        &GroupInput {
+            id: String::new(),
+            name: "Home".into(),
+            notes: "House and mortgage".into(),
+        },
+    )
+    .unwrap();
+    let err = save_group(
+        &mut app.db,
+        &GroupInput {
+            id: String::new(),
+            name: "home".into(),
+            notes: String::new(),
+        },
+    )
+    .unwrap_err();
+    assert_eq!(err.field.as_deref(), Some("name"));
+    let err = save_group(&mut app.db, &GroupInput::default()).unwrap_err();
+    assert_eq!(err.field.as_deref(), Some("name"));
+
+    save_group(
+        &mut app.db,
+        &GroupInput {
+            id: home.clone(),
+            name: "Main St.".into(),
+            notes: String::new(),
+        },
+    )
+    .unwrap();
+    let mut input = app.input("12 Main St.", "Property", "", "CAD");
+    input.group_id = home.clone();
+    let house = save_account(&mut app.db, &input).unwrap();
+
+    let list = groups_list(&app.db).unwrap();
+    assert_eq!(list.len(), 1);
+    assert_eq!(list[0].name, "Main St.");
+    assert_eq!(list[0].notes, None);
+    assert_eq!(list[0].account_count, 1);
+    assert!(form_choices(&app.db).unwrap().groups[0].name == "Main St.");
+
+    let err = delete_group(&mut app.db, &home).unwrap_err();
+    assert!(err.message.contains("1 account is still in this group"));
+
+    let mut form = account_form(&app.db, Some(&house)).unwrap();
+    form.group_id = String::new();
+    save_account(&mut app.db, &form).unwrap();
+    delete_group(&mut app.db, &home).unwrap();
+    assert!(groups_list(&app.db).unwrap().is_empty());
+}
+
+#[test]
+fn bad_ids_and_currencies_are_reported_not_panicked() {
+    let mut app = App::new();
+    assert!(account_detail(&app.db, "not-an-id", "CAD", d(TODAY)).is_err());
+    assert!(account_detail(&app.db, &uuid_like(), "CAD", d(TODAY)).is_err());
+    assert_eq!(
+        accounts_overview(&app.db, d(TODAY), "XX", Grouping::Group, false)
+            .unwrap_err()
+            .field
+            .as_deref(),
+        Some("display_currency")
+    );
+    assert!(delete_entry(&mut app.db, &uuid_like()).is_err());
+}
+
+fn uuid_like() -> String {
+    "01900000-0000-7000-8000-000000000000".to_string()
+}

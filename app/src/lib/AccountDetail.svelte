@@ -1,0 +1,238 @@
+<script lang="ts">
+	import { commands, type AccountDetail } from './bindings.ts';
+	import { DISPLAY_CURRENCY, kindLabel, screenError } from './api.ts';
+	import Amount from './Amount.svelte';
+	import EntryForm from './EntryForm.svelte';
+
+	// One account's screen (spec 007): its details, its entries newest first,
+	// and the actions on it. Every change goes through a core command, then
+	// the screen reloads what the core says is stored.
+
+	let { id }: { id: string } = $props();
+
+	let detail = $state<AccountDetail | null>(null);
+	let error = $state<string | null>(null);
+	/** The entry being edited, 'new' for a new one, or null. */
+	let editing = $state<string | null>(null);
+	/** The entry whose Delete is waiting for confirmation. */
+	let confirmingDelete = $state<string | null>(null);
+	let closing = $state(false);
+	let closeDate = $state('');
+	let closeError = $state<string | null>(null);
+
+	$effect(() => {
+		load(id);
+	});
+
+	async function load(accountId: string) {
+		try {
+			detail = await commands.accountDetail(accountId, DISPLAY_CURRENCY);
+			error = null;
+		} catch (e) {
+			error = screenError(e).message;
+		}
+	}
+
+	async function run(action: () => Promise<unknown>) {
+		try {
+			await action();
+			error = null;
+		} catch (e) {
+			error = screenError(e).message;
+		}
+		await load(id);
+	}
+
+	function startClosing() {
+		closing = true;
+		closeDate = detail?.today ?? '';
+		closeError = null;
+	}
+
+	async function close() {
+		try {
+			await commands.closeAccount(id, closeDate);
+			closing = false;
+			await load(id);
+		} catch (e) {
+			closeError = screenError(e).message;
+		}
+	}
+
+	async function saved() {
+		editing = null;
+		await load(id);
+	}
+
+	const facts = $derived.by(() => {
+		if (!detail) return [];
+		const d = detail;
+		const list: [string, string][] = [
+			['Type', d.type_name],
+			['Tax treatment', d.tax_treatment ?? 'None'],
+			['Institution', d.institution ?? 'None'],
+			['Main currency', d.currency],
+			['Default ownership', `${d.default_ownership_percent}%`]
+		];
+		if (d.group) list.push(['Group', d.group]);
+		if (d.number_hint) list.push(['Account number', `ending ${d.number_hint}`]);
+		if (d.credit_limit) list.push(['Credit limit', `${d.credit_limit.text} ${d.credit_limit.currency}`]);
+		if (d.opened_on) list.push(['Opened', d.opened_on]);
+		if (d.closed_on) list.push(['Closed', d.closed_on]);
+		return list;
+	});
+</script>
+
+{#if error}
+	<p class="alert" role="alert">{error}</p>
+{/if}
+
+{#if detail}
+	<p class="muted"><a href="/accounts">Accounts</a> / {detail.type_name}</p>
+	<div class="top">
+		<h1>{detail.name}</h1>
+		<div class="actions">
+			<a class="btn" href="/accounts/{detail.id}/edit">Edit account</a>
+			{#if detail.closed_on}
+				<button class="btn" type="button" onclick={() => run(() => commands.reopenAccount(id))}
+					>Reopen</button
+				>
+			{:else}
+				<button class="btn" type="button" onclick={startClosing}>Close account</button>
+				<button class="btn pri" type="button" onclick={() => (editing = 'new')}>Add entry</button>
+			{/if}
+		</div>
+	</div>
+
+	<div class="facts">
+		{#each facts as [label, value] (label)}
+			<div><span>{label}</span> {value}</div>
+		{/each}
+	</div>
+	{#if detail.notes}<p>{detail.notes}</p>{/if}
+
+	{#if closing}
+		<div class="card">
+			<h2>Close this account</h2>
+			<p class="muted">
+				From the closing date on, the account counts as zero. Its history is kept, and you can
+				reopen it later.
+			</p>
+			<div class="actions">
+				<label class="f"
+					>Closing date
+					<input
+						type="date"
+						bind:value={closeDate}
+						aria-invalid={closeError ? 'true' : undefined}
+					/>
+				</label>
+				<button class="btn pri" type="button" onclick={close}>Close</button>
+				<button class="btn" type="button" onclick={() => (closing = false)}>Cancel</button>
+			</div>
+			{#if closeError}<p class="err" role="alert">{closeError}</p>{/if}
+		</div>
+	{/if}
+
+	{#if editing === 'new'}
+		<div class="card">
+			<h2>New entry</h2>
+			<EntryForm accountId={id} onSaved={saved} onCancel={() => (editing = null)} />
+		</div>
+	{/if}
+
+	{#if detail.missing_rates.length > 0}
+		<p class="note" role="status">
+			No stored FX rate for {detail.missing_rates.join(', ')} on or before some entries' dates, so
+			their totals or shares can't be worked out. NeWT never guesses a rate.
+		</p>
+	{/if}
+
+	<div class="card">
+		<h2>Entries</h2>
+		{#if detail.entries.length === 0}
+			<p class="muted">No entries yet.</p>
+		{:else}
+			<div class="scroll">
+				<table>
+					<thead>
+						<tr>
+							<th>Date</th>
+							<th>Parts</th>
+							<th class="n">Total ({detail.currency})</th>
+							<th class="n">Yours</th>
+							<th class="n">Your share ({detail.display_currency})</th>
+							<th>Notes</th>
+							<th></th>
+						</tr>
+					</thead>
+					<tbody>
+						{#each detail.entries as e (e.id)}
+							{#if editing === e.id}
+								<tr>
+									<td colspan="7">
+										<EntryForm
+											accountId={id}
+											entryId={e.id}
+											onSaved={saved}
+											onCancel={() => (editing = null)}
+										/>
+									</td>
+								</tr>
+							{:else}
+								<tr>
+									<td style="white-space: nowrap">
+										{e.date}
+										{#if !e.in_checkin}<br /><span class="muted">not in a check-in</span>{/if}
+									</td>
+									<td>
+										{#each e.parts as p, i (i)}
+											<span class="chip">{kindLabel(p.kind)} {p.amount.text} {p.amount.currency}</span>
+										{/each}
+										{#if e.book_value}
+											<br /><span class="muted"
+												>Book value {e.book_value.text} {e.book_value.currency}{#if e.appreciation},
+													appreciation {e.appreciation.text} {e.appreciation.currency}{/if}</span
+											>
+										{/if}
+									</td>
+									<td class="n"><Amount value={e.total} /></td>
+									<td class="n">{e.ownership_percent}%</td>
+									<td class="n"><Amount value={e.share} /></td>
+									<td>{e.notes ?? ''}</td>
+									<td style="white-space: nowrap">
+										{#if confirmingDelete === e.id}
+											<span class="confirm">
+												Delete this entry?
+												<button
+													class="btn danger"
+													type="button"
+													onclick={() => {
+														confirmingDelete = null;
+														run(() => commands.deleteEntry(e.id));
+													}}>Delete</button
+												>
+												<button class="btn" type="button" onclick={() => (confirmingDelete = null)}
+													>Cancel</button
+												>
+											</span>
+										{:else}
+											<button class="link" type="button" onclick={() => (editing = e.id)}
+												>Edit</button
+											>
+											<button class="link" type="button" onclick={() => (confirmingDelete = e.id)}
+												>Delete</button
+											>
+										{/if}
+									</td>
+								</tr>
+							{/if}
+						{/each}
+					</tbody>
+				</table>
+			</div>
+		{/if}
+	</div>
+{:else if !error}
+	<p class="muted">Loading…</p>
+{/if}
