@@ -39,13 +39,14 @@ A small interactive page or diagram can be added to a lesson when a concept is e
 - A lesson goes with a spec. Each spec's **Lesson** section names it.
 - The lesson is written once that spec's PR has merged, so it can link to real code. It goes in its own small PR, which keeps lesson work off the builder's files and lets lessons run in parallel with the build.
 - Lesson 1 needs no code, so it was written before the build started.
+- The agent that writes a lesson owns it: it opens the PR, waits for CI to pass and merges it without the owner's approval, then tells the owner the lesson is ready to read. The owner reads lessons to learn, not to review them, and their questions feed back into the lesson.
 
 ## Lessons
 
 | # | Goes with | Topic | Status |
 | --- | --- | --- | --- |
 | 1 | [ARCHITECTURE.md](ARCHITECTURE.md) | [How NeWT fits together](lessons/01-how-newt-fits-together.md): local-first vs hosted, a desktop app with a web UI (webview, Tauri, commands), the four layers, one SQLite file. Exercise: install Rust, see why money isn't a float | Written |
-| 2 | Spec 003, repository scaffold | Cargo workspaces, crates and packages; the SvelteKit project and npm; Tauri's project layout and the dev loop; CI with GitHub Actions on macOS and Windows | Planned |
+| 2 | Spec 003, repository scaffold | [The scaffold, file by file](lessons/02-the-scaffold.md): every file and whether you edit it, Cargo packages, crates and the workspace, the first Rust code line by line, one Tauri command end to end, what CI checks. Exercise: build, break a test, read the failure | Written |
 | 3 | Spec 004, core types and storage | Rust through NeWT's types: structs, enums and `match`, `Option` and `Result`, newtypes like `AccountId`, `Decimal` instead of floats, errors with `thiserror` | Planned |
 | 4 | Spec 004, core types and storage | SQLite with `rusqlite`: what is inside the file, migrations, transactions, the change log and UUIDv7 | Planned |
 | 5 | Spec 005, calculations | Traits, iterators and closures; unit vs integration tests; worked examples as tests | Planned |

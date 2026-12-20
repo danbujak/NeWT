@@ -62,7 +62,7 @@ In Rust terms, a **crate** is one unit of compiled code: either a **library** (c
 
 ## 4. Where the data lives
 
-Everything you enter goes into one file, `newt.db`, in the operating system's app-data folder (on a Mac, `~/Library/Application Support/NeWT`). It is a **SQLite** database.
+Everything you enter goes into one file, `newt.db`, in the operating system's app-data folder (on a Mac, `~/Library/Application Support/io.github.danbujak.newt`, named after the app's identifier). It is a **SQLite** database.
 
 Most databases you hear about (Postgres, MySQL) are separate server programs you install and connect to. SQLite is different: it is a library compiled into the app, and the whole database (every table, index and row) is a single ordinary file. NeWT bundles SQLite inside the app, so there is nothing for a friend to install. Backing up is copying a file. Lesson 4 looks inside that file.
 
