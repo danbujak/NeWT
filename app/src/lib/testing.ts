@@ -11,7 +11,10 @@ import type {
 	EntryForm,
 	FormChoices,
 	GroupRow,
+	RestorePreview,
 	RowCheck,
+	SettingsScreen,
+	SuggestedPaths,
 	SnapshotCheck,
 	UpdateAllScreen,
 	UpdateSummary
@@ -483,4 +486,23 @@ export const emptyDashboard: DashboardScreen = {
 	composition: null,
 	chart: { types: [], points: [], left_out: 0 },
 	trends: []
+
+// --- Settings (spec 008) ---------------------------------------------------
+
+export const settingsScreen: SettingsScreen = {
+	backup_folder: '/data/NeWT/backups',
+	folder_is_default: true,
+	last_backup: '20 Dec 2026, 9:30',
+	last_error: null
+};
+
+export const suggestedPaths: SuggestedPaths = {
+	backup: '/data/NeWT/backups/NeWT backup 2026-12-20.sqlite',
+	json: 'NeWT export 2026-12-20.json'
+};
+
+export const restorePreview: RestorePreview = {
+	backup: { newest_change: '2026-11-30', accounts: 5, entries: 40, checkins: 8 },
+	current: { newest_change: '2026-12-20', accounts: 6, entries: 45, checkins: 9 },
+	safety_folder: '/data/NeWT/backups'
 };

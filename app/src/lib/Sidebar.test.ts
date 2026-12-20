@@ -39,3 +39,11 @@ test('says so when the core does not answer', async () => {
 	render(Sidebar, { path: '/accounts' });
 	expect(await screen.findByRole('alert')).toHaveTextContent('Could not reach the core');
 });
+
+test('has Settings at the bottom, highlighted on its screen', () => {
+	fakeCore({ app_version: '9.9.9' });
+	render(Sidebar, { path: '/settings' });
+	expect(screen.getByRole('link', { name: 'Settings' })).toHaveAttribute('href', '/settings');
+	expect(screen.getByRole('link', { name: 'Settings' })).toHaveAttribute('aria-current', 'page');
+	expect(screen.getByRole('link', { name: 'Accounts' })).not.toHaveAttribute('aria-current');
+});

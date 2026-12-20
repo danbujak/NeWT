@@ -4,6 +4,8 @@ How to implement [spec 008](008-backup-and-export.md). The spec is the source of
 
 Before starting, read [AGENTS.md](../../AGENTS.md), spec 008, and the code this builds on: `crates/newt-core/src/db.rs` (opening, migrations, `local_settings`, the change log clock), `crates/newt-core/src/store.rs` (`set_local_setting`), `crates/newt-core/src/screens/mod.rs` (`ScreenError`, `ScreenResult`), `app/src-tauri/src/lib.rs` (the `Database` state and command pattern), `crates/newt-cli/src/main.rs`, `app/src/lib/Sidebar.svelte` and `app/src/lib/testing.ts`.
 
+> **Differences made while building.** After a restore the Settings screen stays open and shows the message with a **Go to Accounts** link, instead of navigating away at once, so the safety copy's path stays readable (the spec's "After" step says the same). The expected CSV files in `crates/newt-core/tests/data/export-csv/` end in `.expected` and are marked `-text` in `.gitattributes`: `.gitignore` blocks `*.csv`, and the files must keep their `\r\n` line endings. `Db::local_settings` and `local_setting` already existed on the `Queries` trait, so step 1 added no helper for them.
+
 ## Build environment notes
 
 - The Rust tests need `app/build/` to exist: run `npm run build` in `app/` once, or create an empty `app/build/index.html`.
