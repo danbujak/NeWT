@@ -2,7 +2,7 @@
 
 How to implement [spec 015](015-account-names.md). The spec is the source of truth for behaviour; this plan says where each piece goes, in the order to build it. One branch, one PR against `main`, squash merged. Paste a short version of this plan into the PR description and link this file. If the build differs from this plan, say how in one line at the top of this file.
 
-Build this before the "Mark the rest unchanged" addition to spec 010 (its plan is in [010-update-all-plan.md](010-update-all-plan.md)): both add fields to `StaleAccount` and touch `RecordSnapshot.svelte` and `UpdateAll.svelte`, so building them one after the other avoids conflicts.
+Spec 014's build also regenerates the bindings and edits `testing.ts`, so don't build it at the same time as this one; whichever merges second rebases and regenerates. Build this before the "Mark the rest unchanged" addition to spec 010 (its plan is in [010-update-all-plan.md](010-update-all-plan.md)): both add fields to `StaleAccount` and touch `RecordSnapshot.svelte` and `UpdateAll.svelte`, so building them one after the other avoids conflicts.
 
 Before starting, read [AGENTS.md](../../AGENTS.md), spec 015, and spec 006's "The map file" and "How rows become data", then the code this builds on:
 
@@ -31,8 +31,8 @@ Before starting, read [AGENTS.md](../../AGENTS.md), spec 015, and spec 006's "Th
 
 - `MappedAccount`: add `#[serde(default, skip_serializing_if = "Vec::is_empty")] pub previous_names: Vec<String>` after `name`, and `pub loan_previous_names: Vec<String>` (same attributes) after `loan_type`. Doc comments: "Names this account had in NeWT before; lets the import find and rename it." Update `propose_map` and every struct literal (tests too) to set them empty.
 - `ImportMap::check`:
-  - Replace the unique-name check with a unique key check. The key of an account is `(name, institution, number_hint)`; of its loan account, `(loan_name, institution, None)`. Compare names exactly, institution and hint as `Option<&str>`. Error: `two accounts in the map are named "TFSA" at "Example Bank" with no number hint` (build the message from whichever parts are present).
-  - Collect every `name` and `loan_name`; error if any of them appears in another account's `previous_names` or `loan_previous_names`: `"Chequing 2" is both an account's name and another account's previous name`. A name in its own account's `previous_names` is harmless; allow it.
+  - Replace the unique-name check with a unique key check. The key of an account is `(name, institution, number_hint)`; of its loan account, `(loan_name, institution, number_hint)` (the asset's institution and hint). Compare names exactly, institution and hint as `Option<&str>`. Error: `two accounts in the map are named "TFSA" at "Example Bank" with no number hint` (build the message from whichever parts are present).
+  - Don't check `previous_names` against other accounts' names: a freed name can be reused, and ambiguity is caught when the import looks accounts up (Step 4).
   - `loan_previous_names` without `loan_name` is an error, as `loan_name` without `loan_type` is.
 - `to_toml` needs no change (serde).
 
@@ -42,14 +42,14 @@ Before starting, read [AGENTS.md](../../AGENTS.md), spec 015, and spec 006's "Th
   - Split both into words the way `match_key` does (lowercase, split on non-alphanumerics, drop empties), but keep the original text so the returned name keeps its case.
   - If the name's leading words equal all of the institution's words, drop that prefix and any separator characters (whitespace, `-`, `:`, `·`) after it; likewise for trailing words and the separators before them. If nothing is left, return the name unchanged. Implement by walking word boundaries in the original string (for example with `char_indices`) rather than by substring search, so "Bank" never matches inside "Embankment".
 - In `propose_map`, after `split_number`, apply `without_institution` with the newest institution (compute the institution before the name).
-- The uniqueness loop: key `used` by `(name, institution, number_hint)` instead of the name.
-- Unit tests: "Example Bank TFSA" → "TFSA"; "TFSA - Example Bank" → "TFSA"; "Example Bank" → "Example Bank"; "Embankment Savings" at "Bank" unchanged; two accounts that clean to "Chequing" at two institutions both stay "Chequing"; two at the same institution with hints "1234" and "5678" both stay "Chequing"; two at the same institution with no hints get "Chequing" and "Chequing (2)". Update `accounts_that_clean_to_one_name_get_unique_loan_names` if its expectations change.
+- The uniqueness loop: key `used` by `(name, institution, number_hint)` instead of the name. Loan names follow the asset as today; with the loan keyed by the asset's institution and hint, two assets that stay "12 Main" because their hints differ get loans with distinct keys.
+- Unit tests: "Example Bank TFSA" → "TFSA"; "TFSA - Example Bank" → "TFSA"; "Example Bank" → "Example Bank"; "Embankment Savings" at "Bank" unchanged; two accounts that clean to "Chequing" at two institutions both stay "Chequing"; two at the same institution with hints "1234" and "5678" both stay "Chequing"; two at the same institution with no hints get "Chequing" and "Chequing (2)". `accounts_that_clean_to_one_name_get_unique_loan_names` ("12 Main (1111)" and "12 Main (2222)", no institution) now keeps both names "12 Main" with hints 1111 and 2222 and both loans "12 Main mortgage"; update its expectations and assert that `map.check()` passes on the result.
 
 ## Step 4: finding existing accounts (core, `import/apply.rs`)
 
 - Replace `existing: HashMap<String, Account>` with `existing: Vec<Account>` and a `taken: HashSet<AccountId>`.
-- A helper `fn find_existing(existing: &[Account], taken: &HashSet<AccountId>, name: &str, institution: Option<&str>, hint: Option<&str>, previous: &[String]) -> Result<Option<Account>>`, following the spec's two steps: exact key first; then the candidates whose name is `name` or in `previous`, not taken; one → it, several → `Error::Import` listing them as `"TFSA" (Example Bank, ending 1234)`, none → `None`. Mark the found account's ID as taken.
-- In the target loop, use it for the account (`mapped.name`, `mapped.institution`, `mapped.number_hint`, `mapped.previous_names`) and for the loan (`loan_name`, `mapped.institution`, `None`, `loan_previous_names`). Then set the name explicitly (`account.name = mapped.name.clone()`, `loan.name = loan_name.clone()`), since a found account may have had a previous name.
+- Matching is two passes over every map account and loan, before the target loop builds anything (spec 015, "Finding an existing account"). Build a list of wanted keys: for each map account `(name, institution, number_hint, previous_names)`, and for its loan `(loan_name, institution, number_hint, loan_previous_names)`. Pass 1: for each wanted key, the existing account with exactly that name, institution and hint, if not taken. Pass 2: for each still unmatched, in map order, the untaken existing accounts whose name equals the wanted name and whose institution equals it or either is `None`, plus those whose name is in its previous names whatever their institution; one → it, several → `Error::Import` listing them as `"TFSA" (Example Bank, ending 1234)`, none → new. Store the result per map account and per loan (for example `Vec<Option<Account>>` twice) and mark each found ID as taken.
+- In the target loop, take the match found for the account and for its loan instead of looking them up by name. Then set the name explicitly (`account.name = mapped.name.clone()`, `loan.name = loan_name.clone()`), since a found account may have had a previous name.
 - Add `existed: bool` to `Target` (true when found), and in "Save the accounts" use `if target.existed { update_account } else { create_account }` in place of `existing.contains_key(&target.account.name)`.
 
 ## Step 5: the removal pass by ID (core, `import/apply.rs`)
@@ -60,7 +60,7 @@ Before starting, read [AGENTS.md](../../AGENTS.md), spec 015, and spec 006's "Th
 
 ## Step 6: groups (core, `import/apply.rs`)
 
-In the group step, use the asset's `group_id` when it is `Some` and that group is live (look it up in `groups` by ID; turn `groups` into a list or a map by ID), and rename the group to the asset's name with `update_group` if it differs. Otherwise find by name or create, as today.
+In the group step, use the asset's `group_id` when it is `Some` and that group is live (look it up in `groups` by ID; turn `groups` into a list or a map by ID). Rename it to the asset's new name with `update_group` only when its current name equals the asset's name before this import (the existing account's old name) and differs from the new one; a group the user named stays. Otherwise reuse a live group with the asset's name that no other asset in this import has used (track used group IDs), or create one, so two assets that share a name get two groups.
 
 ## Step 7: the naming warning (core, `import/apply.rs`)
 
@@ -74,8 +74,9 @@ Use the made-up workbook builder already there. One test each, with made-up name
 2. Without `previous_names`: the same rename creates a new account, and the old one keeps the extra entry (today's behaviour, now documented).
 3. Two "TFSA" accounts at two institutions: both import; a second import writes nothing.
 4. Ambiguous previous name: two existing accounts both named "TFSA" and a map account named "Savings" with `previous_names = ["TFSA"]` and an institution matching neither exactly: error naming both, nothing written.
-5. Loan rename through `loan_previous_names`: the loan keeps its ID and both stay in the same group, which is renamed when the asset is renamed.
-6. Map check errors: duplicate key; name equal to another account's previous name; `loan_previous_names` without `loan_name`.
+5. Loan rename through `loan_previous_names`: the loan keeps its ID and both stay in the same group, which is renamed when the asset is renamed; a group the user renamed in the app first (to "Home") keeps its name.
+6. Map check errors: duplicate key; `loan_previous_names` without `loan_name`. Reusing a freed name passes: account A renamed "Savings" to "HISA" with "Savings" in its previous names, and account B renamed "Old Savings" to "Savings".
+6a. Exact matches first: two existing "TFSA" accounts at Example Bank (hint 1111) and Other Bank; the map's first account is "TFSA" at Example Bank with hint 2222 (changed), the second "TFSA" at Other Bank. The second keeps its account; the first finds the Example Bank one by the fallback. A third map account "TFSA" at a new institution creates a new account.
 7. Warning: an account named "Example Bank TFSA" at "Example Bank" gets the warning; "Embankment" at "Bank" doesn't.
 
 ## Step 9: the UI
@@ -97,7 +98,7 @@ Use the made-up workbook builder already there. One test each, with made-up name
 
 ## Step 11: docs in the same PR
 
-- Spec 015: tick the acceptance criteria as they pass; Status "Done (manual check at the next milestone check)".
+- Spec 015: tick the acceptance criteria as they pass; Status "Done (manual check at the milestone M4 check)".
 - Spec 006: in "The map file", add `previous_names` and `loan_previous_names` to the example and a paragraph on the matching order and that accounts are unique by name, institution and number hint; in the drafting bullets, the institution rule and the new uniqueness key; under "Importing again changes nothing", that accounts are found as spec 015 describes; mention the naming warning. Add "Changed by spec 015" to its status line's history if it keeps one.
 - Spec 007: the accounts list grouped by account group shows the institution; the account screen's line under the title; the form hint.
 - Spec 010: `UpdateRow` and `StaleAccount` carry `number_hint`, shown as "ending 1234".
@@ -111,4 +112,4 @@ Use the made-up workbook builder already there. One test each, with made-up name
 
 ## Manual check
 
-As in spec 015's acceptance criteria, done by the owner at the next milestone check, after editing the private map as "What the owner changes" describes.
+As in spec 015's acceptance criteria, done by the owner at the milestone M4 check, after editing the private map as "What the owner changes" describes.

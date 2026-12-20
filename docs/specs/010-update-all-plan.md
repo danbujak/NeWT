@@ -217,8 +217,8 @@ Factor the entry building in `save_unchanged_row` into a `pub(super) fn unchange
 - New types: `pub struct MarkedUnchanged { pub entry_ids: Vec<String>, pub account_ids: Vec<String>, pub check: SnapshotCheck }` (derives as `SnapshotRecorded`).
 - `pub fn mark_unchanged(db: &mut Db, date: &str, skip: &[String], today: NaiveDate, display_currency: &str) -> ScreenResult<MarkedUnchanged>`:
   1. `require_date(date)?`, `Context::load(...)` (refuses a bad or future date on `date`).
-  2. Collect, in screen order, `context.accounts` that are stale, not in `skip` (compare `a.account.id.to_string()`), and for which `unchanged_copy` gives `Some`. If none: `ScreenError::general("nothing to mark: every account not updated has no balance yet")`.
-  3. `db.write(|w| { for e in &entries { ids.push(w.save_entry(e)?) } Ok(ids) })`, mapping errors with the existing `row_write_error` (or a general error naming the account).
+  2. Collect, in screen order, `context.accounts` that are stale, not in `skip` (compare `a.account.id.to_string()`), and for which `unchanged_copy` gives `Some`. If none: `ScreenError::general("no accounts to mark unchanged")`.
+  3. `db.write(|w| { for e in &entries { ids.push(w.save_entry(e)?) } Ok(ids) })`, mapping errors with the existing `row_write_error` in `update_all.rs`, made `pub(super)` like `parse_screen_date` and `typed_rate`.
   4. Reload the context and return `MarkedUnchanged` with `check(&context, skip)`.
 - `pub fn undo_mark_unchanged(db: &mut Db, date: &str, entry_ids: &[String], skip: &[String], today: NaiveDate, display_currency: &str) -> ScreenResult<SnapshotCheck>`: parse each ID (`parse_id`), and in one write call `delete_entry` for each that `db.entry(id)` still finds live (skip `NotFound`). Return the fresh check.
 
@@ -241,33 +241,33 @@ Use the existing fixture (check-in on 2026-09-30) and a date after it:
 
 `RecordSnapshot.svelte`:
 
-- Props: add `skip?: string[]` (default `[]`) and `onmarked?: (accountIds: string[]) => void`.
+- Props: add `skip?: string[]` (default `[]`) and `onmarked?: (date: string, accountIds: string[]) => void`.
 - `refresh()` passes `skip` to `commands.snapshotCheck(day, skip, DISPLAY_CURRENCY)`.
 - State: `marked: MarkedUnchanged | null`. Clear it when the panel opens, when its date changes, and after a snapshot is recorded.
-- Under the stale list, when `check.unchanged_count > 0`: the button `Mark {n} unchanged` and the spec's line (with the panel's date). On click: `busy`, `commands.markUnchanged(day, skip, DISPLAY_CURRENCY)`; on success set `check = answer.check`, `marked = answer`, call `onmarked?.(answer.account_ids)`; on error show it in the panel's error line.
-- When `marked`: "Marked {n} accounts unchanged" (singular for 1) with **Undo**, which calls `commands.undoMarkUnchanged(day, marked.entry_ids, skip, DISPLAY_CURRENCY)`, sets `check`, calls `onmarked?.(marked.account_ids)` and clears `marked`.
+- Under the stale list, when `check.unchanged_count > 0`: the button `Mark {n} unchanged` and the spec's line (with the panel's date). On click: `busy`, `commands.markUnchanged(day, skip, DISPLAY_CURRENCY)`; on success set `check = answer.check`, `marked = answer`, call `onmarked?.(day, answer.account_ids)` and `onchange?.()`; on error show it in the panel's error line.
+- When `marked`: "Marked {n} accounts unchanged" (singular for 1) with **Undo**, which calls `commands.undoMarkUnchanged(day, marked.entry_ids, skip, DISPLAY_CURRENCY)`, sets `check`, calls `onmarked?.(day, marked.account_ids)` and `onchange?.()`, and clears `marked`.
 - Changing `skip` while the panel is open should re-run `refresh()` (an `$effect` on `skip`, guarded by `open`), so the count stays right as rows are typed into.
 
 `UpdateAll.svelte`:
 
-- Pass `skip={Object.keys(dirty).filter((id) => dirty[id] && !saved[id])}` (check what `dirty` holds after a save or undo and adjust) and `onmarked={reloadRows}`.
-- `async function reloadRows(ids: string[])`: if the panel's date isn't the screen date, the simplest correct thing is `refreshSummary()`; since `onmarked` doesn't pass the date, have it call `refreshSummary()` always and additionally, for each id in `ids`, replace that row in `screen.sections` with the fresh one from the same `update_all_screen` answer and reset `rows[id]` from its `start`, clearing `checks[id]` and `rowError[id]`. Do this inside `refreshSummary` with an optional `ids` argument rather than a second fetch. Don't touch `saved` or other rows.
+- Pass `skip={unsavedIds}` and `onmarked={marked}`. Add `const unsavedIds = $derived(Object.keys(dirty).filter((id) => { const c = checks[id]; return !saved[id] && (!c || c.changed || c.errors.length > 0); }))`, the same test the existing `unsaved` uses for the date-change prompt, and rewrite `unsaved` as `unsavedIds.length > 0`.
+- `RecordSnapshot` already calls `onchange` (which is `refreshSummary`) after marking and undo, so `marked(date, ids)` only handles rows: if `date !== screen.date`, do nothing more. Otherwise give `refreshSummary` an optional `ids: string[]` argument: from the same `update_all_screen` answer, replace each row whose ID is in `ids` in `screen.sections` with the fresh one, reset `rows[id]` from its `start`, and clear `dirty[id]`, `checks[id]` and `rowError[id]`. To avoid two fetches, have `marked` call `refreshSummary(ids)` and pass `onchange` only for records and undos of snapshots, or accept the second fetch; pick one and say which in the PR. Don't touch `saved` or other rows.
 
 ### Step B6: UI tests
 
 - `RecordSnapshot.test.ts`:
   1. The button shows with "Mark 2 unchanged" when `unchanged_count` is 2 and not when it is 0.
   2. It sends `mark_unchanged` with the date and `skip`, then shows "Marked 2 accounts unchanged", Undo, and the answer's list, and calls `onmarked` with the account IDs.
-  3. Undo sends `undo_mark_unchanged` with the entry IDs and calls `onmarked` again.
+  3. Undo sends `undo_mark_unchanged` with the entry IDs and calls `onmarked` (with the date) and `onchange` again.
   4. After Record snapshot, Undo for the marking is gone.
 - `UpdateAll.test.ts`: after typing into one row, opening the panel sends that row's ID in `skip`; after `onmarked`, a marked row is no longer stale and the typed value in the other row is still there.
-- `Dashboard.test.ts`: still passes `skip` as `[]` (the fake receives it).
+- `Dashboard.test.ts`: still passes `skip` as `[]` (the fake receives it), and after marking in the panel the dashboard reloads (`dashboard_screen` is called again, through `onchange`).
 - `app/tests/update-all.spec.ts`: fakes for `mark_unchanged` (set `s.entries[id] = a.amount` for each stale account with a balance not in `skip`, log `'mark ' + ids`) and `undo_mark_unchanged`; extend the flow: type into one row without saving, open Record snapshot, Mark the rest unchanged, check only the typed row's account (and any with no balance) is still listed and the typed value is kept, then Record anyway.
 
 ### Step B7: docs in the same PR
 
 - Spec 010: tick the two new acceptance criteria; Status back to "Done (... Mark the rest unchanged PR NN). The manual check waits for milestone M3."
-- Spec 011: one line under "Record snapshot" that the panel's Mark the rest unchanged works there too, with an empty `skip`.
+- Spec 011: one line under "Record snapshot" that the panel's Mark the rest unchanged works there too, with an empty `skip`, and the dashboard reloads through `onchange`.
 - `docs/specs/README.md`: 010's status.
 - `docs/BACKLOG.md`: #19 status "Done" pointing to spec 010.
 - `docs/ARCHITECTURE.md`: in "How data flows", one sentence on `mark_unchanged`.

@@ -2,6 +2,8 @@
 
 How to implement [spec 014](014-snapshots-list.md). The spec is the source of truth for behaviour; this plan says where each piece goes, in the order to build it. One branch, one PR against `main`, squash merged. Paste a short version of this plan into the PR description and link this file. If the build differs from this plan, say how in one line at the top of this file.
 
+Don't build this at the same time as spec 015 or spec 010's Mark the rest unchanged addition: all three regenerate `bindings.ts` and edit `testing.ts`. Whichever merges later rebases and regenerates the bindings.
+
 Before building, check spec 014's open question. If it still has no owner answer, build the recommended answer (a): unlink and keep the balances. If the owner picked (b) or (c), the spec says what changes; only Step 3's `delete_snapshot`, its tests and the confirm text differ.
 
 Before starting, read [AGENTS.md](../../AGENTS.md) and spec 014, then the code this builds on:
@@ -32,7 +34,7 @@ New file `crates/newt-core/src/screens/snapshots.rs`; in `screens/mod.rs` add `m
 
 1. `let display = parse_currency("display_currency", display_currency)?;` and `let ledger = Ledger::load(db)?;`.
 2. `let checkins = db.checkins()?;` (oldest first). For each, `linked_balances = db.entries_for_checkin(c.id)?.len()`. If that is one query per check-in and slow on about 60 check-ins, add a `Queries::linked_entry_counts() -> HashMap<CheckinId, u32>` with one `GROUP BY checkin_id` query over live entries; either is fine.
-3. Net worth per distinct date: `ledger.net_worth(date, display)`; on `Err(Error::MissingFxRates { pairs, .. })` the row's `net_worth` is `None` and each pair is added once to `missing_rates` (format the pair as `snapshot.rs` does in its error message; factor a shared helper if one isn't there). Any other error is returned.
+3. Net worth per distinct date: `ledger.net_worth(date, display)`; on `Err(Error::MissingFxRates { pairs, .. })` the row's `net_worth` is `None` and each pair is added once to `missing_rates`, formatted with the existing `pair_texts` in `screens/mod.rs` ("USD to CAD"). Any other error is returned.
 4. Walk oldest to newest: `change` is this row's net worth minus the previous row's when both are `Some`. Then reverse, so rows are newest first (same-date rows by ID, newest first after the reverse is fine; keep it stable).
 5. `date_locked = linked_balances > 0`. `today` goes into the screen as text.
 
@@ -68,7 +70,7 @@ Build a small fixture in the test file (or reuse `tests/support`): two accounts 
 
 ## Step 5: Tauri commands and bindings (`app/src-tauri/src/lib.rs`)
 
-- `snapshots_screen(db, display_currency: String) -> Result<SnapshotsScreen, ScreenError>`, `update_snapshot(db, input: SnapshotInput, display_currency: String)`, `delete_snapshot(db, id: String, display_currency: String)`, in the shape of the existing screen commands (`db.with(|db| screens::...(db, ..., screens::today(), &display_currency))`). The spec lists `update_snapshot(input)`; it also takes the display currency because it returns the refreshed screen.
+- `snapshots_screen(db, display_currency: String) -> Result<SnapshotsScreen, ScreenError>`, `update_snapshot(db, input: SnapshotInput, display_currency: String)`, `delete_snapshot(db, id: String, display_currency: String)`, in the shape of the existing screen commands (`db.with(|db| screens::...(db, ..., screens::today(), &display_currency))`).
 - Add them to `collect_commands!` after the Record snapshot commands. Regenerate `app/src/lib/bindings.ts` and commit it.
 
 ## Step 6: the UI
@@ -80,7 +82,7 @@ Build a small fixture in the test file (or reuse `tests/support`): two accounts 
   - The table and texts exactly as in the spec. Amounts go through `Amount.svelte`; the change is shown with its sign as the dashboard does. Under the date of a row with `linked_balances > 0`: `From the import · {n} balances` (singular "balance" for 1).
   - Edit form `<form aria-label="Edit snapshot">`: Date `<input type="date">`, `readonly` with the hint when `date_locked`; Notes `<input type="text">`; Save, Cancel. Starting a new edit or a delete confirm closes the other.
   - Delete confirm in the row with the spec's text (and the import line when `date_locked`).
-  - Missing rates under the table: "No USD to CAD rate on some dates, so their net worth isn't shown: USD→CAD", reusing whatever wording `Dashboard.svelte` uses for its note.
+  - Missing rates under the table: "Net worth isn't shown on dates missing a rate: USD to CAD", with the pair texts from the core, worded like the dashboard's note.
   - Empty state from the spec.
 - `Sidebar.svelte`: add `onSnapshots = path.startsWith('/snapshots')` and a **Snapshots** item after Update all, in the same markup as the others.
 
@@ -98,7 +100,7 @@ Build a small fixture in the test file (or reuse `tests/support`): two accounts 
 
 ## Step 8: docs in the same PR
 
-- Spec 014: tick the acceptance criteria as they pass; Status "Done (manual check at the next milestone check)".
+- Spec 014: tick the acceptance criteria as they pass; Status "Done (manual check at the milestone M4 check)".
 - Spec 010: in Scope "Out", the line on editing or deleting a past check-in now points to spec 014.
 - Spec 004: under the write rules table, one line saying the Snapshots screen (spec 014) unlinks entries before `delete_checkin`.
 - `docs/specs/README.md`: 014's status.
@@ -112,4 +114,4 @@ Build a small fixture in the test file (or reuse `tests/support`): two accounts 
 
 ## Manual check
 
-As in spec 014's acceptance criteria, done by the owner at the next milestone check.
+As in spec 014's acceptance criteria, done by the owner at the milestone M4 check.

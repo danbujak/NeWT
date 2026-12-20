@@ -6,13 +6,14 @@ This is the map of phase 1 (core net worth, see the [README](../README.md)): the
 
 ## Milestones
 
-Phase 1 is built in three milestones. Each one ends with something the owner can run and check.
+Phase 1 is built in three milestones, plus a fourth for the polish found by using it. Each one ends with something the owner can run and check.
 
 | Milestone | Specs | What you can do at the end |
 | --- | --- | --- |
 | **M1. The core works from the command line** | 003, 004, 005, 006, 012 | Run `newt import` on the spreadsheet, then `newt networth --as-of 2019-06-30` and get the same total as the spreadsheet's History tab, for all 50 snapshots (or a difference you have checked and accepted); look at accounts, history and growth with `newt accounts`, `newt history` and `newt growth` |
 | **M2. The app works on real data** | 007, 009, 010 | Open NeWT on macOS or Windows, see your accounts and their history, add and edit accounts, update balances in Update all with the USD to CAD rate fetched for you, and record snapshots |
 | **M3. Phase 1 complete** | 011, 008 | See the dashboard and charts from the mockups, export everything to CSV or JSON, and back up and restore the whole database |
+| **M4. Polish** | 013, 015, 010 addition (Mark the rest unchanged), 014 | Edit the type and tax treatment lists, see last 4 digits and institutions wherever accounts are listed, have accounts named consistently after a map update, mark every unchanged account at once before a snapshot, and list, edit and delete past snapshots |
 
 ## The specs
 
@@ -33,7 +34,7 @@ Spec 007 ("phase 1 screens") is split into three specs (007, 010, 011) so that e
 | 013 | Editing the type and tax treatment lists | A Lists screen under Settings to add, edit, reorder and delete account types and tax treatments, with each item's account count; a type's category is locked while accounts use it, and an item in use can't be deleted. Closes the last phase 1 Must with no spec (backlog #14). Added after M3 was built and since built; its manual check goes with the next milestone check. | 007, 008 |
 | 015 | Account names, institutions and last 4 digits | Last 4 digits on Update all and Record snapshot; account names leave out the institution, which shows beside the name instead; the import finds accounts by name, institution and last 4 digits and renames them through `previous_names`, so the owner can fix imported names (backlog #16 to #18). Planned after M3; build before the 010 addition below. | 006, 007, 010 |
 | 010+ | Mark the rest unchanged | A button in the Record snapshot panel that marks every stale account with a balance as Balance unchanged in one write, with one Undo (backlog #19). An addition to spec 010, built after 015. | 010, 015 |
-| 014 | The snapshots list | A Snapshots screen listing every snapshot with its net worth and change, to edit its notes or date and delete one (backlog #15). Independent of 015 and the 010 addition. | 004, 005, 010 |
+| 014 | The snapshots list | A Snapshots screen listing every snapshot with its net worth and change, to edit its notes or date and delete one (backlog #15). Built one after the other with 015 (in either order), since both change the generated bindings and shared test fixtures. | 004, 005, 010 |
 
 ## Build order
 
@@ -46,12 +47,14 @@ Spec 007 ("phase 1 screens") is split into three specs (007, 010, 011) so that e
      ├─ 007 accounts UI ───┴─ 010 update all ........ M2 done
      │                         └─ 011 dashboard
      └──────────────────────── 008 export and backup  M3 done
+                               └─ 013, 015, 010+, 014 . M4 done
 ```
 
 1. **003, then 004, one after the other.** Everything else depends on them.
 2. **After 004, two tracks can run in parallel** because they touch different files: the core track (005, then 006, then 012) and the UI track (007). 009 fits in either gap.
 3. **010 and 011** come once their dependencies are in. They both touch the app's layout, so they go one after the other.
 4. **008 last**, so that it exports the final shape of the data.
+5. **M4 polish:** 013 (built), then 015, the 010 addition and 014, one at a time, because each regenerates the bindings and edits shared test fixtures.
 
 Each spec is one branch and one PR, as described in [AGENTS.md](../AGENTS.md).
 

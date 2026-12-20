@@ -176,7 +176,7 @@ Going through many accounts whose balances didn't change one Balance unchanged a
 
 `mark_unchanged(db, date, skip, today, display_currency)`:
 
-1. Refuses as `snapshot_check` does for the date (empty, unreadable or after today, on `date`), and with "nothing to mark: every account not updated has no balance yet" when `unchanged_count` would be 0.
+1. Refuses as `snapshot_check` does for the date (empty, unreadable or after today, on `date`), and with "no accounts to mark unchanged" when `unchanged_count` would be 0 (all have no balance, or all are skipped).
 2. In one write, for each stale account with a latest entry that isn't in `skip`, saves the same entry `save_unchanged_row` would (a copy of the latest entry's parts with new part IDs, ownership and book value, dated `date`, no notes, no check-in). No rate is read or saved.
 3. Returns `MarkedUnchanged { entry_ids, account_ids, check }`: the new entries, the accounts they belong to (in screen order), and the fresh `SnapshotCheck` for the date with the same `skip`.
 
@@ -184,7 +184,7 @@ Going through many accounts whose balances didn't change one Balance unchanged a
 
 In the panel, when `stale` isn't empty and `unchanged_count` is above 0, a **Mark 5 unchanged** button sits under the stale list, with the line "Saves each one's last balance again, dated 2026-12-20. Accounts with no balance yet stay listed." After it, the panel shows "Marked 5 accounts unchanged" with **Undo** and the refreshed list (usually only accounts with no balance are left, so the button reads Record snapshot again when none are). Undo is offered until the panel closes, its date changes, or a snapshot is recorded.
 
-`RecordSnapshot.svelte` takes two more optional props: `skip` (account IDs) and `onmarked(accountIds)`, called after marking and after its undo. On Update all, `skip` is the rows with unsaved changes, so marking never overwrites something typed; those rows stay listed in the panel. `onmarked` reloads the screen and replaces the marked rows (and the summary), keeping every other row's typed values, saved state and Undo. The marked rows show as not stale with no row Undo; the panel's Undo covers them. When the panel's date isn't the screen date, Update all only reloads its summary.
+`RecordSnapshot.svelte` takes two more optional props: `skip` (account IDs) and `onmarked(date, accountIds)`, called after marking and after its undo; it also calls `onchange` then, so the dashboard reloads its charts. On Update all, `skip` is the rows with unsaved changes (the same test as the date-change prompt: typed and not saved, with no answer yet, changed, or not readable), so marking never overwrites something typed; those rows stay listed in the panel. When the panel's date is the screen date, `onmarked` reloads the screen and replaces the marked rows (and the summary), keeping every other row's typed values, saved state and Undo. The marked rows show as not stale with no row Undo; the panel's Undo covers them. When the panel's date isn't the screen date, Update all only reloads its summary.
 
 ### Entries and check-ins
 

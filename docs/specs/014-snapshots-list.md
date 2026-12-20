@@ -71,7 +71,7 @@ pub struct SnapshotInput {
 
 `snapshots_screen(db, today, display_currency)` lists every live check-in. Two live check-ins on one date (possible in old data) are two rows with the same net worth; the change between them is 0. Rows on the same date are ordered by ID.
 
-`update_snapshot(db, input, today)` in one write updates the check-in's date and notes:
+`update_snapshot(db, input, today, display_currency)` in one write updates the check-in's date and notes:
 
 - `id` must be a live check-in (general error otherwise).
 - `date` is required, must read as a date, and can't be after today (errors on `date`).
@@ -102,13 +102,13 @@ Net worth on every date stays the same, because no entry is removed. The snapsho
 
 ### Tauri commands
 
-Each returning `Result<T, ScreenError>`: `snapshots_screen(display_currency)`, `update_snapshot(input)`, `delete_snapshot(id, display_currency)`. They pass `screens::today()`. Bindings are regenerated.
+Each returning `Result<T, ScreenError>`: `snapshots_screen(display_currency)`, `update_snapshot(input, display_currency)`, `delete_snapshot(id, display_currency)` (the writes return the refreshed screen, so they take the display currency too). They pass `screens::today()`. Bindings are regenerated.
 
 ### Decisions made in this spec
 
 1. An imported snapshot's date can't be edited. Its balances are dated with it, so moving only the check-in would measure history at a date its balances weren't taken on, and the next import would add the original date back. Deleting it and recording a new one is the honest way to move it.
 2. Two snapshots can't be moved onto one date. Record snapshot already treats a date with a snapshot as recorded (spec 010, decision 3).
-3. No undo for a delete. A snapshot is only a date, so recording it again restores it exactly; an imported one also comes back with the import.
+3. No undo for a delete. A snapshot is only a date, so recording it again restores it exactly; an imported one also comes back with the import. While an imported snapshot is deleted, its unlinked entries are outside the import's removal pass (which only looks at entries linked to live check-ins), so a map change that no longer produces one of them leaves it in place until the snapshot is imported again; that is accepted.
 4. The screen gets its own sidebar link rather than sitting under Settings, because it is part of the regular check-in routine, not a one-time setup.
 
 ## Acceptance criteria
@@ -119,7 +119,7 @@ Each returning `Result<T, ScreenError>`: `snapshots_screen(display_currency)`, `
 - [ ] Component tests for `SnapshotsList`: rows and labels, edit with a locked date, field errors, delete confirm and cancel, the empty state.
 - [ ] A flow test: open Snapshots from the sidebar, edit a snapshot's notes, delete one, and see the list update.
 - [ ] `cargo fmt`, `cargo clippy -- -D warnings`, `cargo test`, `npm run check`, `npm run test` and `npm run test:e2e` pass, and the bindings are current.
-- [ ] Manual check (next milestone check): on the imported database, open Snapshots, check the newest net worth matches the dashboard's last snapshot, add a note to one, record a snapshot from Update all and delete it here, and see the dashboard's history drop that date.
+- [ ] Manual check (milestone M4 check): on the imported database, open Snapshots, check the newest net worth matches the dashboard's last snapshot, add a note to one, record a snapshot from Update all and delete it here, and see the dashboard's history drop that date.
 - [ ] Docs updated (ARCHITECTURE, NEXT_STEPS, BACKLOG #15, specs index, PHASE_1_PLAN).
 
 ## Open questions
