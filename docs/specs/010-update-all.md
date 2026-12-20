@@ -97,7 +97,7 @@ The UI calls `check_update_row` on every change to a row, ignores an answer that
 
 ### Saving and undoing a row
 
-`save_update_row(db, date, row, rate, today, display_currency)` checks the row as above (refusing with the first error), then in one write:
+`save_update_row(db, date, row, rate, today, display_currency)` checks the row as above (refusing with the first error, or with "nothing to save" when nothing changed), then in one write:
 
 1. Saves the box's rate as a `manual` USD to CAD rate dated `date` (spec 009's override) when the row uses the rate, the box is typed, it is for `date` (`for_date`), and it reads; a typed rate that doesn't read is refused on `rate`. A fetched rate needs no saving: it was stored when it was fetched.
 2. Saves the entry dated `date` with the row's parts, ownership and book value, with no check-in. If the account already has an entry on `date`, that entry is updated, keeping its ID, notes and check-in. Errors from the write path (for example an account closed on or before `date`) come back on the row's field (`parts`, `ownership`, `book_value`) or as a general error.
@@ -124,13 +124,13 @@ pub struct RateBox {
 
 - `rate_view(date, rate)` returns `RateView { rate (the box as the core keeps it), tag, needs_fetch, error }`. Typing sets `typed` and sets `for_date` to the screen date. A rate whose `for_date` isn't `date`, typed or fetched, is cleared (and `typed` reset), so a rate is never used for a date it wasn't meant for. This differs from the first version, which kept a typed rate across a date change. The tag is "Typed by you" or the stored rate's source label and date ("Bank of Canada, 2026-12-18"). `needs_fetch` is true when the rate wasn't typed and the box has nothing for this date. `error` is a `ScreenError` on `rate` when the text doesn't read as a number above 0.
 - `fetch_update_rate(source, date)` only asks the Bank of Canada (spec 009's `bank_rate_for`). `apply_update_rate(db, date, current, fetched)` takes the box as it is now: when `fetched` was asked for another date than `date`, it stores nothing and returns `current` unchanged; otherwise it stores the rate with `fx::store_bank_rate`, and returns `current` unchanged if it is typed (a rate typed while the fetch was on its way is kept), or else the rate in force on `date` with its source and date (a later typed or imported rate wins, as before). The Tauri command `fetch_update_rate(date, rate)` fetches on a background thread, then applies under the database lock.
-- The screen fetches when it opens or the date changes and `needs_fetch` is true, keeps a rate typed while a fetch was on its way, and turns row Save buttons off while a fetch is running. **Fetch rate** fetches again at any time. A failed fetch changes nothing and shows its error under the box.
+- The screen fetches when it opens or the date changes and `needs_fetch` is true, keeps a rate typed while a fetch was on its way, and turns row Save buttons off while a fetch is running. **Fetch rate** fetches again at any time, even after a rate was typed (it replaces the typed rate; only a rate typed while a fetch is running is kept). A failed fetch changes nothing and shows its error under the box.
 
 ### Record snapshot
 
 The **Record snapshot** button sits in Update all's bottom bar and opens a panel in place (no browser pop-up), with a date field that starts at the screen date.
 
-`snapshot_check(db, date, today, display_currency)` refuses a date that doesn't read or is after today (on `date`), and otherwise returns `SnapshotCheck`:
+`snapshot_check(db, date, today, display_currency)` refuses an empty date, a date that doesn't read, or a date after today (on `date`; unlike Update all, an empty date doesn't mean today), and otherwise returns `SnapshotCheck`:
 
 - `date`, and `existing`: whether a live check-in is already on that date;
 - `stale`: the stale accounts for that date, each with name, institution and last entry date (or none), in screen order;
@@ -141,7 +141,7 @@ The panel shows the net worth it would record and the change. When `stale` isn't
 
 `record_snapshot(db, date, rate, today, display_currency)`, in one write:
 
-1. Refuses a date that doesn't read or is after today (on `date`).
+1. Refuses an empty date, a date that doesn't read, or a date after today (on `date`).
 2. If net worth on that date can't be worked out because of missing rates, the only missing pair is USD to CAD (in either direction), and `rate` is typed, is for this date (`for_date`) and reads, it saves that rate as `manual` for the date and goes on. Otherwise it refuses with an error naming the missing pairs ("no USD to CAD rate on or before 2026-12-20: fetch or type it first"). The panel's date can differ from the screen date; then the box isn't used.
 3. Creates the check-in for that date, or returns the live one already there.
 

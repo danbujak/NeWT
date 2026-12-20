@@ -38,7 +38,7 @@ handlers.check_update_row = ({ row }) => {
   const now = row.parts[0].amount.replace(/,/g, '');
   const changed = now !== a.amount;
   return { changed, errors: [], parts: row.parts.map(() => ({ changed,
-    difference: changed ? amount('+' + (Number(now) - Number(a.amount)).toFixed(2), a.currency) : null })) };
+    difference: changed ? amount('+100.00', a.currency) : null })) };
 };
 handlers.save_update_row = ({ row }) => {
   const s = load();

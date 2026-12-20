@@ -108,8 +108,13 @@ fn recording_on_a_date_that_has_a_snapshot_writes_nothing() {
 }
 
 #[test]
-fn a_future_date_is_refused() {
+fn a_future_or_empty_date_is_refused() {
     let mut f = fixture();
+    assert_eq!(check(&f, "").unwrap_err().field.as_deref(), Some("date"));
+    assert_eq!(
+        record(&mut f, "", &no_rate()).unwrap_err().field.as_deref(),
+        Some("date")
+    );
     assert_eq!(
         check(&f, "2026-12-21").unwrap_err().field.as_deref(),
         Some("date")

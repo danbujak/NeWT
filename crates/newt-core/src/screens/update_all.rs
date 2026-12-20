@@ -743,6 +743,11 @@ pub fn save_update_row(
     if let Some(first) = check.errors.first() {
         return Err(first.clone());
     }
+    if !check.changed {
+        return Err(ScreenError::general(
+            "nothing to save: this row hasn't changed",
+        ));
+    }
     let read = read.ok_or_else(|| ScreenError::general("this row can't be read"))?;
     let account = context.account(&row.account_id)?;
     let save_rate = if uses {

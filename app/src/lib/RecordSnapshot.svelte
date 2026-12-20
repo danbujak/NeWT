@@ -66,8 +66,11 @@
 
 	async function record() {
 		busy = true;
+		const asked = day;
 		try {
-			recorded = await commands.recordSnapshot(day, $state.snapshot(rate), DISPLAY_CURRENCY);
+			const answer = await commands.recordSnapshot(asked, $state.snapshot(rate), DISPLAY_CURRENCY);
+			// The date was changed while this ran: show nothing for the old one.
+			if (asked === day) recorded = answer;
 			error = null;
 			await refresh();
 			onchange?.();
@@ -103,7 +106,7 @@
 		<div class="panel" role="group" aria-label="Record snapshot">
 			<label class="f"
 				>Snapshot date
-				<input type="date" bind:value={day} onchange={dayChanged} />
+				<input type="date" bind:value={day} onchange={dayChanged} disabled={busy} />
 			</label>
 			{#if error}<p class="err" role="alert">{error}</p>{/if}
 			{#if check}

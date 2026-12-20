@@ -34,6 +34,8 @@
 	/** Rows saved in this visit, with what it takes to put each back. */
 	let saved = $state<Record<string, RowUndo>>({});
 	let busy = $state<Record<string, boolean>>({});
+	/** Rows typed in since they were loaded or saved. */
+	let dirty = $state<Record<string, boolean>>({});
 	let rate = $state<RateBox>({ ...noRate });
 	let rateTag = $state<string | null>(null);
 	let rateError = $state<string | null>(null);
@@ -68,6 +70,8 @@
 			for (const section of answer.sections)
 				for (const account of section.accounts) rows[account.id] = clone(account.start);
 			checks = {};
+			dirty = {};
+			for (const id of Object.keys(sent)) sent[id]++;
 			rowError = {};
 			saved = {};
 			busy = {};
@@ -75,8 +79,11 @@
 			loadError = null;
 			fetchError = null;
 			// A rate for another date is cleared by the core.
+			const typedBefore = rate.typed;
 			const view = await commands.rateView(answer.date, $state.snapshot(rate));
 			if (mine !== loads) return;
+			// Keep a rate typed while this answer was on its way.
+			if (rate.typed && !typedBefore) return;
 			adopt(view.rate, view.tag, view.error);
 			if (view.needs_fetch) await fetchRate();
 		} catch (e) {
@@ -98,20 +105,22 @@
 	async function runCheck(id: string) {
 		if (!screen || !rows[id]) return;
 		const mine = (sent[id] = (sent[id] ?? 0) + 1);
+		const day = screen.date;
 		try {
 			const answer = await commands.checkUpdateRow(
-				screen.date,
+				day,
 				$state.snapshot(rows[id]),
 				$state.snapshot(rate),
 				DISPLAY_CURRENCY
 			);
-			if (mine === sent[id] && !saved[id]) checks[id] = answer;
+			if (mine === sent[id] && !saved[id] && screen?.date === day) checks[id] = answer;
 		} catch (e) {
 			if (mine === sent[id]) rowError[id] = screenError(e);
 		}
 	}
 
 	function edited(id: string) {
+		dirty[id] = true;
 		delete rowError[id];
 		runCheck(id);
 	}
@@ -129,6 +138,7 @@
 
 	async function save(id: string) {
 		if (!screen) return;
+		const mine = loads;
 		busy[id] = true;
 		try {
 			const answer = await commands.saveUpdateRow(
@@ -137,10 +147,12 @@
 				$state.snapshot(rate),
 				DISPLAY_CURRENCY
 			);
+			if (mine !== loads || !screen) return;
 			replaceRow(answer.row);
 			screen.summary = answer.summary;
 			rows[id] = clone(answer.row.start);
 			saved[id] = answer.undo;
+			delete dirty[id];
 			delete checks[id];
 			delete rowError[id];
 			sent[id] = (sent[id] ?? 0) + 1;
@@ -153,6 +165,7 @@
 
 	async function undo(id: string) {
 		if (!screen || !saved[id]) return;
+		const mine = loads;
 		busy[id] = true;
 		try {
 			const answer = await commands.undoUpdateRow(
@@ -160,10 +173,12 @@
 				$state.snapshot(saved[id]),
 				DISPLAY_CURRENCY
 			);
+			if (mine !== loads || !screen) return;
 			replaceRow(answer.row);
 			screen.summary = answer.summary;
 			rows[id] = clone(answer.row.start);
 			delete saved[id];
+			delete dirty[id];
 			delete checks[id];
 			delete rowError[id];
 		} catch (e) {
@@ -189,15 +204,19 @@
 		}
 	}
 
-	async function fetchRate() {
+	/** `replace`: the Fetch rate button, which replaces a typed rate. */
+	async function fetchRate(replace = false) {
 		if (!screen) return;
 		const date = screen.date;
-		const wasTyped = rate.typed;
+		const wasTyped = replace ? false : rate.typed;
 		const mine = ++fetches;
 		fetching = true;
 		fetchError = null;
 		try {
-			const view = await commands.fetchUpdateRate(date, $state.snapshot(rate));
+			const view = await commands.fetchUpdateRate(
+				date,
+				replace ? { ...$state.snapshot(rate), typed: false } : $state.snapshot(rate)
+			);
 			if (mine !== fetches || screen?.date !== date) return;
 			// Keep a rate typed while this one was coming.
 			if (rate.typed && !wasTyped) {
@@ -233,7 +252,13 @@
 	}
 
 	/** True when a row holds values that aren't saved. */
-	const unsaved = $derived(Object.entries(checks).some(([id, c]) => c.changed && !saved[id]));
+	const unsaved = $derived(
+		Object.keys(dirty).some((id) => {
+			const c = checks[id];
+			// Typed in and not yet answered, changed, or not readable.
+			return !saved[id] && (!c || c.changed || c.errors.length > 0);
+		})
+	);
 
 	function dateChanged() {
 		if (!screen || dateInput === screen.date) return;
@@ -303,7 +328,13 @@
 		<div class="field">
 			<label class="f"
 				>Date
-				<input type="date" bind:value={dateInput} max={screen.today} onchange={dateChanged} />
+				<input
+					type="date"
+					bind:value={dateInput}
+					max={screen.today}
+					onchange={dateChanged}
+					disabled={Object.values(busy).some(Boolean)}
+				/>
 			</label>
 		</div>
 		<div class="field">
@@ -324,7 +355,7 @@
 			{#if rateError}<span class="err" role="alert">{rateError}</span>{/if}
 			{#if fetchError}<span class="err" role="alert">{fetchError}</span>{/if}
 		</div>
-		<button class="link" type="button" onclick={fetchRate} disabled={fetching}>Fetch rate</button>
+		<button class="link" type="button" onclick={() => fetchRate(true)} disabled={fetching}>Fetch rate</button>
 		<div class="prog" aria-live="polite">
 			<b data-testid="progress">{progress.text}</b>
 			<div class="pbar" aria-hidden="true">

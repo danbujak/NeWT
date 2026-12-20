@@ -397,14 +397,20 @@ fn undoing_a_new_entry_deletes_it() {
 #[test]
 fn a_row_save_that_the_core_refuses_names_the_field_and_writes_nothing() {
     let mut f = fixture();
-    // Saving before the account's opened date is the kind of thing the write
-    // path refuses; a zero ownership is caught earlier but still names its field.
+    // The check catches a bad ownership before anything is written, and the
+    // refusal names the field.
     let mut input = row(&f, TODAY, "Chequing").start;
     input.ownership = "0".into();
     input.parts[0].amount = "1".into();
     let before = f.db.changes().unwrap().len();
     let err = save(&mut f, TODAY, &input, &no_rate()).unwrap_err();
     assert_eq!(err.field.as_deref(), Some("ownership"));
+    assert_eq!(f.db.changes().unwrap().len(), before);
+
+    // A row that hasn't changed isn't saved.
+    let same = row(&f, TODAY, "Chequing").start;
+    let err = save(&mut f, TODAY, &same, &no_rate()).unwrap_err();
+    assert!(err.message.contains("nothing to save"));
     assert_eq!(f.db.changes().unwrap().len(), before);
 }
 

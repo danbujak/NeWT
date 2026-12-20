@@ -53,6 +53,15 @@ pub struct SnapshotRecorded {
     pub net_worth: Option<Amount>,
 }
 
+/// A snapshot's date is always given: unlike the Update all screen, an empty
+/// date doesn't mean today.
+fn require_date(date: &str) -> ScreenResult<()> {
+    if date.trim().is_empty() {
+        return Err(ScreenError::field("date", "enter a date"));
+    }
+    Ok(())
+}
+
 /// Which accounts are stale on `date`, and the net worth it would record.
 pub fn snapshot_check(
     db: &Db,
@@ -60,6 +69,7 @@ pub fn snapshot_check(
     today: NaiveDate,
     display_currency: &str,
 ) -> ScreenResult<SnapshotCheck> {
+    require_date(date)?;
     let context = Context::load(db, date, today, display_currency)?;
     let valuation = context.valuation()?;
     let stale = context
@@ -94,6 +104,7 @@ pub fn record_snapshot(
     today: NaiveDate,
     display_currency: &str,
 ) -> ScreenResult<SnapshotRecorded> {
+    require_date(date)?;
     let day = parse_screen_date(date, today)?;
     let display = parse_currency("display_currency", display_currency)?;
     let ledger = Ledger::load(db)?;

@@ -316,3 +316,25 @@ test('Record snapshot sits in the bottom bar', async () => {
 	await screen.findByRole('group', { name: 'Chequing' });
 	expect(screen.getByRole('button', { name: 'Record snapshot' })).toBeInTheDocument();
 });
+
+test('the Fetch rate button replaces a typed rate', async () => {
+	const calls = setup({ fetch_update_rate: fetchedView });
+	render(UpdateAll);
+	await screen.findByRole('group', { name: 'Chequing' });
+	await fireEvent.input(screen.getByLabelText('1 USD in CAD'), { target: { value: '1.40' } });
+	await fireEvent.click(screen.getByRole('button', { name: 'Fetch rate' }));
+	await vi.waitFor(() => expect(screen.getByLabelText('1 USD in CAD')).toHaveValue('1.375'));
+	expect((lastArgs(calls, 'fetch_update_rate').rate as { typed: boolean }).typed).toBe(false);
+});
+
+test('changing the date asks first when a typed amount does not read', async () => {
+	setup({
+		check_update_row: rowCheck({ errors: [{ field: 'parts.0.amount', message: 'not a number' }] })
+	});
+	render(UpdateAll);
+	const chequing = await screen.findByRole('group', { name: 'Chequing' });
+	await fireEvent.input(within(chequing).getByLabelText('Cash CAD'), { target: { value: '1x' } });
+	await vi.waitFor(() => expect(within(chequing).getByText('not a number')).toBeInTheDocument());
+	await changeDate('2026-12-19');
+	expect(screen.getByText(/Values not yet saved will be cleared/)).toBeInTheDocument();
+});
