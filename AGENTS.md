@@ -85,6 +85,8 @@ From the repository root:
 | `cargo clippy --workspace --all-targets -- -D warnings` | Rust lint |
 | `cargo fmt --all` | Format Rust code |
 | `cargo run -p newt-cli -- --version` | Run the `newt` command-line tool |
+| `cargo run -p newt-cli -- import-map <workbook.xlsx> -o <map.toml>` | Draft the spreadsheet import map (keep it outside the repository); then `import <workbook.xlsx> -m <map.toml> --check`, `networth --as-of <date>` and `history`. See [spec 006](docs/specs/006-spreadsheet-import.md) |
+| `NEWT_WORKBOOK=<xlsx> NEWT_IMPORT_MAP=<toml> cargo test -p newt-core --test golden` | The golden test on the real spreadsheet (local only; skipped when the variables are unset) |
 | `cargo test -p newt-app -- --ignored write_bindings` | Regenerate `app/src/lib/bindings.ts` after changing a Tauri command |
 
 From `app/` (run `npm install` once first):

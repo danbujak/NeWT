@@ -10,7 +10,7 @@ Phase 1 is built in three milestones. Each one ends with something the owner can
 
 | Milestone | Specs | What you can do at the end |
 | --- | --- | --- |
-| **M1. The core works from the command line** | 003, 004, 005, 006 | Run `newt import` on the spreadsheet, then `newt networth --as-of 2019-06-30` and get the same total as the spreadsheet's History tab, for all 51 snapshots |
+| **M1. The core works from the command line** | 003, 004, 005, 006, 012 | Run `newt import` on the spreadsheet, then `newt networth --as-of 2019-06-30` and get the same total as the spreadsheet's History tab, for all 50 snapshots (or a difference you have checked and accepted); list accounts, history and growth with `newt accounts`, `newt history` and `newt growth` |
 | **M2. The app works on real data** | 007, 009, 010 | Open NeWT on macOS or Windows, see your accounts and their history, add and edit accounts, and do a full "update all" check-in with the USD to CAD rate fetched for you |
 | **M3. Phase 1 complete** | 011, 008 | See the dashboard and charts from the mockups, export everything to CSV or JSON, and back up and restore the whole database |
 
@@ -24,6 +24,7 @@ Spec 007 ("phase 1 screens") is split into three specs (007, 010, 011) so that e
 | 004 | Core types and storage | The domain types from [spec 001](specs/001-data-model.md) (`Money`, `Currency`, `Ownership`, account, entry, part, FX rate, check-in, group, annotation), the first numbered migration that creates every table, the single write path that saves a record and its `changes` row in one transaction, and create, read, update and delete for each record, with every validation rule from spec 001. Seeds the starting type and tax treatment lists. | 003 |
 | 005 | Net worth calculations and growth metrics | Net worth as of any date in any display currency, rollups (category, type, tax treatment, tax class, institution, currency, group, part kind), appreciation, and the spreadsheet's growth metrics (change since last check-in, YoY change and %, average monthly growth since start, over 2 years and for the latest period). Missing FX rates are reported, never guessed. | 004 |
 | 006 | Spreadsheet history import and golden test | `newt import` in the CLI: reads the Archive and year tabs, maps the spreadsheet's rows onto accounts, entries and parts as spec 001's mapping table describes, matches drifted account names through a mapping file you confirm (kept outside the repository), and creates one check-in and FX rate per snapshot. `newt networth --as-of` prints the total. | 004, 005 |
+| 012 | CLI query commands | `newt accounts` (accounts grouped by type, then institution, with their latest balances), `newt history` (net worth at each check-in, with the change since the last one) and `newt growth` (spec 005's growth metrics), so imported data can be looked at before the screens exist. | 005, 006 |
 | 007 | App shell and accounts screens | The real app layout and navigation, the accounts list (grouped by type, then institution), account detail with its entry history, and the forms to add, edit and close accounts, add and edit single entries, and manage groups. Commands are generated with `tauri-specta`; no rules in Svelte. | 004 |
 | 009 | FX rates from the Bank of Canada | Fetches the USD to CAD rate for a date (latest business day on or before it) from the Bank of Canada's public API, stores it with its source and date, allows a manual override, and falls back to typing the rate when offline. | 004 |
 | 010 | Update all | The check-in screen from the mockups: every open account with its last balance, Confirm or Skip on every row, the draft kept in `local_settings` so nothing is lost if the app closes, the fetched FX rate shown with its source, and one save that writes the check-in and all its entries in a single transaction. | 005, 007, 009 |
@@ -35,7 +36,7 @@ Spec 007 ("phase 1 screens") is split into three specs (007, 010, 011) so that e
 ```
 003 scaffold
  └─ 004 core types and storage
-     ├─ 005 calculations ──┬─ 006 import ............ M1 done
+     ├─ 005 calculations ──┬─ 006 import ── 012 CLI queries ... M1 done
      │                     │
      ├─ 009 FX fetch ──────┤
      ├─ 007 accounts UI ───┼─ 010 update all ........ M2 done
@@ -44,7 +45,7 @@ Spec 007 ("phase 1 screens") is split into three specs (007, 010, 011) so that e
 ```
 
 1. **003, then 004, one after the other.** Everything else depends on them.
-2. **After 004, two tracks can run in parallel** because they touch different files: the core track (005, then 006) and the UI track (007). 009 fits in either gap.
+2. **After 004, two tracks can run in parallel** because they touch different files: the core track (005, then 006, then 012) and the UI track (007). 009 fits in either gap.
 3. **010 and 011** come once their dependencies are in. They both touch the app's layout, so they go one after the other.
 4. **008 last**, so that it exports the final shape of the data.
 
@@ -60,7 +61,7 @@ Each spec is one branch and one PR, as described in [AGENTS.md](../AGENTS.md).
 | **Core integration tests** | The core used the way the app uses it, against a real SQLite database created fresh in a temporary folder for each test | `crates/newt-core/tests/` | Yes |
 | **CLI tests** | Running the `newt` command and checking its output | `crates/newt-cli/tests/` | Yes |
 | **Import tests on a made-up workbook** | The importer on a small spreadsheet with invented accounts and round numbers, built by the test itself (spreadsheet files are never committed, so the test writes one into a temporary folder) | `crates/newt-core/tests/` | Yes |
-| **Golden test** | The import of the real spreadsheet: NeWT's net worth for each of the 51 snapshots matches the History tab | `crates/newt-core/tests/`, reads the spreadsheet from a path you give it | No: local only, skipped when the file isn't there |
+| **Golden test** | The import of the real spreadsheet: NeWT's net worth for each of the 50 snapshots matches the History tab or has an accepted difference | `crates/newt-core/tests/`, reads the spreadsheet from a path you give it | No: local only, skipped when the file isn't there |
 | **UI component tests** | A Svelte screen on its own, with the Tauri commands replaced by fakes that return made-up data (Tauri provides `mockIPC` for this) | `app/src/**/*.test.ts`, run with Vitest | Yes |
 | **UI flow tests** | A full flow such as an update-all check-in, clicked through in a real browser against the built UI with faked commands | `app/tests/`, run with Playwright | Yes, on macOS |
 | **Type and lint checks** | `cargo fmt`, `cargo clippy -- -D warnings`, `svelte-check`, and that the generated TypeScript types match the Rust commands | CI | Yes |
@@ -77,6 +78,7 @@ The UI tests use fake commands rather than driving the real desktop window, beca
 | 004 | One test per validation rule in spec 001, showing a bad write is rejected **and nothing is saved**. Each write produces exactly one `changes` row with the right values. Migrations run on an empty database and on one from the previous version. `Money`, `Currency` and `Ownership` can't be built with invalid values. No `f32`/`f64`/`REAL` for money anywhere (a check in CI). |
 | 005 | Every worked example in spec 001 as a test with its stated numbers. Growth metrics against small hand-worked tables in the spec. A missing FX rate is reported as missing. Net worth for a date before any entry is zero. |
 | 006 | The made-up workbook covers each row type in spec 001's mapping table (cash plus invested, two currencies, property with appreciation, credit, a renamed account). Running the import twice doesn't duplicate anything. The golden test passes locally on the real spreadsheet. |
+| 012 | CLI tests on the made-up workbook for each command, including an empty database and a missing FX rate. |
 | 007 | Component tests for each screen and form, including validation errors coming back from the core. Core tests for any new commands. |
 | 009 | The Bank of Canada response is parsed from a saved sample (no network in tests). Weekend and holiday dates pick the previous business day. Offline falls back to manual entry. A manual override is stored with its source. |
 | 010 | A flow test of a full check-in: confirm some rows, skip others, save, and only confirmed rows become entries. The draft survives closing and reopening. A failed save leaves nothing half written. |

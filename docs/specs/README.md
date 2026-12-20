@@ -26,11 +26,12 @@ A spec describes one piece of work well enough that someone (a person or an AI a
 | 003 | [Repository scaffold and CI](003-repo-scaffold.md) (Cargo workspace, Tauri + SvelteKit app, CI on macOS and Windows) | 1 | Done |
 | 004 | [Core types and storage](004-core-storage.md) (migrations, write path, validation) | 1 | Done |
 | 005 | [Net worth calculations and growth metrics](005-calculations.md) | 1 | Done |
-| 006 | Spreadsheet history import and golden test | 1 | Not written |
+| 006 | [Spreadsheet history import and golden test](006-spreadsheet-import.md) (map file, corrections, CLI import) | 1 | Done |
 | 007 | App shell and accounts screens | 1 | Not written |
 | 008 | Export, daily backup, and restore from a backup file | 1 | Not written |
 | 009 | FX rates from the Bank of Canada | 1 | Not written |
 | 010 | Update all (check-in screen) | 1 | Not written |
 | 011 | Dashboard and charts | 1 | Not written |
+| 012 | CLI query commands (accounts, history, growth) | 1 | Not written |
 
-Specs 003 to 011 are the phase 1 build. What each adds, the order they are built in and how each is tested are in [PHASE_1_PLAN.md](../PHASE_1_PLAN.md).
+Specs 003 to 012 are the phase 1 build. What each adds, the order they are built in and how each is tested are in [PHASE_1_PLAN.md](../PHASE_1_PLAN.md).
