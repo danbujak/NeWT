@@ -498,3 +498,119 @@ fn inspect_counts_live_rows() {
     assert_eq!(summary.checkins, 1);
     assert!(summary.newest_change.is_some());
 }
+
+#[test]
+fn backups_and_exports_refuse_to_overwrite_the_live_database() {
+    let (dir, path, db) = setup();
+    let before = dump_with_local(&path);
+    for name in ["newt.db", "newt.db-wal", "newt.db-shm", "NEWT.DB"] {
+        let target = dir.path().join(name);
+        let error = backup::write_backup(&db, &target).unwrap_err();
+        assert!(
+            matches!(error, Error::Invalid { field: "path", .. }),
+            "{name}"
+        );
+        let error = newt_core::export::write_json(&db, &target, chrono::Utc::now()).unwrap_err();
+        assert!(
+            matches!(error, Error::Invalid { field: "path", .. }),
+            "{name}"
+        );
+    }
+    // A path that reaches the same file another way.
+    let sneaky = dir.path().join("backups").join("..").join("newt.db");
+    fs::create_dir(dir.path().join("backups")).unwrap();
+    assert!(backup::write_backup(&db, &sneaky).is_err());
+    assert_eq!(dump_with_local(&path), before);
+    assert!(Db::open(&path).is_ok());
+}
+
+#[test]
+fn safety_copies_made_in_the_same_second_do_not_replace_each_other() {
+    let (dir, _path, mut db) = setup();
+    let file = dir.path().join("b.sqlite");
+    backup::write_backup(&db, &file).unwrap();
+    let now = at("2026-12-20 09:30:00");
+    let first = backup::restore(&mut db, &file, now).unwrap().safety_copy;
+    let second = backup::restore(&mut db, &file, now).unwrap().safety_copy;
+    assert_ne!(first, second);
+    assert!(first.exists() && second.exists());
+    assert!(second.to_string_lossy().ends_with("093000 (2).sqlite"));
+}
+
+#[test]
+fn a_backup_picked_with_a_write_ahead_log_beside_it_is_restored_whole() {
+    let (dir, path, db) = setup();
+    // Copy the live files while the database is open: the newest rows are
+    // still in the log.
+    let picked = dir.path().join("picked.sqlite");
+    fs::copy(&path, &picked).unwrap();
+    fs::copy(
+        dir.path().join("newt.db-wal"),
+        dir.path().join("picked.sqlite-wal"),
+    )
+    .unwrap();
+    let summary = backup::inspect(&picked).unwrap();
+    assert_eq!(summary.accounts, 6);
+
+    let other_dir = tempfile::tempdir().unwrap();
+    let mut other = Db::open(&other_dir.path().join("newt.db")).unwrap();
+    backup::restore(&mut other, &picked, at("2026-12-20 09:30:00")).unwrap();
+    assert_eq!(other.accounts().unwrap().len(), 6);
+    drop(db);
+}
+
+#[test]
+fn an_unopenable_restore_moves_the_old_log_out_of_the_way() {
+    let (dir, path, db) = setup();
+    let good = dir.path().join("good.sqlite");
+    backup::write_backup(&db, &good).unwrap();
+    drop(db);
+    fs::write(&path, b"garbage garbage garbage").unwrap();
+    fs::write(dir.path().join("newt.db-wal"), b"stale log").unwrap();
+    let report = backup::restore_unopenable(&path, &good, at("2026-12-20 09:30:00")).unwrap();
+    assert!(!dir.path().join("newt.db-wal").exists());
+    assert!(!dir.path().join("newt.db-wal.before-restore").exists());
+    let log_copy = PathBuf::from(format!("{}-wal", report.safety_copy.display()));
+    assert_eq!(fs::read(log_copy).unwrap(), b"stale log");
+    assert_eq!(Db::open(&path).unwrap().accounts().unwrap().len(), 6);
+    assert!(
+        names_in(&dir.path().join("backups"))
+            .iter()
+            .all(|n| !n.ends_with(".partial"))
+    );
+}
+
+#[test]
+fn only_a_file_that_cannot_be_used_counts_as_unopenable() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("newt.db");
+    fs::write(&path, b"garbage garbage garbage").unwrap();
+    assert!(backup::is_unusable_file(&Db::open(&path).err().unwrap()));
+    // A folder where the file should be is an I/O problem, not a broken file.
+    let folder = dir.path().join("folder.db");
+    fs::create_dir(&folder).unwrap();
+    assert!(!backup::is_unusable_file(&Db::open(&folder).err().unwrap()));
+}
+
+#[test]
+fn a_pruning_error_clears_on_the_next_hourly_run_that_finds_the_backup_there() {
+    let (_dir, _path, mut db) = setup();
+    let today = d("2026-12-20");
+    backup::run_daily(&mut db, today, at("2026-12-20 09:00:00")).unwrap();
+    db.write(|w| w.set_local_setting("backup_last_error", "pruning failed"))
+        .unwrap();
+    assert_eq!(
+        backup::run_daily(&mut db, today, at("2026-12-20 10:00:00")).unwrap(),
+        DailyOutcome::AlreadyDone
+    );
+    assert_eq!(db.local_setting("backup_last_error").unwrap(), None);
+}
+
+#[test]
+fn choosing_a_folder_leaves_a_user_file_with_the_old_probe_name_alone() {
+    let (dir, _path, mut db) = setup();
+    let keep = dir.path().join(".newt-write-test");
+    fs::write(&keep, b"mine").unwrap();
+    backup::set_backup_folder(&mut db, Some(dir.path())).unwrap();
+    assert_eq!(fs::read(&keep).unwrap(), b"mine");
+}

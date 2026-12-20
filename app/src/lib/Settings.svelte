@@ -131,9 +131,11 @@
 
 {#if loadError}<p class="alert" role="alert">{loadError}</p>{/if}
 
-{#if screen}
+{#if screen || loadError}
 	<div class="card">
 		<h2>Backup and export</h2>
+
+		{#if screen}
 
 		<p>
 			<b>Backup folder:</b>
@@ -159,20 +161,25 @@
 		{#if screen.last_error}
 			<p class="err" role="alert">The last daily backup failed: {screen.last_error}</p>
 		{/if}
+		{/if}
 
 		<div class="actions">
-			<button class="btn pri" type="button" disabled={busy === 'backup'} onclick={backUpNow}
-				>Back up now…</button
-			>
+			{#if screen}
+				<button class="btn pri" type="button" disabled={busy === 'backup'} onclick={backUpNow}
+					>Back up now…</button
+				>
+			{/if}
 			<button class="btn" type="button" disabled={busy === 'inspect'} onclick={pickBackup}
 				>Restore from backup…</button
 			>
-			<button class="btn" type="button" disabled={busy === 'json'} onclick={exportJson}
-				>Export to JSON…</button
-			>
-			<button class="btn" type="button" disabled={busy === 'csv'} onclick={exportCsv}
-				>Export to CSV…</button
-			>
+			{#if screen}
+				<button class="btn" type="button" disabled={busy === 'json'} onclick={exportJson}
+					>Export to JSON…</button
+				>
+				<button class="btn" type="button" disabled={busy === 'csv'} onclick={exportCsv}
+					>Export to CSV…</button
+				>
+			{/if}
 		</div>
 
 		{#if outcome}

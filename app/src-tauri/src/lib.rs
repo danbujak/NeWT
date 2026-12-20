@@ -61,8 +61,28 @@ impl Database {
                 };
                 match &*guard {
                     Ok(_) => Ok(safety),
-                    Err(message) => Err(ScreenError::general(message.clone())),
+                    // The file was replaced, so say where the old one went.
+                    Err(message) => Err(ScreenError::general(format!(
+                        "The backup was restored, but the database still can't be opened: \
+                         {message}. A copy of the previous file is in {safety}"
+                    ))),
                 }
+            }
+        }
+    }
+
+    /// Checks a picked backup. When the database failed to open there is
+    /// nothing to compare with, but the check must still work: restoring is
+    /// the way out.
+    fn inspect(&self, backup: &str) -> ScreenResult<RestorePreview> {
+        let guard = self.lock()?;
+        match guard.as_ref() {
+            Ok(db) => screens::inspect_backup(db, backup),
+            Err(_) => {
+                let path = self.path.as_deref().ok_or_else(|| {
+                    ScreenError::general("this computer's app-data folder can't be found")
+                })?;
+                screens::inspect_backup_unopened(path, backup)
             }
         }
     }
@@ -377,7 +397,7 @@ fn back_up_now(db: State<'_, Database>, path: String) -> Result<String, ScreenEr
 /// Checks a picked backup and shows it next to the current data.
 #[tauri::command]
 fn inspect_backup(db: State<'_, Database>, path: String) -> Result<RestorePreview, ScreenError> {
-    db.with(|db| screens::inspect_backup(db, &path))
+    db.inspect(&path)
 }
 
 /// Replaces all data with the backup at `path`; returns the safety copy.

@@ -121,6 +121,23 @@ pub fn inspect_backup(db: &Db, path: &str) -> ScreenResult<RestorePreview> {
     })
 }
 
+/// Like [`inspect_backup`], when the database couldn't be opened: there is no
+/// current data to show, and the safety copy of the broken file goes to the
+/// default folder.
+pub fn inspect_backup_unopened(db_path: &Path, path: &str) -> ScreenResult<RestorePreview> {
+    let backup_summary = backup::inspect(Path::new(path))?;
+    Ok(RestorePreview {
+        backup: backup_summary.into(),
+        current: BackupSummaryView {
+            newest_change: None,
+            accounts: 0,
+            entries: 0,
+            checkins: 0,
+        },
+        safety_folder: path_text(&backup::default_backup_folder(db_path)),
+    })
+}
+
 /// Restores the picked backup into the open database. Returns the safety copy.
 pub fn restore_backup(db: &mut Db, path: &str, now: NaiveDateTime) -> ScreenResult<String> {
     let report = backup::restore(db, Path::new(path), now)?;

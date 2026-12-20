@@ -58,6 +58,7 @@ fn remove_database_files(path: &Path) {
 /// Writes a complete copy of `db` to `path`, replacing a file already there.
 /// The parent folder must exist.
 pub fn write_backup(db: &Db, path: &Path) -> Result<()> {
+    refuse_database_files(db, path)?;
     let partial = with_suffix(path, ".partial");
     remove_if_present(&partial);
     let result = write_partial(db, &partial).and_then(|()| {
@@ -68,6 +69,36 @@ pub fn write_backup(db: &Db, path: &Path) -> Result<()> {
         remove_if_present(&partial);
     }
     result
+}
+
+/// Refuses a target that is NeWT's own database file or one of the files
+/// beside it: writing a backup or an export over them would corrupt the data
+/// in use.
+pub(crate) fn refuse_database_files(db: &Db, target: &Path) -> Result<()> {
+    let Some(live) = db.path().and_then(|p| fs::canonicalize(p).ok()) else {
+        return Ok(());
+    };
+    let Some(name) = target.file_name() else {
+        return Ok(());
+    };
+    let parent = match target.parent() {
+        Some(p) if !p.as_os_str().is_empty() => p,
+        _ => Path::new("."),
+    };
+    let Ok(parent) = fs::canonicalize(parent) else {
+        return Ok(());
+    };
+    let wanted = parent.join(name).to_string_lossy().to_lowercase();
+    for suffix in ["", "-wal", "-shm", "-journal", ".restoring"] {
+        let own = with_suffix(&live, suffix).to_string_lossy().to_lowercase();
+        if own == wanted {
+            return Err(Error::invalid(
+                "path",
+                "choose a file other than NeWT's own database",
+            ));
+        }
+    }
+    Ok(())
 }
 
 fn write_partial(db: &Db, partial: &Path) -> Result<()> {
@@ -128,11 +159,16 @@ pub fn set_backup_folder(db: &mut Db, folder: Option<&Path>) -> Result<()> {
     if !folder.is_dir() {
         return Err(Error::invalid("folder", "this folder doesn't exist"));
     }
-    let probe = folder.join(".newt-write-test");
-    fs::write(&probe, b"")
-        .map_err(|e| Error::invalid("folder", format!("NeWT can't write to this folder: {e}")))?;
-    fs::remove_file(&probe)
-        .map_err(|e| Error::invalid("folder", format!("NeWT can't write to this folder: {e}")))?;
+    // A name no existing file has, so nothing of the user's is overwritten.
+    let probe = folder.join(format!(".newt-write-test-{}", uuid::Uuid::now_v7()));
+    let cannot =
+        |e: io::Error| Error::invalid("folder", format!("NeWT can't write to this folder: {e}"));
+    fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&probe)
+        .map_err(cannot)?;
+    fs::remove_file(&probe).map_err(cannot)?;
     let text = path_text(folder)?.to_string();
     db.write(|w| w.set_local_setting(KEY_FOLDER, &text))
 }
@@ -218,13 +254,21 @@ pub enum DailyOutcome {
 /// `backup_last_error`), `backup_last_error` on failure.
 pub fn run_daily(db: &mut Db, today: NaiveDate, now: NaiveDateTime) -> Result<DailyOutcome> {
     match daily_inner(db, today) {
-        Ok(DailyOutcome::AlreadyDone) => Ok(DailyOutcome::AlreadyDone),
-        Ok(written) => {
-            db.write(|w| {
-                w.set_local_setting(KEY_LAST_OK, &now.format("%Y-%m-%dT%H:%M:%S").to_string())?;
-                w.delete_local_setting(KEY_LAST_ERROR)
-            })?;
-            Ok(written)
+        Ok(outcome) => {
+            let written = matches!(outcome, DailyOutcome::Written(_));
+            let had_error = db.local_setting(KEY_LAST_ERROR)?.is_some();
+            if written || had_error {
+                db.write(|w| {
+                    if written {
+                        w.set_local_setting(
+                            KEY_LAST_OK,
+                            &now.format("%Y-%m-%dT%H:%M:%S").to_string(),
+                        )?;
+                    }
+                    w.delete_local_setting(KEY_LAST_ERROR)
+                })?;
+            }
+            Ok(outcome)
         }
         Err(error) => {
             // Failing to record the failure must not hide the failure itself.
@@ -239,12 +283,16 @@ fn daily_inner(db: &Db, today: NaiveDate) -> Result<DailyOutcome> {
     let (folder, is_default) = resolve_folder(db)?;
     ensure_folder(&folder, is_default)?;
     let target = folder.join(daily_name(today));
-    if target.exists() {
-        return Ok(DailyOutcome::AlreadyDone);
-    }
-    write_backup(db, &target)?;
+    let outcome = if target.exists() {
+        DailyOutcome::AlreadyDone
+    } else {
+        write_backup(db, &target)?;
+        DailyOutcome::Written(target)
+    };
+    // Also when today's file was already there, so a pruning that failed
+    // earlier is tried again.
     prune(&folder, DAILY_KEEP)?;
-    Ok(DailyOutcome::Written(target))
+    Ok(outcome)
 }
 
 // ---------------------------------------------------------------------------
@@ -288,6 +336,21 @@ fn is_not_a_database(error: &rusqlite::Error) -> bool {
         error.sqlite_error_code(),
         Some(rusqlite::ErrorCode::NotADatabase)
     )
+}
+
+/// True when `Db::open` failed because the file itself can't be used (not a
+/// database, damaged, or from a newer version), so replacing it from a backup
+/// is the way out. A busy, locked or unreadable file is not that: replacing
+/// it could lose data another program is writing.
+pub fn is_unusable_file(error: &Error) -> bool {
+    match error {
+        Error::SchemaTooNew { .. } | Error::Corrupt(_) => true,
+        Error::Sqlite(e) => matches!(
+            e.sqlite_error_code(),
+            Some(rusqlite::ErrorCode::NotADatabase | rusqlite::ErrorCode::DatabaseCorrupt)
+        ),
+        _ => false,
+    }
 }
 
 /// Opens `path` read-only and checks it is a sound NeWT database this version
@@ -369,7 +432,12 @@ fn prepare(backup: &Path, tmp: &Path, settings: &[(String, String)]) -> Result<(
 }
 
 fn prepare_inner(backup: &Path, tmp: &Path, settings: &[(String, String)]) -> Result<()> {
-    fs::copy(backup, tmp).map_err(io_error(tmp))?;
+    // `VACUUM INTO` reads through SQLite, so anything still in a write-ahead
+    // log beside the backup comes along; a plain file copy would drop it.
+    {
+        let source = Connection::open_with_flags(backup, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+        source.execute("VACUUM INTO ?1", [path_text(tmp)?])?;
+    }
     // Runs any migrations the backup needs.
     drop(Db::open(tmp)?);
     let mut conn = Connection::open(tmp)?;
@@ -396,10 +464,11 @@ pub fn restore(db: &mut Db, backup: &Path, now: NaiveDateTime) -> Result<Restore
     let summary = inspect(backup)?;
     let (folder, is_default) = resolve_folder(db)?;
     ensure_folder(&folder, is_default)?;
-    let safety_copy = folder.join(format!(
-        "newt-before-restore-{}.sqlite",
-        now.format("%Y-%m-%d-%H%M%S")
-    ));
+    let safety_copy = free_name(
+        &folder,
+        &format!("newt-before-restore-{}", now.format("%Y-%m-%d-%H%M%S")),
+        "sqlite",
+    );
     write_backup(db, &safety_copy)?;
 
     let db_path = db
@@ -432,10 +501,14 @@ pub fn restore_unopenable(
     let summary = inspect(backup)?;
     let folder = default_backup_folder(db_path);
     ensure_folder(&folder, true)?;
-    let safety_copy = folder.join(format!(
-        "newt-before-restore-{}-unreadable.sqlite",
-        now.format("%Y-%m-%d-%H%M%S")
-    ));
+    let safety_copy = free_name(
+        &folder,
+        &format!(
+            "newt-before-restore-{}-unreadable",
+            now.format("%Y-%m-%d-%H%M%S")
+        ),
+        "sqlite",
+    );
     if db_path.exists() {
         copy_and_sync(db_path, &safety_copy)?;
         let wal = with_suffix(db_path, "-wal");
@@ -453,11 +526,30 @@ pub fn restore_unopenable(
 
     let tmp = with_suffix(db_path, ".restoring");
     prepare(backup, &tmp, &settings)?;
-    remove_if_present(&with_suffix(db_path, "-wal"));
-    remove_if_present(&with_suffix(db_path, "-shm"));
+    // The old log must not be replayed onto the restored file, but it stays
+    // until the new file is in place: move it aside, and move it back if the
+    // rename fails.
+    let mut aside = Vec::new();
+    for suffix in ["-wal", "-shm"] {
+        let original = with_suffix(db_path, suffix);
+        let moved = with_suffix(&original, ".before-restore");
+        match fs::rename(&original, &moved) {
+            Ok(()) => aside.push((original, moved)),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+            Err(source) => {
+                undo_aside(&aside);
+                remove_database_files(&tmp);
+                return Err(io_error(&original)(source));
+            }
+        }
+    }
     if let Err(source) = fs::rename(&tmp, db_path) {
+        undo_aside(&aside);
         remove_database_files(&tmp);
         return Err(io_error(db_path)(source));
+    }
+    for (_, moved) in &aside {
+        remove_if_present(moved);
     }
     Ok(RestoreReport {
         safety_copy,
@@ -465,13 +557,42 @@ pub fn restore_unopenable(
     })
 }
 
+/// Copies `from` to `to` through a `.partial` file, so a crash never leaves a
+/// half-written file under the final name.
+fn undo_aside(aside: &[(PathBuf, PathBuf)]) {
+    for (original, moved) in aside {
+        let _ = fs::rename(moved, original);
+    }
+}
+
 fn copy_and_sync(from: &Path, to: &Path) -> Result<()> {
-    fs::copy(from, to).map_err(io_error(to))?;
-    fs::OpenOptions::new()
-        .write(true)
-        .open(to)
-        .and_then(|file| file.sync_all())
-        .map_err(io_error(to))
+    let partial = with_suffix(to, ".partial");
+    let copied = fs::copy(from, &partial)
+        .map_err(io_error(&partial))
+        .and_then(|_| {
+            fs::OpenOptions::new()
+                .write(true)
+                .open(&partial)
+                .and_then(|file| file.sync_all())
+                .map_err(io_error(&partial))
+        })
+        .and_then(|()| fs::rename(&partial, to).map_err(io_error(to)));
+    if copied.is_err() {
+        remove_if_present(&partial);
+    }
+    copied
+}
+
+/// `folder/<stem>.<extension>`, or with ` (2)`, ` (3)` after the stem when a
+/// file of that name exists, so a safety copy never replaces an earlier one.
+fn free_name(folder: &Path, stem: &str, extension: &str) -> PathBuf {
+    let mut path = folder.join(format!("{stem}.{extension}"));
+    let mut n = 2;
+    while path.exists() {
+        path = folder.join(format!("{stem} ({n}).{extension}"));
+        n += 1;
+    }
+    path
 }
 
 fn read_device_id(db_path: &Path) -> Option<String> {

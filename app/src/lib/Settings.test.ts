@@ -144,3 +144,22 @@ test('Change folder shows a refusal beside the folder, and Use default clears it
 	// Reload with a chosen folder to see Use default.
 	expect(calls.filter((c) => c.cmd === 'set_backup_folder').length).toBe(2);
 });
+
+test('when the database did not open, Restore is still offered', async () => {
+	const calls = fakeCore({
+		settings_screen: () => {
+			throw { field: null, message: "can't open newt.db: damaged" };
+		},
+		suggested_paths: () => {
+			throw { field: null, message: "can't open newt.db: damaged" };
+		},
+		'plugin:dialog|open': '/usb/old.sqlite',
+		inspect_backup: restorePreview
+	});
+	render(Settings);
+	expect(await screen.findByRole('alert')).toHaveTextContent("can't open newt.db: damaged");
+	expect(screen.queryByRole('button', { name: 'Back up now…' })).not.toBeInTheDocument();
+	await fireEvent.click(screen.getByRole('button', { name: 'Restore from backup…' }));
+	await screen.findByRole('region', { name: 'Restore preview' });
+	expect(calls.some((c) => c.cmd === 'inspect_backup')).toBe(true);
+});

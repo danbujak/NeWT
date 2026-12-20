@@ -147,6 +147,7 @@ fn io_error(path: &Path) -> impl FnOnce(std::io::Error) -> Error + '_ {
 
 /// Writes every live record to one pretty-printed JSON file.
 pub fn write_json(db: &Db, path: &Path, now: DateTime<Utc>) -> Result<()> {
+    crate::backup::refuse_database_files(db, path)?;
     let mut tables = Vec::new();
     for table in TABLES {
         tables.push((table, read_table(db, table)?));

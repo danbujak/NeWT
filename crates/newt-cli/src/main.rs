@@ -765,7 +765,7 @@ fn restore(file: &Path, yes: bool, db: &DbArg) -> Result<(), String> {
             }
             backup::restore(&mut open, file, now)
         }
-        Err(error) => {
+        Err(error) if backup::is_unusable_file(&error) => {
             println!(
                 "The database can't be opened ({error}); restoring over it. Close NeWT first."
             );
@@ -775,6 +775,7 @@ fn restore(file: &Path, yes: bool, db: &DbArg) -> Result<(), String> {
             }
             backup::restore_unopenable(&path, file, now)
         }
+        Err(error) => return Err(format!("{}: {error}", path.display())),
     }
     .map_err(|e| e.to_string())?;
     println!(
