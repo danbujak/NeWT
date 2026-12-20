@@ -7,8 +7,14 @@ import { amount, fakeCore, snapshotCheck } from './testing.ts';
 afterEach(() => clearMocks());
 
 const stale = [
-	{ id: 'acc-1', name: 'Chequing', institution: 'Example Bank', last_on: '2026-09-30' },
-	{ id: 'acc-2', name: 'Visa', institution: null, last_on: null }
+	{
+		id: 'acc-1',
+		name: 'Chequing',
+		number_hint: '1234',
+		institution: 'Example Bank',
+		last_on: '2026-09-30'
+	},
+	{ id: 'acc-2', name: 'Visa', number_hint: null, institution: null, last_on: null }
 ];
 
 async function open() {
@@ -27,7 +33,8 @@ test('lists accounts not updated since the last snapshot and offers Record anywa
 	await vi.waitFor(() =>
 		expect(panel).toHaveTextContent('Not updated since the last snapshot (2026-09-30)')
 	);
-	expect(panel).toHaveTextContent('Chequing');
+	expect(panel).toHaveTextContent('Chequing ending 1234 · Example Bank');
+	expect(panel.textContent).not.toContain('Visa ending');
 	expect(panel).toHaveTextContent('last entry 2026-09-30');
 	expect(panel).toHaveTextContent('Visa');
 	expect(panel).toHaveTextContent('no entries yet');

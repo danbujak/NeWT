@@ -20,6 +20,9 @@ test('adds an account with what is typed', async () => {
 	expect(screen.queryByLabelText('Credit limit (optional)')).toBeNull();
 	expect(screen.queryByRole('button', { name: 'Delete account…' })).toBeNull();
 
+	expect(
+		screen.getByText('Leave out the institution: it has its own field below.')
+	).toBeInTheDocument();
 	await fireEvent.input(screen.getByLabelText('Name'), { target: { value: 'Example Savings' } });
 	await fireEvent.change(screen.getByLabelText('Tax treatment'), {
 		target: { value: 'tax-tfsa' }

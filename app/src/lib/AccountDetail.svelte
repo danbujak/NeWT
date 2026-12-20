@@ -79,6 +79,15 @@
 		chart ? `${chart.owed ? 'Amount owed over time' : 'Value over time'}, in ${chart.currency}` : ''
 	);
 
+	// Under the title: "Example Bank · ending 1234", leaving out what is empty.
+	const subtitle = $derived(
+		detail
+			? [detail.institution, detail.number_hint ? `ending ${detail.number_hint}` : null]
+					.filter(Boolean)
+					.join(' · ')
+			: ''
+	);
+
 	const facts = $derived.by(() => {
 		if (!detail) return [];
 		const d = detail;
@@ -118,6 +127,7 @@
 			{/if}
 		</div>
 	</div>
+	{#if subtitle}<p class="muted" data-testid="subtitle">{subtitle}</p>{/if}
 
 	<div class="facts">
 		{#each facts as [label, value] (label)}

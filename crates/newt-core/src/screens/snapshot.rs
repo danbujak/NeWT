@@ -20,6 +20,8 @@ use crate::store::Queries;
 pub struct StaleAccount {
     pub id: String,
     pub name: String,
+    /// Last 4 digits of the account number.
+    pub number_hint: Option<String>,
     pub institution: Option<String>,
     /// The date of its latest entry on or before the snapshot date.
     pub last_on: Option<String>,
@@ -79,6 +81,7 @@ pub fn snapshot_check(
         .map(|a| StaleAccount {
             id: a.account.id.to_string(),
             name: a.account.name.clone(),
+            number_hint: a.account.number_hint.clone(),
             institution: a.account.institution.clone(),
             last_on: a.latest.as_ref().map(|e| e.date.to_string()),
         })

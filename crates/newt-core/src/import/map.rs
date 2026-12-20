@@ -86,6 +86,10 @@ fn map_amount(what: &str, text: &str) -> Result<Decimal> {
 pub struct MappedAccount {
     /// The account's name in NeWT.
     pub name: String,
+    /// Names this account had in NeWT before; lets the import find and
+    /// rename it instead of creating a new account.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub previous_names: Vec<String>,
     /// An account type by name, for example "Investment".
     #[serde(rename = "type")]
     pub type_name: String,
@@ -107,6 +111,9 @@ pub struct MappedAccount {
     /// The loan account's type, for example "Mortgage".
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub loan_type: Option<String>,
+    /// Names the loan account had in NeWT before; needs `loan_name`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub loan_previous_names: Vec<String>,
     /// The account's notes, for example earlier names or numbers. Left out,
     /// the account's notes aren't changed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -139,17 +146,35 @@ impl ImportMap {
     /// accounts, valid currencies, and loan fields given together.
     pub fn check(&self) -> Result<()> {
         let mut seen: HashMap<&str, &str> = HashMap::new();
-        let mut names = BTreeSet::new();
+        let mut keys: BTreeSet<(&str, Option<&str>, Option<&str>)> = BTreeSet::new();
         for a in &self.accounts {
             if a.name.trim().is_empty() {
                 return Err(Error::Import("an account in the map has no name".into()));
             }
             for name in std::iter::once(&a.name).chain(a.loan_name.iter()) {
-                if !names.insert(name.as_str()) {
-                    return Err(Error::Import(format!(
-                        "two accounts in the map are named \"{name}\""
-                    )));
+                let key = (
+                    name.as_str(),
+                    a.institution.as_deref(),
+                    a.number_hint.as_deref(),
+                );
+                if !keys.insert(key) {
+                    let mut text = format!("two accounts in the map are named \"{name}\"");
+                    match &a.institution {
+                        Some(i) => text.push_str(&format!(" at \"{i}\"")),
+                        None => text.push_str(" with no institution"),
+                    }
+                    match &a.number_hint {
+                        Some(h) => text.push_str(&format!(" ending {h}")),
+                        None => text.push_str(" and no number hint"),
+                    }
+                    return Err(Error::Import(text));
                 }
+            }
+            if a.loan_name.is_none() && !a.loan_previous_names.is_empty() {
+                return Err(Error::Import(format!(
+                    "\"{}\" in the map: loan_previous_names needs loan_name",
+                    a.name
+                )));
             }
             Currency::new(&a.currency)
                 .map_err(|e| Error::Import(format!("\"{}\" in the map: {e}", a.name)))?;
@@ -319,6 +344,65 @@ fn match_key(name: &str) -> String {
     words.concat()
 }
 
+/// The words of `text`: lowercase runs of letters and digits, with the byte
+/// range each covers in the original.
+fn words(text: &str) -> Vec<(usize, usize, String)> {
+    let mut out = Vec::new();
+    let mut start = None;
+    for (i, c) in text.char_indices() {
+        if c.is_alphanumeric() {
+            start.get_or_insert(i);
+        } else if let Some(s) = start.take() {
+            out.push((s, i, text[s..i].to_lowercase()));
+        }
+    }
+    if let Some(s) = start {
+        out.push((s, text.len(), text[s..].to_lowercase()));
+    }
+    out
+}
+
+/// Whether `name` contains the words of `institution` as a run of whole
+/// words, ignoring case.
+pub(crate) fn name_includes_institution(name: &str, institution: &str) -> bool {
+    let inst: Vec<String> = words(institution).into_iter().map(|w| w.2).collect();
+    if inst.is_empty() {
+        return false;
+    }
+    let name: Vec<String> = words(name).into_iter().map(|w| w.2).collect();
+    name.windows(inst.len()).any(|w| w == inst.as_slice())
+}
+
+/// The name without a leading or trailing institution (and the separator
+/// between them). A name that is only the institution is returned as is.
+fn without_institution(name: &str, institution: Option<&str>) -> String {
+    let Some(institution) = institution else {
+        return name.to_string();
+    };
+    let inst: Vec<String> = words(institution).into_iter().map(|w| w.2).collect();
+    let w = words(name);
+    if inst.is_empty() || w.len() <= inst.len() {
+        return name.to_string();
+    }
+    let is_sep = |c: char| c.is_whitespace() || matches!(c, '-' | ':' | '·' | '–' | '—');
+    let names: Vec<&String> = w.iter().map(|x| &x.2).collect();
+    if names[..inst.len()].iter().zip(&inst).all(|(a, b)| *a == b) {
+        let end = w[inst.len() - 1].1;
+        let rest = name[end..].trim_start_matches(is_sep);
+        return rest.to_string();
+    }
+    if names[names.len() - inst.len()..]
+        .iter()
+        .zip(&inst)
+        .all(|(a, b)| *a == b)
+    {
+        let start = w[w.len() - inst.len()].0;
+        let rest = name[..start].trim_end_matches(is_sep);
+        return rest.to_string();
+    }
+    name.to_string()
+}
+
 /// The name without account numbers in brackets, and the last 4 digits of
 /// the last such number: "Example Savings (123456)" gives
 /// ("Example Savings", Some("3456")).
@@ -429,7 +513,10 @@ pub fn propose_map(workbook: &Workbook) -> ImportMap {
             })
             .and_then(|r| tax_treatment_for(r.sub_type.as_deref()));
             let latest_name = latest.map(|r| r.name.clone()).unwrap_or_default();
-            let (name, number_hint) = split_number(&latest_name);
+            let institution =
+                newest(&|r| r.institution.is_some()).and_then(|r| r.institution.clone());
+            let (cleaned, number_hint) = split_number(&latest_name);
+            let name = without_institution(&cleaned, institution.as_deref());
             let has_loan = rows
                 .iter()
                 .any(|(_, r)| r.row_type == RowType::Asset && !r.balance.is_zero());
@@ -449,24 +536,26 @@ pub fn propose_map(workbook: &Workbook) -> ImportMap {
             let names: BTreeSet<String> = rows.iter().map(|(_, r)| r.name.clone()).collect();
             MappedAccount {
                 name,
+                previous_names: Vec::new(),
                 type_name: type_name.to_string(),
                 currency: currency.to_string(),
-                institution: newest(&|r| r.institution.is_some())
-                    .and_then(|r| r.institution.clone()),
+                institution,
                 tax_treatment,
                 number_hint,
                 rows: names.into_iter().collect(),
                 loan_name,
                 loan_type,
+                loan_previous_names: Vec::new(),
                 notes: None,
                 dated_notes: Vec::new(),
             }
         })
         .collect();
     // Two groups can clean up to the same name: keep names unique.
-    let mut used: HashMap<String, usize> = HashMap::new();
+    let mut used: HashMap<(String, Option<String>, Option<String>), usize> = HashMap::new();
     for a in &mut accounts {
-        let n = used.entry(a.name.clone()).or_insert(0);
+        let key = (a.name.clone(), a.institution.clone(), a.number_hint.clone());
+        let n = used.entry(key).or_insert(0);
         *n += 1;
         if *n > 1 {
             a.name = format!("{} ({})", a.name, n);
@@ -512,18 +601,133 @@ mod tests {
         };
         let map = propose_map(&book);
         map.check().unwrap();
-        let loans: BTreeSet<_> = map
+        let keys: Vec<_> = map
             .accounts
             .iter()
-            .filter_map(|a| a.loan_name.clone())
+            .map(|a| {
+                (
+                    a.name.as_str(),
+                    a.number_hint.as_deref(),
+                    a.loan_name.as_deref(),
+                )
+            })
             .collect();
         assert_eq!(
-            loans,
-            ["12 Main mortgage", "12 Main (2) mortgage"]
-                .map(String::from)
-                .into_iter()
-                .collect()
+            keys,
+            vec![
+                ("12 Main", Some("1111"), Some("12 Main mortgage")),
+                ("12 Main", Some("2222"), Some("12 Main mortgage")),
+            ]
         );
+    }
+
+    fn named(rows: &[(&str, &str)]) -> Workbook {
+        use super::super::workbook::Snapshot;
+        use rust_decimal::dec;
+        let row = |name: &str, institution: &str| SheetRow {
+            name: name.into(),
+            row_type: RowType::Cash,
+            sub_type: None,
+            institution: Some(institution.into()),
+            amount: dec!(10),
+            amount_cad: None,
+            currency: Currency::CAD,
+            balance: Decimal::ZERO,
+            ownership: Decimal::ONE,
+        };
+        Workbook {
+            snapshots: vec![Snapshot {
+                sheet: "Archive".into(),
+                date: NaiveDate::from_ymd_opt(2020, 1, 1).unwrap(),
+                usd_cad: None,
+                rows: rows.iter().map(|(n, i)| row(n, i)).collect(),
+            }],
+            ..Workbook::default()
+        }
+    }
+
+    fn names_of(book: &Workbook) -> Vec<(String, Option<String>)> {
+        let map = propose_map(book);
+        map.check().unwrap();
+        let mut v: Vec<_> = map
+            .accounts
+            .into_iter()
+            .map(|a| (a.name, a.institution))
+            .collect();
+        v.sort();
+        v
+    }
+
+    #[test]
+    fn drafted_names_drop_the_institution() {
+        assert_eq!(
+            without_institution("Example Bank TFSA", Some("Example Bank")),
+            "TFSA"
+        );
+        assert_eq!(
+            without_institution("TFSA - Example Bank", Some("example bank")),
+            "TFSA"
+        );
+        assert_eq!(
+            without_institution("Example Bank", Some("Example Bank")),
+            "Example Bank"
+        );
+        assert_eq!(
+            without_institution("Embankment Savings", Some("Bank")),
+            "Embankment Savings"
+        );
+        assert_eq!(without_institution("TFSA", None), "TFSA");
+    }
+
+    #[test]
+    fn drafted_names_are_unique_by_name_institution_and_hint() {
+        let book = named(&[("Bank A Chequing", "Bank A"), ("Bank B Chequing", "Bank B")]);
+        assert_eq!(
+            names_of(&book),
+            vec![
+                ("Chequing".into(), Some("Bank A".into())),
+                ("Chequing".into(), Some("Bank B".into()))
+            ]
+        );
+        let book = named(&[("Chequing (1234)", "Bank A"), ("Chequing (5678)", "Bank A")]);
+        assert_eq!(names_of(&book).len(), 2);
+        assert!(names_of(&book).iter().all(|(n, _)| n == "Chequing"));
+    }
+
+    #[test]
+    fn same_name_institution_and_hint_gets_a_counter() {
+        // Different spreadsheet names that clean up to the same name, so
+        // match_key keeps them apart but the drafted names collide.
+        let book = named(&[("Chequing", "Bank A"), ("Bank A Chequing", "Bank A")]);
+        let names: Vec<_> = names_of(&book).into_iter().map(|(n, _)| n).collect();
+        assert_eq!(
+            names,
+            vec!["Chequing".to_string(), "Chequing (2)".to_string()]
+        );
+    }
+
+    #[test]
+    fn check_uses_name_institution_and_hint() {
+        let mut map = propose_map(&named(&[
+            ("Bank A TFSA", "Bank A"),
+            ("Bank B TFSA", "Bank B"),
+        ]));
+        map.check().unwrap();
+        map.accounts[1].institution = Some("Bank A".into());
+        assert!(map.check().is_err());
+        map.accounts[1].institution = Some("Bank B".into());
+        map.accounts[1].loan_previous_names = vec!["x".into()];
+        assert!(map.check().is_err());
+    }
+
+    #[test]
+    fn name_includes_institution_whole_words_only() {
+        assert!(name_includes_institution(
+            "Example Bank TFSA",
+            "Example Bank"
+        ));
+        assert!(!name_includes_institution("Embankment", "Bank"));
+        assert!(!name_includes_institution("TFSA", ""));
     }
 
     #[test]

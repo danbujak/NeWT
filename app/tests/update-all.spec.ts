@@ -15,7 +15,7 @@ const accounts = [
   { id: 'acc-3', name: 'Example Car', type: 'Vehicle', currency: 'CAD', amount: '0' }
 ];
 const stale = (s, id) => !(id in s.entries);
-const row = (a, s) => ({ id: a.id, name: a.name, institution: 'Example Bank', tax_treatment: null, type_name: a.type,
+const row = (a, s) => ({ id: a.id, name: a.name, number_hint: null, institution: 'Example Bank', tax_treatment: null, type_name: a.type,
   category: 'asset', currency: a.currency, last_balance: amount('1,000.00', a.currency), last_on: '2026-09-30',
   stale: stale(s, a.id), offer_unchanged: stale(s, a.id), show_ownership: false, show_book_value: false,
   start: { account_id: a.id, ownership: '100', book_value: '',
@@ -69,7 +69,7 @@ handlers.snapshot_check = ({ date }) => {
   const s = load();
   return { date, existing: s.snapshots.includes(date), net_worth: amount('2,100.00', 'CAD'), missing_rates: [],
     last_snapshot: '2026-09-30', change: amount('+200.00', 'CAD'),
-    stale: accounts.filter((a) => stale(s, a.id)).map((a) => ({ id: a.id, name: a.name, institution: 'Example Bank', last_on: '2026-09-30' })) };
+    stale: accounts.filter((a) => stale(s, a.id)).map((a) => ({ id: a.id, name: a.name, number_hint: null, institution: 'Example Bank', last_on: '2026-09-30' })) };
 };
 handlers.record_snapshot = ({ date }) => {
   const s = load();

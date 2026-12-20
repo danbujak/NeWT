@@ -143,7 +143,7 @@
 						<ul>
 							{#each check.stale as account (account.id)}
 								<li>
-									{account.name}{#if account.institution}
+									{account.name}{#if account.number_hint}<span class="muted">{' ending '}{account.number_hint}</span>{/if}{#if account.institution}
 										<span class="muted">{' · '}{account.institution}</span>{/if}
 									<span class="muted"
 										>{account.last_on ? ` last entry ${account.last_on}` : ' no entries yet'}</span

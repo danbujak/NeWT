@@ -7,7 +7,7 @@ use newt_core::import::{
     ImportMap, RowType, compare_with_history, import_workbook, propose_map, read_workbook,
 };
 use newt_core::model::*;
-use newt_core::{Currency, Db, Error, Ledger, Queries};
+use newt_core::{Currency, Db, Error, Ledger, Money, Queries};
 use rust_decimal::{Decimal, dec};
 use support::example_workbook::{EXPECTED, write_example_workbook};
 
@@ -202,7 +202,7 @@ fn rows_become_accounts_entries_and_parts_as_spec_001_maps_them() {
 
     // Cash and invested rows of one account are one entry; a missing cash
     // row later removes the cash part.
-    let tfsa = account(&db, "Example Broker TFSA");
+    let tfsa = account(&db, "TFSA");
     let e = db.entry_on(tfsa.id, d("2021-12-31")).unwrap().unwrap();
     let kinds: Vec<PartKind> = e.parts.iter().map(|p| p.kind).collect();
     assert_eq!(kinds, vec![PartKind::Cash, PartKind::Invested]);
@@ -698,4 +698,303 @@ fn a_dated_note_needs_a_date_and_text() {
     let note = "\n[[account.note]]\ndate = \"2020-01-01\"\ntext = \"x\"\n";
     let twice = format!("{}{note}{note}", base.trim_end());
     assert!(ImportMap::parse(&twice).is_err());
+}
+
+// Spec 015: account names, institutions and stable identity.
+
+fn mapped<'a>(map: &'a mut ImportMap, name: &str) -> &'a mut newt_core::import::MappedAccount {
+    map.accounts
+        .iter_mut()
+        .find(|a| a.name == name)
+        .unwrap_or_else(|| panic!("no mapped account {name}"))
+}
+
+fn save_extra_entry(db: &mut Db, account: &Account) {
+    let entry = Entry::new(
+        account,
+        d("2030-01-01"),
+        vec![EntryPart::new(
+            PartKind::Cash,
+            Money::new(dec!(5), Currency::CAD),
+        )],
+    );
+    db.write(|w| w.save_entry(&entry)).unwrap();
+}
+
+fn imported_with(map: &ImportMap) -> (Db, newt_core::import::Workbook) {
+    let (_dir, book) = example();
+    let mut db = Db::open_in_memory().unwrap();
+    db.write(|w| import_workbook(w, &book, map)).unwrap();
+    (db, book)
+}
+
+#[test]
+fn a_previous_name_renames_an_account_and_keeps_its_history() {
+    let (_dir, book) = example();
+    let mut map = propose_map(&book);
+    let mut db = Db::open_in_memory().unwrap();
+    db.write(|w| import_workbook(w, &book, &map)).unwrap();
+    let old = account(&db, "Example Chequing");
+    save_extra_entry(&mut db, &old);
+    let entries_before = db.entries_for_account(old.id).unwrap().len();
+
+    let m = mapped(&mut map, "Example Chequing");
+    m.name = "Chequing".into();
+    m.previous_names = vec!["Example Chequing".into()];
+    let before = db.changes().unwrap().len();
+    let report = db.write(|w| import_workbook(w, &book, &map)).unwrap();
+
+    let renamed = account(&db, "Chequing");
+    assert_eq!(renamed.id, old.id);
+    assert_eq!(
+        db.entries_for_account(old.id).unwrap().len(),
+        entries_before
+    );
+    assert_eq!(
+        (
+            report.accounts_created,
+            report.accounts_removed,
+            report.entries_removed
+        ),
+        (0, 0, 0)
+    );
+    let changes = db.changes().unwrap();
+    assert_eq!(changes.len() - before, 1, "only the rename is written");
+    assert_eq!(report.changes_written, 1);
+    assert_eq!(changes.last().unwrap().table_name, "accounts");
+    assert!(totals_match(&db, &book));
+}
+
+#[test]
+fn without_a_previous_name_a_rename_creates_a_new_account() {
+    let (_dir, book) = example();
+    let mut map = propose_map(&book);
+    let mut db = Db::open_in_memory().unwrap();
+    db.write(|w| import_workbook(w, &book, &map)).unwrap();
+    let old = account(&db, "Example Chequing");
+    save_extra_entry(&mut db, &old);
+
+    mapped(&mut map, "Example Chequing").name = "Chequing".into();
+    let report = db.write(|w| import_workbook(w, &book, &map)).unwrap();
+    assert_eq!(report.accounts_created, 1);
+    let new = account(&db, "Chequing");
+    assert_ne!(new.id, old.id);
+    // The entry saved in the app stays on the old account.
+    assert_eq!(db.entries_for_account(old.id).unwrap().len(), 1);
+}
+
+#[test]
+fn two_accounts_with_one_name_at_two_institutions_import_and_stay_put() {
+    let (_dir, book) = example();
+    let mut map = propose_map(&book);
+    for (name, institution) in [
+        ("Example Chequing", "Example Bank"),
+        ("Example US Brokerage", "Other Bank"),
+    ] {
+        let m = mapped(&mut map, name);
+        m.name = "TFSA".into();
+        m.institution = Some(institution.into());
+        m.number_hint = None;
+    }
+    map.check().unwrap();
+    let mut db = Db::open_in_memory().unwrap();
+    db.write(|w| import_workbook(w, &book, &map)).unwrap();
+    let tfsas = db
+        .accounts()
+        .unwrap()
+        .into_iter()
+        .filter(|a| a.name == "TFSA" && a.institution.as_deref() != Some("Example Broker"))
+        .count();
+    assert_eq!(tfsas, 2);
+    let again = db.write(|w| import_workbook(w, &book, &map)).unwrap();
+    assert_eq!(again.changes_written, 0);
+    assert_eq!(again.accounts_created, 0);
+}
+
+#[test]
+fn a_previous_name_that_fits_two_accounts_is_an_error_and_nothing_is_saved() {
+    let (_dir, book) = example();
+    let mut map = propose_map(&book);
+    let mut db = Db::open_in_memory().unwrap();
+    let cash = db
+        .account_types()
+        .unwrap()
+        .into_iter()
+        .find(|t| t.name == "Cash")
+        .unwrap();
+    let mut a = Account::new("TFSA", cash.id, Currency::CAD);
+    a.institution = Some("Bank A".into());
+    let mut b = Account::new("TFSA", cash.id, Currency::CAD);
+    b.institution = Some("Bank B".into());
+    db.write(|w| {
+        w.create_account(&a)?;
+        w.create_account(&b)
+    })
+    .unwrap();
+    let m = mapped(&mut map, "Example Chequing");
+    m.name = "Savings".into();
+    m.institution = Some("Bank C".into());
+    m.previous_names = vec!["TFSA".into()];
+    let before = db.changes().unwrap().len();
+    let err = db
+        .write(|w| import_workbook(w, &book, &map))
+        .unwrap_err()
+        .to_string();
+    assert!(err.contains("Bank A") && err.contains("Bank B"), "{err}");
+    assert_eq!(db.changes().unwrap().len(), before);
+}
+
+#[test]
+fn a_loan_renamed_through_its_previous_name_keeps_its_id_and_group() {
+    let (_dir, book) = example();
+    let mut map = propose_map(&book);
+    let mut db = Db::open_in_memory().unwrap();
+    db.write(|w| import_workbook(w, &book, &map)).unwrap();
+    let asset = account(&db, "12 Main St.");
+    let loan = account(&db, "12 Main St. mortgage");
+    let group = asset.group_id.unwrap();
+    assert_eq!(loan.group_id, Some(group));
+
+    let m = mapped(&mut map, "12 Main St.");
+    m.name = "Main House".into();
+    m.previous_names = vec!["12 Main St.".into()];
+    m.loan_name = Some("Main House mortgage".into());
+    m.loan_previous_names = vec!["12 Main St. mortgage".into()];
+    let report = db.write(|w| import_workbook(w, &book, &map)).unwrap();
+    assert_eq!(report.accounts_created, 0);
+    assert_eq!(account(&db, "Main House").id, asset.id);
+    let loan_now = account(&db, "Main House mortgage");
+    assert_eq!(loan_now.id, loan.id);
+    assert_eq!(loan_now.group_id, Some(group));
+    let groups = db.groups().unwrap();
+    assert_eq!(groups.len(), 1);
+    assert_eq!(groups[0].name, "Main House");
+}
+
+#[test]
+fn a_group_the_user_named_keeps_its_name_when_the_asset_is_renamed() {
+    let (_dir, book) = example();
+    let mut map = propose_map(&book);
+    let mut db = Db::open_in_memory().unwrap();
+    db.write(|w| import_workbook(w, &book, &map)).unwrap();
+    let mut group = db.groups().unwrap().remove(0);
+    group.name = "Home".into();
+    db.write(|w| w.update_group(&group)).unwrap();
+
+    let m = mapped(&mut map, "12 Main St.");
+    m.name = "Main House".into();
+    m.previous_names = vec!["12 Main St.".into()];
+    db.write(|w| import_workbook(w, &book, &map)).unwrap();
+    let groups = db.groups().unwrap();
+    assert_eq!(groups.len(), 1);
+    assert_eq!(groups[0].name, "Home");
+}
+
+#[test]
+fn the_map_check_uses_name_institution_and_hint() {
+    let (_dir, book) = example();
+    let mut map = propose_map(&book);
+    // Same key twice.
+    for name in ["Example Chequing", "Example US Brokerage"] {
+        let m = mapped(&mut map, name);
+        m.name = "TFSA".into();
+        m.institution = Some("Example Bank".into());
+        m.number_hint = None;
+    }
+    let err = map.check().unwrap_err().to_string();
+    assert!(
+        err.contains("\"TFSA\"") && err.contains("Example Bank"),
+        "{err}"
+    );
+
+    // loan_previous_names needs loan_name.
+    let mut map = propose_map(&book);
+    mapped(&mut map, "Example Chequing").loan_previous_names = vec!["x".into()];
+    assert!(map.check().is_err());
+
+    // A freed name can be reused.
+    let mut map = propose_map(&book);
+    let a = mapped(&mut map, "Example Chequing");
+    a.name = "Savings".into();
+    a.previous_names = vec!["Old".into()];
+    let b = mapped(&mut map, "Example Visa");
+    b.name = "Old".into();
+    map.check().unwrap();
+}
+
+#[test]
+fn exact_matches_win_over_name_fallbacks() {
+    let (_dir, book) = example();
+    let mut map = propose_map(&book);
+    for (name, institution, hint) in [
+        ("Example Chequing", "Example Bank", Some("1111")),
+        ("Example US Brokerage", "Other Bank", None),
+    ] {
+        let m = mapped(&mut map, name);
+        m.name = "TFSA".into();
+        m.institution = Some(institution.into());
+        m.number_hint = hint.map(String::from);
+    }
+    let (mut db, _) = imported_with(&map);
+    let find = |db: &Db, inst: &str| {
+        db.accounts()
+            .unwrap()
+            .into_iter()
+            .find(|a| a.name == "TFSA" && a.institution.as_deref() == Some(inst))
+            .unwrap()
+    };
+    let first = find(&db, "Example Bank");
+    let second = find(&db, "Other Bank");
+
+    // The first map account's hint changes; a third one is new.
+    mapped_by_hint(&mut map, "1111").number_hint = Some("2222".into());
+    let report = db.write(|w| import_workbook(w, &book, &map)).unwrap();
+    assert_eq!(report.accounts_created, 0);
+    assert_eq!(find(&db, "Example Bank").id, first.id);
+    assert_eq!(find(&db, "Other Bank").id, second.id);
+    assert_eq!(
+        find(&db, "Example Bank").number_hint.as_deref(),
+        Some("2222")
+    );
+
+    // A new TFSA at a third institution doesn't take either one.
+    let m = mapped(&mut map, "Example Visa");
+    m.name = "TFSA".into();
+    m.institution = Some("Third Bank".into());
+    m.number_hint = None;
+    let report = db.write(|w| import_workbook(w, &book, &map)).unwrap();
+    assert_eq!(report.accounts_created, 1);
+    assert_eq!(find(&db, "Example Bank").id, first.id);
+    assert_eq!(find(&db, "Other Bank").id, second.id);
+}
+
+fn mapped_by_hint<'a>(
+    map: &'a mut ImportMap,
+    hint: &str,
+) -> &'a mut newt_core::import::MappedAccount {
+    map.accounts
+        .iter_mut()
+        .find(|a| a.number_hint.as_deref() == Some(hint))
+        .unwrap()
+}
+
+#[test]
+fn the_import_warns_about_a_name_that_includes_its_institution() {
+    let (_dir, book) = example();
+    let mut map = propose_map(&book);
+    let a = mapped(&mut map, "Example Chequing");
+    a.name = "Example Bank TFSA".into();
+    a.institution = Some("Example Bank".into());
+    let b = mapped(&mut map, "Example Visa");
+    b.name = "Embankment".into();
+    b.institution = Some("Bank".into());
+    let mut db = Db::open_in_memory().unwrap();
+    let report = db.write(|w| import_workbook(w, &book, &map)).unwrap();
+    let warned: Vec<&String> = report
+        .warnings
+        .iter()
+        .filter(|w| w.contains("includes its institution"))
+        .collect();
+    assert_eq!(warned.len(), 1, "{warned:?}");
+    assert!(warned[0].contains("Example Bank TFSA"));
 }

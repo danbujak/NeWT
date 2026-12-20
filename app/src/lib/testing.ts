@@ -330,6 +330,7 @@ export const updateAllScreen: UpdateAllScreen = {
 				{
 					id: 'acc-chequing',
 					name: 'Chequing',
+					number_hint: '1234',
 					institution: 'Example Bank',
 					tax_treatment: null,
 					type_name: 'Cash',

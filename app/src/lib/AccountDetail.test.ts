@@ -28,6 +28,23 @@ test("shows the account's details and its entries, newest first", async () => {
 	expect(rows[1]).toHaveTextContent('2026-09-30');
 });
 
+test('shows the institution and last 4 digits under the title, leaving out what is empty', async () => {
+	fakeCore({ account_detail: detail });
+	const { unmount } = render(AccountDetail, { id: 'acc-broker' });
+	expect(await screen.findByTestId('subtitle')).toHaveTextContent('Example Broker · ending 9876');
+	unmount();
+
+	fakeCore({ account_detail: { ...detail, institution: null } });
+	const second = render(AccountDetail, { id: 'acc-broker' });
+	expect(await screen.findByTestId('subtitle')).toHaveTextContent(/^ending 9876$/);
+	second.unmount();
+
+	fakeCore({ account_detail: { ...detail, institution: null, number_hint: null } });
+	render(AccountDetail, { id: 'acc-broker' });
+	await screen.findByRole('heading', { name: 'Example Brokerage' });
+	expect(screen.queryByTestId('subtitle')).toBeNull();
+});
+
 test('shows book value and appreciation for property', async () => {
 	const house = {
 		...detail,

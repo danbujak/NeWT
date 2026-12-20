@@ -639,6 +639,8 @@ export type SnapshotRecorded = {
 export type StaleAccount = {
 	id: string,
 	name: string,
+	/**  Last 4 digits of the account number. */
+	number_hint?: string | null,
 	institution?: string | null,
 	/**  The date of its latest entry on or before the snapshot date. */
 	last_on?: string | null,
@@ -739,6 +741,8 @@ export type UpdateAllScreen = {
 export type UpdateRow = {
 	id: string,
 	name: string,
+	/**  Last 4 digits of the account number. */
+	number_hint?: string | null,
 	institution?: string | null,
 	tax_treatment?: string | null,
 	type_name: string,

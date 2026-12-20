@@ -85,6 +85,7 @@
 				>Name
 				<input type="text" bind:value={input.name} aria-invalid={errors.name ? 'true' : undefined} />
 			</label>
+			<span class="muted">Leave out the institution: it has its own field below.</span>
 			{#if errors.name}<span class="err" role="alert">{errors.name}</span>{/if}
 		</div>
 		<label class="f"

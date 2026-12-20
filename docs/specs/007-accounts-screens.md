@@ -22,7 +22,7 @@ Turn the desktop app from a version number into a real app: the sidebar layout f
 In:
 - Opening `newt.db` in the OS app-data folder when the app starts, and a clear error screen if it can't be opened.
 - The app shell: a fixed sidebar with Dashboard, Accounts and Update all, and the content area.
-- The accounts list: grouped by type then institution, institution then type, or account group, with subtotals, "Show closed", and links to each account.
+- The accounts list: grouped by type then institution, institution then type, or account group, with subtotals, "Show closed", and links to each account. Grouped by account group, each row also shows its institution after the name and last 4 digits (in the other two groupings it is the subheading). The account screen shows "Institution · ending 1234" under its title (either part left out when empty), and the account form hints under Name: "Leave out the institution: it has its own field below." ([Spec 015](015-account-names.md).)
 - The account screen: the account's details, its entries newest first, and the actions on it.
 - Forms: add and edit an account; close and reopen an account; delete an account entered by mistake; add, edit and delete a single entry (any date, outside a check-in); add, rename and delete account groups.
 - A new core module, `newt_core::screens`, holding the screen-shaped reads and the form parsing, so no rule lives in Svelte or in a Tauri command.
