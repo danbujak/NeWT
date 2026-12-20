@@ -114,6 +114,7 @@
 											{#if editErrors.name}<span class="err" role="alert">{editErrors.name}</span>{/if}
 										</div>
 										<label class="f">Notes <input type="text" bind:value={editing.notes} /></label>
+										{#if editErrors['']}<p class="err wide" role="alert">{editErrors['']}</p>{/if}
 										<div class="actions">
 											<button class="btn pri" type="submit">Save</button>
 											<button class="btn" type="button" onclick={() => (editing = null)}>Cancel</button>

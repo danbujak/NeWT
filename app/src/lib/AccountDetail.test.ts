@@ -111,3 +111,17 @@ test('Add entry opens the entry form for a single entry', async () => {
 		args: { accountId: 'acc-broker', entryId: null }
 	});
 });
+
+test("a failed action keeps the core's message on screen after reloading", async () => {
+	fakeCore({
+		account_detail: { ...detail, closed_on: '2026-12-15' },
+		reopen_account: () => {
+			throw { field: null, message: 'the account is in use' };
+		}
+	});
+	render(AccountDetail, { id: 'acc-broker' });
+	await fireEvent.click(await screen.findByRole('button', { name: 'Reopen' }));
+	expect(await screen.findByRole('alert')).toHaveTextContent('the account is in use');
+	await new Promise((r) => setTimeout(r, 20));
+	expect(screen.getByRole('alert')).toHaveTextContent('the account is in use');
+});

@@ -63,3 +63,12 @@ test('a debt has no book value field', async () => {
 	await screen.findByRole('form', { name: 'New entry' });
 	expect(screen.queryByLabelText('Book value (optional)')).toBeNull();
 });
+
+test('an error for a field the form does not show still appears', async () => {
+	setup(() => {
+		throw { field: 'checkin_id', message: "the check-in doesn't exist" };
+	});
+	await screen.findByRole('form', { name: 'New entry' });
+	await fireEvent.click(screen.getByRole('button', { name: 'Save entry' }));
+	expect(await screen.findByRole('alert')).toHaveTextContent("the check-in doesn't exist");
+});

@@ -93,7 +93,11 @@ pub struct AccountRow {
     /// The date of the entry counted.
     pub updated_on: Option<String>,
     pub closed_on: Option<String>,
+    /// Whether the account has an entry on or before the list's date.
     pub has_entries: bool,
+    /// When `has_entries` is false: the date of its first entry, if it only
+    /// has entries after the list's date.
+    pub first_entry_on: Option<String>,
 }
 
 /// Names of the lists an account points into.
@@ -243,6 +247,13 @@ pub fn accounts_overview(
             updated_on: counted.map(|e| e.date.to_string()),
             closed_on: closed.map(|c| c.to_string()),
             has_entries: latest.is_some(),
+            first_entry_on: match latest {
+                Some(_) => None,
+                None => db
+                    .entries_for_account(account.id)?
+                    .first()
+                    .map(|e| e.date.to_string()),
+            },
         };
         // Closed accounts and accounts with no entry add nothing to totals.
         let net = values

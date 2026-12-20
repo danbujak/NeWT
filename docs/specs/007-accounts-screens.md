@@ -73,11 +73,12 @@ Grouping is one of:
 
 Within a subsection, accounts sort by their sort order, then name. Section and subsection totals are the sum of the accounts' "your share" values, so debts subtract.
 
-Each account row has: name, the last 4 digits of the account number if set, type, tax treatment, group, currency, ownership % of its latest entry (the account's default if it has none), balance in its own currency (negative for a debt, before ownership), your share in the display currency (after ownership, negative for a debt), the date of the latest entry, and the closing date if closed.
+Each account row carries: name, the last 4 digits of the account number if set, type, tax treatment, group, currency, ownership % of its latest entry (the account's default if it has none), balance in its own currency (negative for a debt, before ownership), your share in the display currency (after ownership, negative for a debt), the date of the latest entry, and the closing date if closed.
 
 - An account counts at its latest entry on or before today, unless it closed on or before today (spec 001's rule).
+- The table shows the tax treatment column, or the type column when grouped by account group (as in the mockups); the group shows on the account screen.
 - Closed accounts are left out unless `show_closed` is set; then they show "closed" with the date and no balance.
-- An open account with no entry yet shows "No entries yet" and no balance.
+- An open account with no entry yet shows "No entries yet" and no balance. One whose entries are all after today shows "First entry" and that date instead.
 - If a needed FX rate is missing, the list still shows every account. Balances that need the missing rate and every "your share" amount show as unavailable, net worth is unavailable, and a note names the missing pairs ("No USD to CAD rate on or before 2026-12-20"). NeWT never guesses a rate (spec 005).
 
 The screen has the Group by switch, a "Show closed" checkbox, an **Add account** button, a **Manage groups** link and, until spec 010 lands, no Update all button. Clicking an account name opens its screen. Debts show as negative, as the note under the table says.
@@ -94,7 +95,7 @@ The screen has the Group by switch, a "Show closed" checkbox, an **Add account**
 - for an asset with a book value: the book value and the appreciation (total minus book value);
 - notes.
 
-A total or share that needs a missing FX rate shows as unavailable and the screen names the missing pairs.
+A total or share that needs a missing FX rate shows as unavailable and the screen names the missing pairs. The share on the account screen uses the rate for each entry's own date, while the accounts list uses the latest rate on or before today, so the two can differ for the same entry.
 
 Actions on the screen:
 

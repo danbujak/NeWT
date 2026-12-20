@@ -46,7 +46,8 @@ export const overview: AccountsOverview = {
 							share: amount('1,000.00'),
 							updated_on: '2026-12-01',
 							closed_on: null,
-							has_entries: true
+							has_entries: true,
+							first_entry_on: null
 						}
 					]
 				}
@@ -76,7 +77,8 @@ export const overview: AccountsOverview = {
 							share: amount('-300,000.00'),
 							updated_on: '2026-12-01',
 							closed_on: null,
-							has_entries: true
+							has_entries: true,
+							first_entry_on: null
 						},
 						{
 							id: 'acc-new',
@@ -93,7 +95,8 @@ export const overview: AccountsOverview = {
 							share: null,
 							updated_on: null,
 							closed_on: null,
-							has_entries: false
+							has_entries: false,
+							first_entry_on: null
 						}
 					]
 				}

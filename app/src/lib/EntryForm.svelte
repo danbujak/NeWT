@@ -68,6 +68,13 @@
 	}
 
 	const formId = $props.id();
+
+	/** Whether an error for `field` shows beside an input on this form. */
+	function shownHere(field: string): boolean {
+		if (field === '' || field === 'date' || field === 'ownership' || field === 'parts') return true;
+		if (field === 'book_value') return bookValueAllowed;
+		return /^parts\.\d+\.(kind|currency|amount)$/.test(field);
+	}
 </script>
 
 {#if errors['']}<p class="alert" role="alert">{errors['']}</p>{/if}
@@ -161,6 +168,9 @@
 			<textarea bind:value={input.notes}></textarea>
 		</label>
 
+		{#each Object.entries(errors).filter(([f]) => !shownHere(f)) as [f, message] (f)}
+			<p class="err wide" role="alert">{message}</p>
+		{/each}
 		<div class="actions wide">
 			<button class="btn pri" type="submit" disabled={saving}>Save entry</button>
 			<button class="btn" type="button" onclick={onCancel}>Cancel</button>

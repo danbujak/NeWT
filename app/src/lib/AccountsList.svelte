@@ -31,7 +31,7 @@
 				error = null;
 			}
 		} catch (e) {
-			error = screenError(e).message;
+			if (g === grouping && closed === showClosed) error = screenError(e).message;
 		}
 	}
 
@@ -104,7 +104,7 @@
 						</tr>
 					</thead>
 					<tbody>
-						{#each overview.sections as section (section.title)}
+						{#each overview.sections as section, s (s)}
 							<tr class="grp" style:--c={typeColor(section.type_name)}>
 								<td colspan="5">{section.title}</td>
 								<td class="n"><Amount value={section.total} empty="" /></td>
@@ -132,7 +132,9 @@
 											{#if a.closed_on}
 												&nbsp;
 											{:else if !a.has_entries}
-												<span class="muted">No entries yet</span>
+												<span class="muted"
+													>{a.first_entry_on ? `First entry ${a.first_entry_on}` : 'No entries yet'}</span
+												>
 											{:else}
 												<Amount value={a.balance} />
 											{/if}

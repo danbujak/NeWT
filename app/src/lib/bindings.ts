@@ -147,7 +147,13 @@ export type AccountRow = {
 	/**  The date of the entry counted. */
 	updated_on?: string | null,
 	closed_on?: string | null,
+	/**  Whether the account has an entry on or before the list's date. */
 	has_entries: boolean,
+	/**
+	 *  When `has_entries` is false: the date of its first entry, if it only
+	 *  has entries after the list's date.
+	 */
+	first_entry_on?: string | null,
 };
 
 /**  A top-level group in the accounts list, for example a type. */

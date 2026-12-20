@@ -52,7 +52,7 @@ pub fn save_group(db: &mut Db, input: &GroupInput) -> ScreenResult<String> {
     let duplicate = db
         .groups()?
         .into_iter()
-        .any(|g| Some(g.id) != id && g.name.eq_ignore_ascii_case(&name));
+        .any(|g| Some(g.id) != id && g.name.to_lowercase() == name.to_lowercase());
     if duplicate {
         return Err(ScreenError::field(
             "name",

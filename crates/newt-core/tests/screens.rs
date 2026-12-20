@@ -219,6 +219,7 @@ fn overview_groups_by_type_then_institution_with_subtotals() {
     // An account with no entry shows no balance and counts as zero.
     let card = row(&o, "Card");
     assert!(!card.has_entries);
+    assert_eq!(card.first_entry_on, None);
     assert_eq!(card.balance, None);
     assert_eq!(card.updated_on, None);
     assert_eq!(text(&o.sections[4].total), Some("0.00"));
@@ -293,6 +294,18 @@ fn closed_accounts_are_hidden_unless_asked_for() {
     reopen_account(&mut app.db, &id).unwrap();
     let o = app.overview(Grouping::TypeInstitution, false);
     assert!(names(&o).contains(&"Wallet".to_string()));
+}
+
+#[test]
+fn an_account_with_only_future_entries_says_when_it_starts() {
+    let mut app = App::new();
+    let bank = app.account("Chequing", "Cash", "Example Bank", "CAD");
+    app.entry(&bank, "2027-01-31", &[("cash", "CAD", "10")]);
+    let o = app.overview(Grouping::TypeInstitution, false);
+    let row = row(&o, "Chequing");
+    assert!(!row.has_entries);
+    assert_eq!(row.first_entry_on.as_deref(), Some("2027-01-31"));
+    assert_eq!(row.balance, None);
 }
 
 #[test]

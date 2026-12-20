@@ -34,16 +34,19 @@
 	}
 
 	async function run(action: () => Promise<unknown>) {
+		let failed: string | null = null;
 		try {
 			await action();
-			error = null;
 		} catch (e) {
-			error = screenError(e).message;
+			failed = screenError(e).message;
 		}
 		await load(id);
+		// Show the action's error even though the reload worked.
+		if (failed) error = failed;
 	}
 
 	function startClosing() {
+		editing = null;
 		closing = true;
 		closeDate = detail?.today ?? '';
 		closeError = null;
