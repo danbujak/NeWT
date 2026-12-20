@@ -99,9 +99,9 @@ From `app/` (run `npm install` once first):
 
 The Rust tests need `app/build/` to exist, because the Tauri crate embeds the built UI. Run `npm run build` in `app/` once, or create an empty `app/build/index.html`.
 
-**Trying a PR's build without building it.** CI keeps an unsigned build of each PR for 7 days. On the PR, open the Checks tab, pick the CI run, and scroll to Artifacts on its Summary page (you must be signed in to GitHub). Download `NeWT-macOS` or `NeWT-Windows` and unzip it.
+**Trying a PR's build without building it.** CI keeps a build of each PR for 7 days (ad-hoc signed on macOS, unsigned on Windows). On the PR, open the Checks tab, pick the CI run, and scroll to Artifacts on its Summary page (you must be signed in to GitHub). Download `NeWT-macOS` or `NeWT-Windows` and unzip it.
 
-- **macOS:** the build is for Apple Silicon Macs only. Open the `.dmg` and drag NeWT.app into Downloads. Because the app isn't signed, macOS quarantines it and says "NeWT.app is damaged and can't be opened". It isn't damaged: remove the quarantine flag in Terminal with `xattr -dr com.apple.quarantine ~/Downloads/NeWT.app` (or `xattr -cr`, which clears every extended attribute), then open it again.
+- **macOS:** the build is for Apple Silicon Macs only. Open the `.dmg` and drag NeWT.app into Applications (or anywhere). The app is ad-hoc signed but not notarized, so the first time you open it macOS says it can't verify the app and offers only Done or Move to Trash. Choose Done, then open System Settings > Privacy & Security, scroll to Security, and click **Open Anyway** next to the message about NeWT (it shows for about an hour after the blocked launch). Confirm with your password, and the app opens. Later launches open normally. If macOS instead says "NeWT.app is damaged and can't be opened" (for example with a build made before ad-hoc signing), remove the quarantine flag in Terminal with `xattr -dr com.apple.quarantine /Applications/NeWT.app` (or `xattr -cr`, which clears every extended attribute), then open it again.
 - **Windows:** run either installer (the `.msi` or the `-setup.exe`). SmartScreen may warn about an unknown publisher: choose "More info", then "Run anyway".
 
 ## Explaining things to the owner

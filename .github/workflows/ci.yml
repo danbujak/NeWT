@@ -91,7 +91,13 @@ jobs:
       - name: Build the desktop app
         run: npm run tauri build
         working-directory: app
-      # Unsigned builds, kept 7 days so a PR can be tried without building it.
+      # tauri.conf.json ad-hoc signs the macOS app (spec 003). Fail if it isn't.
+      - name: Check the macOS app is signed
+        if: runner.os == 'macOS'
+        run: |
+          codesign --verify --deep --strict --verbose=2 target/release/bundle/macos/NeWT.app
+          codesign -dv target/release/bundle/macos/NeWT.app 2>&1 | grep -q 'Signature=adhoc'
+      # Builds kept 7 days so a PR can be tried without building it.
       - name: Upload the built app
         uses: actions/upload-artifact@v7
         with:
