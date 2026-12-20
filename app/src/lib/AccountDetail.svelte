@@ -186,7 +186,6 @@
 								<tr>
 									<td style="white-space: nowrap">
 										{e.date}
-										{#if !e.in_checkin}<br /><span class="muted">not in a check-in</span>{/if}
 									</td>
 									<td>
 										{#each e.parts as p, i (i)}

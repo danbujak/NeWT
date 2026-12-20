@@ -36,21 +36,29 @@ export const commands = {
 	saveGroup: (input: GroupInput, options?: InvokeOptions) => __TAURI_INVOKE<string>("save_group", { input }, options),
 	/** Deletes a group no account is in. */
 	deleteGroup: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("delete_group", { id }, options),
-	/** Update all as it opens: the stored draft, or a fresh one dated today. */
-	checkinScreen: (displayCurrency: string, options?: InvokeOptions) => __TAURI_INVOKE<CheckinScreen>("checkin_screen", { displayCurrency }, options),
-	/** Saves the Update all draft and returns it with its preview. */
-	updateCheckinDraft: (draft: CheckinDraft, displayCurrency: string, options?: InvokeOptions) => __TAURI_INVOKE<CheckinState>("update_checkin_draft", { draft, displayCurrency }, options),
+	/** Update all for `date`: every open account with its latest balance. */
+	updateAllScreen: (date: string, displayCurrency: string, options?: InvokeOptions) => __TAURI_INVOKE<UpdateAllScreen>("update_all_screen", { date, displayCurrency }, options),
+	/** Reads a typed row: differences, errors and whether it changed. */
+	checkUpdateRow: (date: string, row: RowInput, rate: RateBox, displayCurrency: string, options?: InvokeOptions) => __TAURI_INVOKE<RowCheck>("check_update_row", { date, row, rate, displayCurrency }, options),
+	/** Saves one row as an entry dated `date`. */
+	saveUpdateRow: (date: string, row: RowInput, rate: RateBox, displayCurrency: string, options?: InvokeOptions) => __TAURI_INVOKE<RowSaved>("save_update_row", { date, row, rate, displayCurrency }, options),
+	/** Puts back a row saved in this visit. */
+	undoUpdateRow: (date: string, undo: RowUndo, displayCurrency: string, options?: InvokeOptions) => __TAURI_INVOKE<RowUndone>("undo_update_row", { date, undo, displayCurrency }, options),
+	/** The rate box for `date`, with its tag. */
+	rateView: (date: string, rate: RateBox, options?: InvokeOptions) => __TAURI_INVOKE<RateView>("rate_view", { date, rate }, options),
 	/**
-	 * Fetches the USD to CAD rate for the draft's date from the Bank of Canada,
-	 * then stores it and puts it in the draft. The request runs on a background
+	 * Fetches the USD to CAD rate for `date` from the Bank of Canada, then
+	 * stores it and returns the rate box. The request runs on a background
 	 * thread without holding the database, so the window and other commands
 	 * keep working while it waits (spec 010).
 	 */
-	fetchCheckinRate: (draft: CheckinDraft, displayCurrency: string, options?: InvokeOptions) => __TAURI_INVOKE<CheckinState>("fetch_checkin_rate", { draft, displayCurrency }, options),
-	/** Saves the check-in and deletes the draft. */
-	saveCheckin: (draft: CheckinDraft, displayCurrency: string, options?: InvokeOptions) => __TAURI_INVOKE<SavedCheckin>("save_checkin", { draft, displayCurrency }, options),
-	/** Deletes the Update all draft (Start over). */
-	discardCheckinDraft: (options?: InvokeOptions) => __TAURI_INVOKE<null>("discard_checkin_draft", undefined, options),
+	fetchUpdateRate: (date: string, rate: RateBox, options?: InvokeOptions) => __TAURI_INVOKE<RateView>("fetch_update_rate", { date, rate }, options),
+	/** What recording a snapshot on `date` would do. */
+	snapshotCheck: (date: string, displayCurrency: string, options?: InvokeOptions) => __TAURI_INVOKE<SnapshotCheck>("snapshot_check", { date, displayCurrency }, options),
+	/** Records a snapshot on `date`. */
+	recordSnapshot: (date: string, rate: RateBox, displayCurrency: string, options?: InvokeOptions) => __TAURI_INVOKE<SnapshotRecorded>("record_snapshot", { date, rate, displayCurrency }, options),
+	/** Deletes a snapshot just recorded. */
+	undoSnapshot: (checkinId: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("undo_snapshot", { checkinId }, options),
 };
 
 /** Built-in Tauri events */
@@ -214,139 +222,10 @@ export type Amount = {
 	text: string,
 };
 
-/**  What a row shows that doesn't change as you type. */
-export type CheckinAccount = {
-	/**  Index of this account's row in `draft.rows`. */
-	row: number,
-	id: string,
-	name: string,
-	institution?: string | null,
-	tax_treatment?: string | null,
-	type_name: string,
-	/**  `asset` or `liability`. */
-	category: string,
-	currency: string,
-	/**
-	 *  The latest entry in the account's currency, before ownership. `None`
-	 *  with no entry, or when an FX rate is missing.
-	 */
-	last_balance?: Amount | null,
-	/**  The latest entry's date. */
-	last_on?: string | null,
-	/**  Ownership shows only when it starts at something other than 100%. */
-	show_ownership: boolean,
-	show_book_value: boolean,
-};
-
-/**  Everything typed into Update all so far. */
-export type CheckinDraft = {
-	/**  [`DRAFT_VERSION`]. */
-	version: number,
-	/**  The check-in date, `YYYY-MM-DD` as typed. */
-	date: string,
-	/**  1 USD in CAD, as typed or fetched; empty for none. */
-	fx_rate: string,
-	/**  True once the owner typed over the rate. */
-	fx_typed: boolean,
-	/**
-	 *  Where a rate that wasn't typed came from (`bank_of_canada`, `manual`
-	 *  or `import`); empty for none.
-	 */
-	fx_source: string,
-	/**  The date of that stored rate. */
-	fx_rate_date: string,
-	/**  The check-in date the rate was looked up for. */
-	fx_for: string,
-	/**  One per open account, in screen order. */
-	rows: DraftRow[],
-};
-
-/**  What the typed values give, worked out on every change. */
-export type CheckinPreview = {
-	/**  One per draft row. */
-	rows: RowPreview[],
-	/**
-	 *  Each names its field: `date`, `fx_rate`, `rows.3`, `rows.3.ownership`,
-	 *  `rows.3.book_value`, `rows.3.parts`, `rows.3.parts.1.amount`.
-	 */
-	errors: ScreenError[],
-	confirmed: number,
-	skipped: number,
-	/**  Rows not confirmed or skipped. */
-	left: number,
-	/**
-	 *  Net worth with these balances, as of the check-in date. `None` when
-	 *  the date doesn't read or an FX rate is missing.
-	 */
-	net_worth?: Amount | null,
-	/**  `net_worth` minus net worth at `last_checkin`. */
-	change?: Amount | null,
-	/**  The latest check-in dated before the check-in date. */
-	last_checkin?: string | null,
-	/**  Pairs with no rate, such as "USD to CAD". */
-	missing_rates: string[],
-	/**  "Typed by you", or the rate's source and date: "Bank of Canada, 2026-12-18". */
-	fx_tag?: string | null,
-	/**  A confirmed row has an amount that needs the USD to CAD rate. */
-	rate_needed: boolean,
-	/**  The rate wasn't typed and the box has none for this date: fetch it. */
-	rate_needs_fetch: boolean,
-	/**  Save check-in can be pressed. */
-	ready: boolean,
-	/**  What is left before saving, for the bottom bar. `None` when ready. */
-	to_do?: string | null,
-};
-
-/**  Everything Update all shows when it opens. */
-export type CheckinScreen = {
-	display_currency: string,
-	today: string,
-	/**  The accounts, grouped by type in list order. */
-	sections: CheckinSection[],
-	draft: CheckinDraft,
-	preview: CheckinPreview,
-};
-
-/**  One account type's block. */
-export type CheckinSection = {
-	type_name: string,
-	accounts: CheckinAccount[],
-};
-
-/**  The draft as the core keeps it, and its preview. */
-export type CheckinState = {
-	draft: CheckinDraft,
-	preview: CheckinPreview,
-};
-
 /**  An item of a list. */
 export type Choice = {
 	id: string,
 	name: string,
-};
-
-/**  One part field of a row. */
-export type DraftPart = {
-	/**  `cash`, `invested` or `other`. */
-	kind: string,
-	currency: string,
-	amount: string,
-	/**
-	 *  Added in this draft with "+ Add part": its kind and currency can be
-	 *  changed and it can be removed.
-	 */
-	added: boolean,
-};
-
-/**  One account's row. */
-export type DraftRow = {
-	account_id: string,
-	status: RowStatus,
-	/**  A percentage: `100`, `50`. */
-	ownership: string,
-	/**  Empty for none. */
-	book_value: string,
-	parts: DraftPart[],
 };
 
 /**  The entry form, filled in, and what it should show. */
@@ -377,8 +256,6 @@ export type EntryInput = {
 export type EntryRow = {
 	id: string,
 	date: string,
-	/**  False for an entry added on its own, outside update all. */
-	in_checkin: boolean,
 	parts: PartRow[],
 	/**
 	 *  All parts in the account's currency at the entry's date, before
@@ -445,7 +322,7 @@ export type PartInput = {
 /**  One part field's preview. */
 export type PartPreview = {
 	/**
-	 *  The amount differs from the last entry's part of the same kind and
+	 *  The amount differs from the latest entry's part of the same kind and
 	 *  currency (0 when it had none).
 	 */
 	changed: boolean,
@@ -460,32 +337,90 @@ export type PartRow = {
 	amount: Amount,
 };
 
-/**  One row's preview. */
-export type RowPreview = {
+/**  The "1 USD in CAD" box as the screen holds it. */
+export type RateBox = {
+	/**  1 USD in CAD, as typed or fetched; empty for none. */
+	rate: string,
+	/**  True once the owner typed over it. */
+	typed: boolean,
 	/**
-	 *  The row's status as the core keeps it (a confirmed row with an error
-	 *  goes back to open).
+	 *  Where a rate that wasn't typed came from (`bank_of_canada`, `manual`
+	 *  or `import`); empty for none.
 	 */
-	status: RowStatus,
-	/**  One per draft part. */
-	parts: PartPreview[],
+	source: string,
+	/**  The date of that stored rate. */
+	rate_date: string,
+	/**  The screen date the rate is for, whether fetched or typed. */
+	for_date: string,
 };
 
-/**  Where a row stands. */
-export type RowStatus = 
-/**  Not confirmed or skipped yet; editable. */
-"open" | 
-/**  Will be saved as an entry; locked. */
-"confirmed" | 
-/**  Won't be saved; locked. */
-"skipped";
+/**  The rate box, as the core keeps it, with what to show beside it. */
+export type RateView = {
+	rate: RateBox,
+	/**  "Typed by you", or the rate's source and date: "Bank of Canada, 2026-12-18". */
+	tag?: string | null,
+	/**  The rate wasn't typed and the box has none for this date: fetch it. */
+	needs_fetch: boolean,
+	error?: ScreenError | null,
+};
 
-/**  What a save wrote. */
-export type SavedCheckin = {
-	checkin_id: string,
-	date: string,
-	entries: number,
-	skipped: number,
+/**  What a typed row gives, worked out on every change. */
+export type RowCheck = {
+	/**  One per part. */
+	parts: PartPreview[],
+	/**
+	 *  Each names its field relative to the row: `ownership`, `book_value`,
+	 *  `parts`, `parts.1.amount`, `rate`.
+	 */
+	errors: ScreenError[],
+	/**  Something differs from the row's starting values. */
+	changed: boolean,
+};
+
+/**  One account's row as typed. */
+export type RowInput = {
+	account_id: string,
+	/**  A percentage: `100`, `50`. */
+	ownership: string,
+	/**  Empty for none. */
+	book_value: string,
+	parts: RowPart[],
+};
+
+/**  One part field of a row. */
+export type RowPart = {
+	/**  `cash`, `invested` or `other`. */
+	kind: string,
+	currency: string,
+	amount: string,
+	/**
+	 *  Added on this screen with "+ Add part": its kind and currency can be
+	 *  changed and it can be removed.
+	 */
+	added: boolean,
+};
+
+/**  What a row save wrote. */
+export type RowSaved = {
+	row: UpdateRow,
+	summary: UpdateSummary,
+	undo: RowUndo,
+};
+
+/**  What it takes to put a saved row back. */
+export type RowUndo = {
+	entry_id: string,
+	/**
+	 *  The same-day entry as it was before the save; `None` when the save
+	 *  created the entry.
+	 */
+	previous?: EntryInput | null,
+};
+
+/**  What an undo left. */
+export type RowUndone = {
+	row: UpdateRow,
+	summary: UpdateSummary,
 };
 
 /**  An error to show on a screen. */
@@ -498,12 +433,104 @@ export type ScreenError = {
 	message: string,
 };
 
+/**  What recording a snapshot on a date would do. */
+export type SnapshotCheck = {
+	date: string,
+	/**  A snapshot is already recorded on this date. */
+	existing: boolean,
+	/**  In screen order. */
+	stale: StaleAccount[],
+	/**  `None` when an FX rate is missing. */
+	net_worth?: Amount | null,
+	missing_rates: string[],
+	/**  The latest snapshot dated before `date`. */
+	last_snapshot?: string | null,
+	change?: Amount | null,
+};
+
+/**  What recording did. */
+export type SnapshotRecorded = {
+	checkin_id: string,
+	date: string,
+	/**  False when a snapshot was already there and nothing was written. */
+	created: boolean,
+	net_worth?: Amount | null,
+};
+
+/**  An account that hasn't been updated since the last snapshot. */
+export type StaleAccount = {
+	id: string,
+	name: string,
+	institution?: string | null,
+	/**  The date of its latest entry on or before the snapshot date. */
+	last_on?: string | null,
+};
+
 /**  An account type, with what the forms need to know about it. */
 export type TypeChoice = {
 	id: string,
 	name: string,
 	/**  `asset` or `liability`: only liabilities have a credit limit. */
 	category: string,
+};
+
+/**  Everything Update all shows for a date. */
+export type UpdateAllScreen = {
+	date: string,
+	today: string,
+	display_currency: string,
+	/**  The accounts, grouped by type in list order. */
+	sections: UpdateSection[],
+	summary: UpdateSummary,
+};
+
+/**  What a row shows, and the values it starts from. */
+export type UpdateRow = {
+	id: string,
+	name: string,
+	institution?: string | null,
+	tax_treatment?: string | null,
+	type_name: string,
+	/**  `asset` or `liability`. */
+	category: string,
+	currency: string,
+	/**
+	 *  The latest entry on or before the screen date, in the account's
+	 *  currency, before ownership. `None` with no entry, or when an FX rate
+	 *  is missing.
+	 */
+	last_balance?: Amount | null,
+	/**  The latest entry's date. */
+	last_on?: string | null,
+	/**  Not updated since the last snapshot. */
+	stale: boolean,
+	/**  Ownership shows only when it starts at something other than 100%. */
+	show_ownership: boolean,
+	show_book_value: boolean,
+	start: RowInput,
+};
+
+/**  One account type's block. */
+export type UpdateSection = {
+	type_name: string,
+	accounts: UpdateRow[],
+};
+
+/**  Progress and net worth, as saved. */
+export type UpdateSummary = {
+	/**  Net worth on the screen date. `None` when an FX rate is missing. */
+	net_worth?: Amount | null,
+	/**  Pairs with no rate, such as "USD to CAD". */
+	missing_rates: string[],
+	/**  The latest snapshot dated before the screen date. */
+	last_snapshot?: string | null,
+	/**  `net_worth` minus net worth at `last_snapshot`. */
+	change?: Amount | null,
+	/**  Open accounts updated since the last snapshot. */
+	updated: number,
+	total: number,
+	/**  A snapshot already exists on the screen date. */
+	snapshot_on_date: boolean,
 };
 
 /* Tauri Specta runtime */

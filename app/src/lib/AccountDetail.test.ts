@@ -20,14 +20,12 @@ test("shows the account's details and its entries, newest first", async () => {
 
 	const rows = screen.getAllByRole('row').slice(1);
 	expect(rows[0]).toHaveTextContent('2026-12-01');
-	expect(rows[0]).toHaveTextContent('not in a check-in');
 	expect(rows[0]).toHaveTextContent('Cash 100.00 USD');
 	expect(rows[0]).toHaveTextContent('Invested 900.00 USD');
 	expect(rows[0]).toHaveTextContent('1,000.00 USD');
 	expect(rows[0]).toHaveTextContent('1,400.00 CAD');
 	expect(rows[0]).toHaveTextContent('Made-up entry');
 	expect(rows[1]).toHaveTextContent('2026-09-30');
-	expect(rows[1]).not.toHaveTextContent('not in a check-in');
 });
 
 test('shows book value and appreciation for property', async () => {

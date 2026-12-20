@@ -895,6 +895,31 @@ fn settings_are_logged_and_local_settings_are_not() {
 }
 
 #[test]
+fn migration_2_deletes_a_stored_checkin_draft_and_keeps_other_settings() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("newt.db");
+    {
+        let mut db = Db::open(&path).unwrap();
+        db.write(|w| {
+            w.set_local_setting("checkin_draft", "{}")?;
+            w.set_local_setting("window", "wide")
+        })
+        .unwrap();
+    }
+    // Pretend the file was last opened by the first version.
+    let conn = rusqlite::Connection::open(&path).unwrap();
+    conn.execute("DELETE FROM schema_migrations WHERE version = 2", [])
+        .unwrap();
+    drop(conn);
+
+    let db = Db::open(&path).unwrap();
+    assert_eq!(db.schema_version().unwrap(), 2);
+    assert_eq!(newt_core::db::SCHEMA_VERSION, 2);
+    assert_eq!(db.local_setting("checkin_draft").unwrap(), None);
+    assert_eq!(db.local_setting("window").unwrap().as_deref(), Some("wide"));
+}
+
+#[test]
 fn records_round_trip_with_every_field_set() {
     let mut db = Db::open_in_memory().unwrap();
     let group = AccountGroup {

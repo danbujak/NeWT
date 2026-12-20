@@ -18,7 +18,10 @@ use crate::model::ChangeOp;
 
 /// The numbered migrations, in order. Never edit one that has shipped: add a
 /// new one at the end.
-const MIGRATIONS: &[(i64, &str)] = &[(1, include_str!("../migrations/0001_initial.sql"))];
+const MIGRATIONS: &[(i64, &str)] = &[
+    (1, include_str!("../migrations/0001_initial.sql")),
+    (2, include_str!("../migrations/0002_drop_checkin_draft.sql")),
+];
 
 /// The newest schema version this code knows.
 pub const SCHEMA_VERSION: i64 = MIGRATIONS[MIGRATIONS.len() - 1].0;

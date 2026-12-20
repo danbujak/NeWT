@@ -1,6 +1,6 @@
 # 010: Update all and Record snapshot
 
-Status: Ready (rework of the first version, which was built in PR 28; build plan in [010-update-all-plan.md](010-update-all-plan.md))
+Status: Done (the rework of the first version, which was built in PR 28; build plan in [010-update-all-plan.md](010-update-all-plan.md)). The manual check waits for milestone M3.
 Phase: 1
 Depends on: [001 data model](001-data-model.md), [002 UI mockups](002-ui-mockups.md), [005 calculations](005-calculations.md), [007 accounts screens](007-accounts-screens.md), [009 FX fetch](009-fx-fetch.md)
 Last updated: 2026-12-20
@@ -65,7 +65,7 @@ Out (and where it goes instead):
   - `updated` and `total`: how many open accounts are updated since the last snapshot, out of how many;
   - `snapshot_on_date`: whether a live check-in already exists on the screen date.
 
-A changed screen date reloads everything with a new `update_all_screen` call. A date that doesn't read, or is after today, is a `ScreenError` on `date`.
+A changed screen date reloads everything with a new `update_all_screen` call. An empty date means today, so the screen opens without asking the browser what day it is. A date that doesn't read, or is after today, is a `ScreenError` on `date`.
 
 ### A row as it is typed
 
@@ -85,10 +85,10 @@ pub struct RowPart {
 }
 ```
 
-`check_update_row(db, date, row, rate, display_currency)` reads the row against the account's latest entry on or before `date` and returns a `RowCheck`:
+`check_update_row(db, date, row, rate, today, display_currency)` reads the row against the account's latest entry on or before `date` and returns a `RowCheck`:
 
 - `parts`: per part, whether the amount differs from the latest entry's part of the same kind and currency (a part it didn't have counts as 0), and the difference, for example `+250.00 USD`. The screen turns a changed field green and shows the difference under it.
-- `errors`: `ScreenError`s with fields relative to the row: `ownership`, `book_value`, `parts` (no parts, or two with the same kind and currency), `parts.1.amount`, `parts.1.kind` and `parts.1.currency`. A row never needs a rate to be saved, just as the entry form (spec 007) doesn't: a missing rate only shows in the summary's `missing_rates`.
+- `errors`: `ScreenError`s with fields relative to the row: `ownership`, `book_value`, `parts` (no parts, or two with the same kind and currency), `parts.1.amount`, `parts.1.kind` and `parts.1.currency`. A row never needs a rate to be saved, just as the entry form (spec 007) doesn't: a missing rate only shows in the summary's `missing_rates`. The one rate error is a typed rate that doesn't read as a number above 0 (`rate`), reported only on a row that uses the rate.
 - `changed`: whether anything differs from `start` (any part, the ownership or the book value). The row's Save button is on only when `changed` is true and `errors` is empty.
 
 The rules are the first version's: an existing part can't be removed (type 0 instead), and only a part added on this screen has Remove. A row **uses the rate** when any part, or the book value in the account's currency, is in USD or CAD and that isn't the display currency.
@@ -191,19 +191,19 @@ The sidebar link and the accounts list's Update all button stay.
 
 ## Acceptance criteria
 
-- [ ] `update_all_screen` lists every account open on the date, grouped and sorted as before, each starting from its latest entry on or before the date (or 0 with no entry); `stale`, `updated` and `total` follow the Terms, including a snapshot on the screen date not counting (core tests).
-- [ ] `check_update_row` reports per-part differences, field errors relative to the row, and `changed` (core tests with hand-worked numbers).
-- [ ] `save_update_row` writes one entry with no check-in, updates a same-day entry keeping its ID, notes and check-in, saves a typed rate as `manual` only when the row uses it and it is for that date, saves a USD row with no rate at all (net worth then lists the missing pair), logs every write, and returns the refreshed row and summary; a failing write saves nothing and names the field (core tests).
-- [ ] `undo_update_row` deletes an entry the save created and restores a same-day entry the save changed (core tests).
-- [ ] `rate_view` clears a rate for another date and tags typed and stored rates; `apply_update_rate` follows spec 009's rules, keeps a typed box and ignores a fetch for another date; a failed fetch changes nothing (core tests with a fake rate source).
-- [ ] `snapshot_check` lists stale accounts and the net worth to be recorded; `record_snapshot` refuses a future date and missing rates, saves a typed rate for that date when it is the only gap (and ignores one typed for another date), creates one check-in, and returns the existing one for a date that has one; `undo_snapshot` deletes it (core tests).
-- [ ] Migration 0002 deletes a stored `checkin_draft` and leaves other `local_settings` alone (core test).
-- [ ] The account screen no longer reports `in_checkin` (core and component tests updated).
-- [ ] A debug launch doesn't rewrite `bindings.ts` when nothing changed (unit test).
-- [ ] Component tests for `UpdateAll` (including the date-change prompt) and `RecordSnapshot`, and a flow test: save two rows, undo one, record a snapshot with one stale account listed and Record anyway, and only the saved row's entry and the snapshot are sent.
-- [ ] `cargo fmt`, `cargo clippy -- -D warnings`, `cargo test`, `npm run check`, `npm run test` and `npm run test:e2e` pass, and the bindings are current.
+- [x] `update_all_screen` lists every account open on the date, grouped and sorted as before, each starting from its latest entry on or before the date (or 0 with no entry); `stale`, `updated` and `total` follow the Terms, including a snapshot on the screen date not counting (core tests).
+- [x] `check_update_row` reports per-part differences, field errors relative to the row, and `changed` (core tests with hand-worked numbers).
+- [x] `save_update_row` writes one entry with no check-in, updates a same-day entry keeping its ID, notes and check-in, saves a typed rate as `manual` only when the row uses it and it is for that date, saves a USD row with no rate at all (net worth then lists the missing pair), logs every write, and returns the refreshed row and summary; a failing write saves nothing and names the field (core tests).
+- [x] `undo_update_row` deletes an entry the save created and restores a same-day entry the save changed (core tests).
+- [x] `rate_view` clears a rate for another date and tags typed and stored rates; `apply_update_rate` follows spec 009's rules, keeps a typed box and ignores a fetch for another date; a failed fetch changes nothing (core tests with a fake rate source).
+- [x] `snapshot_check` lists stale accounts and the net worth to be recorded; `record_snapshot` refuses a future date and missing rates, saves a typed rate for that date when it is the only gap (and ignores one typed for another date), creates one check-in, and returns the existing one for a date that has one; `undo_snapshot` deletes it (core tests).
+- [x] Migration 0002 deletes a stored `checkin_draft` and leaves other `local_settings` alone (core test).
+- [x] The account screen no longer reports `in_checkin` (core and component tests updated).
+- [x] A debug launch doesn't rewrite `bindings.ts` when nothing changed (unit test).
+- [x] Component tests for `UpdateAll` (including the date-change prompt) and `RecordSnapshot`, and a flow test: save two rows, undo one, record a snapshot with one stale account listed and Record anyway, and only the saved row's entry and the snapshot are sent.
+- [x] `cargo fmt`, `cargo clippy -- -D warnings`, `cargo test`, `npm run check`, `npm run test` and `npm run test:e2e` pass, and the bindings are current.
 - [ ] Manual check (with milestone M3): on the imported database, open Update all, check the rate and its tag, change one balance and Save it, Undo it, Save it again, leave and come back to see it saved and not stale, open Record snapshot to see the other accounts listed as not updated, Record anyway, then check `newt history` shows the new snapshot and its net worth.
-- [ ] Docs updated (ARCHITECTURE, NEXT_STEPS, BACKLOG, PHASE_1_PLAN, specs index).
+- [x] Docs updated (ARCHITECTURE, NEXT_STEPS, BACKLOG, PHASE_1_PLAN, specs index).
 
 The first version's manual check at the end of milestone M2 was waived by the owner on 2026-12-20, because the screen was being reworked.
 

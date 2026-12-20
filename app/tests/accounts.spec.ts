@@ -8,7 +8,7 @@ const core = `
 // Amounts stay strings, as everywhere in the UI: the fake echoes what was typed.
 const amount = (text, c) => ({ amount: text.replace(/,/g, ''), currency: c, text });
 state.entries = [
-  { id: 'ent-1', date: '2026-09-30', in_checkin: true, parts: [{ kind: 'cash', amount: amount('1,000.00', 'CAD') }],
+  { id: 'ent-1', date: '2026-09-30', parts: [{ kind: 'cash', amount: amount('1,000.00', 'CAD') }],
     total: amount('1,000.00', 'CAD'), ownership_percent: '100', share: amount('1,000.00', 'CAD'), book_value: null, appreciation: null, notes: null }
 ];
 const account = { id: 'acc-1', name: 'Example Chequing', number_hint: null, type_name: 'Cash', category: 'asset',
@@ -32,7 +32,7 @@ handlers.entry_form = () => ({ input: { id: '', account_id: 'acc-1', date: '2026
 handlers.save_entry = ({ input }) => {
   if (input.parts.some((p) => p.amount.trim() === '')) throw { field: 'parts.0.amount', message: 'enter an amount' };
   const n = input.parts[0].amount.trim();
-  state.entries.unshift({ id: 'ent-2', date: input.date, in_checkin: false, parts: [{ kind: 'cash', amount: amount(n, 'CAD') }],
+  state.entries.unshift({ id: 'ent-2', date: input.date, parts: [{ kind: 'cash', amount: amount(n, 'CAD') }],
     total: amount(n, 'CAD'), ownership_percent: '100', share: amount(n, 'CAD'), book_value: null, appreciation: null,
     notes: input.notes || null });
   return 'ent-2';
@@ -67,7 +67,6 @@ test('record one balance off cycle from the account screen', async ({ page }) =>
 
 	const newest = page.getByRole('row').nth(1);
 	await expect(newest).toContainText('2026-12-20');
-	await expect(newest).toContainText('not in a check-in');
 	await expect(newest).toContainText('1,250.00 CAD');
 	await expect(newest).toContainText('Payday');
 
