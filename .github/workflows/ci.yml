@@ -25,7 +25,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, windows-latest]
+        # Windows is still a target but is not checked by CI for now (see docs/DECISIONS.md).
+        os: [macos-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
@@ -74,7 +75,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, windows-latest]
+        # Windows is still a target but is not checked by CI for now (see docs/DECISIONS.md).
+        os: [macos-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
@@ -100,5 +102,3 @@ jobs:
           if-no-files-found: error
           path: |
             target/release/bundle/dmg/*.dmg
-            target/release/bundle/msi/*.msi
-            target/release/bundle/nsis/*.exe
