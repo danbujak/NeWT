@@ -1,6 +1,6 @@
 # 014: The snapshots list
 
-Status: Ready (one owner question pending, see Open questions; the build follows the recommended answer unless the owner picks another)
+Status: Ready
 Phase: 1
 Depends on: [001 data model](001-data-model.md), [004 core storage](004-core-storage.md), [005 calculations](005-calculations.md), [006 spreadsheet import](006-spreadsheet-import.md), [010 Update all and Record snapshot](010-update-all.md)
 Last updated: 2026-12-20
@@ -82,7 +82,7 @@ pub struct SnapshotInput {
 
 It returns the refreshed `SnapshotsScreen`.
 
-`delete_snapshot(db, id, today, display_currency)` deletes a snapshot in one write and returns the refreshed screen. With the recommended answer to the open question:
+`delete_snapshot(db, id, today, display_currency)` deletes a snapshot in one write and returns the refreshed screen. The owner chose to keep linked balances (2026-12-20):
 
 1. Each linked balance is unlinked: its `checkin_id` is set to none through `save_entry`, so the change is logged and its parts, ownership, book value and notes stay as they are.
 2. The check-in is soft deleted with `delete_checkin`, which now finds no linked entries.
@@ -124,7 +124,7 @@ Each returning `Result<T, ScreenError>`: `snapshots_screen(display_currency)`, `
 
 ## Open questions
 
-1. **What does deleting a snapshot do to the balances linked to it?** Asked of the owner on 2026-12-20. Options: (a) keep the balances and only remove the snapshot's date, unlinking them; (b) delete the linked balances too, so net worth on that date falls back to each account's previous balance; (c) allow deleting only snapshots with no linked balances, so imported ones stay. **Recommended: (a)**, because a snapshot is only a date and single balances can still be deleted on the account screen. The design above follows (a). If the owner picks (b), step 1 of `delete_snapshot` deletes each linked entry with `delete_entry` instead, and the confirm line says "Its 23 balances are deleted too." If (c), `delete_snapshot` refuses a snapshot with linked balances and the row shows no Delete for it.
+None. Answered by the owner on 2026-12-20: deleting a snapshot keeps the balances linked to it and only removes the snapshot's date (they are unlinked). The other options were deleting the linked balances too, or not allowing imported snapshots to be deleted.
 
 ## Lesson
 

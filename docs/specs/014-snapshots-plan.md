@@ -4,8 +4,6 @@ How to implement [spec 014](014-snapshots-list.md). The spec is the source of tr
 
 Don't build this at the same time as spec 015 or spec 010's Mark the rest unchanged addition: all three regenerate `bindings.ts` and edit `testing.ts`. Whichever merges later rebases and regenerates the bindings.
 
-Before building, check spec 014's open question. If it still has no owner answer, build the recommended answer (a): unlink and keep the balances. If the owner picked (b) or (c), the spec says what changes; only Step 3's `delete_snapshot`, its tests and the confirm text differ.
-
 Before starting, read [AGENTS.md](../../AGENTS.md) and spec 014, then the code this builds on:
 
 - `crates/newt-core/src/store.rs`: `Writer::update_checkin`, `delete_checkin` (refuses while live entries point at the check-in, through `not_in_use`), `save_entry`, and `Queries::checkins` (live, ordered by date then ID), `checkin`, `entries_for_checkin`.
