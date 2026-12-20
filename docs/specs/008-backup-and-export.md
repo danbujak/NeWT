@@ -41,7 +41,7 @@ Out (and where it goes instead):
 
 ### Backup files
 
-A backup file is a SQLite database file with the same schema as `newt.db` at the time it was written. It is written with `VACUUM INTO` to a temporary name in the target folder (the final name plus `.partial`) and then renamed, so a crash or a full disk never leaves a half-written file under a backup's name. `VACUUM INTO` refuses to write over an existing file, so the temporary file is removed first if a previous attempt left one.
+A backup file is a SQLite database file with the same schema as `newt.db` at the time it was written. It is written with `VACUUM INTO` to a temporary name in the target folder (the final name plus `.partial`), set to SQLite's ordinary rollback journal mode (`PRAGMA journal_mode=DELETE`, so it never needs `-wal` or `-shm` files beside it and can be read from a read-only drive), flushed to disk (`sync_all`), and then renamed, so a crash, power cut or full disk never leaves a half-written file under a backup's name. `VACUUM INTO` refuses to write over an existing file, so the temporary file is removed first if a previous attempt left one.
 
 Names (dates are the computer's local date, times its local time):
 
@@ -61,12 +61,12 @@ A backup holds everything in `newt.db`, including `local_settings`. On restore, 
 - When unset, it is `backups` inside the folder that holds `newt.db` (the app-data folder for the app and the CLI's default database). The core works it out from the database's own path, so the app and the CLI agree.
 - The Settings screen shows the folder and has **Change folder…**, which opens the system folder picker. The chosen folder must exist and be writable: the core writes and removes a small test file before saving the setting, and otherwise refuses with a message on the folder field. **Use default** clears the setting.
 - Changing the folder does not move or delete backups already written. Daily backups and pruning use only the current folder.
-- The folder is created if it is missing when a backup is written (for the default folder, and for a chosen folder whose parent still exists). If it can't be created or written, the backup fails and the error is recorded (see Status).
+- The folder is created if it is missing when a backup is written: the default folder with all its parents, a chosen folder only if its parent still exists (so a path on a drive that isn't plugged in is never rebuilt on the main disk). If it can't be created or written, the backup fails and the error is recorded (see Status).
 
 ### Daily backup
 
 - The app checks when it starts, and then once an hour while it runs. If the backup folder has no `newt-daily-<today>.sqlite`, it writes one. So a backup is written at most once per local calendar day, and only on days the app is opened.
-- The check runs on a background thread in the shell and calls the core; it waits for the database the same way commands do, so it never runs in the middle of another write.
+- The check runs on a background thread in the shell and calls the core; it waits for the database the same way commands do, so it never runs in the middle of another write. It holds the database for the whole backup, which takes well under a second at NeWT's size; don't copy outside the lock, which could capture a half-finished write.
 - Nothing is written if the database failed to open.
 - **Pruning** runs after each daily backup. Among files in the backup folder named exactly `newt-daily-YYYY-MM-DD.sqlite`, it keeps the 30 newest, and of the older ones keeps the earliest in each calendar month; the rest are deleted. It never touches any other file: not "Back up now" files, safety copies, partial files or anything else in the folder.
 - The outcome is recorded in `local_settings`: `backup_last_ok` (local timestamp of the last successful daily backup) and `backup_last_error` (the message from the last failed attempt, cleared by the next success).
@@ -79,18 +79,19 @@ The Settings screen has **Back up now…**, which opens the system save dialog i
 
 **Restore from backup…** opens the system file picker (filtering on `.sqlite`, with an option to show all files). Then:
 
-1. **Check the file.** The core opens it read-only and refuses it, changing nothing, unless all of these hold: SQLite can open it; `PRAGMA integrity_check` returns `ok`; it has the `schema_migrations`, `changes`, `accounts` and `entries` tables; and its schema version is at most the one the code knows. Each refusal has its own message, for example "This file isn't a NeWT backup", "This backup is damaged", or "This backup was made by a newer version of NeWT. Update NeWT, then restore it."
+1. **Check the file.** The core opens it read-only and refuses it, changing nothing, unless all of these hold: SQLite can open it; `PRAGMA integrity_check` returns `ok`; it has the `schema_migrations`, `changes`, `accounts` and `entries` tables; it has at least one `changes` row (every NeWT database has some, from its starting lists); and its schema version is at most the one the code knows. Each refusal has its own message, for example "This file isn't a NeWT backup", "This backup is damaged", or "This backup was made by a newer version of NeWT. Update NeWT, then restore it."
 2. **Show what is in it.** The screen shows a summary: when the backup's newest change was made (the date of its newest `changes.at`), and the number of accounts, entries and check-ins in it (live rows), next to the same numbers for the current data. Below it: "Restoring replaces all of your current data with this backup. A copy of your current data is saved first to <backup folder>."
-3. **Confirm.** **Restore** (and **Cancel**). On Restore:
-   1. The shell closes the database.
-   2. The core writes a safety copy of the current `newt.db` to the backup folder (`newt-before-restore-…`). If that fails, the restore stops and nothing has changed.
-   3. The core copies the backup file to a temporary file beside `newt.db` (`newt.db.restoring`), opens it with `Db::open` (which runs any newer migrations), replaces its `local_settings` rows with the current file's `local_settings` rows (so this computer keeps its own device ID and backup folder), and closes it.
-   4. The core removes any leftover `newt.db-wal` and `newt.db-shm` files and renames `newt.db.restoring` over `newt.db`.
-   5. The shell opens `newt.db` again.
-   If any step before the rename fails, `newt.db` is untouched and the temporary file is removed. The shell reopens the database whether the restore worked or not.
+3. **Confirm.** **Restore** (and **Cancel**). On Restore, with the database still open:
+   1. The core writes a safety copy of the current data to the backup folder (`newt-before-restore-…`), as a backup file. If that fails, the restore stops and nothing has changed.
+   2. The core copies the backup file to a temporary file beside `newt.db` (`newt.db.restoring`), opens it with `Db::open` (which runs any newer migrations), replaces its `local_settings` rows with the current database's (so this computer keeps its own device ID and backup folder), and closes it.
+   3. The core copies the prepared file into the open database with SQLite's online backup API (`Connection::restore`). SQLite does this as one locked operation: other connections to `newt.db`, such as the CLI while the app is open, wait or get "database is busy" and then see either all of the old data or all of the restored data, never a mix, and nothing is deleted or renamed underneath them. Afterwards the change log's clock is read again from the restored log.
+   4. The temporary file is removed.
+   If any step fails, the current data is untouched (SQLite rolls back a backup copy that doesn't finish) and the temporary file is removed.
+
+   **When the current database can't be opened** (it is damaged, or the app shows an error instead of data), restore is the way out, so it must still work. The safety copy is then a plain copy of the `newt.db` file and any `newt.db-wal` beside it, into the default backup folder (the chosen folder is stored inside the file that can't be read), named `newt-before-restore-…-unreadable.sqlite` (and `…-unreadable.sqlite-wal`). The prepared file keeps the backup's `local_settings` except `device_id`, which gets a new ID unless one can be read from the broken file. Then it is renamed over `newt.db`, after removing `newt.db-wal` and `newt.db-shm`. The CLI says to close the app first; the app does this only when its own database failed to open, so it holds no connection.
 4. **After.** The screen says "Restored. A copy of your previous data is in <path>." Every screen reloads its data (the app navigates to the accounts list).
 
-What restore gives back: every row of every table except `local_settings`, exactly as it was in the backup, IDs and soft deleted rows included, and the backup's change log. Nothing is logged for the restore itself: it replaces the file rather than writing records, and the restored log is the true history of the restored data. Changes made after a restore carry on from it; the change log's clock always moves forward from the newest entry it holds or the current time, whichever is later (spec 004).
+What restore gives back: every row of every table except `local_settings`, exactly as it was in the backup, IDs and soft deleted rows included, and the backup's change log. Nothing is logged for the restore itself: it replaces the database's contents wholesale rather than writing records, and the restored log is the true history of the restored data. Changes made after a restore carry on from it; the change log's clock always moves forward from the newest entry it holds or the current time, whichever is later (spec 004).
 
 ### Export to JSON
 
@@ -149,11 +150,12 @@ The UI only collects paths from the system dialogs and calls the commands; every
 A new module `newt_core::backup` (files: `backup.rs`, `export.rs`) and a `screens::settings` module for the screen. Main functions:
 
 - `backup::write_backup(db: &Db, path: &Path) -> Result<()>`
-- `backup::backup_folder(db: &Db, db_path: &Path) -> PathBuf`, `backup::set_backup_folder(db: &mut Db, folder: Option<&Path>) -> Result<()>`
-- `backup::run_daily(db: &mut Db, db_path: &Path, today: NaiveDate, now: NaiveDateTime) -> Result<DailyOutcome>` (`Written(path)`, `AlreadyDone`, with pruning and the status settings)
+- `backup::backup_folder(db: &Db) -> Result<PathBuf>`, `backup::set_backup_folder(db: &mut Db, folder: Option<&Path>) -> Result<()>`
+- `backup::run_daily(db: &mut Db, today: NaiveDate, now: NaiveDateTime) -> Result<DailyOutcome>` (`Written(path)`, `AlreadyDone`, with pruning and the status settings)
 - `backup::prune(folder: &Path, keep: usize) -> Result<Vec<PathBuf>>`
 - `backup::inspect(path: &Path) -> Result<BackupSummary>`
-- `backup::restore(db_path: &Path, backup: &Path, now: NaiveDateTime) -> Result<RestoreReport>`: requires that no `Db` is open on `db_path`.
+- `backup::restore(db: &mut Db, backup: &Path, now: NaiveDateTime) -> Result<RestoreReport>`: restores into the open database.
+- `backup::restore_unopenable(db_path: &Path, backup: &Path, now: NaiveDateTime) -> Result<RestoreReport>`: for a database that can't be opened; requires that no `Db` is open on it.
 - `export::write_json(db: &Db, path: &Path, now: DateTime<Utc>) -> Result<()>`, `export::write_csv(db: &Db, parent: &Path, today: NaiveDate) -> Result<PathBuf>`
 
 `Db` remembers the path it was opened from (`Db::path() -> Option<&Path>`, `None` in memory), so the shell and CLI don't pass it around separately.
@@ -170,7 +172,7 @@ All take `--db <path>` like the other commands:
 ### Shell
 
 - Adds `tauri-plugin-dialog` for the folder, save and open pickers, with permissions `dialog:allow-open` and `dialog:allow-save` in `capabilities/default.json`.
-- Commands, each a thin call into `newt_core::screens::settings`: `settings_screen`, `set_backup_folder`, `back_up_now`, `inspect_backup`, `restore_backup`, `export_json`, `export_csv`. `restore_backup` takes the database out of the shared state, calls the core, and puts the reopened database back.
+- Commands, each a thin call into `newt_core::screens::settings`: `settings_screen`, `set_backup_folder`, `back_up_now`, `inspect_backup`, `restore_backup`, `export_json`, `export_csv`. `restore_backup` calls `backup::restore` on the open database; when the database failed to open, it calls `restore_unopenable` instead and then opens the database again.
 - Starts the daily backup thread in `setup`.
 
 ## Acceptance criteria
@@ -179,7 +181,9 @@ All take `--db <path>` like the other commands:
 - [ ] Restore keeps the current `local_settings` (device ID and backup folder) and writes a safety copy that itself restores to the data as it was before (core test).
 - [ ] A backup made at schema version 1 restores and is migrated to the current version (core test).
 - [ ] Restore refuses, changing nothing, a file that isn't SQLite, a SQLite file that isn't a NeWT database, a damaged file, and a backup with a newer schema version, each with its own message (core tests).
-- [ ] A restore that fails after the safety copy (for example the backup can't be migrated) leaves `newt.db` exactly as it was and no temporary file behind (core test).
+- [ ] A restore that fails after the safety copy (for example the backup can't be migrated) leaves the current data exactly as it was and no temporary file behind (core test).
+- [ ] Restore works while a second connection has `newt.db` open, and that connection then reads the restored data (core test).
+- [ ] A database file that can't be opened is restored from a backup, with a raw safety copy of the broken file in the default folder (core test).
 - [ ] The daily backup is written once per day: a second run the same day writes nothing; the next day writes a new one (core test with given dates).
 - [ ] Pruning keeps the 30 newest daily backups and the earliest of each older month, and never deletes any other file in the folder (core test with made-up file names).
 - [ ] A failed daily backup (folder not writable) records `backup_last_error`; the next success clears it (core test).
@@ -203,4 +207,4 @@ Decided while writing the spec, within existing decisions: the folder setting is
 
 ## Lesson
 
-Files and safety: why a backup is written to a temporary name and then renamed, what `VACUUM INTO` and SQLite's write-ahead log are, why restore replaces a file instead of writing records, and how a device-only table keeps two computers apart. Also how a desktop app uses system dialogs (Tauri plugins and permissions) and runs work on a background thread.
+Files and safety: why a backup is written to a temporary name, flushed and then renamed, what `VACUUM INTO`, SQLite's online backup API and its write-ahead log are, why restore replaces the data wholesale instead of writing records, and how a device-only table keeps two computers apart. Also how a desktop app uses system dialogs (Tauri plugins and permissions) and runs work on a background thread.
