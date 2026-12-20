@@ -1,0 +1,6 @@
+﻿id,entry_id,kind,currency,amount
+id1,id2,cash,CAD,1000
+id3,id4,cash,USD,100
+id5,id4,invested,USD,900
+id6,id7,other,CAD,600000
+id8,id9,cash,CAD,0.10

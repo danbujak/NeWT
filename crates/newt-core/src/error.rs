@@ -46,6 +46,27 @@ pub enum Error {
     )]
     SchemaTooNew { found: i64, known: i64 },
 
+    /// The file picked to restore from isn't a SQLite file, or isn't a NeWT
+    /// database (spec 008).
+    #[error("This file isn't a NeWT backup")]
+    NotABackup,
+
+    /// The file picked to restore from is a NeWT database, but SQLite found it
+    /// damaged.
+    #[error("This backup is damaged")]
+    BackupDamaged,
+
+    /// The backup was made by a newer version of NeWT.
+    #[error("This backup was made by a newer version of NeWT. Update NeWT, then restore it.")]
+    BackupTooNew { found: i64, known: i64 },
+
+    /// A file or folder could not be read or written.
+    #[error("{path}: {source}")]
+    Io {
+        path: String,
+        source: std::io::Error,
+    },
+
     /// A stored value could not be read back (the file was changed outside NeWT).
     #[error("stored data is corrupt: {0}")]
     Corrupt(String),

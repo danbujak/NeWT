@@ -7,6 +7,7 @@
 //! - [`model`]: the records NeWT stores (spec 001).
 //! - [`db`]: opening `newt.db`, migrations, and the single write path that
 //!   logs every write in the `changes` table.
+//! - [`backup`]: backups, restore and the daily backup (spec 008).
 //! - [`calc`]: net worth as of a date, rollups, appreciation and growth
 //!   metrics.
 //! - [`fx`]: USD to CAD rates fetched from the Bank of Canada.
@@ -15,9 +16,11 @@
 //!   validation rules.
 //! - [`screens`]: what the app's screens read and its forms send (spec 007).
 
+pub mod backup;
 pub mod calc;
 pub mod db;
 pub mod error;
+pub mod export;
 pub mod fx;
 pub mod ids;
 pub mod import;

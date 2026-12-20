@@ -6,7 +6,7 @@
 //! nothing behind.
 
 use std::cell::Cell;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use chrono::{DateTime, SecondsFormat, TimeZone, Utc};
 use rusqlite::types::Value;
@@ -31,6 +31,7 @@ pub struct Db {
     conn: Connection,
     device_id: String,
     clock: Cell<Hlc>,
+    path: Option<PathBuf>,
 }
 
 impl Db {
@@ -38,7 +39,9 @@ impl Db {
     /// to date. A new database is filled with the starting account types and
     /// tax treatments.
     pub fn open(path: &Path) -> Result<Db> {
-        Db::from_connection(Connection::open(path)?)
+        let mut db = Db::from_connection(Connection::open(path)?)?;
+        db.path = Some(path.to_path_buf());
+        Ok(db)
     }
 
     /// A database that lives only in memory, for tests and previews.
@@ -56,11 +59,17 @@ impl Db {
             conn,
             device_id,
             clock,
+            path: None,
         };
         if is_empty(db.conn())? {
             db.write(crate::seed::seed_lists)?;
         }
         Ok(db)
+    }
+
+    /// The file this database was opened from; `None` for one in memory.
+    pub fn path(&self) -> Option<&Path> {
+        self.path.as_deref()
     }
 
     /// This device's ID, made on first run and kept in `local_settings`.
@@ -103,6 +112,18 @@ impl Db {
     /// The connection, for reads.
     pub(crate) fn conn(&self) -> &Connection {
         &self.conn
+    }
+
+    /// The connection, for a restore (spec 008).
+    pub(crate) fn conn_mut(&mut self) -> &mut Connection {
+        &mut self.conn
+    }
+
+    /// Reads the change log's clock again after the database's contents were
+    /// replaced by a restore, so new changes sort after every restored one.
+    pub(crate) fn after_restore(&mut self) -> Result<()> {
+        self.clock.set(Hlc::resume(&self.conn)?);
+        Ok(())
     }
 }
 

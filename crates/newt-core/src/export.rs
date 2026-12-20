@@ -1,0 +1,280 @@
+//! Export to JSON and CSV (spec 008): everything the data says now, to read in
+//! a spreadsheet or another tool. Exports hold live rows only; a backup file is
+//! the complete record.
+
+use std::fs;
+use std::io::Write;
+use std::path::{Path, PathBuf};
+
+use chrono::{DateTime, NaiveDate, SecondsFormat, Utc};
+use rusqlite::types::Value;
+use serde::ser::{Serialize, SerializeMap, Serializer};
+
+use crate::db::Db;
+use crate::error::{Error, Result};
+
+/// The tables exported, in order. `changes` and `local_settings` are left out.
+pub const TABLES: [&str; 10] = [
+    "account_types",
+    "tax_treatments",
+    "account_groups",
+    "accounts",
+    "checkins",
+    "entries",
+    "entry_parts",
+    "fx_rates",
+    "annotations",
+    "settings",
+];
+
+/// A UTF-8 byte order mark, so Excel reads accented names correctly.
+const BOM: &[u8] = "\u{FEFF}".as_bytes();
+
+struct TableData {
+    columns: Vec<String>,
+    rows: Vec<Vec<Value>>,
+}
+
+fn read_table(db: &Db, table: &str) -> Result<TableData> {
+    let conn = db.conn();
+    let mut columns: Vec<String> = conn
+        .prepare(&format!("SELECT name FROM pragma_table_info('{table}')"))?
+        .query_map([], |row| row.get(0))?
+        .collect::<rusqlite::Result<_>>()?;
+    let soft_deleted = columns.iter().any(|c| c == "deleted_at");
+    columns.retain(|c| c != "deleted_at");
+    let order = if columns.iter().any(|c| c == "id") {
+        "id"
+    } else {
+        "key"
+    };
+    let filter = if soft_deleted {
+        " WHERE deleted_at IS NULL"
+    } else {
+        ""
+    };
+    let sql = format!(
+        "SELECT {} FROM {table}{filter} ORDER BY {order}",
+        columns.join(", ")
+    );
+    let mut stmt = conn.prepare(&sql)?;
+    let width = columns.len();
+    let rows = stmt
+        .query_map([], |row| {
+            (0..width)
+                .map(|i| row.get::<_, Value>(i))
+                .collect::<rusqlite::Result<Vec<Value>>>()
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    for value in rows.iter().flatten() {
+        // Money, rates and ownership are text; nothing is stored as a
+        // floating-point number, and an export never converts one.
+        if matches!(value, Value::Real(_) | Value::Blob(_)) {
+            return Err(Error::Corrupt(format!(
+                "{table} holds a value that is neither text nor a whole number"
+            )));
+        }
+    }
+    Ok(TableData { columns, rows })
+}
+
+/// A JSON object that keeps its keys in the order they were added.
+struct Ordered<'a>(&'a [(String, serde_json::Value)]);
+
+impl Serialize for Ordered<'_> {
+    fn serialize<S: Serializer>(&self, serializer: S) -> std::result::Result<S::Ok, S::Error> {
+        let mut map = serializer.serialize_map(Some(self.0.len()))?;
+        for (key, value) in self.0 {
+            map.serialize_entry(key, value)?;
+        }
+        map.end()
+    }
+}
+
+struct Table<'a>(&'a TableData);
+
+impl Serialize for Table<'_> {
+    fn serialize<S: Serializer>(&self, serializer: S) -> std::result::Result<S::Ok, S::Error> {
+        let objects: Vec<Vec<(String, serde_json::Value)>> = self
+            .0
+            .rows
+            .iter()
+            .map(|row| {
+                self.0
+                    .columns
+                    .iter()
+                    .cloned()
+                    .zip(row.iter().map(json_value))
+                    .collect()
+            })
+            .collect();
+        serializer.collect_seq(objects.iter().map(|object| Ordered(object)))
+    }
+}
+
+fn json_value(value: &Value) -> serde_json::Value {
+    match value {
+        Value::Integer(n) => serde_json::Value::from(*n),
+        Value::Text(text) => serde_json::Value::String(text.clone()),
+        _ => serde_json::Value::Null,
+    }
+}
+
+struct Document {
+    header: Vec<(String, serde_json::Value)>,
+    tables: Vec<(&'static str, TableData)>,
+}
+
+impl Serialize for Document {
+    fn serialize<S: Serializer>(&self, serializer: S) -> std::result::Result<S::Ok, S::Error> {
+        let mut map = serializer.serialize_map(Some(self.header.len() + self.tables.len()))?;
+        for (key, value) in &self.header {
+            map.serialize_entry(key, value)?;
+        }
+        for (name, data) in &self.tables {
+            map.serialize_entry(name, &Table(data))?;
+        }
+        map.end()
+    }
+}
+
+fn io_error(path: &Path) -> impl FnOnce(std::io::Error) -> Error + '_ {
+    move |source| Error::Io {
+        path: path.display().to_string(),
+        source,
+    }
+}
+
+/// Writes every live record to one pretty-printed JSON file.
+pub fn write_json(db: &Db, path: &Path, now: DateTime<Utc>) -> Result<()> {
+    let mut tables = Vec::new();
+    for table in TABLES {
+        tables.push((table, read_table(db, table)?));
+    }
+    let document = Document {
+        header: vec![
+            ("format".into(), "newt-export".into()),
+            ("format_version".into(), 1.into()),
+            ("schema_version".into(), db.schema_version()?.into()),
+            (
+                "exported_at".into(),
+                now.to_rfc3339_opts(SecondsFormat::Secs, true).into(),
+            ),
+        ],
+        tables,
+    };
+    let mut partial = path.as_os_str().to_os_string();
+    partial.push(".partial");
+    let partial = PathBuf::from(partial);
+    let written = (|| -> Result<()> {
+        let mut text = serde_json::to_string_pretty(&document)?;
+        text.push('\n');
+        let mut file = fs::File::create(&partial).map_err(io_error(&partial))?;
+        file.write_all(text.as_bytes())
+            .map_err(io_error(&partial))?;
+        file.sync_all().map_err(io_error(&partial))?;
+        drop(file);
+        fs::rename(&partial, path).map_err(io_error(path))
+    })();
+    if written.is_err() {
+        let _ = fs::remove_file(&partial);
+    }
+    written
+}
+
+fn csv_cell(value: &Value) -> String {
+    match value {
+        Value::Integer(n) => n.to_string(),
+        Value::Text(text) => text.clone(),
+        _ => String::new(),
+    }
+}
+
+fn csv_writer(path: &Path) -> Result<csv::Writer<fs::File>> {
+    let mut file = fs::File::create(path).map_err(io_error(path))?;
+    file.write_all(BOM).map_err(io_error(path))?;
+    Ok(csv::WriterBuilder::new()
+        .terminator(csv::Terminator::CRLF)
+        .from_writer(file))
+}
+
+fn csv_error(path: &Path) -> impl FnOnce(csv::Error) -> Error + '_ {
+    move |e| Error::Io {
+        path: path.display().to_string(),
+        source: std::io::Error::other(e.to_string()),
+    }
+}
+
+const BALANCES_SQL: &str = "SELECT e.date, a.name, a.institution, t.name, x.name, p.kind,
+        p.currency, p.amount, e.ownership
+    FROM entry_parts p
+    JOIN entries e ON e.id = p.entry_id AND e.deleted_at IS NULL
+    JOIN accounts a ON a.id = e.account_id AND a.deleted_at IS NULL
+    JOIN account_types t ON t.id = a.type_id
+    LEFT JOIN tax_treatments x ON x.id = a.tax_treatment_id
+    WHERE p.deleted_at IS NULL
+    ORDER BY e.date, a.name, p.kind, p.currency";
+
+const BALANCES_HEADER: [&str; 9] = [
+    "date",
+    "account",
+    "institution",
+    "type",
+    "tax_treatment",
+    "kind",
+    "currency",
+    "amount",
+    "ownership",
+];
+
+fn write_csv_files(db: &Db, folder: &Path) -> Result<()> {
+    for table in TABLES {
+        let data = read_table(db, table)?;
+        let path = folder.join(format!("{table}.csv"));
+        let mut writer = csv_writer(&path)?;
+        writer
+            .write_record(&data.columns)
+            .map_err(csv_error(&path))?;
+        for row in &data.rows {
+            writer
+                .write_record(row.iter().map(csv_cell))
+                .map_err(csv_error(&path))?;
+        }
+        writer.flush().map_err(io_error(&path))?;
+    }
+    let path = folder.join("balances.csv");
+    let mut writer = csv_writer(&path)?;
+    writer
+        .write_record(BALANCES_HEADER)
+        .map_err(csv_error(&path))?;
+    let mut stmt = db.conn().prepare(BALANCES_SQL)?;
+    let mut rows = stmt.query([])?;
+    while let Some(row) = rows.next()? {
+        let cells = (0..BALANCES_HEADER.len())
+            .map(|i| row.get::<_, Value>(i).map(|v| csv_cell(&v)))
+            .collect::<rusqlite::Result<Vec<String>>>()?;
+        writer.write_record(&cells).map_err(csv_error(&path))?;
+    }
+    writer.flush().map_err(io_error(&path))
+}
+
+/// Writes one CSV file per table plus `balances.csv` into a new folder named
+/// `NeWT export <date>` inside `parent` (with ` (2)`, ` (3)` if taken). If any
+/// file fails, the new folder is removed. Returns the folder.
+pub fn write_csv(db: &Db, parent: &Path, today: NaiveDate) -> Result<PathBuf> {
+    let base = format!("NeWT export {}", today.format("%Y-%m-%d"));
+    let mut folder = parent.join(&base);
+    let mut n = 2;
+    while folder.exists() {
+        folder = parent.join(format!("{base} ({n})"));
+        n += 1;
+    }
+    fs::create_dir(&folder).map_err(io_error(&folder))?;
+    match write_csv_files(db, &folder) {
+        Ok(()) => Ok(folder),
+        Err(error) => {
+            let _ = fs::remove_dir_all(&folder);
+            Err(error)
+        }
+    }
+}

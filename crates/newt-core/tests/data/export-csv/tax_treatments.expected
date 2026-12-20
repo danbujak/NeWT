@@ -1,0 +1,6 @@
+﻿id,name,tax_class,sort_order
+id1,TFSA,tax_free,1
+id2,RRSP,tax_deferred,2
+id3,Unregistered,taxable,3
+id4,401k,tax_deferred,4
+id5,IRA,tax_deferred,5

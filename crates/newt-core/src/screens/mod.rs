@@ -137,6 +137,11 @@ pub fn today() -> NaiveDate {
     chrono::Local::now().date_naive()
 }
 
+/// The date and time now on this computer.
+pub fn now_local() -> chrono::NaiveDateTime {
+    chrono::Local::now().naive_local()
+}
+
 /// An amount with its sign shown: `+250.00`, `-12.00`.
 pub(super) fn signed_amount(money: Money) -> Amount {
     let mut amount = Amount::new(money);
