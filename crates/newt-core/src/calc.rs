@@ -42,7 +42,8 @@ pub struct FxQuote {
     /// 1 unit of the `from` currency is `rate` units of the `to` currency.
     pub rate: Decimal,
     /// The date of the stored rate that was used (on or before the date asked
-    /// about). `None` when the two currencies are the same.
+    /// about). `None` when the two currencies are the same, or when a zero
+    /// amount was converted without a stored rate.
     pub rate_date: Option<NaiveDate>,
     /// True when the rate is the inverse of a stored rate for the opposite pair.
     pub inverted: bool,
@@ -68,6 +69,25 @@ impl FxTable {
             list.sort_by_key(|(date, _)| *date);
         }
         FxTable { by_pair }
+    }
+
+    /// The rate for converting `amount` from `from` to `to` on `date`. A zero
+    /// amount is zero in any currency, so when no rate is stored it still
+    /// converts, with a rate of 1 and no rate date.
+    fn rate_for(
+        &self,
+        date: NaiveDate,
+        amount: Decimal,
+        from: Currency,
+        to: Currency,
+    ) -> Option<FxQuote> {
+        self.rate(date, from, to).or_else(|| {
+            amount.is_zero().then_some(FxQuote {
+                rate: Decimal::ONE,
+                rate_date: None,
+                inverted: false,
+            })
+        })
     }
 
     /// The latest stored rate on or before `date` for exactly this pair.
@@ -437,7 +457,10 @@ impl Ledger {
             let mut entry_value = Decimal::ZERO;
             let mut entry_complete = true;
             for part in &entry.parts {
-                let Some(fx) = self.fx.rate(date, part.value.currency, currency) else {
+                let Some(fx) =
+                    self.fx
+                        .rate_for(date, part.value.amount, part.value.currency, currency)
+                else {
                     missing.insert((part.value.currency, currency));
                     entry_complete = false;
                     continue;
@@ -469,7 +492,7 @@ impl Ledger {
             if let Some(book) = entry.book_value
                 && account_type.category == Category::Asset
             {
-                match self.fx.rate(date, account.currency, currency) {
+                match self.fx.rate_for(date, book, account.currency, currency) {
                     Some(fx) if entry_complete => book_lines.push(BookLine {
                         account_id: account.id,
                         entry_id: entry.id,
