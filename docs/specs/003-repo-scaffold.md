@@ -168,7 +168,7 @@ Replace "Build and run commands will be added here once the workspace exists" wi
 All answered. Kept with their answers.
 
 1. **What is the app's bundle identifier?** The operating system uses it to tell apps apart, and it names the folder where `newt.db` will live. It can be changed in one line, but once people have data, a change makes the app look in a new, empty folder unless extra code moves the data over. It is normally a reversed domain name the owner controls. Recommended: `io.github.danbujak.newt`, the usual choice for a project without its own domain. Answered: `io.github.danbujak.newt`.
-2. **Should CI keep the built app for download?** Each PR would then have a downloadable NeWT for macOS and Windows for 7 days, which you could open without building it yourself. They are unsigned, so macOS asks you to confirm the first time you open one (right-click, then Open). Answered: yes.
+2. **Should CI keep the built app for download?** Each PR would then have a downloadable NeWT for macOS and Windows for 7 days, which you could open without building it yourself. They are unsigned, so macOS quarantines a downloaded copy and reports it as damaged until the quarantine flag is removed with `xattr -cr` (steps in AGENTS.md, "Trying a PR's build"). Answered: yes.
 
 ## Lesson
 

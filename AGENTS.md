@@ -97,6 +97,11 @@ From `app/` (run `npm install` once first):
 | `npm run test` | UI component tests (Vitest) |
 | `npm run test:e2e` | UI flow tests (Playwright; run `npx playwright install chromium` once first) |
 
+**Trying a PR's build without building it.** CI keeps an unsigned build of each PR for 7 days: open the PR's CI run on GitHub, then download `NeWT-macOS` or `NeWT-Windows` under Artifacts.
+
+- **macOS:** because the app isn't signed, macOS marks the download as quarantined and says "NeWT.app is damaged and can't be opened". It isn't damaged. Copy the app out of the `.dmg`, then remove the quarantine flag in Terminal with `xattr -cr /path/to/NeWT.app` (for example `xattr -cr ~/Downloads/NeWT.app`) and open it again.
+- **Windows:** SmartScreen may warn about an unknown publisher. Choose "More info", then "Run anyway".
+
 The Rust tests need `app/build/` to exist, because the Tauri crate embeds the built UI. Run `npm run build` in `app/` once, or create an empty `app/build/index.html`.
 
 ## Explaining things to the owner
