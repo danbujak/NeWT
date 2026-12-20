@@ -29,7 +29,9 @@ NeWT is a personal, local-first net worth tracker that replaces Dan's NetWorthTr
 | [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md) | Requirements ranked Must, Should and Could. Kept up to date as they change. |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | How the app is built: components, data flow, repository layout, phase 1 scope |
 | [docs/DECISIONS.md](docs/DECISIONS.md) | A log of what was decided, when and why |
-| [docs/NEXT_STEPS.md](docs/NEXT_STEPS.md) | Next steps, open items and the running list of ideas |
+| [docs/NEXT_STEPS.md](docs/NEXT_STEPS.md) | The ordered list of next steps |
+| [docs/OPEN_QUESTIONS.md](docs/OPEN_QUESTIONS.md) | Project-wide questions not answered yet |
+| [docs/BACKLOG.md](docs/BACKLOG.md) | The running list of ideas and later work |
 | [docs/SPREADSHEET.md](docs/SPREADSHEET.md) | How the original spreadsheet works, for reference and history import |
 
 ## Status

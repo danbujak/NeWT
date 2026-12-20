@@ -10,7 +10,7 @@ This file is for anyone, human or AI agent, picking up work on NeWT with no othe
 4. [docs/DECISIONS.md](docs/DECISIONS.md): what has been decided and why. Don't reopen a decision without saying so.
 5. The spec for your task in [docs/specs/](docs/specs/), if there is one.
 
-Read as needed: [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md), [docs/NEXT_STEPS.md](docs/NEXT_STEPS.md), [docs/SPREADSHEET.md](docs/SPREADSHEET.md), [docs/LEARNING.md](docs/LEARNING.md).
+Read as needed: [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md), [docs/NEXT_STEPS.md](docs/NEXT_STEPS.md), [docs/OPEN_QUESTIONS.md](docs/OPEN_QUESTIONS.md), [docs/BACKLOG.md](docs/BACKLOG.md), [docs/SPREADSHEET.md](docs/SPREADSHEET.md), [docs/LEARNING.md](docs/LEARNING.md).
 
 ## Hard rules
 
@@ -47,7 +47,9 @@ Specialized subagents (defined in `.claude/agents/`, for example a migration rev
 
 - A choice that someone might later question: add a row to the top of `docs/DECISIONS.md` (it is append-only; supersede rather than edit).
 - A change in what the app must do: update `docs/REQUIREMENTS.md`.
-- A step done or a new open item: update `docs/NEXT_STEPS.md`.
+- A next step done or added: update `docs/NEXT_STEPS.md`.
+- A project-wide question that can't be answered yet: add it to `docs/OPEN_QUESTIONS.md`; when it is answered, move the answer to `docs/DECISIONS.md` and remove the row. Questions about one spec stay in that spec.
+- A new idea or work for later: add it to `docs/BACKLOG.md`.
 - A change in structure or data flow: update `docs/ARCHITECTURE.md`.
 - A spec's status changes: update it and the index in `docs/specs/README.md`.
 
