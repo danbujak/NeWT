@@ -370,16 +370,18 @@ The History tab's category totals map to rollups: Asset = sum of `book_value` on
 ### How later features attach
 
 **Holdings (phase 2).** New tables, no changes to the ones above:
-- `securities`: ticker, name, currency, asset class.
+- `asset_classes`: an editable list (for example Canadian equity, US equity, bonds, cash).
+- `securities`: ticker, name, currency, asset class (a reference to `asset_classes`).
 - `prices`: security, date, price, source.
 - `entry_holdings`: entry, security, quantity, and the price used.
 
-- `allocation_targets`: an effective date and a note, one row per set of targets.
-- `allocation_target_lines`: target set, asset class, target percentage (an exact decimal, like money). The lines of one set add up to 100%.
-
-Targets are versioned by date, not edited in place: changing them adds a new set with a new effective date, so the targets in force on any date are those of the latest set dated on or before it. Past allocation comparisons use the targets in force on their own date. Whether targets can also be set per account or group, and not only for the whole portfolio, is for the phase 2 spec.
-
 An entry's `invested` part then equals the value of its holdings. The core either computes the part from the holdings or checks that they agree, which the phase 2 spec decides. Accounts and entries without holdings keep working as they do now. A holding is in its own currency and is valued through `fx_rates`, the same way parts are.
+
+**Target allocations (phase 2).** Target allocations change over time, so they keep their history. New tables:
+- `allocation_targets`: one row per set of targets, with `effective_on` (a date, unique among live sets) and a note.
+- `allocation_target_lines`: target set, asset class (a reference to `asset_classes`), and target share, stored as a fraction like ownership (for example `"0.6"` for 60%). The live lines of one set add up to exactly `"1"`.
+
+Targets are versioned by date, not edited in place: changing them adds a new set with a new `effective_on`, so the targets in force on any date are those of the latest live set dated on or before it. Past allocation comparisons use the targets in force on their own date. A set entered by mistake is soft deleted, like any other row. The spreadsheet's Portfolio tab has half-yearly targets, which the phase 2 import can use to fill in the history. Whether targets can also be set per account or group, and not only for the whole portfolio, is for the phase 2 spec.
 
 **Tags (Should).** A `tags` table and an `account_tags` join table. Nothing above changes.
 
