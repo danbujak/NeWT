@@ -114,7 +114,7 @@ The page calls `commands.appVersion()` from `bindings.ts` and shows `Version 0.1
 | Bundle identifier | See open question 1. Recommended: `io.github.danbujak.newt` |
 | Window | 1200 × 800, resizable, minimum 900 × 600 |
 
-The bundle identifier also decides the app-data folder name on each platform (for example `~/Library/Application Support/<identifier>` on macOS), so it must not change once real data exists. ARCHITECTURE.md's data folder table is updated to match.
+The bundle identifier also decides the app-data folder name on each platform (for example `~/Library/Application Support/<identifier>` on macOS), so changing it after people have real data means extra code to find the old folder and move the data at first launch. Keychain items, macOS permissions and Windows installs are also tied to it, so a changed ID looks like a different app to the operating system. Changing it before anyone has real data costs nothing. ARCHITECTURE.md's data folder table is updated to match.
 
 ### npm scripts (in `app/`)
 
@@ -164,7 +164,7 @@ Replace "Build and run commands will be added here once the workspace exists" wi
 
 ## Open questions
 
-1. **What is the app's bundle identifier?** It is the app's permanent ID on macOS and Windows and names the folder where `newt.db` will live, so it can't change later without moving everyone's data. It is normally a reversed domain name the owner controls. Recommended: `io.github.danbujak.newt`, the usual choice for a project without its own domain. If you expect to buy a domain for NeWT (for example to publish it), use that instead, such as `app.newt.<domain>`.
+1. **What is the app's bundle identifier?** The operating system uses it to tell apps apart, and it names the folder where `newt.db` will live. It can be changed in one line, but once people have data, a change makes the app look in a new, empty folder unless extra code moves the data over. It is normally a reversed domain name the owner controls. Recommended: `io.github.danbujak.newt`, the usual choice for a project without its own domain. If you expect to buy a domain for NeWT (for example to publish it), use that instead, such as `app.newt.<domain>`.
 2. **Should CI keep the built app for download?** Each PR would then have a downloadable NeWT for macOS and Windows for 7 days, which you could open without building it yourself. They are unsigned, so macOS asks you to confirm the first time you open one (right-click, then Open). Recommended: yes.
 
 ## Lesson
