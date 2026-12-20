@@ -73,10 +73,10 @@ Agreed:
 
 2. **Headline numbers.** Answers: value by type with a pie chart up front; show the currency on CAD amounts too. Result: "What it's made of" card beside net worth; every amount carries its currency code.
 3. **Main chart.** Answers: one large chart front and centre; use stacked colours for investments, cash, property and so on. Result: value stacked by type, with net worth as a line on top.
-5. **Trends.** Answer: single-total charts (total debt, total cash and so on) that scroll with arrows; choosing which charts show is backlog. Result: a carousel of six charts with arrow buttons. The chart picker is in NEXT_STEPS as a backlog idea.
+5. **Trends.** Answer: single-total charts (total debt, total cash and so on) that scroll with arrows; choosing which charts show is backlog. Result: a carousel of six charts with arrow buttons. The chart picker is in [BACKLOG.md](../BACKLOG.md).
 12. **FX rate in Update all.** Answer: fetching the rate is a Must, with a date tag on the rate box. Result: the rate is fetched from the Bank of Canada for the check-in date and tagged with its source and date. REQUIREMENTS and DECISIONS are updated.
 15. **Where the draft is kept.** Asked: same database, a separate entry type, or a temporary JSON file? Agreed: the same database, with no new entry type and no extra file. The data model already has a `local_settings` table for values that belong to one device and are never synced or logged. The draft is saved there as one JSON value (key `checkin_draft`) as you type, and deleted when the check-in is saved or Start over is pressed. That is as simple as a separate JSON file, but it lives inside `newt.db`, so there is nothing extra to find, back up or clean up, and a half-written file can't be left behind. Nothing in it counts in net worth until saved.
-17. **Assistant side panel.** As described under Screens. It was left out of the first round because the LLM is planned for phase 4; it is now shown so the layout leaves room for it. Agreed: phase 1 leaves space for the panel but doesn't build it; the phase 4 spec designs it in full, including what data is sent (an open item in NEXT_STEPS).
+17. **Assistant side panel.** As described under Screens. It was left out of the first round because the LLM is planned for phase 4; it is now shown so the layout leaves room for it. Agreed: phase 1 leaves space for the panel but doesn't build it; the phase 4 spec designs it in full, including what data is sent (an open question in [OPEN_QUESTIONS.md](../OPEN_QUESTIONS.md)).
 
 ## Lesson
 

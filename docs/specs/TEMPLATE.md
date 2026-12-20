@@ -30,7 +30,7 @@ The shape of the solution: types, tables, commands, screens, data flow. Enough d
 A checklist someone can verify without asking anyone:
 - [ ] ...
 - [ ] `cargo fmt`, `cargo clippy -- -D warnings` and `cargo test` pass
-- [ ] Docs updated (DECISIONS, REQUIREMENTS, ARCHITECTURE, NEXT_STEPS as needed)
+- [ ] Docs updated (DECISIONS, REQUIREMENTS, ARCHITECTURE, NEXT_STEPS, OPEN_QUESTIONS, BACKLOG as needed)
 
 ## Open questions
 

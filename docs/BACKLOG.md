@@ -1,0 +1,16 @@
+# Backlog and ideas
+
+Last updated: 20 Dec 2026.
+
+A running list of ideas and later work, with a first take on each. Add new items at the bottom with the next number. When an idea is settled, it moves to [DECISIONS.md](DECISIONS.md) and, if it adds a requirement, to [REQUIREMENTS.md](REQUIREMENTS.md).
+
+| # | Idea | Added | Status | First take |
+| --- | --- | --- | --- | --- |
+| 1 | Use Rust for at least part of it | 2026-12-19 | Decided | The backend is the natural fit (data model, net worth math, imports). Expect a slower start while learning. |
+| 2 | Built-in LLM to parse and check pasted entries and answer trend questions | 2026-12-19 | Decided, phase 4 | Pasted text becomes suggested entries that you confirm before saving. For questions, it looks up real numbers rather than guessing. |
+| 3 | One tool covering goals, retirement levels and holdings | 2026-12-19 | Decided | One app made of parts that share one data store, built in phases |
+| 4 | Discuss the right tech stack | 2026-12-19 | Decided | Local-first, see ARCHITECTURE.md |
+| 5 | Lessons so Dan understands what's being built | 2026-12-19 | Open | Next step 4, see [LEARNING.md](LEARNING.md) |
+| 6 | Capture everything of value in repository docs so work can be handed to agents | 2026-12-19 | Decided | AGENTS.md, CONTEXT.md and specs/ |
+| 7 | Choose which trend charts show on the dashboard | 2026-12-20 | Backlog | The Trends carousel in [spec 002](specs/002-ui-mockups.md) has a "Choose charts" button reserved for this |
+| 8 | Export all data and import it again, to make backups | 2026-12-20 | Planned, phase 1 | Export to CSV/JSON was already a Must; restoring from the export is now one too. Built in spec 008. The backup file's format, and whether restore replaces or merges with existing data, are open questions for that spec. |
