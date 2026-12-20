@@ -370,6 +370,10 @@ pub(crate) fn name_includes_institution(name: &str, institution: &str) -> bool {
         return false;
     }
     let name: Vec<String> = words(name).into_iter().map(|w| w.2).collect();
+    // A name that is only the institution is allowed (drafting keeps it).
+    if name == inst {
+        return false;
+    }
     name.windows(inst.len()).any(|w| w == inst.as_slice())
 }
 
@@ -389,7 +393,10 @@ fn without_institution(name: &str, institution: Option<&str>) -> String {
     if names[..inst.len()].iter().zip(&inst).all(|(a, b)| *a == b) {
         let end = w[inst.len() - 1].1;
         let rest = name[end..].trim_start_matches(is_sep);
-        return rest.to_string();
+        if rest.len() < name[end..].len() {
+            return rest.to_string();
+        }
+        return name.to_string();
     }
     if names[names.len() - inst.len()..]
         .iter()
@@ -398,7 +405,10 @@ fn without_institution(name: &str, institution: Option<&str>) -> String {
     {
         let start = w[w.len() - inst.len()].0;
         let rest = name[..start].trim_end_matches(is_sep);
-        return rest.to_string();
+        if rest.len() < name[..start].len() {
+            return rest.to_string();
+        }
+        return name.to_string();
     }
     name.to_string()
 }
@@ -677,6 +687,11 @@ mod tests {
             "Embankment Savings"
         );
         assert_eq!(without_institution("TFSA", None), "TFSA");
+        assert_eq!(
+            without_institution("Example Bank/TFSA", Some("Example Bank")),
+            "Example Bank/TFSA"
+        );
+        assert!(!name_includes_institution("Example Bank", "Example Bank"));
     }
 
     #[test]

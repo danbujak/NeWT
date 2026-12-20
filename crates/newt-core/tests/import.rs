@@ -998,3 +998,62 @@ fn the_import_warns_about_a_name_that_includes_its_institution() {
     assert_eq!(warned.len(), 1, "{warned:?}");
     assert!(warned[0].contains("Example Bank TFSA"));
 }
+
+#[test]
+fn exact_matches_win_at_the_same_institution_too() {
+    let (_dir, book) = example();
+    let mut map = propose_map(&book);
+    for (name, hint) in [
+        ("Example Chequing", "1111"),
+        ("Example US Brokerage", "5678"),
+    ] {
+        let m = mapped(&mut map, name);
+        m.name = "TFSA".into();
+        m.institution = Some("Example Bank".into());
+        m.number_hint = Some(hint.into());
+    }
+    let (mut db, book) = imported_with(&map);
+    let id_of = |db: &Db, hint: &str| {
+        db.accounts()
+            .unwrap()
+            .into_iter()
+            .find(|a| a.name == "TFSA" && a.number_hint.as_deref() == Some(hint))
+            .unwrap()
+            .id
+    };
+    let (a, b) = (id_of(&db, "1111"), id_of(&db, "5678"));
+    // The first map account's hint changes; without exact-first it would
+    // take the second one's account.
+    mapped_by_hint(&mut map, "1111").number_hint = Some("2222".into());
+    let report = db.write(|w| import_workbook(w, &book, &map)).unwrap();
+    assert_eq!(report.accounts_created, 0);
+    assert_eq!(id_of(&db, "2222"), a);
+    assert_eq!(id_of(&db, "5678"), b);
+}
+
+#[test]
+fn a_new_asset_with_a_shared_name_gets_its_own_group() {
+    let (_dir, book) = example();
+    let mut map = propose_map(&book);
+    let (mut db, _) = imported_with(&map);
+    // A second asset with a loan and the same name, listed first.
+    let mut twin = map
+        .accounts
+        .iter()
+        .find(|a| a.name == "12 Main St.")
+        .unwrap()
+        .clone();
+    twin.institution = Some("Other Bank".into());
+    twin.rows = vec!["Twin row".into()];
+    map.accounts.insert(0, twin);
+    let mut book = book;
+    for s in &mut book.snapshots {
+        if let Some(r) = s.rows.iter().find(|r| r.name == "12 Main St.").cloned() {
+            let mut r = r;
+            r.name = "Twin row".into();
+            s.rows.push(r);
+        }
+    }
+    db.write(|w| import_workbook(w, &book, &map)).unwrap();
+    assert_eq!(db.groups().unwrap().len(), 2);
+}

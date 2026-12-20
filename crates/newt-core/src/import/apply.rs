@@ -357,7 +357,12 @@ pub fn import_workbook(
 
     // Groups for assets with a loan: keep the asset's own group (renamed
     // with the asset when the import named it), else reuse or create one.
-    let mut used_groups: HashSet<AccountGroupId> = HashSet::new();
+    // Groups the assets already own count as used first, so a new asset
+    // with the same name can't take one of them.
+    let mut used_groups: HashSet<AccountGroupId> = loan_of
+        .keys()
+        .filter_map(|&asset| targets[asset].account.group_id)
+        .collect();
     let mut loan_pairs: Vec<(usize, usize)> = loan_of.iter().map(|(&a, &l)| (a, l)).collect();
     loan_pairs.sort_unstable();
     for (asset, loan) in loan_pairs {

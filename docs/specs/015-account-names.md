@@ -109,6 +109,8 @@ These steps are for the owner's private map and database; they are not part of t
 3. Try it on a copy first: copy the database (or make a backup, spec 008) and run `newt import <workbook> -m <map> --check --db <copy>`. `--check` imports into the database it is given and then compares with the History tab; it is not a dry run. It should report no name warnings and no accounts created or removed.
 4. Run the same import on the real database. The accounts are renamed in place; nothing else changes.
 
+Don't replace the map with a freshly drafted one (`newt import-map`): the draft drops institutions from names, and without the old names in `previous_names` each renamed account would be created anew while its app-made entries stay on the old one. Edit the existing map instead.
+
 An account renamed on its Edit account form instead needs the same new name in the map (with the old one in `previous_names`), or a later import would not find it by step 1 and could only find it by a previous name.
 
 ### Decisions made in this spec
