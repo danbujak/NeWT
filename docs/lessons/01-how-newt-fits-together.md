@@ -19,9 +19,9 @@ NeWT is local-first because the data is a full picture of someone's finances. Ke
 
 ## 2. A desktop app whose screen is a web page
 
-Drawing buttons, tables and charts is hard to do well three times over (macOS, Windows, Ubuntu each have their own toolkit). Web pages already solve it: HTML describes what is on the screen, CSS describes how it looks, and JavaScript (here TypeScript, which is JavaScript with type checking) reacts to clicks and updates the page.
+Drawing buttons, tables and charts is hard to do well once per platform (macOS and Windows each have their own toolkit, and Ubuntu may be added later). Web pages already solve it: HTML describes what is on the screen, CSS describes how it looks, and JavaScript (here TypeScript, which is JavaScript with type checking) reacts to clicks and updates the page.
 
-So many modern desktop apps show a web page inside a normal window. The piece that renders a page inside an app is called a **webview**. Every operating system ships one: WKWebView on macOS (the engine behind Safari), WebView2 on Windows (based on Edge) and WebKitGTK on Ubuntu.
+So many modern desktop apps show a web page inside a normal window. The piece that renders a page inside an app is called a **webview**. Every operating system ships one: WKWebView on macOS (the engine behind Safari), WebView2 on Windows (based on Edge), and WebKitGTK on Linux.
 
 **Tauri** is the framework that glues this together. A Tauri app is a Rust program that:
 
