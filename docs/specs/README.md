@@ -28,7 +28,7 @@ A spec describes one piece of work well enough that someone (a person or an AI a
 | 005 | [Net worth calculations and growth metrics](005-calculations.md) | 1 | Done |
 | 006 | [Spreadsheet history import and golden test](006-spreadsheet-import.md) (map file, corrections, CLI import) | 1 | Done |
 | 007 | [App shell and accounts screens](007-accounts-screens.md) (sidebar, accounts list, account screen, account, entry and group forms) | 1 | Done |
-| 008 | Export, daily backup, and restore from a backup file | 1 | Not written |
+| 008 | [Export, daily backup, and restore](008-backup-and-export.md) (backup folder you pick, daily copy of the database, restore replaces after a safety copy, CSV and JSON export; [build plan](008-backup-plan.md)) | 1 | Ready |
 | 009 | [FX rates from the Bank of Canada](009-fx-fetch.md) (fetch, source and date tag, manual override, `newt fx`) | 1 | Done |
 | 010 | [Update all and Record snapshot](010-update-all.md) (save each balance as you go, fetched rate, separate snapshots; [build plan](010-update-all-plan.md)) | 1 | Done (manual check with M3) |
 | 011 | [Dashboard and charts](011-dashboard.md) (net worth and growth, value by type, stacked history chart, trends, CAD / USD switch, account value chart; [build plan](011-dashboard-plan.md)) | 1 | Ready |
