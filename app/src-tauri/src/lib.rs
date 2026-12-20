@@ -10,9 +10,9 @@ use newt_core::Db;
 use newt_core::fx::BankOfCanada;
 use newt_core::screens::{
     self, AccountChart, AccountDetail, AccountInput, AccountsOverview, DashboardScreen, EntryForm,
-    EntryInput, FormChoices, GroupInput, GroupRow, Grouping, RateBox, RateView, RowCheck, RowInput,
-    RowSaved, RowUndo, RowUndone, ScreenError, ScreenResult, SnapshotCheck, SnapshotRecorded,
-    UpdateAllScreen,
+    EntryInput, FormChoices, GroupInput, GroupRow, Grouping, RateBox, RateView, RestorePreview,
+    RowCheck, RowInput, RowSaved, RowUndo, RowUndone, ScreenError, ScreenResult, SettingsScreen,
+    SnapshotCheck, SnapshotRecorded, SuggestedPaths, UpdateAllScreen,
 };
 use specta_typescript::Typescript;
 use tauri::{Manager, State};
@@ -20,14 +20,69 @@ use tauri_specta::{Builder, collect_commands};
 
 /// The open database, or why it couldn't be opened. Commands run one at a
 /// time, because the mutex lets only one use the database at once.
-struct Database(Mutex<Result<Db, String>>);
+struct Database {
+    db: Mutex<Result<Db, String>>,
+    /// Where `newt.db` is, kept so a database that failed to open can still be
+    /// restored over (spec 008).
+    path: Option<PathBuf>,
+}
 
 impl Database {
+    fn new(db: Result<Db, String>, path: Option<PathBuf>) -> Database {
+        Database {
+            db: Mutex::new(db),
+            path,
+        }
+    }
+
+    fn lock(&self) -> ScreenResult<std::sync::MutexGuard<'_, Result<Db, String>>> {
+        self.db.lock().map_err(|_| {
+            ScreenError::general("the database is unavailable after an error: restart NeWT")
+        })
+    }
+
+    /// Restores a backup. With the database open, it is restored in place. If
+    /// the database failed to open, restore is the way out: the file is
+    /// replaced (no connection is held, so nothing is in the way) and then
+    /// opened again.
+    fn restore(&self, backup: &str) -> ScreenResult<String> {
+        let mut guard = self.lock()?;
+        let now = screens::now_local();
+        match guard.as_mut() {
+            Ok(db) => screens::restore_backup(db, backup, now),
+            Err(_) => {
+                let path = self.path.clone().ok_or_else(|| {
+                    ScreenError::general("this computer's app-data folder can't be found")
+                })?;
+                let safety = screens::restore_unopenable_backup(&path, backup, now)?;
+                *guard = match path.parent() {
+                    Some(dir) => open_database(dir),
+                    None => Err("can't find the database folder".to_string()),
+                };
+                match &*guard {
+                    Ok(_) => Ok(safety),
+                    Err(message) => Err(ScreenError::general(message.clone())),
+                }
+            }
+        }
+    }
+
+    /// Writes today's daily backup if it is missing. The core holds the
+    /// database for the whole backup, so no write is half done in the copy.
+    /// Nothing is written when the database failed to open.
+    fn run_daily_backup(&self) {
+        let Ok(mut guard) = self.lock() else { return };
+        if let Ok(db) = guard.as_mut()
+            && let Err(error) =
+                newt_core::backup::run_daily(db, screens::today(), screens::now_local())
+        {
+            eprintln!("Daily backup failed: {error}");
+        }
+    }
+
     /// Runs `f` on the database, or returns the error it couldn't be opened with.
     fn with<T>(&self, f: impl FnOnce(&mut Db) -> ScreenResult<T>) -> ScreenResult<T> {
-        let mut guard = self.0.lock().map_err(|_| {
-            ScreenError::general("the database is unavailable after an error: restart NeWT")
-        })?;
+        let mut guard = self.lock()?;
         match guard.as_mut() {
             Ok(db) => f(db),
             Err(message) => Err(ScreenError::general(message.clone())),
@@ -295,6 +350,54 @@ fn undo_snapshot(db: State<'_, Database>, checkin_id: String) -> Result<(), Scre
     db.with(|db| screens::undo_snapshot(db, &checkin_id))
 }
 
+/// What the Settings screen shows.
+#[tauri::command]
+fn settings_screen(db: State<'_, Database>) -> Result<SettingsScreen, ScreenError> {
+    db.with(|db| screens::settings_screen(db))
+}
+
+/// Chooses the backup folder, or `None` to go back to the default.
+#[tauri::command]
+fn set_backup_folder(db: State<'_, Database>, folder: Option<String>) -> Result<(), ScreenError> {
+    db.with(|db| screens::set_backup_folder(db, folder.as_deref()))
+}
+
+/// Where the save dialogs should start.
+#[tauri::command]
+fn suggested_paths(db: State<'_, Database>) -> Result<SuggestedPaths, ScreenError> {
+    db.with(|db| screens::suggested_paths(db, screens::today()))
+}
+
+/// Writes a backup to `path`.
+#[tauri::command]
+fn back_up_now(db: State<'_, Database>, path: String) -> Result<String, ScreenError> {
+    db.with(|db| screens::back_up_now(db, &path))
+}
+
+/// Checks a picked backup and shows it next to the current data.
+#[tauri::command]
+fn inspect_backup(db: State<'_, Database>, path: String) -> Result<RestorePreview, ScreenError> {
+    db.with(|db| screens::inspect_backup(db, &path))
+}
+
+/// Replaces all data with the backup at `path`; returns the safety copy.
+#[tauri::command]
+fn restore_backup(db: State<'_, Database>, path: String) -> Result<String, ScreenError> {
+    db.restore(&path)
+}
+
+/// Exports every record to a JSON file.
+#[tauri::command]
+fn export_json(db: State<'_, Database>, path: String) -> Result<String, ScreenError> {
+    db.with(|db| screens::export_json(db, &path))
+}
+
+/// Exports every record as CSV files into a new folder inside `parent`.
+#[tauri::command]
+fn export_csv(db: State<'_, Database>, parent: String) -> Result<String, ScreenError> {
+    db.with(|db| screens::export_csv(db, &parent, screens::today()))
+}
+
 /// The list of commands the UI can call. Adding a command means adding it here.
 ///
 /// Serde "phases" are off, so each Rust struct becomes one TypeScript type
@@ -333,6 +436,14 @@ fn specta_builder() -> Builder<tauri::Wry> {
             snapshot_check,
             record_snapshot,
             undo_snapshot,
+            settings_screen,
+            set_backup_folder,
+            suggested_paths,
+            back_up_now,
+            inspect_backup,
+            restore_backup,
+            export_json,
+            export_csv,
         ])
 }
 
@@ -371,6 +482,17 @@ pub fn write_bindings_if_changed(path: &Path) -> Result<bool, String> {
     Ok(true)
 }
 
+/// Checks once at start and then once an hour whether today's daily backup
+/// exists, on a background thread (spec 008).
+fn start_daily_backups(handle: tauri::AppHandle) {
+    std::thread::spawn(move || {
+        loop {
+            handle.state::<Database>().run_daily_backup();
+            std::thread::sleep(std::time::Duration::from_secs(3600));
+        }
+    });
+}
+
 /// Starts the desktop app.
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -383,16 +505,21 @@ pub fn run() {
     }
 
     let result = tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
             // newt.db lives in the OS app-data folder for NeWT's identifier:
             // the same file the CLI uses by default (spec 007).
-            let db = match app.path().app_data_dir() {
-                Ok(dir) => open_database(&dir),
-                Err(error) => Err(format!(
-                    "can't find this computer's app-data folder: {error}"
-                )),
+            let state = match app.path().app_data_dir() {
+                Ok(dir) => Database::new(open_database(&dir), Some(dir.join("newt.db"))),
+                Err(error) => Database::new(
+                    Err(format!(
+                        "can't find this computer's app-data folder: {error}"
+                    )),
+                    None,
+                ),
             };
-            app.manage(Database(Mutex::new(db)));
+            app.manage(state);
+            start_daily_backups(app.handle().clone());
             Ok(())
         })
         .invoke_handler(builder.invoke_handler())
@@ -410,7 +537,7 @@ mod tests {
     #[test]
     fn commands_use_the_opened_database() {
         let dir = std::env::temp_dir().join(format!("newt-app-test-{}", std::process::id()));
-        let db = Database(Mutex::new(open_database(&dir.join("data"))));
+        let db = Database::new(open_database(&dir.join("data")), None);
         let types = db
             .with(|db| screens::form_choices(db))
             .expect("form choices")
@@ -427,10 +554,51 @@ mod tests {
 
     #[test]
     fn commands_report_a_database_that_did_not_open() {
-        let db = Database(Mutex::new(Err("can't open newt.db: too new".to_string())));
+        let db = Database::new(Err("can't open newt.db: too new".to_string()), None);
         let error = db.with(|db| screens::form_choices(db)).unwrap_err();
         assert_eq!(error.message, "can't open newt.db: too new");
         assert_eq!(error.field, None);
+    }
+
+    #[test]
+    fn restore_works_on_the_open_database_and_commands_keep_working() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let state = Database::new(open_database(dir.path()), Some(dir.path().join("newt.db")));
+        let file = dir.path().join("b.sqlite");
+        let file_text = file.to_str().expect("UTF-8 path").to_string();
+        state
+            .with(|db| screens::back_up_now(db, &file_text))
+            .expect("back up");
+        let safety = state.restore(&file_text).expect("restore");
+        assert!(Path::new(&safety).exists());
+        assert!(state.with(|db| screens::form_choices(db)).is_ok());
+        // A file that isn't a backup is refused and the database still works.
+        let text = dir.path().join("notes.txt");
+        std::fs::write(&text, "hello").expect("write");
+        assert!(state.restore(text.to_str().expect("UTF-8 path")).is_err());
+        assert!(state.with(|db| screens::form_choices(db)).is_ok());
+    }
+
+    #[test]
+    fn a_database_that_did_not_open_is_restored_and_then_works() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let path = dir.path().join("newt.db");
+        let good = dir.path().join("good.sqlite");
+        {
+            let db = open_database(dir.path()).expect("open");
+            newt_core::backup::write_backup(&db, &good).expect("back up");
+        }
+        std::fs::write(&path, "this is not a database").expect("break it");
+        let _ = std::fs::remove_file(dir.path().join("newt.db-wal"));
+        let _ = std::fs::remove_file(dir.path().join("newt.db-shm"));
+        let state = Database::new(open_database(dir.path()), Some(path.clone()));
+        assert!(state.with(|db| screens::form_choices(db)).is_err());
+
+        let safety = state
+            .restore(good.to_str().expect("UTF-8 path"))
+            .expect("restore");
+        assert!(safety.ends_with("-unreadable.sqlite"));
+        assert!(state.with(|db| screens::form_choices(db)).is_ok());
     }
 
     #[test]
