@@ -490,6 +490,7 @@ fn growth_metrics_match_the_hand_worked_table() {
     assert_eq!(r.change_since_previous, c(dec!(300)));
     assert_eq!(r.current_monthly, c(dec!(300)));
     assert_eq!(r.yoy_change, c(dec!(-3360)));
+    assert_eq!(r.yoy_percent.unwrap().round_dp(6), dec!(-0.246154));
     let since_start = r.avg_monthly_since_start.unwrap().amount;
     assert_eq!(since_start.round_dp(4), dec!(11.4323));
     // 2023-01-31 carries 10,000 forward: up 290 over 731 days.
@@ -534,4 +535,87 @@ fn deleted_entries_and_accounts_do_not_count() {
     b.db.write(|w| w.delete_entry(feb.id)).unwrap();
     b.db.write(|w| w.delete_account(other.id)).unwrap();
     assert_eq!(b.worth("2026-03-01", CAD), dec!(100));
+}
+
+// ---------------------------------------------------------------------------
+// Found in review.
+
+#[test]
+fn totals_add_up_exactly_with_an_inverse_rate() {
+    let mut b = Book::new();
+    let a = b.account("Example Chequing", "Cash", CAD);
+    let s = b.account("Example Savings", "Cash", CAD);
+    let card = b.account("Example Visa", "Credit card", CAD);
+    b.entry(&a, "2026-01-01", &[(Cash, dec!(1.37), CAD)]);
+    b.entry(&s, "2026-01-01", &[(Cash, dec!(0.13), CAD)]);
+    b.entry(&card, "2026-01-01", &[(Other, dec!(1.50), CAD)]);
+    // Only USD to CAD is stored, so CAD to USD is 1 / 1.35.
+    b.rate("2026-01-01", dec!(1.35));
+    let v = b.ledger().net_worth(d("2026-01-01"), USD).unwrap();
+    assert!(v.net_worth.amount.is_zero(), "{}", v.net_worth);
+    for by in [RollupBy::Category, RollupBy::Account, RollupBy::AccountType] {
+        let total: Decimal = v.rollup(by).iter().map(|(_, m)| m.amount).sum();
+        assert_eq!(total, v.net_worth.amount, "{by:?}");
+    }
+}
+
+#[test]
+fn yoy_percent_against_a_zero_net_worth_is_none_not_a_crash() {
+    let mut b = Book::new();
+    let a = b.account("Example Chequing", "Cash", CAD);
+    let s = b.account("Example Savings", "Cash", CAD);
+    let card = b.account("Example Visa", "Credit card", CAD);
+    b.entry(&a, "2025-01-01", &[(Cash, dec!(1.37), CAD)]);
+    b.entry(&s, "2025-01-01", &[(Cash, dec!(0.13), CAD)]);
+    b.entry(&card, "2025-01-01", &[(Other, dec!(1.50), CAD)]);
+    b.checkin("2025-01-01");
+    b.entry(&a, "2026-01-01", &[(Cash, dec!(1000), CAD)]);
+    b.checkin("2026-01-01");
+    b.rate("2025-01-01", dec!(1.35));
+    let rows = b.ledger().history(USD).unwrap();
+    assert!(rows[1].yoy_change.is_some());
+    assert_eq!(rows[1].yoy_percent, None);
+}
+
+#[test]
+fn book_value_is_converted_at_the_date_rate() {
+    let mut b = Book::new();
+    let car = b.account("Example car", "Vehicle", USD);
+    b.entry_with(
+        &car,
+        "2026-01-01",
+        &[(Other, dec!(20000), USD)],
+        Some(dec!(25000)),
+    );
+    b.rate("2026-01-01", dec!(1.40));
+    let v = b.ledger().net_worth(d("2026-01-01"), CAD).unwrap();
+    assert_eq!(v.book_value().amount, dec!(35000));
+    assert_eq!(v.appreciation().amount, dec!(-7000));
+}
+
+#[test]
+fn a_book_value_with_no_rate_is_reported() {
+    let mut b = Book::new();
+    let car = b.account("Example car", "Vehicle", USD);
+    // The value is held in CAD, but the book value is in the account's USD.
+    b.entry_with(
+        &car,
+        "2026-01-01",
+        &[(Other, dec!(20000), CAD)],
+        Some(dec!(25000)),
+    );
+    match b.ledger().net_worth(d("2026-01-01"), CAD) {
+        Err(Error::MissingFxRates { pairs, .. }) => assert_eq!(pairs, vec![(USD, CAD)]),
+        other => panic!("expected a missing rate, got {other:?}"),
+    }
+}
+
+#[test]
+fn several_check_ins_on_one_date_make_one_history_row() {
+    let mut b = Book::new();
+    let a = b.account("Example Chequing", "Cash", CAD);
+    b.entry(&a, "2026-01-01", &[(Cash, dec!(1), CAD)]);
+    b.checkin("2026-01-01");
+    b.checkin("2026-01-01");
+    assert_eq!(b.ledger().history(CAD).unwrap().len(), 1);
 }

@@ -3,7 +3,8 @@
 //! [`Ledger::load`] reads everything once; the calculations then run in
 //! memory, so a chart with dozens of dates doesn't re-read the database for
 //! each one. Nothing here writes, and nothing is rounded: screens round for
-//! display.
+//! display, apart from each line's value, which is rounded to
+//! [`VALUE_DECIMAL_PLACES`] so that totals add up exactly.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
@@ -18,6 +19,19 @@ use crate::store::Queries;
 
 /// Growth "per month" means per 30 days, as in the spreadsheet's History tab.
 pub const DAYS_PER_MONTH: i64 = 30;
+
+/// Each line's value is rounded to this many decimal places (far below a
+/// cent), so that totals added in any order are exactly equal: an inverse
+/// rate has 28 significant digits, and sums of such products would otherwise
+/// differ in the last digit depending on the order they are added.
+pub const VALUE_DECIMAL_PLACES: u32 = 10;
+
+/// Net worth smaller than this (half a cent) counts as zero when dividing by it.
+const NEGLIGIBLE: Decimal = Decimal::from_parts(5, 0, 0, false, 3);
+
+fn rounded(amount: Decimal) -> Decimal {
+    amount.round_dp(VALUE_DECIMAL_PLACES)
+}
 
 // ---------------------------------------------------------------------------
 // FX rates.
@@ -83,11 +97,13 @@ impl FxTable {
         let direct = self.latest(date, from, to);
         let opposite = self.latest(date, to, from);
         match (direct, opposite) {
+            // Both exist and the pair itself is at least as recent.
             (Some((d, rate)), Some((o, _))) if d >= o => Some(FxQuote {
                 rate,
                 rate_date: Some(d),
                 inverted: false,
             }),
+            // Only the opposite pair exists, or it is more recent.
             (_, Some((o, rate))) => Some(FxQuote {
                 rate: Decimal::ONE / rate,
                 rate_date: Some(o),
@@ -126,8 +142,9 @@ pub struct Line {
     pub ownership: Decimal,
     /// The rate used to convert the part into the valuation currency.
     pub fx: FxQuote,
-    /// Your share in the valuation currency, as an amount (positive for an
-    /// asset worth something, positive for a liability that is owed).
+    /// Your share in the valuation currency, before the liability sign is
+    /// applied (a liability's amount owed is positive here). Rounded to
+    /// [`VALUE_DECIMAL_PLACES`].
     pub value: Money,
     /// What it adds to net worth: `value` for assets, minus `value` for
     /// liabilities.
@@ -376,7 +393,7 @@ impl Ledger {
                     entry_complete = false;
                     continue;
                 };
-                let value = Money::new(part.value.amount * ownership * fx.rate, currency);
+                let value = Money::new(rounded(part.value.amount * ownership * fx.rate), currency);
                 entry_value += value.amount;
                 let net = match account_type.category {
                     Category::Asset => value,
@@ -407,7 +424,7 @@ impl Ledger {
                     Some(fx) if entry_complete => book_lines.push(BookLine {
                         account_id: account.id,
                         entry_id: entry.id,
-                        book_value: Money::new(book * ownership * fx.rate, currency),
+                        book_value: Money::new(rounded(book * ownership * fx.rate), currency),
                         value: Money::new(entry_value, currency),
                     }),
                     Some(_) => {}
@@ -435,40 +452,58 @@ impl Ledger {
 
     /// Net worth and growth metrics at every check-in date, oldest first.
     pub fn history(&self, currency: Currency) -> Result<Vec<HistoryRow>> {
-        let Some(&start) = self.checkin_dates.first() else {
+        self.history_of(&self.checkin_dates, currency)
+    }
+
+    /// The history rows for `dates` (check-in dates, oldest first).
+    fn history_of(&self, dates: &[NaiveDate], currency: Currency) -> Result<Vec<HistoryRow>> {
+        let Some(&start) = dates.first() else {
             return Ok(Vec::new());
         };
-        let start_worth = self.net_worth(start, currency)?.net_worth;
-        let mut rows: Vec<HistoryRow> = Vec::with_capacity(self.checkin_dates.len());
-        for &date in &self.checkin_dates {
-            let worth = self.net_worth(date, currency)?.net_worth;
+        let mut worth_on: HashMap<NaiveDate, Money> = HashMap::new();
+        let mut worth = |date: NaiveDate| -> Result<Money> {
+            if let Some(found) = worth_on.get(&date) {
+                return Ok(*found);
+            }
+            let found = self.net_worth(date, currency)?.net_worth;
+            worth_on.insert(date, found);
+            Ok(found)
+        };
+        let start_worth = worth(start)?;
+        let mut rows: Vec<HistoryRow> = Vec::with_capacity(dates.len());
+        for &date in dates {
+            let now = worth(date)?;
             let previous = rows.last().map(|r| (r.date, r.net_worth));
-            let change_since_previous = previous.map(|(_, w)| worth - w);
-            let current_monthly = previous.and_then(|(d, w)| per_month(worth - w, d, date));
+            let change_since_previous = previous.map(|(_, w)| now - w);
+            let current_monthly = previous.and_then(|(d, w)| per_month(now - w, d, date));
             let avg_monthly_since_start = if date > start {
-                per_month(worth - start_worth, start, date)
+                per_month(now - start_worth, start, date)
             } else {
                 None
             };
             let (yoy_change, yoy_percent) = match years_before(date, 1).filter(|d| *d >= start) {
                 Some(year_ago) => {
-                    let then = self.net_worth(year_ago, currency)?.net_worth;
-                    let change = worth - then;
-                    let percent = (!then.amount.is_zero()).then(|| change.amount / then.amount);
+                    let then = worth(year_ago)?;
+                    let change = now - then;
+                    let percent = if then.amount.abs() < NEGLIGIBLE {
+                        None
+                    } else {
+                        change.amount.checked_div(then.amount)
+                    };
                     (Some(change), percent)
                 }
                 None => (None, None),
             };
             let avg_monthly_2y = match years_before(date, 2).filter(|d| *d >= start) {
                 Some(two_years_ago) => {
-                    let then = self.net_worth(two_years_ago, currency)?.net_worth;
-                    per_month(worth - then, two_years_ago, date)
+                    let then = worth(two_years_ago)?;
+                    per_month(now - then, two_years_ago, date)
                 }
                 None => None,
             };
             rows.push(HistoryRow {
                 date,
-                net_worth: worth,
+                net_worth: now,
                 change_since_previous,
                 yoy_change,
                 yoy_percent,
@@ -486,9 +521,9 @@ impl Ledger {
         if cutoff == 0 {
             return Ok(None);
         }
-        let mut trimmed = self.clone();
-        trimmed.checkin_dates.truncate(cutoff);
-        Ok(trimmed.history(currency)?.pop())
+        Ok(self
+            .history_of(&self.checkin_dates[..cutoff], currency)?
+            .pop())
     }
 
     fn latest_entry(&self, account: AccountId, date: NaiveDate) -> Option<&Entry> {

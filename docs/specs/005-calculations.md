@@ -58,7 +58,7 @@ let latest = ledger.growth(today, Currency::CAD)?;     // the row for the latest
 
 Spec 001 says "the latest rate dated on or before D for that pair, or the inverse of the opposite pair". Choosing the more recent of the two (step 3) means an old rate in one direction never beats a newer one in the other.
 
-An inverse rate is a `Decimal` division, exact to 28 significant digits. The core doesn't round; screens round for display.
+An inverse rate is a `Decimal` division, exact to 28 significant digits.
 
 ### Net worth as of a date
 
@@ -66,8 +66,9 @@ An inverse rate is a `Decimal` division, exact to 28 significant digits. The cor
 
 1. For each live account: if `closed_on` is on or before `date`, skip it. Otherwise take its latest live entry on or before `date`; if there is none, skip it.
 2. For each part of that entry: `value = amount × ownership × rate(date, part currency → currency)`. The rate is for the date asked about, not the entry's date.
-3. Each part becomes a `Line` with its account, entry, kind, category, type, tax treatment and class, institution, group, the stored amount, ownership, the rate used, `value`, and `net` (`value` for assets, `−value` for liabilities).
-4. `net_worth` is the sum of every line's `net`.
+3. `value` is rounded to 10 decimal places, far below a cent. An inverse rate has 28 significant digits, and without this, totals of such values added in a different order (net worth versus a rollup) could differ in the last digit, and a net worth that should be exactly zero could be a tiny remainder.
+4. Each part becomes a `Line` with its account, entry, kind, category, type, tax treatment and class, institution, group, the stored amount, ownership, the rate used, `value`, and `net` (`value` for assets, `−value` for liabilities).
+5. `net_worth` is the sum of every line's `net`.
 
 If any part, or any book value, needs a rate that doesn't exist, the result is `Error::MissingFxRates { date, pairs }`, listing every missing `(from, to)` pair once, sorted. No partial total is returned, because a total missing some accounts looks right and isn't.
 
@@ -91,7 +92,7 @@ Accounts with no entry yet, and dates before any entry, count as zero, so net wo
 
 ### Appreciation
 
-For each counted asset entry with a `book_value`, a `BookLine` holds your share of the book value and of the entry's value (all its parts), both in the valuation currency. The book value is in the account's main currency and is converted at the same date's rate. `Valuation::book_value()` and `Valuation::appreciation()` total them; appreciation is value minus book value.
+For each counted asset entry with a `book_value`, a `BookLine` holds your share of the book value and of the entry's value (all its parts), both in the valuation currency. The book value is in the account's main currency and is converted at the same date's rate. Book values are rounded to 10 decimal places like line values. `Valuation::book_value()` and `Valuation::appreciation()` total them; appreciation is value minus book value.
 
 ### Growth metrics
 
@@ -104,7 +105,7 @@ For each counted asset entry with a `book_value`, a `BookLine` holds your share 
 | `current_monthly` | `change_since_previous` per month | first row |
 | `avg_monthly_since_start` | (net worth now minus at the start) per month over the days since the start | first row |
 | `yoy_change` | net worth now minus net worth as of the same date one year earlier | that date is before the start |
-| `yoy_percent` | `yoy_change` divided by net worth a year earlier (0.25 is 25%) | as above, or net worth a year earlier is zero |
+| `yoy_percent` | `yoy_change` divided by net worth a year earlier (0.25 is 25%) | as above, or net worth a year earlier is less than half a cent either way |
 | `avg_monthly_2y` | (net worth now minus as of the same date two years earlier) per month over those days | that date is before the start |
 
 "The same date a year earlier" is the same calendar day, with 29 February becoming 28 February. Net worth on that date is computed like any other date, carrying each account's latest balance forward, so it doesn't need a check-in on exactly that day. The spreadsheet instead looked for a History row dated exactly a year earlier and left YoY blank when there wasn't one; NeWT always has a value once a year of history exists.
@@ -123,7 +124,7 @@ The tests use one CAD cash account with an entry and a check-in on each date bel
 | 2023-07-01 | 11,810 | 1,810 | 1,810 × 30 / 181 = 300 | 300 | | | |
 | 2024-01-01 | 13,650 | 1,840 | 1,840 × 30 / 184 = 300 | 3,650 × 30 / 365 = 300 | 3,650 | 0.365 | |
 | 2025-01-01 | 9,990 | −3,660 | −3,660 × 30 / 366 = −300 | −10 × 30 / 731 = −0.4104 | −3,660 | −0.268132 | −0.4104 (two years back is the start) |
-| 2025-01-31 | 10,290 | 300 | 300 × 30 / 30 = 300 | 290 × 30 / 761 = 11.4323 | −3,360 (against 13,650 carried forward to 2024-01-31) | | 290 × 30 / 731 = 11.9015 (against 10,000 carried forward to 2023-01-31) |
+| 2025-01-31 | 10,290 | 300 | 300 × 30 / 30 = 300 | 290 × 30 / 761 = 11.4323 | −3,360 (against 13,650 carried forward to 2024-01-31) | −0.246154 | 290 × 30 / 731 = 11.9015 (against 10,000 carried forward to 2023-01-31) |
 
 ### Decisions made here
 
@@ -134,7 +135,7 @@ None of these changes what is stored. They fix how numbers the user sees are wor
 3. **A month is 30 days** in every "per month" figure, matching the spreadsheet, so the numbers can be compared with it.
 4. **YoY and the 2 year average compare with net worth as of the same date earlier**, carried forward, rather than requiring a check-in on exactly that date.
 5. **Several check-ins on one date make one history row.**
-6. **Nothing is rounded in the core.** Screens round for display.
+6. **Line values are rounded to 10 decimal places**, so totals add up exactly whatever order they are added in; nothing else is rounded in the core, and screens round for display.
 
 ## Acceptance criteria
 
