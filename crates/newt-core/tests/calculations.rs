@@ -629,6 +629,22 @@ fn a_book_value_with_no_rate_is_reported() {
 }
 
 #[test]
+fn a_zero_book_value_needs_no_rate() {
+    let mut b = Book::new();
+    let car = b.account("Example car", "Vehicle", USD);
+    // The value is held in CAD and the book value in USD is zero; no USD rate exists.
+    b.entry_with(
+        &car,
+        "2026-01-01",
+        &[(Other, dec!(20000), CAD)],
+        Some(dec!(0)),
+    );
+    let v = b.ledger().net_worth(d("2026-01-01"), CAD).unwrap();
+    assert_eq!(v.book_value().amount, dec!(0));
+    assert_eq!(v.appreciation().amount, dec!(20000));
+}
+
+#[test]
 fn several_check_ins_on_one_date_make_one_history_row() {
     let mut b = Book::new();
     let a = b.account("Example Chequing", "Cash", CAD);
