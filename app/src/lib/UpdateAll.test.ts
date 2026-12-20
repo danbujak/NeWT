@@ -342,6 +342,14 @@ test('Balance unchanged hides while a typed value is changed or being checked, a
 	answer = rowCheck();
 	await fireEvent.input(field, { target: { value: '1000' } });
 	await vi.waitFor(() => expect(unchangedButton(chequing)).toBeInTheDocument());
+
+	// An older unchanged answer must not show the button while a newer check is pending.
+	answer = new Promise<RowCheck>((resolve) => (release = resolve));
+	await fireEvent.input(field, { target: { value: '1,300' } });
+	expect(unchangedButton(chequing)).toBeNull();
+	release(changedRow);
+	await vi.waitFor(() => expect(within(chequing).getByText('+250.00 CAD')).toBeInTheDocument());
+	expect(unchangedButton(chequing)).toBeNull();
 });
 
 test('Balance unchanged sends the date and account, shows Saved and Undo, and Undo removes it', async () => {

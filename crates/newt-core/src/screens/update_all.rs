@@ -1,7 +1,8 @@
 //! Update all: the review list of balances (spec 010).
 //!
 //! Each row is checked as it is typed ([`check_update_row`]) and saved on its
-//! own ([`save_update_row`], or [`save_unchanged_row`] for Balance unchanged); a row saved in this visit can be undone
+//! own ([`save_update_row`], or [`save_unchanged_row`] for Balance
+//! unchanged); a row saved in this visit can be undone
 //! ([`undo_update_row`]). Nothing is kept between calls: the screen holds what
 //! is typed. Everything shown (differences, errors, net worth, progress) is
 //! worked out here, so the UI does no arithmetic.

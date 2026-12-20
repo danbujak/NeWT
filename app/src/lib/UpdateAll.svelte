@@ -37,6 +37,8 @@
 	let busy = $state<Record<string, boolean>>({});
 	/** Rows typed in since they were loaded or saved. */
 	let dirty = $state<Record<string, boolean>>({});
+	/** Rows whose newest check hasn't answered yet. */
+	let pending = $state<Record<string, boolean>>({});
 	let rate = $state<RateBox>({ ...noRate });
 	let rateTag = $state<string | null>(null);
 	let rateError = $state<string | null>(null);
@@ -107,6 +109,7 @@
 		if (!screen || !rows[id]) return;
 		const mine = (sent[id] = (sent[id] ?? 0) + 1);
 		const day = screen.date;
+		pending[id] = true;
 		try {
 			const answer = await commands.checkUpdateRow(
 				day,
@@ -116,7 +119,12 @@
 			);
 			if (mine === sent[id] && !saved[id] && screen?.date === day) checks[id] = answer;
 		} catch (e) {
-			if (mine === sent[id]) rowError[id] = screenError(e);
+			if (mine === sent[id]) {
+				delete checks[id];
+				rowError[id] = screenError(e);
+			}
+		} finally {
+			if (mine === sent[id]) delete pending[id];
 		}
 	}
 
@@ -541,7 +549,7 @@
 									>Undo</button
 								>
 							{:else}
-								{#if account.offer_unchanged && (!dirty[account.id] || (check && !check.changed && check.errors.length === 0))}
+								{#if account.offer_unchanged && (!dirty[account.id] || (check && !pending[account.id] && !check.changed && check.errors.length === 0))}
 									<button
 										class="btn"
 										type="button"

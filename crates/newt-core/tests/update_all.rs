@@ -590,7 +590,7 @@ fn balance_unchanged_refusals_write_nothing() {
     assert!(fresh.message.contains("already updated"));
 
     let old = f.old.clone();
-    assert!(unchanged(&mut f, TODAY, &old).is_err());
+    assert_eq!(unchanged(&mut f, TODAY, &old).unwrap_err().field, None);
     let broker = f.broker.clone();
     let future = save_unchanged_row(
         &mut f.db,
