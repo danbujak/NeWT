@@ -2,10 +2,12 @@
 
 import { mockIPC } from '@tauri-apps/api/mocks';
 import type {
+	AccountChart,
 	AccountDetail,
 	AccountInput,
 	AccountsOverview,
 	Amount,
+	DashboardScreen,
 	EntryForm,
 	FormChoices,
 	GroupRow,
@@ -201,7 +203,12 @@ export const newEntry: EntryForm = {
 };
 
 export const groups: GroupRow[] = [
-	{ id: 'grp-home', name: 'Home', notes: 'House and mortgage', account_count: 2 }
+	{
+		id: 'grp-home',
+		name: 'Home',
+		notes: 'House and mortgage',
+		account_count: 2
+	}
 ];
 
 export type Call = { cmd: string; args: Record<string, unknown> };
@@ -211,8 +218,13 @@ export type Call = { cmd: string; args: Record<string, unknown> };
  * arguments that returns one or throws). Returns the list of calls made.
  */
 export function fakeCore(
-	answers: Record<string, unknown | ((args: Record<string, unknown>) => unknown)>
+	given: Record<string, unknown | ((args: Record<string, unknown>) => unknown)>
 ): Call[] {
+	// The account screen also asks for its chart; most tests don't care.
+	const answers: Record<string, unknown> = {
+		account_chart: noAccountChart,
+		...given
+	};
 	const calls: Call[] = [];
 	mockIPC((cmd, args) => {
 		const a = (args ?? {}) as Record<string, unknown>;
@@ -291,7 +303,14 @@ export const updateAllScreen: UpdateAllScreen = {
 						account_id: 'acc-house',
 						ownership: '50',
 						book_value: '400000',
-						parts: [{ kind: 'other', currency: 'CAD', amount: '600000', added: false }]
+						parts: [
+							{
+								kind: 'other',
+								currency: 'CAD',
+								amount: '600000',
+								added: false
+							}
+						]
 					}
 				}
 			]
@@ -300,7 +319,12 @@ export const updateAllScreen: UpdateAllScreen = {
 };
 
 export function rowCheck(over: Partial<RowCheck> = {}): RowCheck {
-	return { parts: [{ changed: false, difference: null }], errors: [], changed: false, ...over };
+	return {
+		parts: [{ changed: false, difference: null }],
+		errors: [],
+		changed: false,
+		...over
+	};
 }
 
 export function snapshotCheck(over: Partial<SnapshotCheck> = {}): SnapshotCheck {
@@ -315,3 +339,148 @@ export function snapshotCheck(over: Partial<SnapshotCheck> = {}): SnapshotCheck 
 		...over
 	};
 }
+
+// --- Dashboard (spec 011) ---------------------------------------------------
+
+export const noAccountChart: AccountChart = {
+	currency: 'CAD',
+	owed: false,
+	has_book_value: false,
+	points: []
+};
+
+export const propertyChart: AccountChart = {
+	currency: 'CAD',
+	owed: false,
+	has_book_value: true,
+	points: [
+		{
+			date: '2025-01-01',
+			value: amount('500,000.00'),
+			book_value: amount('400,000.00')
+		},
+		{
+			date: '2026-09-30',
+			value: amount('600,000.00'),
+			book_value: amount('400,000.00')
+		}
+	]
+};
+
+function dashboardIn(currency: string): DashboardScreen {
+	const a = (text: string) => amount(text, currency);
+	return {
+		today: '2026-12-20',
+		display_currency: currency,
+		range: 'all',
+		has_accounts: true,
+		has_entries: true,
+		title: 'Your net worth is up 12% over the last year',
+		last_snapshot: '2026-12-01',
+		net_worth: a('301,000.00'),
+		since_last_snapshot: a('+1,234.00'),
+		growth: {
+			date: '2026-12-01',
+			since_previous: a('+5,000.00'),
+			over_year: a('-3,000.00'),
+			per_month_2y: a('+2,500.00'),
+			per_month_all_time: null,
+			unavailable: false
+		},
+		composition: {
+			assets_total: a('451,000.00'),
+			rows: [
+				{
+					type_name: 'Cash',
+					category: 'asset',
+					value: a('1,000.00'),
+					share: '0%',
+					in_ring: true
+				},
+				{
+					type_name: 'Property',
+					category: 'asset',
+					value: a('450,000.00'),
+					share: '100%',
+					in_ring: true
+				},
+				{
+					type_name: 'Mortgage',
+					category: 'liability',
+					value: a('-150,000.00'),
+					share: null,
+					in_ring: false
+				}
+			],
+			net_worth: a('301,000.00')
+		},
+		chart: {
+			types: [
+				{ name: 'Cash', category: 'asset' },
+				{ name: 'Property', category: 'asset' },
+				{ name: 'Mortgage', category: 'liability' }
+			],
+			points: [
+				{
+					date: '2025-12-01',
+					net_worth: a('250,000.00'),
+					by_type: [a('1,000.00'), a('400,000.00'), a('-151,000.00')]
+				},
+				{
+					date: '2026-12-01',
+					net_worth: a('301,000.00'),
+					by_type: [a('1,000.00'), a('450,000.00'), a('-150,000.00')]
+				}
+			],
+			left_out: 0
+		},
+		trends: [
+			{
+				title: 'Cash',
+				kind: 'line',
+				type_name: 'Cash',
+				summary: { latest: a('1,000.00'), change: a('0.00') },
+				points: [
+					{ date: '2025-12-01', value: a('1,000.00'), since: null },
+					{ date: '2026-12-01', value: a('1,000.00'), since: null }
+				]
+			},
+			{
+				title: 'Total debt',
+				kind: 'line',
+				type_name: null,
+				summary: { latest: a('150,000.00'), change: a('-1,000.00') },
+				points: [
+					{ date: '2025-12-01', value: a('151,000.00'), since: null },
+					{ date: '2026-12-01', value: a('150,000.00'), since: null }
+				]
+			},
+			{
+				title: 'Change at each snapshot',
+				kind: 'bars',
+				type_name: null,
+				summary: null,
+				points: [{ date: '2026-12-01', value: a('+51,000.00'), since: '2025-12-01' }]
+			}
+		],
+		missing_rates: [],
+		notes: []
+	};
+}
+
+export const dashboardScreen: DashboardScreen = dashboardIn('CAD');
+export const dashboardScreenUsd: DashboardScreen = dashboardIn('USD');
+
+export const emptyDashboard: DashboardScreen = {
+	...dashboardScreen,
+	has_accounts: false,
+	has_entries: false,
+	title: 'Dashboard',
+	last_snapshot: null,
+	net_worth: amount('0.00'),
+	since_last_snapshot: null,
+	growth: null,
+	composition: null,
+	chart: { types: [], points: [], left_out: 0 },
+	trends: []
+};

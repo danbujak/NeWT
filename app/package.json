@@ -32,7 +32,8 @@
     "vitest": "^5.1.2"
   },
   "dependencies": {
-    "@tauri-apps/api": "^2.13.0"
+    "@tauri-apps/api": "^2.13.0",
+    "echarts": "^6.1.0"
   },
   "imports": {
     "#lib/*": "./src/lib/*"

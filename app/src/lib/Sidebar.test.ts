@@ -6,14 +6,21 @@ import { fakeCore } from './testing.ts';
 
 afterEach(() => clearMocks());
 
-test('shows the screens, with the unbuilt one marked coming soon', async () => {
+test('shows the screens, highlighting the current one', async () => {
 	fakeCore({ app_version: '9.9.9' });
 	render(Sidebar, { path: '/accounts/abc' });
 	expect(screen.getByRole('link', { name: 'Accounts' })).toHaveAttribute('aria-current', 'page');
-	expect(screen.getByText(/^Dashboard/)).toHaveAttribute('aria-disabled', 'true');
+	expect(screen.getByRole('link', { name: 'Dashboard' })).toHaveAttribute('href', '/dashboard');
+	expect(screen.getByRole('link', { name: 'Dashboard' })).not.toHaveAttribute('aria-current');
 	expect(screen.getByRole('link', { name: 'Update all' })).toHaveAttribute('href', '/update-all');
 	expect(screen.getByRole('link', { name: 'Update all' })).not.toHaveAttribute('aria-current');
 	expect(await screen.findByText('NeWT 9.9.9')).toBeInTheDocument();
+});
+
+test('highlights Dashboard on its screen', () => {
+	fakeCore({ app_version: '9.9.9' });
+	render(Sidebar, { path: '/dashboard' });
+	expect(screen.getByRole('link', { name: 'Dashboard' })).toHaveAttribute('aria-current', 'page');
 });
 
 test('highlights Update all on its screen', () => {

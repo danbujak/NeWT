@@ -6,13 +6,18 @@
 	let { path }: { path: string } = $props();
 
 	const version = commands.appVersion();
+	const onDashboard = $derived(path.startsWith('/dashboard'));
 	const onAccounts = $derived(path.startsWith('/accounts') || path.startsWith('/groups'));
 	const onUpdateAll = $derived(path.startsWith('/update-all'));
 </script>
 
 <nav aria-label="Main">
 	<div class="logo">Ne<span>W</span>T</div>
-	<span class="item off" aria-disabled="true">Dashboard <small>Coming soon</small></span>
+	<a
+		class={["item", { on: onDashboard }]}
+		href="/dashboard"
+		aria-current={onDashboard ? 'page' : undefined}>Dashboard</a
+	>
 	<a class={["item", { on: onAccounts }]} href="/accounts" aria-current={onAccounts ? 'page' : undefined}
 		>Accounts</a
 	>
@@ -67,14 +72,6 @@
 		background: var(--accent);
 		color: #04140d;
 		font-weight: 600;
-	}
-	.item.off {
-		color: #6f8a7c;
-		cursor: default;
-	}
-	.item small {
-		display: block;
-		font-size: 12px;
 	}
 	.foot {
 		margin-top: auto;

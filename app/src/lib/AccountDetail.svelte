@@ -1,8 +1,10 @@
 <script lang="ts">
-	import { commands, type AccountDetail } from './bindings.ts';
+	import { commands, type AccountChart, type AccountDetail } from './bindings.ts';
 	import { DISPLAY_CURRENCY, kindLabel, screenError } from './api.ts';
 	import Amount from './Amount.svelte';
 	import EntryForm from './EntryForm.svelte';
+	import Chart from './Chart.svelte';
+	import { accountOption } from './charts.ts';
 
 	// One account's screen (spec 007): its details, its entries newest first,
 	// and the actions on it. Every change goes through a core command, then
@@ -11,6 +13,7 @@
 	let { id }: { id: string } = $props();
 
 	let detail = $state<AccountDetail | null>(null);
+	let chart = $state<AccountChart | null>(null);
 	let error = $state<string | null>(null);
 	/** The entry being edited, 'new' for a new one, or null. */
 	let editing = $state<string | null>(null);
@@ -27,6 +30,7 @@
 	async function load(accountId: string) {
 		try {
 			detail = await commands.accountDetail(accountId, DISPLAY_CURRENCY);
+			chart = await commands.accountChart(accountId);
 			error = null;
 		} catch (e) {
 			error = screenError(e).message;
@@ -66,6 +70,10 @@
 		editing = null;
 		await load(id);
 	}
+
+	const chartTitle = $derived(
+		chart ? `${chart.owed ? 'Amount owed over time' : 'Value over time'}, in ${chart.currency}` : ''
+	);
 
 	const facts = $derived.by(() => {
 		if (!detail) return [];
@@ -149,6 +157,21 @@
 			No stored FX rate for {detail.missing_rates.join(', ')} on or before some entries' dates, so
 			their totals or shares can't be worked out. NeWT never guesses a rate.
 		</p>
+	{/if}
+
+	{#if chart && chart.points.length > 0}
+		<div class="card">
+			<h2>{chartTitle}</h2>
+			<Chart option={(r) => accountOption(chart!, r)} label={chartTitle} height={260} />
+			<div class="legend">
+				<span
+					><i style="background:var({chart.owed ? '--s-debt' : '--s-inv'})"></i>{chart.owed
+						? 'Owed'
+						: 'Value'} (whole account, before ownership)</span
+				>
+				{#if chart.has_book_value}<span><i class="dash"></i>Book value</span>{/if}
+			</div>
+		</div>
 	{/if}
 
 	<div class="card">
@@ -238,3 +261,28 @@
 {:else if !error}
 	<p class="muted">Loading…</p>
 {/if}
+
+<style>
+	.legend {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 14px;
+		font-size: 13px;
+		color: var(--ink2);
+		margin-top: 6px;
+	}
+	.legend i {
+		display: inline-block;
+		width: 12px;
+		height: 12px;
+		border-radius: 3px;
+		margin-right: 6px;
+		vertical-align: -1px;
+	}
+	.legend i.dash {
+		height: 0;
+		border-top: 2px dashed var(--ink2);
+		border-radius: 0;
+		vertical-align: 3px;
+	}
+</style>

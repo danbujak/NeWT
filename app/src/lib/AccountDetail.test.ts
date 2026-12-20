@@ -2,7 +2,7 @@ import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import { clearMocks } from '@tauri-apps/api/mocks';
 import { afterEach, expect, test } from 'vitest';
 import AccountDetail from './AccountDetail.svelte';
-import { choices, detail, fakeCore, newEntry } from './testing.ts';
+import { choices, detail, fakeCore, newEntry, propertyChart } from './testing.ts';
 
 afterEach(() => clearMocks());
 
@@ -69,7 +69,10 @@ test("closing shows the core's message beside the date", async () => {
 	const calls = fakeCore({
 		account_detail: detail,
 		close_account: () => {
-			throw { field: 'closed_on', message: 'the account has entries on or after this date' };
+			throw {
+				field: 'closed_on',
+				message: 'the account has entries on or after this date'
+			};
 		}
 	});
 	render(AccountDetail, { id: 'acc-broker' });
@@ -92,7 +95,10 @@ test('a closed account offers Reopen instead of Close and Add entry', async () =
 	render(AccountDetail, { id: 'acc-broker' });
 	await fireEvent.click(await screen.findByRole('button', { name: 'Reopen' }));
 	expect(screen.queryByRole('button', { name: 'Add entry' })).toBeNull();
-	expect(calls).toContainEqual({ cmd: 'reopen_account', args: { id: 'acc-broker' } });
+	expect(calls).toContainEqual({
+		cmd: 'reopen_account',
+		args: { id: 'acc-broker' }
+	});
 });
 
 test('Add entry opens the entry form for a single entry', async () => {
@@ -122,4 +128,29 @@ test("a failed action keeps the core's message on screen after reloading", async
 	expect(await screen.findByRole('alert')).toHaveTextContent('the account is in use');
 	await new Promise((r) => setTimeout(r, 20));
 	expect(screen.getByRole('alert')).toHaveTextContent('the account is in use');
+});
+
+test('draws the value chart, with book value dashed, for an account that has entries', async () => {
+	fakeCore({ account_detail: detail, account_chart: propertyChart });
+	render(AccountDetail, { id: 'acc-broker' });
+	expect(await screen.findByRole('img', { name: 'Value over time, in CAD' })).toBeInTheDocument();
+	expect(screen.getByText('Value (whole account, before ownership)')).toBeInTheDocument();
+	expect(screen.getByText('Book value')).toBeInTheDocument();
+});
+
+test('calls a liability chart "Amount owed" and draws nothing without entries', async () => {
+	fakeCore({
+		account_detail: detail,
+		account_chart: { ...propertyChart, owed: true }
+	});
+	const view = render(AccountDetail, { id: 'acc-broker' });
+	expect(
+		await screen.findByRole('img', { name: 'Amount owed over time, in CAD' })
+	).toBeInTheDocument();
+	view.unmount();
+
+	fakeCore({ account_detail: detail });
+	render(AccountDetail, { id: 'acc-broker' });
+	await screen.findByRole('heading', { name: 'Example Brokerage' });
+	expect(screen.queryByRole('img')).not.toBeInTheDocument();
 });

@@ -24,6 +24,7 @@ handlers.account_detail = () => ({ id: 'acc-1', name: 'Example Chequing', instit
   category: 'asset', tax_treatment: null, group: null, currency: 'CAD', default_ownership_percent: '100', credit_limit: null,
   number_hint: null, opened_on: null, closed_on: null, notes: null, display_currency: 'CAD', today: '2026-12-20',
   missing_rates: [], entries: state.entries });
+handlers.account_chart = () => ({ currency: 'CAD', owed: false, has_book_value: false, points: [] });
 handlers.form_choices = () => ({ types: [{ id: 't-cash', name: 'Cash', category: 'asset' }], tax_treatments: [], groups: [],
   currencies: ['CAD', 'USD'], part_kinds: ['cash', 'invested', 'other'] });
 handlers.entry_form = () => ({ input: { id: '', account_id: 'acc-1', date: '2026-12-20', ownership: '100', book_value: '',
@@ -39,10 +40,9 @@ handlers.save_entry = ({ input }) => {
 };
 `;
 
-test('the app opens on the accounts list', async ({ page }) => {
+test('the accounts list shows the accounts and the core version', async ({ page }) => {
 	await fakeTauri(page, {}, core);
-	await page.goto('/');
-	await expect(page).toHaveURL(/\/accounts$/);
+	await page.goto('/accounts');
 	await expect(page.getByRole('heading', { name: 'Accounts' })).toBeVisible();
 	await expect(page.getByText('1 open account.')).toBeVisible();
 	await expect(page.getByText('NeWT 9.9.9')).toBeVisible();

@@ -1,0 +1,98 @@
+import { expect, test } from 'vitest';
+import {
+	accountOption,
+	compactTick,
+	compositionOption,
+	netWorthOption,
+	trendOption
+} from './charts.ts';
+import { dashboardScreen, propertyChart } from './testing.ts';
+
+// A fake resolver that returns the variable name, so tests can see which
+// colour was asked for.
+const resolve = (v: string) => (v.startsWith('var(') ? v.slice(4, -1) : v);
+
+type Series = {
+	name?: string;
+	type: string;
+	stack?: string;
+	color?: string;
+	data: unknown[];
+};
+const seriesOf = (o: unknown) => (o as { series: Series[] }).series;
+
+test('the net worth chart stacks one series per type and ends with a net worth line', () => {
+	const series = seriesOf(netWorthOption(dashboardScreen.chart, resolve));
+	expect(series.map((s) => s.name)).toEqual(['Cash', 'Property', 'Mortgage', 'Net worth']);
+	expect(series.slice(0, 3).every((s) => s.stack === 'types')).toBe(true);
+	expect(series[3].stack).toBeUndefined();
+	expect(series.map((s) => s.color)).toEqual(['--s-cash', '--s-oth', '--s-debt', '--ink']);
+	// Values are the core's exact strings.
+	expect(series[2].data[0]).toEqual(['2025-12-01', '-151000.00']);
+	expect(series[3].data[1]).toEqual(['2026-12-01', '301000.00']);
+});
+
+test('the ring has the positive asset types and the total in the middle', () => {
+	const o = compositionOption(dashboardScreen.composition!, resolve) as {
+		series: { type: string; data: { name: string; value: string }[] }[];
+		graphic: { style: { text: string } };
+	};
+	expect(o.series[0].type).toBe('pie');
+	expect(o.series[0].data).toEqual([
+		{ name: 'Cash', value: '1000.00', itemStyle: { color: '--s-cash' } },
+		{ name: 'Property', value: '450000.00', itemStyle: { color: '--s-oth' } }
+	]);
+	expect(o.graphic.style.text).toBe('Assets\n451,000.00');
+});
+
+test('trend lines take their type colour, and total debt the debt colour', () => {
+	const [cash, debt, bars] = dashboardScreen.trends;
+	expect(seriesOf(trendOption(cash, resolve))[0].color).toBe('--s-cash');
+	expect(seriesOf(trendOption(debt, resolve))[0].color).toBe('--s-debt');
+	expect(seriesOf(trendOption(cash, resolve))[0].data[0]).toEqual(['2025-12-01', '1000.00']);
+	const bar = seriesOf(trendOption(bars, resolve))[0];
+	expect(bar.type).toBe('bar');
+});
+
+test('snapshot bars are green for up and red for down', () => {
+	const bars = {
+		...dashboardScreen.trends[2],
+		points: [
+			{
+				date: '2026-03-01',
+				value: { amount: '10', currency: 'CAD', text: '+10.00' },
+				since: null
+			},
+			{
+				date: '2026-06-01',
+				value: { amount: '-5', currency: 'CAD', text: '-5.00' },
+				since: null
+			}
+		]
+	};
+	const data = seriesOf(trendOption(bars, resolve))[0].data as {
+		itemStyle: { color: string };
+	}[];
+	expect(data.map((d) => d.itemStyle.color)).toEqual(['--up', '--down']);
+});
+
+test('the account chart has a value line and, with book value, a dashed one', () => {
+	const series = seriesOf(accountOption(propertyChart, resolve));
+	expect(series.map((s) => s.name)).toEqual(['Value', 'Book value']);
+	expect((series[1] as unknown as { lineStyle: { type: string } }).lineStyle.type).toBe('dashed');
+	expect(series[0].color).toBe('--s-inv');
+	expect(series[0].data[0]).toEqual(['2025-01-01', '500000.00']);
+	const owed = seriesOf(
+		accountOption({ ...propertyChart, owed: true, has_book_value: false }, resolve)
+	);
+	expect(owed.map((s) => s.name)).toEqual(['Owed']);
+	expect(owed[0].color).toBe('--s-debt');
+});
+
+test('compact ticks', () => {
+	expect(compactTick(1_200_000)).toBe('1.2M');
+	expect(compactTick(250_000)).toBe('250k');
+	expect(compactTick(0)).toBe('0');
+	expect(compactTick(-50_000)).toBe('-50k');
+	expect(compactTick(500)).toBe('500');
+});
