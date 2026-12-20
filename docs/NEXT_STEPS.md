@@ -6,7 +6,7 @@ Last updated: 20 Dec 2026.
 
 1. [x] **Tech stack.** Local-first: Rust core + SQLite, Tauri desktop app, SvelteKit UI, sync and LLM later. See [ARCHITECTURE.md](ARCHITECTURE.md).
 2. [x] **Data model.** Design accounts, entries with parts, FX rates, annotations and the change log, with holdings in mind. Specified in [spec 001](specs/001-data-model.md) (Ready). Built by the storage, calculations and import specs.
-3. [ ] **UI mockups.** Sketch the dashboard, the accounts list and the "update all" screen.
+3. [x] **UI mockups.** Clickable mockups of the dashboard, accounts list, account detail, "update all" and the assistant panel are in [docs/mockups/](mockups/), with every design question answered in [spec 002](specs/002-ui-mockups.md) (Done). Spec 007 builds the screens from it.
 4. [ ] **Lessons plan.** Decide the format of the lessons that accompany the build. Goals, options and topics are in [LEARNING.md](LEARNING.md).
 5. [x] **GitHub repository.** Created at [danbujak/NeWT](https://github.com/danbujak/NeWT) (private), with these docs in it.
 6. [ ] **Build phase 1.** Core net worth tracking, including the history import from the spreadsheet.
@@ -33,4 +33,5 @@ A running list of Dan's ideas, with a first take on each. When an idea is settle
 | 4 | Discuss the right tech stack | 2026-12-19 | Decided | Local-first, see ARCHITECTURE.md |
 | 5 | Lessons so Dan understands what's being built | 2026-12-19 | Open | Next step 4, see [LEARNING.md](LEARNING.md) |
 | 6 | Capture everything of value in repository docs so work can be handed to agents | 2026-12-19 | Decided | AGENTS.md, CONTEXT.md and specs/ |
-| 7 | Export all data and import it again, to make backups | 2026-12-20 | Planned, phase 1 | Export to CSV/JSON was already a Must; restoring from the export is now one too. Built in spec 008. The backup file's format, and whether restore replaces or merges with existing data, are open questions for that spec. |
+| 7 | Choose which trend charts show on the dashboard | 2026-12-20 | Backlog | The Trends carousel in [spec 002](specs/002-ui-mockups.md) has a "Choose charts" button reserved for this |
+| 8 | Export all data and import it again, to make backups | 2026-12-20 | Planned, phase 1 | Export to CSV/JSON was already a Must; restoring from the export is now one too. Built in spec 008. The backup file's format, and whether restore replaces or merges with existing data, are open questions for that spec. |

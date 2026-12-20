@@ -1,6 +1,6 @@
 # Requirements
 
-Last updated: 20 Dec 2026 (export and restore). This is a living document. Change it as needs change, and record significant changes in [DECISIONS.md](DECISIONS.md).
+Last updated: 20 Dec 2026 (data model, UI mockups, export and restore). This is a living document. Change it as needs change, and record significant changes in [DECISIONS.md](DECISIONS.md).
 
 Priorities:
 - **Must:** phase 1, a better version of the spreadsheet.
@@ -41,7 +41,8 @@ Phase numbers refer to the plan in the [README](../README.md).
 
 - **Must:** Each account has a main currency, and an entry can hold amounts in several currencies (for example USD and CAD cash in one brokerage account). CAD is the default display currency, with USD available as a toggle.
 - **Must:** The FX rate used on each date is stored, so past totals don't change when today's rate changes.
-- **Should:** Historical FX rates are pulled automatically (for example from the Bank of Canada) and can be overridden by hand.
+- **Must:** FX rates are fetched automatically from the Bank of Canada for each check-in date (the latest business day on or before it) and can be overridden by hand. The rate's source and date are shown wherever it is used. Without a connection, the rate is typed by hand.
+- **Should:** Historical FX rates for past dates are filled in automatically from the same source.
 
 ## Charts and insights
 
