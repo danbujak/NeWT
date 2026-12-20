@@ -7,9 +7,12 @@
 //! - [`model`]: the records NeWT stores (spec 001).
 //! - [`db`]: opening `newt.db`, migrations, and the single write path that
 //!   logs every write in the `changes` table.
+//! - [`calc`]: net worth as of a date, rollups, appreciation and growth
+//!   metrics.
 //! - [`store`]: create, read, update and delete for each record, with the
 //!   validation rules.
 
+pub mod calc;
 pub mod db;
 pub mod error;
 pub mod ids;
@@ -18,6 +21,7 @@ pub mod money;
 mod seed;
 pub mod store;
 
+pub use calc::Ledger;
 pub use db::{Db, Writer};
 pub use error::{Error, Result};
 pub use money::{Currency, Money, Ownership};

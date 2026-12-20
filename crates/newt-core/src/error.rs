@@ -17,6 +17,16 @@ pub enum Error {
     #[error("cannot combine {left} and {right} amounts without converting one of them")]
     CurrencyMismatch { left: Currency, right: Currency },
 
+    /// Amounts couldn't be converted because no FX rate is stored on or
+    /// before `date` for these pairs (in either direction). NeWT never guesses
+    /// a rate.
+    #[error("no FX rate on or before {date} for {}", format_pairs(.pairs))]
+    MissingFxRates {
+        date: chrono::NaiveDate,
+        /// `(from, to)` pairs, sorted, without duplicates.
+        pairs: Vec<(Currency, Currency)>,
+    },
+
     /// The record asked for doesn't exist, or has been deleted.
     #[error("no live {table} with id {id}")]
     NotFound { table: &'static str, id: String },
@@ -36,6 +46,14 @@ pub enum Error {
 
     #[error("could not encode the change log: {0}")]
     Json(#[from] serde_json::Error),
+}
+
+fn format_pairs(pairs: &[(Currency, Currency)]) -> String {
+    pairs
+        .iter()
+        .map(|(from, to)| format!("{from} to {to}"))
+        .collect::<Vec<_>>()
+        .join(", ")
 }
 
 impl Error {
