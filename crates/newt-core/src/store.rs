@@ -907,6 +907,27 @@ pub trait Queries: sealed::Connected {
         .collect()
     }
 
+    /// The rate a date uses for exactly this pair: the latest live rate
+    /// stored on or before `date`, with its own date and source, for the tag
+    /// screens show beside a rate (spec 009). Doesn't look at the opposite pair.
+    fn fx_rate_in_force(
+        &self,
+        date: NaiveDate,
+        from: Currency,
+        to: Currency,
+    ) -> Result<Option<FxRate>> {
+        rows(
+            self.connection(),
+            "SELECT id, date, from_currency, to_currency, rate, source FROM fx_rates
+             WHERE date <= ?1 AND from_currency = ?2 AND to_currency = ?3 AND deleted_at IS NULL
+             ORDER BY date DESC LIMIT 1",
+            [date.to_string(), from.to_string(), to.to_string()],
+        )?
+        .first()
+        .map(read_fx)
+        .transpose()
+    }
+
     /// The live rate stored for exactly this date and pair, if any.
     fn fx_rate_on(&self, date: NaiveDate, from: Currency, to: Currency) -> Result<Option<FxRate>> {
         rows(

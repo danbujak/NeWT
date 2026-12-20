@@ -35,6 +35,11 @@ pub enum Error {
     #[error("import: {0}")]
     Import(String),
 
+    /// An FX rate couldn't be fetched from the Bank of Canada (spec 009). The
+    /// rate has to be typed instead; nothing was saved.
+    #[error(transparent)]
+    Fetch(crate::fx::FetchError),
+
     /// The database file was written by a newer version of NeWT.
     #[error(
         "this database is at schema version {found}, but this version of NeWT only knows up to {known}: update NeWT"

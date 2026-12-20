@@ -29,7 +29,7 @@ A spec describes one piece of work well enough that someone (a person or an AI a
 | 006 | [Spreadsheet history import and golden test](006-spreadsheet-import.md) (map file, corrections, CLI import) | 1 | Done |
 | 007 | App shell and accounts screens | 1 | Not written |
 | 008 | Export, daily backup, and restore from a backup file | 1 | Not written |
-| 009 | FX rates from the Bank of Canada | 1 | Not written |
+| 009 | [FX rates from the Bank of Canada](009-fx-fetch.md) (fetch, source and date tag, manual override, `newt fx`) | 1 | Done |
 | 010 | Update all (check-in screen) | 1 | Not written |
 | 011 | Dashboard and charts | 1 | Not written |
 | 012 | [CLI query commands](012-cli-queries.md) (`newt accounts`, `newt growth`) | 1 | Done |

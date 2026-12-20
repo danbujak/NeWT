@@ -257,3 +257,131 @@ fn the_query_commands_report_a_missing_rate() {
         assert!(err.contains("no FX rate"), "{command}: {err}");
     }
 }
+
+// ---------------------------------------------------------------------------
+// `newt fx` (spec 009). No test uses the internet: `fetch` is pointed at a
+// server on this machine, or at a port where nothing listens.
+
+/// The core's saved Valet sample (made-up rates for 2026-12-17 to 2026-12-31).
+const VALET_SAMPLE: &str = include_str!("../../newt-core/tests/data/valet-fxusdcad.json");
+
+/// Answers one HTTP request with the sample and returns the base URL.
+fn serve_sample_once() -> (String, std::thread::JoinHandle<()>) {
+    use std::io::{BufRead, BufReader, Write};
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
+    let url = format!("http://{}/valet", listener.local_addr().expect("addr"));
+    let handle = std::thread::spawn(move || {
+        let (mut stream, _) = listener.accept().expect("accept");
+        let mut reader = BufReader::new(stream.try_clone().expect("clone"));
+        loop {
+            let mut line = String::new();
+            reader.read_line(&mut line).expect("read");
+            if line == "\r\n" || line.is_empty() {
+                break;
+            }
+        }
+        write!(
+            stream,
+            "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{VALET_SAMPLE}",
+            VALET_SAMPLE.len()
+        )
+        .expect("write");
+    });
+    (url, handle)
+}
+
+fn fx(args: &[&str], db: &std::path::Path) -> (bool, String, String) {
+    let mut all: Vec<&std::ffi::OsStr> = vec!["fx".as_ref()];
+    all.extend(args.iter().map(|a| std::ffi::OsStr::new(*a)));
+    all.push("--db".as_ref());
+    all.push(db.as_os_str());
+    newt(&all)
+}
+
+#[test]
+fn fx_fetch_saves_the_previous_business_days_rate() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let db = dir.path().join("newt.db");
+    let (url, server) = serve_sample_once();
+    let (ok, out, err) = fx(&["fetch", "--date", "2026-12-20", "--valet-url", &url], &db);
+    server.join().expect("server");
+    assert!(ok, "{err}");
+    assert_eq!(
+        out.trim(),
+        "USD to CAD for 2026-12-20: 1.3750 (Bank of Canada, 2026-12-18). Saved."
+    );
+    let (ok, out, _) = fx(&["show", "--date", "2026-12-20"], &db);
+    assert!(ok);
+    assert_eq!(
+        out.trim(),
+        "USD to CAD as of 2026-12-20: 1.3750 (Bank of Canada, 2026-12-18)"
+    );
+}
+
+#[test]
+fn fx_fetch_keeps_a_rate_typed_by_hand() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let db = dir.path().join("newt.db");
+    let (ok, out, err) = fx(&["set", "--date", "2026-12-18", "--rate", "1.38"], &db);
+    assert!(ok, "{err}");
+    assert_eq!(
+        out.trim(),
+        "Saved USD to CAD 1.38 for 2026-12-18 (typed by hand)."
+    );
+    let (url, server) = serve_sample_once();
+    let (ok, out, err) = fx(&["fetch", "--date", "2026-12-20", "--valet-url", &url], &db);
+    server.join().expect("server");
+    assert!(ok, "{err}");
+    assert_eq!(
+        out.trim(),
+        "USD to CAD for 2026-12-20: 1.38 (typed by hand, 2026-12-18). Kept: the Bank of Canada's 1.3750 wasn't saved over it."
+    );
+}
+
+#[test]
+fn fx_fetch_offline_says_to_type_the_rate() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let db = dir.path().join("newt.db");
+    let port = std::net::TcpListener::bind("127.0.0.1:0")
+        .expect("bind")
+        .local_addr()
+        .expect("addr")
+        .port();
+    let url = format!("http://127.0.0.1:{port}/valet");
+    let (ok, _, err) = fx(&["fetch", "--date", "2026-12-20", "--valet-url", &url], &db);
+    assert!(!ok);
+    assert!(
+        err.starts_with("newt: couldn't reach the Bank of Canada"),
+        "{err}"
+    );
+    assert!(
+        err.trim_end()
+            .ends_with("type the rate instead, with `newt fx set --rate <rate>`"),
+        "{err}"
+    );
+    // Then the rate is typed by hand.
+    let (ok, _, err) = fx(&["set", "--date", "2026-12-20", "--rate", "1.375"], &db);
+    assert!(ok, "{err}");
+    let (_, out, _) = fx(&["show", "--date", "2026-12-21"], &db);
+    assert_eq!(
+        out.trim(),
+        "USD to CAD as of 2026-12-21: 1.375 (typed by hand, 2026-12-20)"
+    );
+}
+
+#[test]
+fn fx_show_and_set_handle_missing_and_bad_rates() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let db = dir.path().join("newt.db");
+    let (ok, out, _) = fx(&["show", "--date", "2026-12-20"], &db);
+    assert!(ok);
+    assert!(
+        out.starts_with("No USD to CAD rate on or before 2026-12-20."),
+        "{out}"
+    );
+    let (ok, _, err) = fx(&["set", "--date", "2026-12-20", "--rate", "0"], &db);
+    assert!(!ok);
+    assert!(err.contains("an FX rate must be more than 0"), "{err}");
+    let (ok, _, _) = fx(&["set", "--date", "2026-12-20", "--rate", "1.3x"], &db);
+    assert!(!ok);
+}
