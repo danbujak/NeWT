@@ -42,7 +42,7 @@ Phase numbers refer to the plan in the [README](../README.md).
 
 - **Must:** Each account has a main currency, and an entry can hold amounts in several currencies (for example USD and CAD cash in one brokerage account). CAD is the default display currency, with USD available as a toggle.
 - **Must:** The FX rate used on each date is stored, so past totals don't change when today's rate changes.
-- **Must:** FX rates are fetched automatically from the Bank of Canada for each check-in date (the latest business day on or before it) and can be overridden by hand. The rate's source and date are shown wherever it is used. Without a connection, the rate is typed by hand.
+- **Must:** FX rates are fetched automatically from the Bank of Canada for the date balances are updated or a snapshot is recorded (the latest business day on or before it) and can be overridden by hand. The rate's source and date are shown wherever it is used. Without a connection, the rate is typed by hand.
 - **Should:** Historical FX rates for past dates are filled in automatically from the same source.
 
 ## Charts and insights

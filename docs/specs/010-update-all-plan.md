@@ -30,7 +30,7 @@ Types (all `Serialize`/`Deserialize` as needed, with `#[cfg_attr(feature = "spec
 - `UpdateRow`: the fields of `CheckinAccount` plus `stale: bool` and `start: RowInput`; drop the `row` index.
 - `UpdateSummary { net_worth: Option<Amount>, missing_rates: Vec<String>, last_snapshot: Option<String>, change: Option<Amount>, updated: u32, total: u32, snapshot_on_date: bool }`.
 - `RowCheck { parts: Vec<PartPreview>, errors: Vec<ScreenError>, changed: bool }` (keep `PartPreview`).
-- `RowUndo { entry_id: String, previous: Option<EntryInput> }`, `RowSaved { entry_id: String, row: UpdateRow, summary: UpdateSummary, undo: RowUndo }`, `RowUndone { row: UpdateRow, summary: UpdateSummary }`.
+- `RowUndo { entry_id: String, previous: Option<EntryInput> }`, `RowSaved { row: UpdateRow, summary: UpdateSummary, undo: RowUndo }`, `RowUndone { row: UpdateRow, summary: UpdateSummary }`.
 - Keep `FetchedRate`.
 
 Internals, adapted from `checkin.rs`:
@@ -38,8 +38,8 @@ Internals, adapted from `checkin.rs`:
 - `RowAccount` and `row_accounts(db, ledger, date)`: same, but `latest` is `ledger.latest_entry(account, date)` (on or before the screen date), and "open" means open on `date`. `fresh_row` becomes `start_input() -> RowInput`.
 - `last_snapshot(ledger, date) -> Option<NaiveDate>`: the latest of `ledger.checkin_dates()` strictly before `date`. `is_updated(latest, last_snapshot)`: `latest` exists and (no snapshot, or `latest.date > snapshot`). Share both with `snapshot.rs` (make them `pub(super)`).
 - `read_row(account, &RowInput) -> (Option<ReadRow>, Vec<PartPreview>, Vec<ScreenError>)`: the per-row body of `read_draft`, with field names relative to the row (`parts.1.amount`, not `rows.3.parts.1.amount`).
-- `needs_rate(read, account, display)`: the `rate_needed` test from `Context::preview`, for one row.
-- `read_rate(&RateBox, date) -> (RateBox, Option<Decimal>, Option<ScreenError>)`: the clearing and parsing from `read_draft`, with the error on `rate`.
+- `uses_rate(read, account, display)`: the `rate_needed` test from `Context::preview`, for one row.
+- `read_rate(&RateBox, date) -> (RateBox, Option<Decimal>, Option<ScreenError>)`: the clearing and parsing from `read_draft`, with the error on `rate`, except that any rate whose `for_date` isn't `date` is cleared, typed or not (spec 010, "The rate box").
 - `summary(ledger, accounts, date, display)`: net worth (catch `Error::MissingFxRates` as before), last snapshot, change, `updated`/`total`, `snapshot_on_date`.
 - `update_row(account, ledger, display)`: builds an `UpdateRow` (the old `sections()` body for one account).
 
@@ -47,11 +47,11 @@ Public functions:
 
 - `update_all_screen(db: &Db, date: &str, today: NaiveDate, display_currency: &str) -> ScreenResult<UpdateAllScreen>`; refuse a date after `today` on `date`.
 - `check_update_row(db: &Db, date: &str, row: &RowInput, rate: &RateBox, display_currency: &str) -> ScreenResult<RowCheck>`. `changed` compares the read row with the start values: parts by kind and currency (an added part with amount 0 isn't a change), ownership, book value. An account that isn't open on `date` is a general error.
-- `save_update_row(db: &mut Db, date: &str, row: &RowInput, rate: &RateBox, today: NaiveDate, display_currency: &str) -> ScreenResult<RowSaved>`: check, refuse the first error, decide `save_rate` exactly as `save_checkin` does (typed, or needed and missing from the ledger), then one `db.write`: save the rate, read `w.entry_on(account, date)`, convert it to `EntryInput` for `previous` (write a small `entry_input(&Entry) -> EntryInput` helper in `entries.rs`, which `entry_form` can reuse), build the entry (keep the old entry's `id`, `notes` and `checkin_id`; new entries get `checkin_id: None`), `w.save_entry`. Map `Error::Invalid { field: "parts" | "book_value" | "ownership" }` to that field, as `save_checkin` does. Reload the ledger for the returned row and summary.
+- `save_update_row(db: &mut Db, date: &str, row: &RowInput, rate: &RateBox, today: NaiveDate, display_currency: &str) -> ScreenResult<RowSaved>`: check, refuse the first error, then decide `save_rate`: `Some(rate)` only when `uses_rate` is true for this row and the box (after `read_rate` for `date`) is typed and reads; a typed box that doesn't read is refused on `rate`. Unlike `save_checkin`, never save a rate the row doesn't use, and never require one: a USD row saves with no rate. Then one `db.write`: save the rate, read `w.entry_on(account, date)`, convert it to `EntryInput` for `previous` (write a small `entry_input(&Entry) -> EntryInput` helper in `entries.rs`, which `entry_form` can reuse), build the entry (keep the old entry's `id`, `notes` and `checkin_id`; new entries get `checkin_id: None`), `w.save_entry`. Map `Error::Invalid { field: "parts" | "book_value" | "ownership" }` to that field, as `save_checkin` does. Reload the ledger for the returned row and summary.
 - `undo_update_row(db: &mut Db, date: &str, undo: &RowUndo, today, display_currency) -> ScreenResult<RowUndone>`: no `previous` means `delete_entry`; otherwise call `entries::save_entry(db, previous)`, which updates by ID and keeps `checkin_id`. Return the refreshed row and summary.
 - `rate_view(date: &str, rate: &RateBox) -> ScreenResult<RateView>` (no database needed).
 - `fetch_update_rate(source: &impl RateSource, date: &str) -> ScreenResult<FetchedRate>` (the old `fetch_checkin_rate`, error on `rate`).
-- `apply_update_rate(db: &mut Db, date: &str, fetched: &FetchedRate) -> ScreenResult<RateView>`: ignore (return an unchanged empty view with `needs_fetch` true) if `fetched.asked_for` isn't `date`; otherwise `fx::store_bank_rate` and fill the box from `stored.in_force`.
+- `apply_update_rate(db: &mut Db, date: &str, current: &RateBox, fetched: &FetchedRate) -> ScreenResult<RateView>`: if `fetched.asked_for` isn't `date`, store nothing and return `rate_view(date, current)`. Otherwise `fx::store_bank_rate`; if `current.typed`, return `rate_view(date, current)` (the typed rate is kept); else fill the box from `stored.in_force` (rate, source, date) with `for_date = date`, `typed = false`.
 
 Tests: replace `crates/newt-core/tests/checkin.rs` with `tests/update_all.rs`. Keep its fixture (four accounts, a USD one, a closed one, a property with book value, a check-in on 2026-09-30) and its fake rate source. Cases, one test each:
 
@@ -61,9 +61,9 @@ Tests: replace `crates/newt-core/tests/checkin.rs` with `tests/update_all.rs`. K
 4. `save_update_row` writes an entry with no check-in and logs it (count `changes` rows), returns a non-stale row and the new net worth.
 5. Saving onto a same-day entry keeps its ID, notes and `checkin_id`; `undo` then restores its parts, ownership and book value.
 6. Undo of a new entry deletes it.
-7. A typed rate is saved as `manual` only when the row needs it; a fetched rate deleted since is saved with the row.
+7. A typed rate is saved as `manual` only when the row uses it and the box is for that date; a USD row with an empty box saves, and the summary lists the missing pair.
 8. A closed account's row fails with nothing written.
-9. `rate_view` clearing, tags and the bad-number error; `apply_update_rate` stores under the publication day, keeps a manual rate, and ignores a fetch for another date; a failed fetch is an error on `rate`.
+9. `rate_view` clears a fetched or typed rate for another date, tags typed and stored rates, and reports a bad number; `apply_update_rate` stores under the publication day, keeps a stored manual rate (spec 009), returns a typed box unchanged, and ignores a fetch for another date; a failed fetch is an error on `rate`.
 10. A date after today is refused.
 
 ## Step 3: `screens::snapshot` (core)
@@ -72,25 +72,26 @@ New file `crates/newt-core/src/screens/snapshot.rs`.
 
 - Types: `StaleAccount { id, name, institution: Option<String>, last_on: Option<String> }`, `SnapshotCheck { date, existing: bool, stale: Vec<StaleAccount>, net_worth: Option<Amount>, missing_rates: Vec<String>, last_snapshot: Option<String>, change: Option<Amount> }`, `SnapshotRecorded { checkin_id, date, created: bool, net_worth: Option<Amount> }`.
 - `snapshot_check(db: &Db, date: &str, today, display_currency) -> ScreenResult<SnapshotCheck>`: reuse `row_accounts`, `last_snapshot`, `is_updated` and the net worth part of `summary` from `update_all.rs`.
-- `record_snapshot(db: &mut Db, date: &str, rate: &RateBox, today, display_currency) -> ScreenResult<SnapshotRecorded>`: parse and refuse a future date; value the ledger on `date`; on `MissingFxRates`, if the pairs are exactly USD/CAD (either direction) and `read_rate` gives a rate, save it as `manual` in the same write, otherwise return a general error naming the pairs (use `pair_texts`). In one `db.write`: find a live check-in on `date` (`w.checkins()`), or `w.create_checkin(&Checkin::new(date))`. Return `created` and net worth (valued after the write).
+- `record_snapshot(db: &mut Db, date: &str, rate: &RateBox, today, display_currency) -> ScreenResult<SnapshotRecorded>`: parse and refuse a future date; value the ledger on `date`; on `MissingFxRates`, if the pairs are exactly USD/CAD (either direction) and the box, after `read_rate(rate, date)`, is typed and gives a rate, save it as `manual` in the same write, otherwise return a general error naming the pairs (use `pair_texts`). In one `db.write`: find a live check-in on `date` (`w.checkins()`), or `w.create_checkin(&Checkin::new(date))`. Return `created` and net worth (valued after the write).
 - `undo_snapshot(db: &mut Db, checkin_id: &str) -> ScreenResult<()>`: parse the ID, `w.delete_checkin`.
 
-Tests in `tests/snapshot.rs` (reuse the fixture; move shared helpers to `tests/common/mod.rs` if both files need them):
+Tests in `tests/snapshot.rs` (reuse the fixture; move shared helpers into the existing `tests/support/mod.rs` if both files need them):
 
 1. `snapshot_check` lists stale accounts in screen order with their last dates, and the net worth and change.
 2. `record_snapshot` creates one check-in (one `changes` row), and `newt_core`'s `Ledger::history` then has a row for that date with the expected net worth.
 3. Recording on a date that has a check-in returns it with `created: false` and writes nothing.
-4. A future date and a missing rate are refused; a typed rate in the box fills the gap and is saved as `manual`.
+4. A future date and a missing rate are refused (by `snapshot_check` too); a typed rate for that date fills the gap and is saved as `manual`; a typed rate for another date is ignored.
 5. `undo_snapshot` deletes the check-in.
 
 ## Step 4: account screen (core and UI)
 
 - `crates/newt-core/src/screens/accounts.rs`: remove `EntryRow.in_checkin` and where it is set.
+- `crates/newt-core/tests/screens.rs`: remove the `in_checkin` assertions (around lines 365 and 417), or it won't compile.
 - `app/src/lib/AccountDetail.svelte`: remove the "not in a check-in" line. Update `AccountDetail.test.ts` and `app/src/lib/testing.ts` (`in_checkin` fields).
 
 ## Step 5: Tauri commands and bindings (`app/src-tauri/src/lib.rs`)
 
-- Remove the five check-in commands; add `update_all_screen`, `check_update_row`, `save_update_row`, `undo_update_row`, `rate_view`, `fetch_update_rate`, `snapshot_check`, `record_snapshot`, `undo_snapshot`, with the same pattern as today (`db.with(...)`, `screens::today()`, a `display_currency` argument where the core takes one). `fetch_update_rate` copies `fetch_checkin_rate`: `spawn_blocking` the fetch, then `apply_update_rate` under the lock.
+- Remove the five check-in commands; add `update_all_screen`, `check_update_row`, `save_update_row`, `undo_update_row`, `rate_view`, `fetch_update_rate` (takes `date` and the current `rate` box), `snapshot_check`, `record_snapshot`, `undo_snapshot`, with the same pattern as today (`db.with(...)`, `screens::today()`, a `display_currency` argument where the core takes one). `fetch_update_rate(date, rate)` copies `fetch_checkin_rate`: `spawn_blocking` the fetch, then `apply_update_rate(db, &date, &rate, &fetched)` under the lock.
 - Update the `collect_commands!` list in `specta_builder`.
 - Bindings fix: add `pub fn write_bindings_if_changed(path: &Path) -> Result<bool, String>` that exports to a temporary file (as `bindings_are_current` does), compares it with `path`, and writes `path` only when different, returning whether it wrote. Use it in `run()` under `#[cfg(debug_assertions)]` instead of `export_bindings`. Test: write to a temp path, call it twice; the second call returns `false` and the file's modified time is unchanged.
 - Regenerate: `cargo test -p newt-app -- --ignored write_bindings`.
@@ -98,7 +99,7 @@ Tests in `tests/snapshot.rs` (reuse the fixture; move shared helpers to `tests/c
 ## Step 6: the UI
 
 - `app/src/lib/api.ts`: export whatever the new screens need, as for the current commands.
-- Rewrite `app/src/lib/UpdateAll.svelte` to the spec's screen. State it keeps: the screen (from `update_all_screen`), per row the `RowInput` being typed, its latest `RowCheck`, a `saved` map from account ID to `RowUndo`, and the `RateBox`/`RateView`. Per row: send `check_update_row` on each change and drop stale answers (a per-row request counter, as the current component does for the draft); Save calls `save_update_row`, replaces the row and summary from the answer and stores the undo; Undo calls `undo_update_row`. A date change asks in place ("Change the date? Values not yet saved will be cleared.") only when some row has unsaved changes, then reloads. The rate box: `rate_view` on typing; fetch on load and date change when `needs_fetch`; keep a rate typed during a fetch; row Save off while fetching. No arithmetic, no rules: everything shown comes from the core.
+- Rewrite `app/src/lib/UpdateAll.svelte` to the spec's screen. State it keeps: the screen (from `update_all_screen`), per row the `RowInput` being typed, its latest `RowCheck`, a `saved` map from account ID to `RowUndo`, and the `RateBox`/`RateView`. Per row: send `check_update_row` on each change and drop stale answers (a per-row request counter, as the current component does for the draft); Save calls `save_update_row`, replaces the row and summary from the answer and stores the undo; Undo calls `undo_update_row`. A date change asks in place ("Change the date? Values not yet saved will be cleared.", Change date and Cancel) only when some row has unsaved changes, then reloads. The rate box: on typing set `typed` and `for_date` and call `rate_view`; fetch on load and date change when `needs_fetch`, passing the current box (the core keeps a box that is already typed); if the owner types while the fetch runs, keep the typed box and use only the answer's error, if any (the fetched rate is stored either way); row Save off while fetching. No arithmetic, no rules: everything shown comes from the core.
 - New `app/src/lib/RecordSnapshot.svelte`: props `date` (start), `rate` (a `RateBox`, empty by default) and `onchange` (called after record or undo). The button opens an in-place panel: date field, `snapshot_check` on open and on date change, the stale list, net worth and change, Record snapshot or Record anyway, the "already recorded" message, then the recorded message with Undo. Errors show in the panel.
 - Update `app/src/lib/testing.ts` and `app/tests/fakes.ts`: remove the draft fixtures, add `updateAllScreen`, `rowCheck`, `snapshotCheck` fixtures with made-up data only (Example Bank, round numbers).
 - Component tests (Vitest), replacing `UpdateAll.test.ts`:

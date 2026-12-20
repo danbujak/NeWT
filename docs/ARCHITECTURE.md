@@ -64,7 +64,7 @@ sequenceDiagram
     Shell->>Core: screens::update_all_screen()
     Core->>DB: SELECT accounts, entries, rates, check-ins
     Core-->>UI: rows with latest balances, which are stale, net worth
-    UI->>Shell: invoke("fetch_update_rate", date)
+    UI->>Shell: invoke("fetch_update_rate", date, rate box)
     Shell->>Core: fetch on a background thread, then store the rate
     You->>UI: Type a balance
     UI->>Shell: invoke("check_update_row", row)
@@ -81,6 +81,10 @@ sequenceDiagram
     UI->>Shell: invoke("record_snapshot", date, rate)
     Core->>DB: BEGIN, check-in + changes row, COMMIT
     Core-->>UI: snapshot recorded
+```
+
+**How the code is split.** Arrows point from a piece of code to the code it depends on. Nothing depends on the UI or the shells, so the core can be tested alone.
+
 ```mermaid
 flowchart LR
     WEB["app/src<br/>Svelte UI"] -->|"generated TS types"| TAURI["app/src-tauri<br/>Tauri shell"]

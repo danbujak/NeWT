@@ -87,7 +87,7 @@ The screen has the Group by switch, a "Show closed" checkbox, an **Add account**
 
 `account_detail(id, display_currency, today)` returns the account's fields for display (type, tax treatment, institution, main currency, default ownership, group, account number hint, credit limit, opened, closed, notes) and its entries newest first. Each entry row has:
 
-- the date (the "not in a check-in" mark was removed by [spec 010](010-update-all.md), since entries no longer belong to check-ins);
+- the date (the "not in a check-in" mark was removed by [spec 010](010-update-all.md), since an entry made outside a snapshot is now the normal case);
 - each part with its kind and amount, in its own currency;
 - the total in the account's currency (all parts converted at the entry's date), before ownership, as a positive amount;
 - ownership %;

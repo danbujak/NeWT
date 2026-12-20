@@ -39,8 +39,8 @@ Spec 007 ("phase 1 screens") is split into three specs (007, 010, 011) so that e
      ├─ 005 calculations ──┬─ 006 import ── 012 CLI queries ... M1 done
      │                     │
      ├─ 009 FX fetch ──────┤
-     ├─ 007 accounts UI ───┼─ 010 update all ........ M2 done
-     │                     └─ 011 dashboard
+     ├─ 007 accounts UI ───┴─ 010 update all ........ M2 done
+     │                         └─ 011 dashboard
      └──────────────────────── 008 export and backup  M3 done
 ```
 

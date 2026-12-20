@@ -164,7 +164,7 @@ One row per snapshot: recorded with Record snapshot ([spec 010](010-update-all.m
 | `id` | TEXT PK | |
 | `account_id` | TEXT FK → `accounts` | |
 | `date` | TEXT | The day the balance applies to |
-| `checkin_id` | TEXT NULL FK → `checkins` | Set by the spreadsheet import for the entries of each imported snapshot. Nothing else sets it and no calculation reads it ([spec 010](010-update-all.md)) |
+| `checkin_id` | TEXT NULL FK → `checkins` | Set by the spreadsheet import for the entries of each imported snapshot (and by the first version of Update all). Nothing sets it now and no calculation reads it ([spec 010](010-update-all.md)) |
 | `ownership` | TEXT | Fraction of this entry that is yours, copied from the account by default |
 | `book_value` | TEXT NULL | Purchase or book value, for assets such as property and vehicles. Appreciation = value − book value |
 | `notes` | TEXT NULL | |
