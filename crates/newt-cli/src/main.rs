@@ -64,6 +64,30 @@ enum Command {
         #[command(flatten)]
         db: DbArg,
     },
+    /// List accounts grouped by type, then institution, with their balances.
+    Accounts {
+        /// The date to show balances for (YYYY-MM-DD). Defaults to today.
+        #[arg(long)]
+        as_of: Option<NaiveDate>,
+        /// The currency to show values in.
+        #[arg(long, default_value = "CAD")]
+        currency: String,
+        /// Also list closed accounts and accounts with no entry yet.
+        #[arg(long)]
+        all: bool,
+        #[command(flatten)]
+        db: DbArg,
+    },
+    /// Summarize one date: net worth, totals, appreciation and growth.
+    Growth {
+        /// The date to summarize (YYYY-MM-DD). Defaults to today.
+        #[arg(long)]
+        as_of: Option<NaiveDate>,
+        #[arg(long, default_value = "CAD")]
+        currency: String,
+        #[command(flatten)]
+        db: DbArg,
+    },
     /// Print net worth and growth metrics at every check-in.
     History {
         #[arg(long, default_value = "CAD")]
@@ -131,6 +155,17 @@ fn main() -> ExitCode {
             db,
         }) => networth(as_of, &currency, &db),
         Some(Command::History { currency, db }) => history(&currency, &db),
+        Some(Command::Accounts {
+            as_of,
+            currency,
+            all,
+            db,
+        }) => accounts(as_of, &currency, all, &db),
+        Some(Command::Growth {
+            as_of,
+            currency,
+            db,
+        }) => growth(as_of, &currency, &db),
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,
@@ -295,6 +330,203 @@ fn history(code: &str, db: &DbArg) -> Result<(), String> {
             show(r.avg_monthly_2y),
             show(r.current_monthly),
         );
+    }
+    Ok(())
+}
+
+/// An amount rounded to cents, with thousands separators: `-1,234.50`.
+fn money_text(amount: Decimal) -> String {
+    let text = amount.round_dp(2).abs().to_string();
+    let (whole, cents) = text.split_once('.').unwrap_or((&text, ""));
+    let mut grouped = String::new();
+    for (i, c) in whole.chars().enumerate() {
+        if i > 0 && (whole.len() - i) % 3 == 0 {
+            grouped.push(',');
+        }
+        grouped.push(c);
+    }
+    let sign = if amount.round_dp(2).is_sign_negative() && !amount.round_dp(2).is_zero() {
+        "-"
+    } else {
+        ""
+    };
+    format!("{sign}{grouped}.{cents:0<2}")
+}
+
+fn percent_text(fraction: Decimal) -> String {
+    format!("{}%", (fraction * Decimal::ONE_HUNDRED).round_dp(1))
+}
+
+fn accounts(as_of: Option<NaiveDate>, code: &str, all: bool, db: &DbArg) -> Result<(), String> {
+    let currency = currency(code)?;
+    let date = as_of.unwrap_or_else(|| chrono::Local::now().date_naive());
+    let db = db.open()?;
+    let ledger = Ledger::load(&db).map_err(|e| e.to_string())?;
+    let valuation = ledger
+        .net_worth(date, currency)
+        .map_err(|e| e.to_string())?;
+    let values: std::collections::HashMap<_, _> = valuation
+        .accounts()
+        .into_iter()
+        .map(|v| (v.account_id, v))
+        .collect();
+    let types = db.account_types().map_err(|e| e.to_string())?;
+    let mut list: Vec<_> = db
+        .accounts()
+        .map_err(|e| e.to_string())?
+        .into_iter()
+        .filter(|a| all || values.contains_key(&a.id))
+        .collect();
+    let type_of = |a: &newt_core::model::Account| types.iter().find(|t| t.id == a.type_id);
+    list.sort_by(|a, b| {
+        let key = |x: &newt_core::model::Account| {
+            (
+                type_of(x).map_or(i64::MAX, |t| t.sort_order),
+                type_of(x).map(|t| t.name.clone()),
+                x.institution.clone().unwrap_or_default().to_lowercase(),
+                x.sort_order,
+                x.name.to_lowercase(),
+            )
+        };
+        key(a).cmp(&key(b))
+    });
+    println!("Accounts on {date}, values in {currency}");
+    if list.is_empty() {
+        println!("  (no accounts)");
+    }
+    let mut current_type: Option<String> = None;
+    let mut current_institution: Option<String> = None;
+    let mut type_total = Decimal::ZERO;
+    let print_total = |name: &str, total: Decimal| {
+        println!(
+            "  {:<38} {:>44}",
+            format!("Total {name}"),
+            money_text(total)
+        );
+    };
+    for a in &list {
+        let type_name = type_of(a).map_or("(unknown type)".to_string(), |t| t.name.clone());
+        if current_type.as_deref() != Some(type_name.as_str()) {
+            if let Some(previous) = &current_type {
+                print_total(previous, type_total);
+            }
+            println!("\n{type_name}");
+            current_type = Some(type_name.clone());
+            current_institution = None;
+            type_total = Decimal::ZERO;
+        }
+        let institution = a
+            .institution
+            .clone()
+            .unwrap_or_else(|| "No institution".into());
+        if current_institution.as_deref() != Some(institution.as_str()) {
+            println!("  {institution}");
+            current_institution = Some(institution);
+        }
+        let name = match &a.number_hint {
+            Some(hint) => format!("{} ({hint})", a.name),
+            None => a.name.clone(),
+        };
+        match values.get(&a.id) {
+            Some(v) => {
+                type_total += v.net.amount;
+                let held = v
+                    .parts
+                    .iter()
+                    .map(|m| format!("{} {}", m.currency, money_text(m.amount)))
+                    .collect::<Vec<_>>()
+                    .join(" + ");
+                let share = if v.ownership == Decimal::ONE {
+                    String::new()
+                } else {
+                    format!(" x {}", percent_text(v.ownership))
+                };
+                println!(
+                    "    {name:<34} {:<10} {:>28} {:>15}",
+                    v.entry_date.to_string(),
+                    format!("{held}{share}"),
+                    money_text(v.net.amount)
+                );
+            }
+            None => {
+                let status = match a.closed_on {
+                    Some(closed) if closed <= date => format!("closed {closed}"),
+                    _ => "no entry yet".to_string(),
+                };
+                println!("    {name:<34} {status}");
+            }
+        }
+    }
+    if let Some(previous) = &current_type {
+        print_total(previous, type_total);
+    }
+    println!(
+        "\nNet worth: {currency} {}",
+        money_text(valuation.net_worth.amount)
+    );
+    Ok(())
+}
+
+fn growth(as_of: Option<NaiveDate>, code: &str, db: &DbArg) -> Result<(), String> {
+    let currency = currency(code)?;
+    let date = as_of.unwrap_or_else(|| chrono::Local::now().date_naive());
+    let db = db.open()?;
+    let ledger = Ledger::load(&db).map_err(|e| e.to_string())?;
+    let v = ledger
+        .net_worth(date, currency)
+        .map_err(|e| e.to_string())?;
+    let line = |label: &str, amount: Decimal| {
+        println!("  {label:<28} {:>18}", money_text(amount));
+    };
+    println!("{date}, in {currency}");
+    line("Net worth", v.net_worth.amount);
+    line("Assets", v.assets().amount);
+    line("Liabilities (owed)", v.liabilities().amount);
+    line("Book value", v.book_value().amount);
+    line("Appreciation", v.appreciation().amount);
+
+    let types = db.account_types().map_err(|e| e.to_string())?;
+    println!("\nBy type");
+    for (key, total) in v.rollup(RollupBy::AccountType) {
+        if let RollupKey::AccountType(id) = key {
+            let name = types
+                .iter()
+                .find(|t| t.id == id)
+                .map_or("(unknown type)", |t| t.name.as_str());
+            line(name, total.amount);
+        }
+    }
+    let treatments = db.tax_treatments().map_err(|e| e.to_string())?;
+    println!("\nBy tax treatment");
+    for (key, total) in v.rollup(RollupBy::TaxTreatment) {
+        if let RollupKey::TaxTreatment(id) = key {
+            let name = id
+                .and_then(|id| treatments.iter().find(|t| t.id == id))
+                .map_or("None", |t| t.name.as_str());
+            line(name, total.amount);
+        }
+    }
+
+    println!("\nGrowth");
+    match ledger.growth(date, currency).map_err(|e| e.to_string())? {
+        None => println!("  No check-in on or before {date} yet."),
+        Some(g) => {
+            let show = |label: &str, m: Option<Money>| match m {
+                Some(m) => line(label, m.amount),
+                None => println!("  {label:<28} {:>18}", "-"),
+            };
+            println!("  {:<28} {:>18}", "Latest check-in", g.date.to_string());
+            show("Since the check-in before", g.change_since_previous);
+            show("Year over year", g.yoy_change);
+            println!(
+                "  {:<28} {:>18}",
+                "Year over year %",
+                g.yoy_percent.map_or("-".to_string(), percent_text)
+            );
+            show("Per month since the start", g.avg_monthly_since_start);
+            show("Per month, last 2 years", g.avg_monthly_2y);
+            show("Per month, latest period", g.current_monthly);
+        }
     }
     Ok(())
 }
