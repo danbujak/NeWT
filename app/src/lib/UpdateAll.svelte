@@ -2,6 +2,7 @@
 	import {
 		commands,
 		type RateBox,
+		type RowSaved,
 		type RowCheck,
 		type RowInput,
 		type RowUndo,
@@ -36,6 +37,8 @@
 	let busy = $state<Record<string, boolean>>({});
 	/** Rows typed in since they were loaded or saved. */
 	let dirty = $state<Record<string, boolean>>({});
+	/** Rows whose newest check hasn't answered yet. */
+	let pending = $state<Record<string, boolean>>({});
 	let rate = $state<RateBox>({ ...noRate });
 	let rateTag = $state<string | null>(null);
 	let rateError = $state<string | null>(null);
@@ -106,6 +109,7 @@
 		if (!screen || !rows[id]) return;
 		const mine = (sent[id] = (sent[id] ?? 0) + 1);
 		const day = screen.date;
+		pending[id] = true;
 		try {
 			const answer = await commands.checkUpdateRow(
 				day,
@@ -115,7 +119,12 @@
 			);
 			if (mine === sent[id] && !saved[id] && screen?.date === day) checks[id] = answer;
 		} catch (e) {
-			if (mine === sent[id]) rowError[id] = screenError(e);
+			if (mine === sent[id]) {
+				delete checks[id];
+				rowError[id] = screenError(e);
+			}
+		} finally {
+			if (mine === sent[id]) delete pending[id];
 		}
 	}
 
@@ -138,15 +147,28 @@
 
 	async function save(id: string) {
 		if (!screen) return;
-		const mine = loads;
-		busy[id] = true;
-		try {
-			const answer = await commands.saveUpdateRow(
-				screen.date,
+		await store(id, () =>
+			commands.saveUpdateRow(
+				screen!.date,
 				$state.snapshot(rows[id]),
 				$state.snapshot(rate),
 				DISPLAY_CURRENCY
-			);
+			)
+		);
+	}
+
+	/** Balance unchanged: the core saves a copy of the latest entry on this date. */
+	async function keepUnchanged(id: string) {
+		if (!screen) return;
+		await store(id, () => commands.saveUnchangedRow(screen!.date, id, DISPLAY_CURRENCY));
+	}
+
+	/** Runs a save and shows its answer on the row. */
+	async function store(id: string, run: () => Promise<RowSaved>) {
+		const mine = loads;
+		busy[id] = true;
+		try {
+			const answer = await run();
 			if (mine !== loads || !screen) return;
 			replaceRow(answer.row);
 			screen.summary = answer.summary;
@@ -193,11 +215,15 @@
 		if (!screen) return;
 		try {
 			const answer = await commands.updateAllScreen(screen.date, DISPLAY_CURRENCY);
-			const stale = new Map<string, boolean>();
+			const fresh = new Map<string, UpdateRow>();
 			for (const section of answer.sections)
-				for (const a of section.accounts) stale.set(a.id, a.stale);
+				for (const a of section.accounts) fresh.set(a.id, a);
 			for (const section of screen.sections)
-				for (const a of section.accounts) a.stale = stale.get(a.id) ?? a.stale;
+				for (const a of section.accounts) {
+					const f = fresh.get(a.id);
+					a.stale = f?.stale ?? a.stale;
+					a.offer_unchanged = f?.offer_unchanged ?? a.offer_unchanged;
+				}
 			screen.summary = answer.summary;
 		} catch (e) {
 			loadError = screenError(e).message;
@@ -523,6 +549,14 @@
 									>Undo</button
 								>
 							{:else}
+								{#if account.offer_unchanged && (!dirty[account.id] || (check && !pending[account.id] && !check.changed && check.errors.length === 0))}
+									<button
+										class="btn"
+										type="button"
+										onclick={() => keepUnchanged(account.id)}
+										disabled={busy[account.id]}>Balance unchanged</button
+									>
+								{/if}
 								<button
 									class="btn pri"
 									type="button"

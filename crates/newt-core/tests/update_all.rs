@@ -471,6 +471,142 @@ fn a_usd_row_saves_without_any_rate_and_the_summary_lists_the_missing_pair() {
 }
 
 // ---------------------------------------------------------------------------
+// Balance unchanged.
+
+fn unchanged(f: &mut Fixture, date: &str, account: &Account) -> Result<RowSaved, ScreenError> {
+    save_unchanged_row(&mut f.db, date, &account.id.to_string(), today_date(), CAD)
+}
+
+#[test]
+fn balance_unchanged_is_offered_only_to_stale_accounts_with_an_entry() {
+    let mut f = fixture();
+    assert!(row(&f, TODAY, "Chequing").offer_unchanged);
+    assert!(row(&f, TODAY, "12 Main St.").offer_unchanged);
+    // No entry yet: nothing to carry forward.
+    assert!(!row(&f, TODAY, "Visa").offer_unchanged);
+
+    let mut input = row(&f, TODAY, "Chequing").start;
+    input.parts[0].amount = "1,250".into();
+    save(&mut f, TODAY, &input, &no_rate()).unwrap();
+    assert!(!row(&f, TODAY, "Chequing").offer_unchanged);
+
+    // On or before the snapshot's date nothing is stale, so nothing is offered.
+    assert!(!row(&f, "2026-09-30", "Brokerage").offer_unchanged);
+}
+
+#[test]
+fn balance_unchanged_copies_the_latest_entry_with_new_part_ids_and_no_rate() {
+    let mut f = fixture();
+    let latest = f.db.entry_on(f.house.id, d("2026-09-30")).unwrap().unwrap();
+    let before = f.db.changes().unwrap().len();
+    let updated_before = screen(&f, TODAY).summary.updated;
+    let house = f.house.clone();
+    let saved = unchanged(&mut f, TODAY, &house).unwrap();
+
+    let entry =
+        f.db.entry_on(house.id, d(TODAY))
+            .unwrap()
+            .expect("an entry");
+    assert_eq!(entry.checkin_id, None);
+    assert_eq!(entry.notes, None);
+    assert_eq!(entry.ownership, latest.ownership);
+    assert_eq!(entry.book_value, latest.book_value);
+    assert!(entry.book_value.is_some());
+    assert_eq!(entry.parts.len(), latest.parts.len());
+    for (new, old) in entry.parts.iter().zip(&latest.parts) {
+        assert_eq!((new.kind, new.value), (old.kind, old.value));
+        assert_ne!(new.id, old.id);
+    }
+
+    let new_changes: Vec<_> = f.db.changes().unwrap().split_off(before);
+    assert!(
+        new_changes
+            .iter()
+            .all(|c| c.table_name == "entries" || c.table_name == "entry_parts")
+    );
+    assert!(!new_changes.is_empty());
+
+    assert!(!saved.row.stale && !saved.row.offer_unchanged);
+    assert_eq!(saved.summary.updated, updated_before + 1);
+    assert_eq!(saved.undo.entry_id, entry.id.to_string());
+    assert!(saved.undo.previous.is_none());
+}
+
+#[test]
+fn balance_unchanged_keeps_usd_parts_with_no_rate_in_the_database() {
+    let mut db = Db::open_in_memory().unwrap();
+    let cash = type_id(&db, "Cash");
+    let account = Account::new("Example USD", cash, Currency::USD);
+    db.write(|w| {
+        w.create_account(&account)?;
+        w.save_entry(&Entry::new(
+            &account,
+            d("2026-09-01"),
+            vec![EntryPart::new(PartKind::Cash, usd(dec!(100)))],
+        ))?;
+        w.create_checkin(&Checkin::new(d("2026-09-30")))?;
+        Ok(())
+    })
+    .unwrap();
+    let mut f = Fixture {
+        db,
+        chequing: account.clone(),
+        broker: account.clone(),
+        house: account.clone(),
+        old: account.clone(),
+    };
+    unchanged(&mut f, TODAY, &account).unwrap();
+    let entry = f.db.entry_on(account.id, d(TODAY)).unwrap().unwrap();
+    assert_eq!(entry.parts[0].value, usd(dec!(100)));
+    assert!(f.db.fx_rates().unwrap().is_empty());
+}
+
+#[test]
+fn undoing_balance_unchanged_deletes_the_entry_and_offers_it_again() {
+    let mut f = fixture();
+    let chequing = f.chequing.clone();
+    let saved = unchanged(&mut f, TODAY, &chequing).unwrap();
+    let undone = undo_update_row(&mut f.db, TODAY, &saved.undo, today_date(), CAD).unwrap();
+    assert!(f.db.entry_on(chequing.id, d(TODAY)).unwrap().is_none());
+    assert!(undone.row.stale && undone.row.offer_unchanged);
+}
+
+#[test]
+fn balance_unchanged_refusals_write_nothing() {
+    let mut f = fixture();
+    let before = f.db.changes().unwrap().len();
+    let visa_id = row(&f, TODAY, "Visa").id;
+
+    let no_entry = save_unchanged_row(&mut f.db, TODAY, &visa_id, today_date(), CAD).unwrap_err();
+    assert!(no_entry.message.contains("no balance yet"));
+
+    // Already updated since the snapshot.
+    let chequing = f.chequing.clone();
+    let mut input = row(&f, TODAY, "Chequing").start;
+    input.parts[0].amount = "1,250".into();
+    save(&mut f, TODAY, &input, &no_rate()).unwrap();
+    let after_save = f.db.changes().unwrap().len();
+    let fresh = unchanged(&mut f, TODAY, &chequing).unwrap_err();
+    assert!(fresh.message.contains("already updated"));
+
+    let old = f.old.clone();
+    assert_eq!(unchanged(&mut f, TODAY, &old).unwrap_err().field, None);
+    let broker = f.broker.clone();
+    let future = save_unchanged_row(
+        &mut f.db,
+        "2027-01-01",
+        &broker.id.to_string(),
+        today_date(),
+        CAD,
+    )
+    .unwrap_err();
+    assert_eq!(future.field.as_deref(), Some("date"));
+
+    assert!(before < after_save);
+    assert_eq!(f.db.changes().unwrap().len(), after_save);
+}
+
+// ---------------------------------------------------------------------------
 // The rate box.
 
 struct FakeBank(Result<(), FetchError>);

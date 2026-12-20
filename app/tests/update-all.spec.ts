@@ -17,7 +17,7 @@ const accounts = [
 const stale = (s, id) => !(id in s.entries);
 const row = (a, s) => ({ id: a.id, name: a.name, institution: 'Example Bank', tax_treatment: null, type_name: a.type,
   category: 'asset', currency: a.currency, last_balance: amount('1,000.00', a.currency), last_on: '2026-09-30',
-  stale: stale(s, a.id), show_ownership: false, show_book_value: false,
+  stale: stale(s, a.id), offer_unchanged: stale(s, a.id), show_ownership: false, show_book_value: false,
   start: { account_id: a.id, ownership: '100', book_value: '',
     parts: [{ kind: a.type === 'Investment' ? 'invested' : 'cash', currency: a.currency, amount: s.entries[a.id] || a.amount, added: false }] } });
 const summary = (s) => ({ net_worth: amount('2,000.00', 'CAD'), missing_rates: [], last_snapshot: '2026-09-30',
@@ -49,6 +49,14 @@ handlers.save_update_row = ({ row }) => {
   return { row: row_(a, s), summary: summary(s), undo: { entry_id: 'ent-' + a.id, previous: null } };
 };
 const row_ = row;
+handlers.save_unchanged_row = ({ accountId }) => {
+  const s = load();
+  const a = accounts.find((x) => x.id === accountId);
+  s.entries[a.id] = a.amount;
+  s.log = [...(s.log || []), 'unchanged ' + a.id];
+  store(s);
+  return { row: row(a, s), summary: summary(s), undo: { entry_id: 'ent-' + a.id, previous: null } };
+};
 handlers.undo_update_row = ({ undo }) => {
   const s = load();
   const id = undo.entry_id.replace('ent-', '');
@@ -104,9 +112,14 @@ test('save two rows, undo one, then record a snapshot with a stale account liste
 	await expect(broker.getByLabel('Invested USD')).toBeEnabled();
 	await expect(page.getByTestId('progress')).toHaveText('1 of 3 accounts updated since 2026-09-30');
 
+	// The brokerage's balance didn't change: mark it so.
+	await broker.getByRole('button', { name: 'Balance unchanged' }).click();
+	await expect(broker).toContainText('Saved');
+	await expect(page.getByTestId('progress')).toHaveText('2 of 3 accounts updated since 2026-09-30');
+
 	// Leave and come back: the saved row is still saved and not stale.
 	await page.reload();
-	await expect(page.getByTestId('progress')).toHaveText('1 of 3 accounts updated since 2026-09-30');
+	await expect(page.getByTestId('progress')).toHaveText('2 of 3 accounts updated since 2026-09-30');
 	await expect(page.getByRole('group', { name: 'Example Chequing' })).not.toContainText(
 		'Not updated since'
 	);
@@ -114,13 +127,13 @@ test('save two rows, undo one, then record a snapshot with a stale account liste
 	await page.getByRole('button', { name: 'Record snapshot' }).click();
 	const panel = page.getByRole('group', { name: 'Record snapshot' });
 	await expect(panel).toContainText('Not updated since the last snapshot (2026-09-30)');
-	await expect(panel).toContainText('Example Brokerage');
+	await expect(panel).not.toContainText('Example Brokerage');
 	await expect(panel).toContainText('Example Car');
 	await panel.getByRole('button', { name: 'Record anyway' }).click();
 	await expect(panel).toContainText('Snapshot recorded for 2026-12-20: 2,100.00 CAD');
 
 	const sent = await page.evaluate(() => JSON.parse(localStorage.getItem('core')!));
-	expect(sent.log).toEqual(['save acc-1', 'save acc-2', 'undo acc-2']);
-	expect(Object.keys(sent.entries)).toEqual(['acc-1']);
+	expect(sent.log).toEqual(['save acc-1', 'save acc-2', 'undo acc-2', 'unchanged acc-2']);
+	expect(Object.keys(sent.entries)).toEqual(['acc-1', 'acc-2']);
 	expect(sent.snapshots).toEqual(['2026-12-20']);
 });

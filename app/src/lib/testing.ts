@@ -258,6 +258,7 @@ export const updateAllScreen: UpdateAllScreen = {
 					last_balance: amount('1,000.00'),
 					last_on: '2026-09-30',
 					stale: true,
+					offer_unchanged: true,
 					show_ownership: false,
 					show_book_value: false,
 					start: {
@@ -283,6 +284,7 @@ export const updateAllScreen: UpdateAllScreen = {
 					last_balance: amount('600,000.00'),
 					last_on: '2026-09-30',
 					stale: true,
+					offer_unchanged: false,
 					show_ownership: true,
 					show_book_value: true,
 					start: {
