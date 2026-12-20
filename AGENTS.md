@@ -26,7 +26,7 @@ Read as needed: [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md), [docs/NEXT_STEPS.m
 
 NeWT uses spec-driven development. Each piece of work goes through these steps:
 
-1. **Spec.** A feature or phase gets a spec in `docs/specs/` (copy [TEMPLATE.md](docs/specs/TEMPLATE.md)). Its open questions are answered by the owner before it is marked Ready. Small fixes don't need one.
+1. **Spec.** A feature or phase gets a spec in `docs/specs/` (copy [TEMPLATE.md](docs/specs/TEMPLATE.md)). Its open questions are answered by the owner before it is marked Ready. **Every change in behaviour, even a small tweak, either gets a new spec or updates the existing spec it touches**, in the same PR as the code. Together the specs describe the whole app well enough to rebuild it from them alone. `docs/REQUIREMENTS.md` stays the high-level summary. Only a fix that brings the code back in line with what a spec already says needs no spec change.
 2. **Plan, then approval.** Before writing code, the agent proposes how it will implement the spec: files to add or change, types and tables, tests, and anything the spec leaves unclear. The owner approves the plan before coding starts.
 3. **One spec, one branch, one PR.** Keep each PR small enough to review in one sitting. If a spec is too big for that, split it into smaller specs. Open the PR against `main`, link the spec, and describe what changed and how it was tested. Squash merge.
 4. **Tests and CI are the guardrail.** The work is done when its acceptance criteria are met and tests prove it. Add tests with the code. CI runs formatting, lint and tests on every PR and must be green. Never skip or disable a test to get green.
