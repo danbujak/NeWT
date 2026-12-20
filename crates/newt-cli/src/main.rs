@@ -118,30 +118,22 @@ enum FxCommand {
         #[arg(long, hide = true)]
         valet_url: Option<String>,
     },
-    /// Save a rate you type, overriding a fetched one, or when offline.
+    /// Save a USD to CAD rate you type, overriding a fetched one, or when offline.
     Set {
-        /// 1 unit of --from in --to, for example 1.3750.
+        /// 1 USD in CAD, for example 1.3750.
         #[arg(long)]
         rate: Decimal,
         /// The date the rate is for (YYYY-MM-DD). Defaults to today.
         #[arg(long)]
         date: Option<NaiveDate>,
-        #[arg(long, default_value = "USD")]
-        from: String,
-        #[arg(long, default_value = "CAD")]
-        to: String,
         #[command(flatten)]
         db: DbArg,
     },
-    /// Show the rate a date uses, with its source and date.
+    /// Show the USD to CAD rate a date uses, with its source and date.
     Show {
         /// The date (YYYY-MM-DD). Defaults to today.
         #[arg(long)]
         date: Option<NaiveDate>,
-        #[arg(long, default_value = "USD")]
-        from: String,
-        #[arg(long, default_value = "CAD")]
-        to: String,
         #[command(flatten)]
         db: DbArg,
     },
@@ -364,17 +356,20 @@ fn fx(action: FxCommand) -> Result<(), String> {
                 stored.source.label(),
                 stored.date
             );
+            let in_force = &fetched.in_force;
+            if in_force.id != stored.id {
+                println!(
+                    "{date} uses a later rate: {} ({}, {}).",
+                    in_force.rate,
+                    in_force.source.label(),
+                    in_force.date
+                );
+            }
             Ok(())
         }
-        FxCommand::Set {
-            rate,
-            date,
-            from,
-            to,
-            db,
-        } => {
+        FxCommand::Set { rate, date, db } => {
             let date = date.unwrap_or_else(today);
-            let (from, to) = (currency(&from)?, currency(&to)?);
+            let (from, to) = (Currency::USD, Currency::CAD);
             let mut db = db.open()?;
             let r = FxRate::new(date, from, to, rate, FxSource::Manual);
             db.write(|w| w.save_fx_rate(&r))
@@ -385,9 +380,9 @@ fn fx(action: FxCommand) -> Result<(), String> {
             );
             Ok(())
         }
-        FxCommand::Show { date, from, to, db } => {
+        FxCommand::Show { date, db } => {
             let date = date.unwrap_or_else(today);
-            let (from, to) = (currency(&from)?, currency(&to)?);
+            let (from, to) = (Currency::USD, Currency::CAD);
             let db = db.open()?;
             match db
                 .fx_rate_in_force(date, from, to)

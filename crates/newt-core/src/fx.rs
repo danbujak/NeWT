@@ -96,7 +96,13 @@ impl BankOfCanada {
     /// The same API at another address (a server on the test machine, for
     /// example). `base_url` is everything before `/observations`.
     pub fn with_base_url(base_url: &str) -> Self {
+        // The operating system's TLS and trusted certificates.
+        let tls = ureq::tls::TlsConfig::builder()
+            .provider(ureq::tls::TlsProvider::NativeTls)
+            .root_certs(ureq::tls::RootCerts::PlatformVerifier)
+            .build();
         let agent = ureq::Agent::config_builder()
+            .tls_config(tls)
             .timeout_global(Some(TIMEOUT))
             .http_status_as_error(false)
             .user_agent(concat!("NeWT/", env!("CARGO_PKG_VERSION")))
@@ -233,8 +239,12 @@ pub struct Fetched {
     /// date and source. With [`FetchOutcome::KeptExisting`] this is the rate
     /// that was kept, not the Bank's.
     pub stored: FxRate,
-    /// The Bank of Canada's rate, whether or not it was saved.
+    /// The Bank of Canada's rate, whatever the outcome.
     pub bank_rate: Decimal,
+    /// The rate `asked_for` actually uses after the fetch (see
+    /// [`Queries::fx_rate_in_force`]). Usually `stored`, but a rate typed by
+    /// hand or imported between the publication day and `asked_for` wins.
+    pub in_force: FxRate,
     pub outcome: FetchOutcome,
 }
 
@@ -267,10 +277,14 @@ pub fn fetch_usd_cad(db: &mut Db, source: &impl RateSource, date: NaiveDate) -> 
                 (new, FetchOutcome::Updated)
             }
         };
+        let in_force = w
+            .fx_rate_in_force(date, Currency::USD, Currency::CAD)?
+            .unwrap_or_else(|| stored.clone());
         Ok(Fetched {
             asked_for: date,
             stored,
             bank_rate,
+            in_force,
             outcome,
         })
     })

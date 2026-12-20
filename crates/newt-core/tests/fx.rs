@@ -394,6 +394,42 @@ fn the_http_client_reports_no_server_as_unreachable() {
 }
 
 #[test]
+fn the_rate_in_force_is_reported_when_a_later_one_wins() {
+    let mut db = Db::open_in_memory().unwrap();
+    let manual = FxRate::new(
+        date("2026-12-20"),
+        Currency::USD,
+        Currency::CAD,
+        dec!(1.40),
+        FxSource::Manual,
+    );
+    db.write(|w| w.save_fx_rate(&manual)).unwrap();
+    let fetched = fetch_usd_cad(&mut db, &Sample::new(), date("2026-12-20")).unwrap();
+    assert_eq!(fetched.outcome, FetchOutcome::Saved);
+    assert_eq!(fetched.stored.date, date("2026-12-18"));
+    assert_eq!(fetched.in_force, manual);
+    // Without a later rate, the stored rate is the one in force.
+    let fetched = fetch_usd_cad(&mut db, &Sample::new(), date("2026-12-19")).unwrap();
+    assert_eq!(fetched.in_force, fetched.stored);
+}
+
+#[test]
+fn observations_after_the_date_are_ignored() {
+    // A server shouldn't send them, but if one does, they aren't used.
+    let mut db = Db::open_in_memory().unwrap();
+    let unfiltered = Sample::answering(Ok(SAMPLE.to_string()));
+    struct Unfiltered(Sample);
+    impl RateSource for Unfiltered {
+        fn observations(&self, _: &str, _: NaiveDate, _: NaiveDate) -> Result<String, FetchError> {
+            self.0.body.clone()
+        }
+    }
+    let fetched = fetch_usd_cad(&mut db, &Unfiltered(unfiltered), date("2026-12-20")).unwrap();
+    assert_eq!(fetched.stored.date, date("2026-12-18"));
+    assert_eq!(fetched.stored.rate, dec!(1.3750));
+}
+
+#[test]
 fn rates_are_never_floats() {
     // Decimals keep every digit the Bank publishes.
     let body = r#"{"observations":[{"d":"2026-12-18","FXUSDCAD":{"v":"1.37501234"}}]}"#;

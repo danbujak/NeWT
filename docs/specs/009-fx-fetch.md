@@ -50,7 +50,7 @@ The real source sends one HTTPS request:
 GET https://www.bankofcanada.ca/valet/observations/FXUSDCAD/json?start_date=2026-12-06&end_date=2026-12-20
 ```
 
-with a 15 second time limit, using the `ureq` crate (a small blocking HTTP client with built-in TLS, so nothing extra is installed on macOS or Windows). Tests use a fake source that returns a saved sample, so no test needs the network. The base URL can be changed (`BankOfCanada::with_base_url`) so tests can also point the real client at a server on the test machine.
+with a 15 second time limit, using the `ureq` crate (a small blocking HTTP client). TLS (the encryption for HTTPS) comes from the operating system, Security.framework on macOS and SChannel on Windows, with the system's trusted certificates, so no TLS library is compiled into NeWT and nothing extra is installed. Tests use a fake source that returns a saved sample, so no test needs the network. The base URL can be changed (`BankOfCanada::with_base_url`) so tests can also point the real client at a server on the test machine.
 
 Asking for a window of 14 days that ends on the date covers weekends and the longest run of holidays, so the latest observation in it is the rate for that date. The core picks the observation with the latest date on or before the date asked for.
 
@@ -93,7 +93,7 @@ Every fetch error means the same thing to the user: type the rate. Nothing is sa
    - one from the Bank of Canada with a different rate (the Bank revised it): updates it, keeping its ID (`Updated`);
    - one typed by hand (`manual`) or imported (`import`): keeps it and writes nothing (`KeptExisting`).
 
-`Fetched` holds the date asked for, the stored rate in effect for the observation's date (`FxRate`, with its source and date) and the outcome. When the outcome is `KeptExisting`, the fetched rate is also returned so a screen can show both.
+`Fetched` holds the date asked for, the rate stored for the observation's date after the fetch (`stored`, an `FxRate` with its source and date: the kept rate when the outcome is `KeptExisting`), the Bank's rate whatever the outcome (`bank_rate`), the outcome, and the rate the date asked for actually uses (`in_force`, from `fx_rate_in_force`). `in_force` is usually `stored`, but a rate typed by hand or imported for a day after the publication day and on or before the date asked for wins, and screens must show that one.
 
 The rate is stored under the **day it was published**, not the date asked for. A check-in on Sunday 2026-12-20 gets Friday 2026-12-18's rate, stored as 2026-12-18. The tag then reads "Bank of Canada, 2026-12-18", which is true, and spec 005 finds it for the Sunday as the latest rate on or before it.
 
@@ -109,18 +109,22 @@ A rate typed by hand is saved with `Writer::save_fx_rate` and source `manual`, u
 
 ```
 newt fx fetch [--date <YYYY-MM-DD>] [--db <file>]
-newt fx set --rate <rate> [--date <YYYY-MM-DD>] [--from USD] [--to CAD] [--db <file>]
-newt fx show [--date <YYYY-MM-DD>] [--from USD] [--to CAD] [--db <file>]
+newt fx set --rate <rate> [--date <YYYY-MM-DD>] [--db <file>]
+newt fx show [--date <YYYY-MM-DD>] [--db <file>]
 ```
 
-`--date` defaults to today. Examples (made-up numbers):
+`--date` defaults to today. All three work on USD to CAD only, the pair NeWT fetches and tags; a CAD to USD rate typed elsewhere would be used by calculations (spec 005 takes the inverse of the opposite pair) without showing in the tag. Examples (made-up numbers):
 
 ```
 $ newt fx fetch --date 2026-12-20
 USD to CAD for 2026-12-20: 1.3750 (Bank of Canada, 2026-12-18). Saved.
 
 $ newt fx fetch --date 2026-12-20      # with a rate typed by hand on 2026-12-18
-USD to CAD for 2026-12-20: 1.3800 (typed by hand, 2026-12-18). Kept: the Bank of Canada's 1.3750 wasn't saved over it.
+USD to CAD for 2026-12-20: 1.38 (typed by hand, 2026-12-18). Kept: the Bank of Canada's 1.3750 wasn't saved over it.
+
+$ newt fx fetch --date 2026-12-20      # with a rate typed by hand on 2026-12-20
+USD to CAD for 2026-12-20: 1.3750 (Bank of Canada, 2026-12-18). Saved.
+2026-12-20 uses a later rate: 1.40 (typed by hand, 2026-12-20).
 
 $ newt fx fetch                        # offline
 newt: couldn't reach the Bank of Canada (…): type the rate instead, with `newt fx set --rate <rate>`
@@ -153,6 +157,8 @@ A hidden `--valet-url` option on `fetch` points it at another server, for tests 
 - [ ] An unreachable server, an error status and unreadable JSON each fail with their error, and nothing is saved.
 - [ ] Fetching the same rate twice writes one `fx_rates` row and one `changes` row; a revised Bank rate updates the row and keeps its ID.
 - [ ] A manual or imported rate on the observation's day is kept by a fetch (`KeptExisting`).
+- [ ] When a later manual or imported rate wins for the date asked for, the fetch reports it as `in_force`, and `newt fx fetch` says so.
+- [ ] An observation dated after the date asked for is never used.
 - [ ] A manual rate is stored with source `manual`, and `fx_rate_in_force` returns it with its date and source; net worth for that date uses it.
 - [ ] The real HTTP client fetches from a local test server and reports a refused connection as `Unreachable`.
 - [ ] `newt fx fetch`, `set` and `show` work as shown above (tested against a local server and with no server).

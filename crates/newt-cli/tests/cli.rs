@@ -304,8 +304,9 @@ fn fx_fetch_saves_the_previous_business_days_rate() {
     let db = dir.path().join("newt.db");
     let (url, server) = serve_sample_once();
     let (ok, out, err) = fx(&["fetch", "--date", "2026-12-20", "--valet-url", &url], &db);
-    server.join().expect("server");
+    // Checked before waiting for the server, which waits forever if newt never connected.
     assert!(ok, "{err}");
+    server.join().expect("server");
     assert_eq!(
         out.trim(),
         "USD to CAD for 2026-12-20: 1.3750 (Bank of Canada, 2026-12-18). Saved."
@@ -330,8 +331,9 @@ fn fx_fetch_keeps_a_rate_typed_by_hand() {
     );
     let (url, server) = serve_sample_once();
     let (ok, out, err) = fx(&["fetch", "--date", "2026-12-20", "--valet-url", &url], &db);
-    server.join().expect("server");
+    // Checked before waiting for the server, which waits forever if newt never connected.
     assert!(ok, "{err}");
+    server.join().expect("server");
     assert_eq!(
         out.trim(),
         "USD to CAD for 2026-12-20: 1.38 (typed by hand, 2026-12-18). Kept: the Bank of Canada's 1.3750 wasn't saved over it."
@@ -383,5 +385,34 @@ fn fx_show_and_set_handle_missing_and_bad_rates() {
     assert!(!ok);
     assert!(err.contains("an FX rate must be more than 0"), "{err}");
     let (ok, _, _) = fx(&["set", "--date", "2026-12-20", "--rate", "1.3x"], &db);
+    assert!(!ok);
+}
+
+#[test]
+fn fx_fetch_says_when_a_later_rate_is_in_force() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let db = dir.path().join("newt.db");
+    let (ok, _, err) = fx(&["set", "--date", "2026-12-20", "--rate", "1.40"], &db);
+    assert!(ok, "{err}");
+    let (url, server) = serve_sample_once();
+    let (ok, out, err) = fx(&["fetch", "--date", "2026-12-20", "--valet-url", &url], &db);
+    assert!(ok, "{err}");
+    server.join().expect("server");
+    assert_eq!(
+        out.trim(),
+        "USD to CAD for 2026-12-20: 1.3750 (Bank of Canada, 2026-12-18). Saved.\n2026-12-20 uses a later rate: 1.40 (typed by hand, 2026-12-20)."
+    );
+}
+
+#[test]
+fn fx_set_and_show_only_take_usd_to_cad() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let db = dir.path().join("newt.db");
+    let (ok, _, _) = fx(
+        &["set", "--rate", "0.7", "--from", "CAD", "--to", "USD"],
+        &db,
+    );
+    assert!(!ok);
+    let (ok, _, _) = fx(&["show", "--from", "CAD"], &db);
     assert!(!ok);
 }
