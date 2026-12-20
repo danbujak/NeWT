@@ -163,9 +163,9 @@ These fill gaps spec 001 left. None changes what the user sees or what data is s
 3. **Book value only on asset accounts**, matching "credit limit only on liabilities": book value only means something for property, vehicles and other assets.
 4. **The number hint is 1 to 4 digits**, enforcing spec 001's "last 4 digits only".
 5. **An update that changes nothing writes nothing**, so the change log only holds real changes.
-8. **An entry can't move to another account**, and **an ID is never reused**, even after its row is soft deleted, so every change-log row points at one record's history.
 6. **The starting lists are written through the logged write path** when a database is created, so a future sync sees them like any other row. Two devices that each create a new database get separate copies of the lists; the sync spec deals with that.
 7. **`changes.at` format** as described under "Hybrid logical clock".
+8. **An entry can't move to another account**, and **an ID is never reused**, even after its row is soft deleted, so every change-log row points at one record's history.
 
 ## Acceptance criteria
 
