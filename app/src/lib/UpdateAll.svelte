@@ -213,8 +213,10 @@
 	/** After a snapshot is recorded or undone: new totals and staleness, typed values kept. */
 	async function refreshSummary(ids: string[] = []) {
 		if (!screen) return;
+		const mine = loads;
 		try {
 			const answer = await commands.updateAllScreen(screen.date, DISPLAY_CURRENCY);
+			if (mine !== loads || !screen) return;
 			const fresh = new Map<string, UpdateRow>();
 			for (const section of answer.sections)
 				for (const a of section.accounts) fresh.set(a.id, a);
@@ -223,9 +225,13 @@
 					const a = section.accounts[i];
 					const f = fresh.get(a.id);
 					if (f && ids.includes(a.id)) {
-						// Marked unchanged (or its undo): take the core's row whole and
-						// drop anything typed, since marking never touches typed rows.
+						// Marked unchanged (or its undo): take the core's row whole. A row
+						// typed into meanwhile keeps its typing and is checked again.
 						section.accounts[i] = f;
+						if (unsavedIds.includes(a.id)) {
+							runCheck(a.id);
+							continue;
+						}
 						rows[a.id] = clone(f.start);
 						delete dirty[a.id];
 						delete checks[a.id];

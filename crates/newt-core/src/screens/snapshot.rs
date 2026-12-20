@@ -183,7 +183,29 @@ pub fn undo_mark_unchanged(
     for raw in entry_ids {
         let id = super::accounts::entry_id(raw)?;
         match db.entry(id) {
-            Ok(_) => live.push(id),
+            Ok(entry) => {
+                // Leave an entry alone once it no longer matches the balance
+                // it copied: a balance saved over it since is the owner's.
+                let earlier = db
+                    .entries_for_account(entry.account_id)?
+                    .into_iter()
+                    .filter(|e| e.date < entry.date)
+                    .max_by_key(|e| e.date);
+                let same = |a: &crate::model::Entry, b: &crate::model::Entry| {
+                    a.ownership == b.ownership
+                        && a.book_value == b.book_value
+                        && a.notes == b.notes
+                        && a.parts.len() == b.parts.len()
+                        && a.parts
+                            .iter()
+                            .zip(&b.parts)
+                            .all(|(p, q)| p.kind == q.kind && p.value == q.value)
+                };
+                if earlier.is_some_and(|e| !same(&entry, &e)) {
+                    continue;
+                }
+                live.push(id);
+            }
             Err(Error::NotFound { .. }) => {}
             Err(other) => return Err(other.into()),
         }

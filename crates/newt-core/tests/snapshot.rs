@@ -319,3 +319,16 @@ fn undo_deletes_the_marked_entries_and_skips_ones_already_gone() {
     let new: Vec<_> = f.db.changes().unwrap().split_off(before);
     assert_eq!(new.iter().filter(|c| c.table_name == "entries").count(), 2);
 }
+
+#[test]
+fn undo_leaves_a_marked_entry_alone_once_a_balance_was_saved_over_it() {
+    let mut f = fixture();
+    let marked = mark(&mut f, TODAY, &[]).unwrap();
+    // The chequing row is saved with a new balance: the same-day entry keeps its ID.
+    update_chequing(&mut f, TODAY, "1250");
+    let check =
+        undo_mark_unchanged(&mut f.db, TODAY, &marked.entry_ids, &[], today_date(), CAD).unwrap();
+    // Chequing keeps its typed balance and isn't stale; the other two are undone.
+    assert_eq!(names(&check), ["Brokerage", "12 Main St.", "Visa"]);
+    assert_eq!(check.net_worth.as_ref().unwrap().text, "302,550.00");
+}

@@ -92,19 +92,24 @@
 	}
 
 	// The count follows the rows typed into while the panel is open.
+	let skipKey = '';
 	$effect(() => {
-		void $state.snapshot(skip);
+		const key = [...skip].sort().join(',');
+		if (key === skipKey) return;
+		skipKey = key;
 		if (untrack(() => open)) untrack(refresh);
 	});
 
 	async function markRest() {
 		busy = true;
 		const asked = day;
+		++sent;
 		try {
 			const answer = await commands.markUnchanged(asked, $state.snapshot(skip), DISPLAY_CURRENCY);
-			if (asked !== day) return;
-			check = answer.check;
-			marked = answer;
+			if (asked === day) {
+				check = answer.check;
+				marked = answer;
+			}
 			error = null;
 			onmarked?.(asked, answer.account_ids);
 			onchange?.();
@@ -119,6 +124,7 @@
 		if (!marked) return;
 		busy = true;
 		const asked = day;
+		++sent;
 		try {
 			const ids = marked.account_ids;
 			check = await commands.undoMarkUnchanged(

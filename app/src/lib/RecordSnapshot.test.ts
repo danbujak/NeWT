@@ -180,3 +180,16 @@ test('after Record snapshot the marking Undo is gone', async () => {
 	await vi.waitFor(() => expect(panel).toHaveTextContent('Snapshot recorded'));
 	expect(panel).not.toHaveTextContent('Marked 1 account');
 });
+
+test('a changed skip re-sends the check, and the same ids in another order do not', async () => {
+	const calls = fakeCore({ snapshot_check: snapshotCheck({ stale, unchanged_count: 1 }) });
+	const { rerender } = render(RecordSnapshot, { date: '2026-12-20', skip: [] });
+	await open();
+	await vi.waitFor(() => expect(calls.filter((c) => c.cmd === 'snapshot_check')).toHaveLength(1));
+	await rerender({ date: '2026-12-20', skip: ['acc-1', 'acc-2'] });
+	await vi.waitFor(() => expect(calls.filter((c) => c.cmd === 'snapshot_check')).toHaveLength(2));
+	await rerender({ date: '2026-12-20', skip: ['acc-2', 'acc-1'] });
+	await new Promise((r) => setTimeout(r, 20));
+	expect(calls.filter((c) => c.cmd === 'snapshot_check')).toHaveLength(2);
+	expect(calls.at(-1)!.args).toMatchObject({ skip: ['acc-1', 'acc-2'] });
+});
