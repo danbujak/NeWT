@@ -1,0 +1,330 @@
+{
+  "format": "newt-export",
+  "format_version": 1,
+  "schema_version": 2,
+  "exported_at": "2026-12-20T14:30:00Z",
+  "account_types": [
+    {
+      "id": "id1",
+      "name": "Cash",
+      "category": "asset",
+      "default_part_kind": "cash",
+      "sort_order": 1
+    },
+    {
+      "id": "id2",
+      "name": "Investment",
+      "category": "asset",
+      "default_part_kind": "invested",
+      "sort_order": 2
+    },
+    {
+      "id": "id3",
+      "name": "Property",
+      "category": "asset",
+      "default_part_kind": "other",
+      "sort_order": 3
+    },
+    {
+      "id": "id4",
+      "name": "Vehicle",
+      "category": "asset",
+      "default_part_kind": "other",
+      "sort_order": 4
+    },
+    {
+      "id": "id5",
+      "name": "Other asset",
+      "category": "asset",
+      "default_part_kind": "other",
+      "sort_order": 5
+    },
+    {
+      "id": "id6",
+      "name": "Mortgage",
+      "category": "liability",
+      "default_part_kind": "other",
+      "sort_order": 6
+    },
+    {
+      "id": "id7",
+      "name": "Loan",
+      "category": "liability",
+      "default_part_kind": "other",
+      "sort_order": 7
+    },
+    {
+      "id": "id8",
+      "name": "Line of credit",
+      "category": "liability",
+      "default_part_kind": "other",
+      "sort_order": 8
+    },
+    {
+      "id": "id9",
+      "name": "Credit card",
+      "category": "liability",
+      "default_part_kind": "other",
+      "sort_order": 9
+    }
+  ],
+  "tax_treatments": [
+    {
+      "id": "id10",
+      "name": "TFSA",
+      "tax_class": "tax_free",
+      "sort_order": 1
+    },
+    {
+      "id": "id11",
+      "name": "RRSP",
+      "tax_class": "tax_deferred",
+      "sort_order": 2
+    },
+    {
+      "id": "id12",
+      "name": "Unregistered",
+      "tax_class": "taxable",
+      "sort_order": 3
+    },
+    {
+      "id": "id13",
+      "name": "401k",
+      "tax_class": "tax_deferred",
+      "sort_order": 4
+    },
+    {
+      "id": "id14",
+      "name": "IRA",
+      "tax_class": "tax_deferred",
+      "sort_order": 5
+    }
+  ],
+  "account_groups": [
+    {
+      "id": "id15",
+      "name": "12 Main St. and mortgage",
+      "notes": "Property and the loan against it"
+    }
+  ],
+  "accounts": [
+    {
+      "id": "id16",
+      "name": "Chequing",
+      "institution": "Example Bank",
+      "type_id": "id1",
+      "tax_treatment_id": null,
+      "group_id": null,
+      "currency": "CAD",
+      "default_ownership": "1",
+      "credit_limit": null,
+      "number_hint": null,
+      "opened_on": null,
+      "closed_on": null,
+      "notes": null,
+      "sort_order": 0
+    },
+    {
+      "id": "id17",
+      "name": "Brokerage",
+      "institution": "Example Broker",
+      "type_id": "id2",
+      "tax_treatment_id": "id10",
+      "group_id": null,
+      "currency": "USD",
+      "default_ownership": "1",
+      "credit_limit": null,
+      "number_hint": null,
+      "opened_on": null,
+      "closed_on": null,
+      "notes": null,
+      "sort_order": 0
+    },
+    {
+      "id": "id18",
+      "name": "12 Main St.",
+      "institution": null,
+      "type_id": "id3",
+      "tax_treatment_id": null,
+      "group_id": "id15",
+      "currency": "CAD",
+      "default_ownership": "1",
+      "credit_limit": null,
+      "number_hint": null,
+      "opened_on": null,
+      "closed_on": null,
+      "notes": null,
+      "sort_order": 0
+    },
+    {
+      "id": "id19",
+      "name": "Visa",
+      "institution": null,
+      "type_id": "id9",
+      "tax_treatment_id": null,
+      "group_id": null,
+      "currency": "CAD",
+      "default_ownership": "1",
+      "credit_limit": null,
+      "number_hint": null,
+      "opened_on": null,
+      "closed_on": null,
+      "notes": null,
+      "sort_order": 0
+    },
+    {
+      "id": "id20",
+      "name": "Old savings",
+      "institution": null,
+      "type_id": "id1",
+      "tax_treatment_id": null,
+      "group_id": null,
+      "currency": "CAD",
+      "default_ownership": "1",
+      "credit_limit": null,
+      "number_hint": null,
+      "opened_on": null,
+      "closed_on": "2026-01-01",
+      "notes": null,
+      "sort_order": 0
+    },
+    {
+      "id": "id21",
+      "name": "Mortgage",
+      "institution": null,
+      "type_id": "id6",
+      "tax_treatment_id": null,
+      "group_id": null,
+      "currency": "CAD",
+      "default_ownership": "1",
+      "credit_limit": null,
+      "number_hint": null,
+      "opened_on": null,
+      "closed_on": null,
+      "notes": null,
+      "sort_order": 0
+    }
+  ],
+  "checkins": [
+    {
+      "id": "id22",
+      "date": "2026-09-30",
+      "notes": null
+    }
+  ],
+  "entries": [
+    {
+      "id": "id23",
+      "account_id": "id16",
+      "date": "2026-09-30",
+      "checkin_id": "id22",
+      "ownership": "1",
+      "book_value": null,
+      "notes": null
+    },
+    {
+      "id": "id24",
+      "account_id": "id17",
+      "date": "2026-09-30",
+      "checkin_id": "id22",
+      "ownership": "1",
+      "book_value": null,
+      "notes": null
+    },
+    {
+      "id": "id25",
+      "account_id": "id18",
+      "date": "2026-09-30",
+      "checkin_id": "id22",
+      "ownership": "0.5",
+      "book_value": "400000",
+      "notes": null
+    },
+    {
+      "id": "id26",
+      "account_id": "id16",
+      "date": "2026-10-31",
+      "checkin_id": null,
+      "ownership": "1",
+      "book_value": null,
+      "notes": null
+    }
+  ],
+  "entry_parts": [
+    {
+      "id": "id27",
+      "entry_id": "id23",
+      "kind": "cash",
+      "currency": "CAD",
+      "amount": "1000"
+    },
+    {
+      "id": "id28",
+      "entry_id": "id24",
+      "kind": "cash",
+      "currency": "USD",
+      "amount": "100"
+    },
+    {
+      "id": "id29",
+      "entry_id": "id24",
+      "kind": "invested",
+      "currency": "USD",
+      "amount": "900"
+    },
+    {
+      "id": "id30",
+      "entry_id": "id25",
+      "kind": "other",
+      "currency": "CAD",
+      "amount": "600000"
+    },
+    {
+      "id": "id31",
+      "entry_id": "id26",
+      "kind": "cash",
+      "currency": "CAD",
+      "amount": "0.10"
+    }
+  ],
+  "fx_rates": [
+    {
+      "id": "id32",
+      "date": "2026-09-30",
+      "from_currency": "USD",
+      "to_currency": "CAD",
+      "rate": "1.30",
+      "source": "import"
+    },
+    {
+      "id": "id33",
+      "date": "2026-10-31",
+      "from_currency": "USD",
+      "to_currency": "CAD",
+      "rate": "1.35",
+      "source": "manual"
+    },
+    {
+      "id": "id34",
+      "date": "2026-11-30",
+      "from_currency": "USD",
+      "to_currency": "CAD",
+      "rate": "1.4",
+      "source": "bank_of_canada"
+    }
+  ],
+  "annotations": [
+    {
+      "id": "id35",
+      "date": "2026-10-01",
+      "account_id": "id16",
+      "text": "Changed banks"
+    }
+  ],
+  "settings": [
+    {
+      "key": "base_currency",
+      "value": "CAD"
+    }
+  ]
+}

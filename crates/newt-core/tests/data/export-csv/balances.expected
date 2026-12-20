@@ -1,0 +1,6 @@
+﻿date,account,institution,type,tax_treatment,kind,currency,amount,ownership
+2026-09-30,12 Main St.,,Property,,other,CAD,600000,0.5
+2026-09-30,Brokerage,Example Broker,Investment,TFSA,cash,USD,100,1
+2026-09-30,Brokerage,Example Broker,Investment,TFSA,invested,USD,900,1
+2026-09-30,Chequing,Example Bank,Cash,,cash,CAD,1000,1
+2026-10-31,Chequing,Example Bank,Cash,,cash,CAD,0.10,1

@@ -1,0 +1,5 @@
+﻿id,account_id,date,checkin_id,ownership,book_value,notes
+id1,id2,2026-09-30,id3,1,,
+id4,id5,2026-09-30,id3,1,,
+id6,id7,2026-09-30,id3,0.5,400000,
+id8,id2,2026-10-31,,1,,

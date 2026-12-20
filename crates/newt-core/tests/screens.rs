@@ -767,3 +767,75 @@ fn bad_ids_and_currencies_are_reported_not_panicked() {
 fn uuid_like() -> String {
     "01900000-0000-7000-8000-000000000000".to_string()
 }
+
+// --- spec 008: the Settings screen -------------------------------------------
+
+#[test]
+fn the_settings_screen_shows_the_folder_and_the_last_backup_or_error() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut db = Db::open(&dir.path().join("newt.db")).unwrap();
+    let screen = settings_screen(&db).unwrap();
+    assert!(screen.folder_is_default);
+    assert!(screen.backup_folder.ends_with("backups"));
+    assert_eq!((screen.last_backup, screen.last_error), (None, None));
+
+    db.write(|w| {
+        w.set_local_setting("backup_last_ok", "2026-12-20T09:30:00")?;
+        w.set_local_setting("backup_last_error", "disk full")
+    })
+    .unwrap();
+    let screen = settings_screen(&db).unwrap();
+    assert_eq!(screen.last_backup.as_deref(), Some("20 Dec 2026, 9:30"));
+    assert_eq!(screen.last_error.as_deref(), Some("disk full"));
+}
+
+#[test]
+fn a_bad_backup_folder_is_refused_on_the_folder_field() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut db = Db::open(&dir.path().join("newt.db")).unwrap();
+    let missing = dir.path().join("missing");
+    let error = set_backup_folder(&mut db, Some(missing.to_str().unwrap())).unwrap_err();
+    assert_eq!(error.field.as_deref(), Some("folder"));
+    set_backup_folder(&mut db, Some(dir.path().to_str().unwrap())).unwrap();
+    assert!(!settings_screen(&db).unwrap().folder_is_default);
+    set_backup_folder(&mut db, None).unwrap();
+    assert!(settings_screen(&db).unwrap().folder_is_default);
+}
+
+#[test]
+fn backup_inspect_and_restore_through_the_screen_functions() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut db = Db::open(&dir.path().join("newt.db")).unwrap();
+    let paths = suggested_paths(&db, d(TODAY)).unwrap();
+    assert!(paths.backup.ends_with("NeWT backup 2026-12-20.sqlite"));
+    assert_eq!(paths.json, "NeWT export 2026-12-20.json");
+
+    let file = dir.path().join("b.sqlite");
+    let written = back_up_now(&db, file.to_str().unwrap()).unwrap();
+    assert_eq!(written, file.to_str().unwrap());
+    let preview = inspect_backup(&db, &written).unwrap();
+    assert_eq!(preview.backup, preview.current);
+
+    let text = dir.path().join("not.sqlite");
+    std::fs::write(&text, "hello").unwrap();
+    let error = inspect_backup(&db, text.to_str().unwrap()).unwrap_err();
+    assert_eq!(error.message, "This file isn't a NeWT backup");
+
+    let now = d(TODAY).and_hms_opt(9, 30, 0).unwrap();
+    let safety = restore_backup(&mut db, &written, now).unwrap();
+    assert!(safety.ends_with("newt-before-restore-2026-12-20-093000.sqlite"));
+    assert!(std::path::Path::new(&safety).exists());
+}
+
+#[test]
+fn exports_return_what_they_wrote() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = Db::open(&dir.path().join("newt.db")).unwrap();
+    let json = dir.path().join("e.json");
+    assert_eq!(
+        export_json(&db, json.to_str().unwrap()).unwrap(),
+        json.to_str().unwrap()
+    );
+    let folder = export_csv(&db, dir.path().to_str().unwrap(), d(TODAY)).unwrap();
+    assert!(folder.ends_with("NeWT export 2026-12-20"));
+}

@@ -69,6 +69,22 @@ export const commands = {
 	recordSnapshot: (date: string, rate: RateBox, displayCurrency: string, options?: InvokeOptions) => __TAURI_INVOKE<SnapshotRecorded>("record_snapshot", { date, rate, displayCurrency }, options),
 	/** Deletes a snapshot just recorded. */
 	undoSnapshot: (checkinId: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("undo_snapshot", { checkinId }, options),
+	/** What the Settings screen shows. */
+	settingsScreen: (options?: InvokeOptions) => __TAURI_INVOKE<SettingsScreen>("settings_screen", undefined, options),
+	/** Chooses the backup folder, or `None` to go back to the default. */
+	setBackupFolder: (folder: string | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_backup_folder", { folder }, options),
+	/** Where the save dialogs should start. */
+	suggestedPaths: (options?: InvokeOptions) => __TAURI_INVOKE<SuggestedPaths>("suggested_paths", undefined, options),
+	/** Writes a backup to `path`. */
+	backUpNow: (path: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("back_up_now", { path }, options),
+	/** Checks a picked backup and shows it next to the current data. */
+	inspectBackup: (path: string, options?: InvokeOptions) => __TAURI_INVOKE<RestorePreview>("inspect_backup", { path }, options),
+	/** Replaces all data with the backup at `path`; returns the safety copy. */
+	restoreBackup: (path: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("restore_backup", { path }, options),
+	/** Exports every record to a JSON file. */
+	exportJson: (path: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("export_json", { path }, options),
+	/** Exports every record as CSV files into a new folder inside `parent`. */
+	exportCsv: (parent: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("export_csv", { parent }, options),
 };
 
 /** Built-in Tauri events */
@@ -247,6 +263,15 @@ export type Amount = {
 	currency: string,
 	/**  Rounded to cents with thousands separators: `-1,234.50`. */
 	text: string,
+};
+
+/**  What a database holds, for the restore preview. */
+export type BackupSummaryView = {
+	/**  The date of the newest change, `2026-12-20`. */
+	newest_change?: string | null,
+	accounts: number,
+	entries: number,
+	checkins: number,
 };
 
 export type ChartPoint = {
@@ -475,6 +500,14 @@ export type RateView = {
 	error?: ScreenError | null,
 };
 
+/**  A picked backup next to the current data, shown before restoring. */
+export type RestorePreview = {
+	backup: BackupSummaryView,
+	current: BackupSummaryView,
+	/**  Where the safety copy of the current data will go. */
+	safety_folder: string,
+};
+
 /**  What a typed row gives, worked out on every change. */
 export type RowCheck = {
 	/**  One per part. */
@@ -544,6 +577,18 @@ export type ScreenError = {
 	message: string,
 };
 
+/**  What the Settings screen shows. */
+export type SettingsScreen = {
+	/**  The folder daily backups and safety copies go to. */
+	backup_folder: string,
+	/**  True when no folder has been chosen on this device. */
+	folder_is_default: boolean,
+	/**  When the last daily backup succeeded: "20 Dec 2026, 9:30". */
+	last_backup?: string | null,
+	/**  Why the last daily backup failed, until one succeeds. */
+	last_error?: string | null,
+};
+
 /**  What recording a snapshot on a date would do. */
 export type SnapshotCheck = {
 	date: string,
@@ -575,6 +620,14 @@ export type StaleAccount = {
 	institution?: string | null,
 	/**  The date of its latest entry on or before the snapshot date. */
 	last_on?: string | null,
+};
+
+/**  Where the save dialogs should start. */
+export type SuggestedPaths = {
+	/**  The backup folder joined with `NeWT backup 2026-12-20.sqlite`. */
+	backup: string,
+	/**  `NeWT export 2026-12-20.json`. */
+	json: string,
 };
 
 export type Trend = {

@@ -17,6 +17,7 @@ mod accounts;
 mod dashboard;
 mod entries;
 mod groups;
+mod settings;
 mod snapshot;
 mod update_all;
 
@@ -24,6 +25,7 @@ pub use accounts::*;
 pub use dashboard::*;
 pub use entries::*;
 pub use groups::*;
+pub use settings::*;
 pub use snapshot::*;
 pub use update_all::*;
 
@@ -135,6 +137,11 @@ pub fn percent_text(ownership: Decimal) -> String {
 /// Today's date on this computer.
 pub fn today() -> NaiveDate {
     chrono::Local::now().date_naive()
+}
+
+/// The date and time now on this computer.
+pub fn now_local() -> chrono::NaiveDateTime {
+    chrono::Local::now().naive_local()
 }
 
 /// An amount with its sign shown: `+250.00`, `-12.00`.

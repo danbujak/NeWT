@@ -9,6 +9,7 @@
 	const onDashboard = $derived(path.startsWith('/dashboard'));
 	const onAccounts = $derived(path.startsWith('/accounts') || path.startsWith('/groups'));
 	const onUpdateAll = $derived(path.startsWith('/update-all'));
+	const onSettings = $derived(path.startsWith('/settings'));
 </script>
 
 <nav aria-label="Main">
@@ -25,6 +26,11 @@
 		class={["item", { on: onUpdateAll }]}
 		href="/update-all"
 		aria-current={onUpdateAll ? 'page' : undefined}>Update all</a
+	>
+	<a
+		class={["item", "settings", { on: onSettings }]}
+		href="/settings"
+		aria-current={onSettings ? 'page' : undefined}>Settings</a
 	>
 	<div class="foot">
 		{#await version then value}
@@ -73,8 +79,10 @@
 		color: #04140d;
 		font-weight: 600;
 	}
-	.foot {
+	.settings {
 		margin-top: auto;
+	}
+	.foot {
 		font-size: 13px;
 		color: #8fa79a;
 		padding: 10px;

@@ -1,6 +1,6 @@
 # 008: Export, daily backup, and restore
 
-Status: Ready ([build plan](008-backup-plan.md))
+Status: Done ([build plan](008-backup-plan.md))
 Phase: 1
 Depends on: [004 core types and storage](004-core-storage.md), [007 app shell and accounts screens](007-accounts-screens.md)
 Last updated: 2026-12-20
@@ -89,7 +89,7 @@ The Settings screen has **Back up now…**, which opens the system save dialog i
    If any step fails, the current data is untouched (SQLite rolls back a backup copy that doesn't finish) and the temporary file is removed.
 
    **When the current database can't be opened** (it is damaged, or the app shows an error instead of data), restore is the way out, so it must still work. The safety copy is then a plain copy of the `newt.db` file and any `newt.db-wal` beside it, into the default backup folder (the chosen folder is stored inside the file that can't be read), named `newt-before-restore-…-unreadable.sqlite` (and `…-unreadable.sqlite-wal`). The prepared file keeps the backup's `local_settings` except `device_id`, which gets a new ID unless one can be read from the broken file. Then it is renamed over `newt.db`, after removing `newt.db-wal` and `newt.db-shm`. The CLI says to close the app first; the app does this only when its own database failed to open, so it holds no connection.
-4. **After.** The screen says "Restored. A copy of your previous data is in <path>." Every screen reloads its data (the app navigates to the accounts list).
+4. **After.** The screen says "Restored. A copy of your previous data is in <path>." with a **Go to Accounts** link. The app stays on Settings so the message and the path stay visible; every other screen reads the database again each time it is opened, so none shows stale data.
 
 What restore gives back: every row of every table except `local_settings`, exactly as it was in the backup, IDs and soft deleted rows included, and the backup's change log. Nothing is logged for the restore itself: it replaces the database's contents wholesale rather than writing records, and the restored log is the true history of the restored data. Changes made after a restore carry on from it; the change log's clock always moves forward from the newest entry it holds or the current time, whichever is later (spec 004).
 
@@ -177,23 +177,23 @@ All take `--db <path>` like the other commands:
 
 ## Acceptance criteria
 
-- [ ] A backup of a made-up database, restored into a fresh data folder, gives back every row of every table except `local_settings`, compared column by column, IDs and soft deleted rows included, and the change log (core test).
-- [ ] Restore keeps the current `local_settings` (device ID and backup folder) and writes a safety copy that itself restores to the data as it was before (core test).
-- [ ] A backup made at schema version 1 restores and is migrated to the current version (core test).
-- [ ] Restore refuses, changing nothing, a file that isn't SQLite, a SQLite file that isn't a NeWT database, a damaged file, and a backup with a newer schema version, each with its own message (core tests).
-- [ ] A restore that fails after the safety copy (for example the backup can't be migrated) leaves the current data exactly as it was and no temporary file behind (core test).
-- [ ] Restore works while a second connection has `newt.db` open, and that connection then reads the restored data (core test).
-- [ ] A database file that can't be opened is restored from a backup, with a raw safety copy of the broken file in the default folder (core test).
-- [ ] The daily backup is written once per day: a second run the same day writes nothing; the next day writes a new one (core test with given dates).
-- [ ] Pruning keeps the 30 newest daily backups and the earliest of each older month, and never deletes any other file in the folder (core test with made-up file names).
-- [ ] A failed daily backup (folder not writable) records `backup_last_error`; the next success clears it (core test).
-- [ ] Setting a folder that doesn't exist or can't be written is refused on the folder field (core test).
-- [ ] The JSON and CSV exports of a made-up database match known expected files, after replacing each ID with a stable label (core tests).
-- [ ] Amounts in both exports are strings exactly as stored; nothing in export goes through a float (core test with an amount such as `0.10`).
-- [ ] CLI tests for `backup`, `restore --yes`, `export json` and `export csv`.
-- [ ] Settings screen component tests: shows the folder and last backup or error, Back up now shows the written path, Restore shows the summary and only restores after Restore is pressed, exports show their outcome; system dialogs and commands are faked.
-- [ ] `cargo fmt`, `cargo clippy -- -D warnings`, `cargo test`, `npm run check` and `npm run test` pass.
-- [ ] Docs updated (DECISIONS, REQUIREMENTS, ARCHITECTURE, NEXT_STEPS, BACKLOG, specs index).
+- [x] A backup of a made-up database, restored into a fresh data folder, gives back every row of every table except `local_settings`, compared column by column, IDs and soft deleted rows included, and the change log (core test).
+- [x] Restore keeps the current `local_settings` (device ID and backup folder) and writes a safety copy that itself restores to the data as it was before (core test).
+- [x] A backup made at schema version 1 restores and is migrated to the current version (core test).
+- [x] Restore refuses, changing nothing, a file that isn't SQLite, a SQLite file that isn't a NeWT database, a damaged file, and a backup with a newer schema version, each with its own message (core tests).
+- [x] A restore that fails after the safety copy (for example the backup can't be migrated) leaves the current data exactly as it was and no temporary file behind (core test).
+- [x] Restore works while a second connection has `newt.db` open, and that connection then reads the restored data (core test).
+- [x] A database file that can't be opened is restored from a backup, with a raw safety copy of the broken file in the default folder (core test).
+- [x] The daily backup is written once per day: a second run the same day writes nothing; the next day writes a new one (core test with given dates).
+- [x] Pruning keeps the 30 newest daily backups and the earliest of each older month, and never deletes any other file in the folder (core test with made-up file names).
+- [x] A failed daily backup (folder not writable) records `backup_last_error`; the next success clears it (core test).
+- [x] Setting a folder that doesn't exist or can't be written is refused on the folder field (core test).
+- [x] The JSON and CSV exports of a made-up database match known expected files, after replacing each ID with a stable label (core tests).
+- [x] Amounts in both exports are strings exactly as stored; nothing in export goes through a float (core test with an amount such as `0.10`).
+- [x] CLI tests for `backup`, `restore --yes`, `export json` and `export csv`.
+- [x] Settings screen component tests: shows the folder and last backup or error, Back up now shows the written path, Restore shows the summary and only restores after Restore is pressed, exports show their outcome; system dialogs and commands are faked. A Playwright flow restores a backup through the preview.
+- [x] `cargo fmt`, `cargo clippy -- -D warnings`, `cargo test`, `npm run check` and `npm run test` pass.
+- [x] Docs updated (REQUIREMENTS, ARCHITECTURE, NEXT_STEPS, specs index; no new decision or backlog item came up).
 - [ ] Manual check (milestone 3): pick a backup folder, see the daily backup appear, Back up now, add an entry, restore the earlier backup and see the entry gone and the safety copy in the folder, then restore the safety copy and see it back. Export to CSV and open `balances.csv` in a spreadsheet.
 
 ## Open questions
