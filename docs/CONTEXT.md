@@ -27,7 +27,7 @@ Home currency is CAD with many USD accounts, so multi-currency is a core need, n
 - Updates all accounts at once at a check-in (about every two months, quarterly lately), but the app must never force that. Any account can get an entry on any date.
 - Enters values by hand or from downloaded statements. No bank linking through an aggregator.
 - Wants holdings tracking right after core net worth.
-- Wants Claude (or another agent) to do the routine repository work, including merging approved PRs.
+- Wants Claude (or another agent) to do the routine repository work, including merging PRs once CI is green and a reviewer agent has reviewed them.
 
 ## Reference design: Actual Budget
 

@@ -26,18 +26,28 @@ Read as needed: [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md), [docs/NEXT_STEPS.m
 
 NeWT uses spec-driven development. Each piece of work goes through these steps:
 
-1. **Spec.** A feature or phase gets a spec in `docs/specs/` (copy [TEMPLATE.md](docs/specs/TEMPLATE.md)). Its open questions are answered by the owner before it is marked Ready. **Every change in behaviour, even a small tweak, either gets a new spec or updates the existing spec it touches**, in the same PR as the code. Together the specs describe the whole app well enough to rebuild it from them alone. `docs/REQUIREMENTS.md` stays the high-level summary. Only a fix that brings the code back in line with what a spec already says needs no spec change.
-2. **Plan, then approval.** Before writing code, the agent proposes how it will implement the spec: files to add or change, types and tables, tests, and anything the spec leaves unclear. The owner approves the plan before coding starts.
+1. **Spec.** A feature or phase gets a spec in `docs/specs/` (copy [TEMPLATE.md](docs/specs/TEMPLATE.md)). Open questions that change what the user sees or how their data is stored or handled are answered by the owner before it is marked Ready. A spec with no open question of that kind is Ready as soon as it is written; smaller unclear points are decided by the agent and recorded in the spec (see "Working without waiting on the owner" below). **Every change in behaviour, even a small tweak, either gets a new spec or updates the existing spec it touches**, in the same PR as the code. Together the specs describe the whole app well enough to rebuild it from them alone. `docs/REQUIREMENTS.md` stays the high-level summary. Only a fix that brings the code back in line with what a spec already says needs no spec change.
+2. **Plan, then build.** Before writing code, the agent works out how it will implement the spec: files to add or change, types and tables, tests, and anything the spec leaves unclear. The plan goes in the PR description. The owner approves it first only when the spec raises an open question.
 3. **One spec, one branch, one PR.** Keep each PR small enough to review in one sitting. If a spec is too big for that, split it into smaller specs. Open the PR against `main`, link the spec, and describe what changed and how it was tested. Squash merge.
 4. **Tests and CI are the guardrail.** The work is done when its acceptance criteria are met and tests prove it. Add tests with the code. CI runs formatting, lint and tests on every PR and must be green. Never skip or disable a test to get green.
-5. **Review.** A fresh reviewer agent reviews the PR first (for example with `/code-review`). The owner then reviews the diff.
+5. **Review.** A fresh reviewer agent reviews the PR first (for example with `/code-review`). The owner reviews at each milestone (see below).
 6. **Docs and decisions stay current** in the same PR (see below).
+
+**Working without waiting on the owner.** The owner's time is the scarcest resource, so agents stop for the owner only where the owner's judgment matters:
+
+- **Specs approve themselves unless they raise a real question.** Most of a spec follows from decisions already made (the data model, the mockups, the phase plan). If a spec has no open question that changes what the user sees or how their data is stored or handled, it is marked Ready and built straight away.
+- **Make calls within existing decisions.** When something is unclear but a choice fits the decisions already recorded, pick the option you would recommend, record it in `docs/DECISIONS.md` (or the spec) with the reason, and keep going.
+- **Batch real questions.** Questions that truly need the owner are collected into one message, each with a recommended answer. Work that doesn't depend on them carries on.
+- **Merge as you go.** The agent running the work squash merges a PR to `main` once CI is green and a fresh reviewer agent has reviewed it and its findings are fixed. The next spec builds on it. Anything the owner dislikes later is fixed in a follow-up PR; every change stays a reviewable PR and can be reverted.
+- **The owner checks at milestones.** The owner tries the app at the end of each milestone in [PHASE_1_PLAN.md](docs/PHASE_1_PLAN.md), following the manual checks in its specs, rather than after every spec. Automated tests and the reviewer agent cover each PR.
+- **Run independent work in parallel**, following the "Parallel work" rule below.
+- **Report once.** When a run of work ends (a milestone is done, or everything left is blocked on the owner), send one summary: what merged, what was decided, and the questions that need an answer.
 
 **Agent roles.** Separate agents by context, not by title:
 
 - **Builder:** one agent per spec implements it end to end, writing the code and its tests together. Don't split test writing off to another agent.
-- **Reviewer:** a separate, fresh agent that has not seen the builder's reasoning reviews each PR before the owner does.
-- **Planner (optional):** for a big spec, a read-only agent proposes the plan for the owner to approve before building starts.
+- **Reviewer:** a separate, fresh agent that has not seen the builder's reasoning reviews each PR before it merges.
+- **Planner (optional):** for a big spec, a read-only agent proposes the plan before building starts; the owner approves it only if the spec raises an open question.
 
 Specialized subagents (defined in `.claude/agents/`, for example a migration reviewer or a spreadsheet import checker) are added only when the same need keeps coming up, not up front.
 
@@ -54,7 +64,7 @@ Specialized subagents (defined in `.claude/agents/`, for example a migration rev
 - A spec's status changes: update it and the index in `docs/specs/README.md`.
 - A spec with a **Lesson** section merges: write that lesson in `docs/lessons/` in a separate PR and update the index in `docs/LEARNING.md`.
 
-**Ask, don't guess, on goal-changing choices.** If a spec leaves a real choice open (one that changes what the user sees or what data is stored), list it under the spec's open questions instead of picking silently.
+**Ask, don't guess, on goal-changing choices.** If a spec leaves a real choice open (one that changes what the user sees or what data is stored), list it under the spec's open questions, with a recommendation, instead of picking silently, and keep working on whatever doesn't depend on it.
 
 ## Code conventions (once code exists)
 
@@ -88,6 +98,11 @@ From `app/` (run `npm install` once first):
 | `npm run test:e2e` | UI flow tests (Playwright; run `npx playwright install chromium` once first) |
 
 The Rust tests need `app/build/` to exist, because the Tauri crate embeds the built UI. Run `npm run build` in `app/` once, or create an empty `app/build/index.html`.
+
+**Trying a PR's build without building it.** CI keeps an unsigned build of each PR for 7 days. On the PR, open the Checks tab, pick the CI run, and scroll to Artifacts on its Summary page (you must be signed in to GitHub). Download `NeWT-macOS` or `NeWT-Windows` and unzip it.
+
+- **macOS:** the build is for Apple Silicon Macs only. Open the `.dmg` and drag NeWT.app into Downloads. Because the app isn't signed, macOS quarantines it and says "NeWT.app is damaged and can't be opened". It isn't damaged: remove the quarantine flag in Terminal with `xattr -dr com.apple.quarantine ~/Downloads/NeWT.app` (or `xattr -cr`, which clears every extended attribute), then open it again.
+- **Windows:** run either installer (the `.msi` or the `-setup.exe`). SmartScreen may warn about an unknown publisher: choose "More info", then "Run anyway".
 
 ## Explaining things to the owner
 
