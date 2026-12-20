@@ -39,6 +39,7 @@ A small interactive page or diagram can be added to a lesson when a concept is e
 - A lesson goes with a spec. Each spec's **Lesson** section names it.
 - The lesson is written once that spec's PR has merged, so it can link to real code. It goes in its own small PR, which keeps lesson work off the builder's files and lets lessons run in parallel with the build.
 - Lesson 1 needs no code, so it was written before the build started.
+- The agent that writes a lesson owns it: it opens the PR, waits for CI to pass and merges it without the owner's approval, then tells the owner the lesson is ready to read. The owner reads lessons to learn, not to review them, and their questions feed back into the lesson.
 
 ## Lessons
 
