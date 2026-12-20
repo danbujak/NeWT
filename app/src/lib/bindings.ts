@@ -8,6 +8,34 @@ import * as __TAURI_EVENT from "@tauri-apps/api/event";
 export const commands = {
 	/** Returns NeWT's version, as reported by the core. */
 	appVersion: (options?: InvokeOptions) => __TAURI_INVOKE<string>("app_version", undefined, options),
+	/** The accounts list as of today, with shares in `display_currency`. */
+	accountsOverview: (displayCurrency: string, grouping: Grouping, showClosed: boolean, options?: InvokeOptions) => __TAURI_INVOKE<AccountsOverview>("accounts_overview", { displayCurrency, grouping, showClosed }, options),
+	/** One account and its entries, newest first. */
+	accountDetail: (id: string, displayCurrency: string, options?: InvokeOptions) => __TAURI_INVOKE<AccountDetail>("account_detail", { id, displayCurrency }, options),
+	/** The lists the account and entry forms choose from. */
+	formChoices: (options?: InvokeOptions) => __TAURI_INVOKE<FormChoices>("form_choices", undefined, options),
+	/** The account form for account `id`, or for a new account. */
+	accountForm: (id: string | null, options?: InvokeOptions) => __TAURI_INVOKE<AccountInput>("account_form", { id }, options),
+	/** Saves the account form; returns the account's ID. */
+	saveAccount: (input: AccountInput, options?: InvokeOptions) => __TAURI_INVOKE<string>("save_account", { input }, options),
+	/** Closes an account on `date`. */
+	closeAccount: (id: string, date: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("close_account", { id, date }, options),
+	/** Clears an account's closing date. */
+	reopenAccount: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("reopen_account", { id }, options),
+	/** Deletes an account entered by mistake, with its entries. */
+	deleteAccount: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("delete_account", { id }, options),
+	/** The entry form for an account: entry `entry_id`, or a new entry dated today. */
+	entryForm: (accountId: string, entryId: string | null, options?: InvokeOptions) => __TAURI_INVOKE<EntryForm>("entry_form", { accountId, entryId }, options),
+	/** Saves the entry form; returns the entry's ID. */
+	saveEntry: (input: EntryInput, options?: InvokeOptions) => __TAURI_INVOKE<string>("save_entry", { input }, options),
+	/** Deletes an entry. */
+	deleteEntry: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("delete_entry", { id }, options),
+	/** Every account group, with how many accounts are in it. */
+	groupsList: (options?: InvokeOptions) => __TAURI_INVOKE<GroupRow[]>("groups_list", undefined, options),
+	/** Adds or renames a group; returns its ID. */
+	saveGroup: (input: GroupInput, options?: InvokeOptions) => __TAURI_INVOKE<string>("save_group", { input }, options),
+	/** Deletes a group no account is in. */
+	deleteGroup: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("delete_group", { id }, options),
 };
 
 /** Built-in Tauri events */
@@ -44,6 +72,255 @@ export const tauriEvents = {
 	dragDrop: makeEvent<{ paths: string[]; position: { x: number; y: number } }>("tauri://drag-drop"),
 	/** The drag operation left a window or was cancelled. */
 	dragLeave: makeEvent<null>("tauri://drag-leave"),
+};
+
+/* Types */
+/**  Everything the account screen shows. */
+export type AccountDetail = {
+	id: string,
+	name: string,
+	institution?: string | null,
+	type_name: string,
+	/**  `asset` or `liability`. */
+	category: string,
+	tax_treatment?: string | null,
+	group?: string | null,
+	currency: string,
+	default_ownership_percent: string,
+	credit_limit?: Amount | null,
+	number_hint?: string | null,
+	opened_on?: string | null,
+	closed_on?: string | null,
+	notes?: string | null,
+	display_currency: string,
+	/**  Today's date, the default for closing the account. */
+	today: string,
+	/**  Pairs with no stored rate on or before some entry's date. */
+	missing_rates: string[],
+	/**  Newest first. */
+	entries: EntryRow[],
+};
+
+/**
+ *  The account form's fields, as typed. Empty text means "not set" (and an
+ *  empty `id` means a new account).
+ */
+export type AccountInput = {
+	/**  Empty for a new account. */
+	id: string,
+	name: string,
+	institution: string,
+	type_id: string,
+	/**  Empty for none. */
+	tax_treatment_id: string,
+	/**  Empty for none. */
+	group_id: string,
+	currency: string,
+	default_ownership: string,
+	credit_limit: string,
+	number_hint: string,
+	opened_on: string,
+	notes: string,
+};
+
+/**  One account in the accounts list. */
+export type AccountRow = {
+	id: string,
+	name: string,
+	number_hint?: string | null,
+	type_name: string,
+	/**  `asset` or `liability`. */
+	category: string,
+	institution?: string | null,
+	tax_treatment?: string | null,
+	group?: string | null,
+	currency: string,
+	/**  Of the latest entry, or the account's default when it has none. */
+	ownership_percent: string,
+	/**
+	 *  The whole account in its own currency, negative for a debt. `None`
+	 *  when closed, with no entry, or when an FX rate is missing.
+	 */
+	balance?: Amount | null,
+	/**  Your share in the display currency, negative for a debt. */
+	share?: Amount | null,
+	/**  The date of the entry counted. */
+	updated_on?: string | null,
+	closed_on?: string | null,
+	/**  Whether the account has an entry on or before the list's date. */
+	has_entries: boolean,
+	/**
+	 *  When `has_entries` is false: the date of its first entry, if it only
+	 *  has entries after the list's date.
+	 */
+	first_entry_on?: string | null,
+};
+
+/**  A top-level group in the accounts list, for example a type. */
+export type AccountSection = {
+	title: string,
+	/**  The account type, when the section is one (it sets the colour). */
+	type_name?: string | null,
+	/**  The sum of the accounts' shares; `None` when an FX rate is missing. */
+	total?: Amount | null,
+	subsections: AccountSubsection[],
+};
+
+/**  A group inside a section, for example an institution. */
+export type AccountSubsection = {
+	/**  `None` when the section has no subsections (grouping by group). */
+	title?: string | null,
+	/**  Only set when the subsection holds more than one account. */
+	total?: Amount | null,
+	accounts: AccountRow[],
+};
+
+/**  Everything the accounts list shows. */
+export type AccountsOverview = {
+	/**  The date the balances are as of. */
+	as_of: string,
+	display_currency: string,
+	/**  Accounts not closed on or before `as_of`. */
+	open_count: number,
+	/**  `None` when an FX rate is missing. */
+	net_worth?: Amount | null,
+	/**  Pairs with no stored rate on or before `as_of`, such as "USD to CAD". */
+	missing_rates: string[],
+	sections: AccountSection[],
+};
+
+/**  An amount of money for display. */
+export type Amount = {
+	/**  The exact amount, as a decimal string (`-1234.5`). */
+	amount: string,
+	/**  The ISO currency code. */
+	currency: string,
+	/**  Rounded to cents with thousands separators: `-1,234.50`. */
+	text: string,
+};
+
+/**  An item of a list. */
+export type Choice = {
+	id: string,
+	name: string,
+};
+
+/**  The entry form, filled in, and what it should show. */
+export type EntryForm = {
+	input: EntryInput,
+	/**  Book value is shown for asset accounts only. */
+	book_value_allowed: boolean,
+	account_name: string,
+	account_currency: string,
+};
+
+/**  The entry form's fields, as typed. */
+export type EntryInput = {
+	/**  Empty for a new entry. */
+	id: string,
+	account_id: string,
+	date: string,
+	/**  A percentage: `100`, `50`. */
+	ownership: string,
+	/**  Asset accounts only; empty for none. */
+	book_value: string,
+	notes: string,
+	/**  At least one. */
+	parts: PartInput[],
+};
+
+/**  One entry on the account screen. */
+export type EntryRow = {
+	id: string,
+	date: string,
+	/**  False for an entry added on its own, outside update all. */
+	in_checkin: boolean,
+	parts: PartRow[],
+	/**
+	 *  All parts in the account's currency at the entry's date, before
+	 *  ownership. `None` when an FX rate is missing.
+	 */
+	total?: Amount | null,
+	ownership_percent: string,
+	/**
+	 *  Your share in the display currency at the entry's date, negative for
+	 *  a debt. `None` when an FX rate is missing.
+	 */
+	share?: Amount | null,
+	book_value?: Amount | null,
+	/**  `total` minus `book_value`. */
+	appreciation?: Amount | null,
+	notes?: string | null,
+};
+
+/**  The lists the account and entry forms choose from. */
+export type FormChoices = {
+	types: TypeChoice[],
+	tax_treatments: Choice[],
+	groups: Choice[],
+	/**  Suggestions for currency fields; any ISO code is accepted. */
+	currencies: string[],
+	/**  `cash`, `invested`, `other`. */
+	part_kinds: string[],
+};
+
+/**  The group form's fields, as typed. */
+export type GroupInput = {
+	/**  Empty for a new group. */
+	id: string,
+	name: string,
+	notes: string,
+};
+
+/**  One group on the groups screen. */
+export type GroupRow = {
+	id: string,
+	name: string,
+	notes?: string | null,
+	/**  Accounts in the group, open or closed. */
+	account_count: number,
+};
+
+/**  How the accounts list is grouped. */
+export type Grouping = 
+/**  By account type, then institution (the default). */
+"type_institution" | 
+/**  By institution, then account type. */
+"institution_type" | 
+/**  By account group. */
+"group";
+
+/**  One part row of the entry form. */
+export type PartInput = {
+	/**  `cash`, `invested` or `other`. */
+	kind: string,
+	currency: string,
+	amount: string,
+};
+
+/**  One part of an entry, in its own currency. */
+export type PartRow = {
+	/**  `cash`, `invested` or `other`. */
+	kind: string,
+	amount: Amount,
+};
+
+/**  An error to show on a screen. */
+export type ScreenError = {
+	/**
+	 *  The form field the message belongs beside, for example `name` or
+	 *  `parts.1.amount`. `None` for an error about the whole form or screen.
+	 */
+	field?: string | null,
+	message: string,
+};
+
+/**  An account type, with what the forms need to know about it. */
+export type TypeChoice = {
+	id: string,
+	name: string,
+	/**  `asset` or `liability`: only liabilities have a credit limit. */
+	category: string,
 };
 
 /* Tauri Specta runtime */

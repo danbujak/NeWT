@@ -1,0 +1,127 @@
+import { fireEvent, render, screen, within } from '@testing-library/svelte';
+import { clearMocks } from '@tauri-apps/api/mocks';
+import { afterEach, expect, test } from 'vitest';
+import AccountDetail from './AccountDetail.svelte';
+import { choices, detail, fakeCore, newEntry } from './testing.ts';
+
+afterEach(() => clearMocks());
+
+test("shows the account's details and its entries, newest first", async () => {
+	const calls = fakeCore({ account_detail: detail });
+	render(AccountDetail, { id: 'acc-broker' });
+
+	expect(await screen.findByRole('heading', { name: 'Example Brokerage' })).toBeInTheDocument();
+	expect(calls[0]).toEqual({
+		cmd: 'account_detail',
+		args: { id: 'acc-broker', displayCurrency: 'CAD' }
+	});
+	expect(screen.getByText('Tax treatment').parentElement).toHaveTextContent('TFSA');
+	expect(screen.getByText('Account number').parentElement).toHaveTextContent('ending 9876');
+
+	const rows = screen.getAllByRole('row').slice(1);
+	expect(rows[0]).toHaveTextContent('2026-12-01');
+	expect(rows[0]).toHaveTextContent('not in a check-in');
+	expect(rows[0]).toHaveTextContent('Cash 100.00 USD');
+	expect(rows[0]).toHaveTextContent('Invested 900.00 USD');
+	expect(rows[0]).toHaveTextContent('1,000.00 USD');
+	expect(rows[0]).toHaveTextContent('1,400.00 CAD');
+	expect(rows[0]).toHaveTextContent('Made-up entry');
+	expect(rows[1]).toHaveTextContent('2026-09-30');
+	expect(rows[1]).not.toHaveTextContent('not in a check-in');
+});
+
+test('shows book value and appreciation for property', async () => {
+	const house = {
+		...detail,
+		entries: [
+			{
+				...detail.entries[1],
+				book_value: { amount: '400000', currency: 'CAD', text: '400,000.00' },
+				appreciation: { amount: '100000', currency: 'CAD', text: '100,000.00' }
+			}
+		]
+	};
+	fakeCore({ account_detail: house });
+	render(AccountDetail, { id: 'acc-house' });
+	expect(await screen.findByText(/Book value 400,000.00 CAD/)).toHaveTextContent(
+		'appreciation 100,000.00 CAD'
+	);
+});
+
+test('deleting an entry asks first, then calls the core', async () => {
+	const calls = fakeCore({ account_detail: detail, delete_entry: null });
+	render(AccountDetail, { id: 'acc-broker' });
+	await screen.findByText('Made-up entry');
+
+	const row = screen.getByText('Made-up entry').closest('tr')!;
+	await fireEvent.click(within(row).getByRole('button', { name: 'Delete' }));
+	expect(within(row).getByText('Delete this entry?')).toBeInTheDocument();
+	expect(calls.some((c) => c.cmd === 'delete_entry')).toBe(false);
+
+	await fireEvent.click(within(row).getByRole('button', { name: 'Cancel' }));
+	expect(screen.queryByText('Delete this entry?')).toBeNull();
+
+	await fireEvent.click(within(row).getByRole('button', { name: 'Delete' }));
+	await fireEvent.click(within(row).getByRole('button', { name: 'Delete' }));
+	await screen.findAllByText('Made-up entry');
+	expect(calls).toContainEqual({ cmd: 'delete_entry', args: { id: 'ent-2' } });
+});
+
+test("closing shows the core's message beside the date", async () => {
+	const calls = fakeCore({
+		account_detail: detail,
+		close_account: () => {
+			throw { field: 'closed_on', message: 'the account has entries on or after this date' };
+		}
+	});
+	render(AccountDetail, { id: 'acc-broker' });
+	await fireEvent.click(await screen.findByRole('button', { name: 'Close account' }));
+	expect(screen.getByLabelText('Closing date')).toHaveValue('2026-12-20');
+	await fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+	expect(await screen.findByRole('alert')).toHaveTextContent('entries on or after this date');
+	expect(screen.getByLabelText('Closing date')).toHaveAttribute('aria-invalid', 'true');
+	expect(calls).toContainEqual({
+		cmd: 'close_account',
+		args: { id: 'acc-broker', date: '2026-12-20' }
+	});
+});
+
+test('a closed account offers Reopen instead of Close and Add entry', async () => {
+	const calls = fakeCore({
+		account_detail: { ...detail, closed_on: '2026-12-15' },
+		reopen_account: null
+	});
+	render(AccountDetail, { id: 'acc-broker' });
+	await fireEvent.click(await screen.findByRole('button', { name: 'Reopen' }));
+	expect(screen.queryByRole('button', { name: 'Add entry' })).toBeNull();
+	expect(calls).toContainEqual({ cmd: 'reopen_account', args: { id: 'acc-broker' } });
+});
+
+test('Add entry opens the entry form for a single entry', async () => {
+	const calls = fakeCore({
+		account_detail: detail,
+		entry_form: newEntry,
+		form_choices: choices
+	});
+	render(AccountDetail, { id: 'acc-broker' });
+	await fireEvent.click(await screen.findByRole('button', { name: 'Add entry' }));
+	expect(await screen.findByRole('form', { name: 'New entry' })).toBeInTheDocument();
+	expect(calls).toContainEqual({
+		cmd: 'entry_form',
+		args: { accountId: 'acc-broker', entryId: null }
+	});
+});
+
+test("a failed action keeps the core's message on screen after reloading", async () => {
+	fakeCore({
+		account_detail: { ...detail, closed_on: '2026-12-15' },
+		reopen_account: () => {
+			throw { field: null, message: 'the account is in use' };
+		}
+	});
+	render(AccountDetail, { id: 'acc-broker' });
+	await fireEvent.click(await screen.findByRole('button', { name: 'Reopen' }));
+	expect(await screen.findByRole('alert')).toHaveTextContent('the account is in use');
+	await new Promise((r) => setTimeout(r, 20));
+	expect(screen.getByRole('alert')).toHaveTextContent('the account is in use');
+});

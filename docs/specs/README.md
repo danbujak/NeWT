@@ -27,7 +27,7 @@ A spec describes one piece of work well enough that someone (a person or an AI a
 | 004 | [Core types and storage](004-core-storage.md) (migrations, write path, validation) | 1 | Done |
 | 005 | [Net worth calculations and growth metrics](005-calculations.md) | 1 | Done |
 | 006 | [Spreadsheet history import and golden test](006-spreadsheet-import.md) (map file, corrections, CLI import) | 1 | Done |
-| 007 | App shell and accounts screens | 1 | Not written |
+| 007 | [App shell and accounts screens](007-accounts-screens.md) (sidebar, accounts list, account screen, account, entry and group forms) | 1 | Done |
 | 008 | Export, daily backup, and restore from a backup file | 1 | Not written |
 | 009 | [FX rates from the Bank of Canada](009-fx-fetch.md) (fetch, source and date tag, manual override, `newt fx`) | 1 | Done |
 | 010 | Update all (check-in screen) | 1 | Not written |

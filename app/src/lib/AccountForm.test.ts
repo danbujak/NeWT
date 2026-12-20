@@ -1,0 +1,77 @@
+import { fireEvent, render, screen } from '@testing-library/svelte';
+import { clearMocks } from '@tauri-apps/api/mocks';
+import { afterEach, expect, test, vi } from 'vitest';
+import AccountForm from './AccountForm.svelte';
+import { blankAccount, choices, fakeCore } from './testing.ts';
+
+afterEach(() => clearMocks());
+
+test('adds an account with what is typed', async () => {
+	const calls = fakeCore({
+		account_form: blankAccount,
+		form_choices: choices,
+		save_account: 'acc-new'
+	});
+	const onSaved = vi.fn();
+	render(AccountForm, { onSaved, onCancel: vi.fn() });
+	await screen.findByRole('form', { name: 'New account' });
+	expect(calls).toContainEqual({ cmd: 'account_form', args: { id: null } });
+	expect(screen.getByLabelText('Default ownership %')).toHaveValue('100');
+	expect(screen.queryByLabelText('Credit limit (optional)')).toBeNull();
+	expect(screen.queryByRole('button', { name: 'Delete account…' })).toBeNull();
+
+	await fireEvent.input(screen.getByLabelText('Name'), { target: { value: 'Example Savings' } });
+	await fireEvent.change(screen.getByLabelText('Tax treatment'), {
+		target: { value: 'tax-tfsa' }
+	});
+	await fireEvent.click(screen.getByRole('button', { name: 'Add account' }));
+
+	await vi.waitFor(() => expect(onSaved).toHaveBeenCalledWith('acc-new'));
+	const saved = calls.find((c) => c.cmd === 'save_account')!.args.input as typeof blankAccount;
+	expect(saved.name).toBe('Example Savings');
+	expect(saved.tax_treatment_id).toBe('tax-tfsa');
+});
+
+test('a debt type shows the credit limit field', async () => {
+	fakeCore({ account_form: blankAccount, form_choices: choices });
+	render(AccountForm, { onSaved: vi.fn(), onCancel: vi.fn() });
+	await screen.findByRole('form', { name: 'New account' });
+	await fireEvent.change(screen.getByLabelText('Type'), { target: { value: 'type-card' } });
+	expect(screen.getByLabelText('Credit limit (optional)')).toBeInTheDocument();
+});
+
+test("shows the core's message beside the field, and stays on the form", async () => {
+	fakeCore({
+		account_form: blankAccount,
+		form_choices: choices,
+		save_account: () => {
+			throw { field: 'name', message: 'must not be empty' };
+		}
+	});
+	const onSaved = vi.fn();
+	render(AccountForm, { onSaved, onCancel: vi.fn() });
+	await screen.findByRole('form', { name: 'New account' });
+	await fireEvent.click(screen.getByRole('button', { name: 'Add account' }));
+	expect(await screen.findByRole('alert')).toHaveTextContent('must not be empty');
+	expect(screen.getByLabelText('Name')).toHaveAttribute('aria-invalid', 'true');
+	expect(onSaved).not.toHaveBeenCalled();
+});
+
+test('editing offers Delete account, which asks first', async () => {
+	const calls = fakeCore({
+		account_form: { ...blankAccount, id: 'acc-1', name: 'Mistake' },
+		form_choices: choices,
+		delete_account: null
+	});
+	const onDeleted = vi.fn();
+	render(AccountForm, { id: 'acc-1', onSaved: vi.fn(), onCancel: vi.fn(), onDeleted });
+	await screen.findByRole('form', { name: 'Edit account' });
+	expect(screen.getByLabelText('Name')).toHaveValue('Mistake');
+
+	await fireEvent.click(screen.getByRole('button', { name: 'Delete account…' }));
+	expect(screen.getByText(/To keep its history, close it instead/)).toBeInTheDocument();
+	expect(calls.some((c) => c.cmd === 'delete_account')).toBe(false);
+	await fireEvent.click(screen.getByRole('button', { name: 'Delete account' }));
+	await vi.waitFor(() => expect(onDeleted).toHaveBeenCalled());
+	expect(calls).toContainEqual({ cmd: 'delete_account', args: { id: 'acc-1' } });
+});
