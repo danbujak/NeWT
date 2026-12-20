@@ -23,7 +23,7 @@ A spec describes one piece of work well enough that someone (a person or an AI a
 | --- | --- | --- | --- |
 | 001 | [Data model](001-data-model.md) (accounts, entries, parts, FX rates, annotations, check-ins, change log; holdings-ready) | 1 | Ready |
 | 002 | [UI mockups](002-ui-mockups.md) (dashboard, accounts list, account detail, update all; clickable, made-up data) | 1 | Done |
-| 003 | [Repository scaffold and CI](003-repo-scaffold.md) (Cargo workspace, Tauri + SvelteKit app, CI on macOS and Windows) | 1 | In progress |
+| 003 | [Repository scaffold and CI](003-repo-scaffold.md) (Cargo workspace, Tauri + SvelteKit app, CI on macOS and Windows) | 1 | Done |
 | 004 | Core types and storage (migrations, write path, validation) | 1 | Not written |
 | 005 | Net worth calculations and growth metrics | 1 | Not written |
 | 006 | Spreadsheet history import and golden test | 1 | Not written |

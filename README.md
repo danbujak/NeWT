@@ -37,6 +37,6 @@ NeWT is a personal, local-first net worth tracker that replaces Dan's NetWorthTr
 
 ## Status
 
-Requirements are drafted and the tech stack is chosen: a local-first desktop app for macOS and Windows with a Rust core, SQLite and Tauri (see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)). The data model and UI mockups are agreed, and the phase 1 build is planned in [docs/PHASE_1_PLAN.md](docs/PHASE_1_PLAN.md). The repository scaffold (spec 003) is being built.
+Requirements are drafted and the tech stack is chosen: a local-first desktop app for macOS and Windows with a Rust core, SQLite and Tauri (see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)). The data model and UI mockups are agreed, and the phase 1 build is planned in [docs/PHASE_1_PLAN.md](docs/PHASE_1_PLAN.md). The repository scaffold is in place (spec 003): the desktop app opens and shows its version from the Rust core, and CI checks every PR on macOS and Windows. Build and run commands are in [AGENTS.md](AGENTS.md).
 
 `NetWorthTracker.xlsx` in this folder is the original spreadsheet. NeWT only reads it.
