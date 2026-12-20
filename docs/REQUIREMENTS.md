@@ -50,6 +50,7 @@ Phase numbers refer to the plan in the [README](../README.md).
 - **Must:** History charts for a single account and for a single type.
 - **Must:** The spreadsheet's growth metrics: change since the last check-in, YoY change and %, and average monthly growth since the start, over 2 years and for the latest period.
 - **Should (phase 2):** Current allocation vs target allocation, calculated from holdings.
+- **Should (phase 2):** Target allocations keep their history. Each set of targets has an effective date, and a new set doesn't overwrite the old one. A past date's allocation is compared with the targets in force on that date, and the history of target changes can be viewed.
 - **Should (phase 3):** Goals by bucket and year, projections with a coast curve, and retirement levels with a safe withdrawal rate.
 - **Could (phase 4):** Tracking of income, tax and savings rate.
 - **Could:** A built-in LLM that answers questions about trends, using read-only queries over the user's data. Each user supplies their own API key.
