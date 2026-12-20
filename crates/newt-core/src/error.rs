@@ -1,0 +1,57 @@
+//! The errors `newt-core` returns.
+
+use crate::money::Currency;
+
+/// Everything that can go wrong in the core.
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    /// A value broke one of the rules in spec 001 ("Rules the core enforces").
+    /// `field` names what was wrong, so a screen can show the message beside it.
+    #[error("{field}: {message}")]
+    Invalid {
+        field: &'static str,
+        message: String,
+    },
+
+    /// Two amounts in different currencies were added together.
+    #[error("cannot combine {left} and {right} amounts without converting one of them")]
+    CurrencyMismatch { left: Currency, right: Currency },
+
+    /// The record asked for doesn't exist, or has been deleted.
+    #[error("no live {table} with id {id}")]
+    NotFound { table: &'static str, id: String },
+
+    /// The database file was written by a newer version of NeWT.
+    #[error(
+        "this database is at schema version {found}, but this version of NeWT only knows up to {known}: update NeWT"
+    )]
+    SchemaTooNew { found: i64, known: i64 },
+
+    /// A stored value could not be read back (the file was changed outside NeWT).
+    #[error("stored data is corrupt: {0}")]
+    Corrupt(String),
+
+    #[error("database error: {0}")]
+    Sqlite(#[from] rusqlite::Error),
+
+    #[error("could not encode the change log: {0}")]
+    Json(#[from] serde_json::Error),
+}
+
+impl Error {
+    pub(crate) fn invalid(field: &'static str, message: impl Into<String>) -> Self {
+        Error::Invalid {
+            field,
+            message: message.into(),
+        }
+    }
+
+    pub(crate) fn not_found(table: &'static str, id: impl ToString) -> Self {
+        Error::NotFound {
+            table,
+            id: id.to_string(),
+        }
+    }
+}
+
+pub type Result<T, E = Error> = std::result::Result<T, E>;

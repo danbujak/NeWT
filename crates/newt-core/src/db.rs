@@ -1,0 +1,511 @@
+//! Opening `newt.db`, running migrations, and the single write path.
+//!
+//! Every write to a synced table goes through [`Writer`], which saves the row
+//! and its `changes` row in the same transaction. [`Db::write`] commits the
+//! transaction only if the whole closure succeeds, so a failed write leaves
+//! nothing behind.
+
+use std::cell::Cell;
+use std::path::Path;
+
+use chrono::{DateTime, SecondsFormat, TimeZone, Utc};
+use rusqlite::types::Value;
+use rusqlite::{Connection, OptionalExtension, Transaction, params, params_from_iter};
+
+use crate::error::{Error, Result};
+use crate::ids::ChangeId;
+use crate::model::ChangeOp;
+
+/// The numbered migrations, in order. Never edit one that has shipped: add a
+/// new one at the end.
+const MIGRATIONS: &[(i64, &str)] = &[(1, include_str!("../migrations/0001_initial.sql"))];
+
+/// The newest schema version this code knows.
+pub const SCHEMA_VERSION: i64 = MIGRATIONS[MIGRATIONS.len() - 1].0;
+
+/// An open NeWT database.
+pub struct Db {
+    conn: Connection,
+    device_id: String,
+    clock: Cell<Hlc>,
+}
+
+impl Db {
+    /// Opens (or creates) the database file at `path` and brings its schema up
+    /// to date. A new database is filled with the starting account types and
+    /// tax treatments.
+    pub fn open(path: &Path) -> Result<Db> {
+        Db::from_connection(Connection::open(path)?)
+    }
+
+    /// A database that lives only in memory, for tests and previews.
+    pub fn open_in_memory() -> Result<Db> {
+        Db::from_connection(Connection::open_in_memory()?)
+    }
+
+    fn from_connection(mut conn: Connection) -> Result<Db> {
+        conn.pragma_update(None, "foreign_keys", true)?;
+        conn.pragma_update(None, "journal_mode", "WAL")?;
+        migrate(&mut conn)?;
+        let device_id = device_id(&conn)?;
+        let clock = Cell::new(Hlc::resume(&conn)?);
+        let mut db = Db {
+            conn,
+            device_id,
+            clock,
+        };
+        if is_empty(db.conn())? {
+            db.write(crate::seed::seed_lists)?;
+        }
+        Ok(db)
+    }
+
+    /// This device's ID, made on first run and kept in `local_settings`.
+    pub fn device_id(&self) -> &str {
+        &self.device_id
+    }
+
+    /// The schema version recorded in the file.
+    pub fn schema_version(&self) -> Result<i64> {
+        current_version(&self.conn)
+    }
+
+    /// Runs `f` in one transaction. Everything it writes is saved together if
+    /// it returns `Ok`, and nothing is saved if it returns `Err`.
+    pub fn write<T>(&mut self, f: impl FnOnce(&mut Writer<'_>) -> Result<T>) -> Result<T> {
+        let tx = self.conn.transaction()?;
+        let clock_before = self.clock.get();
+        let mut writer = Writer {
+            tx,
+            device_id: &self.device_id,
+            clock: &self.clock,
+        };
+        match f(&mut writer) {
+            Ok(value) => match writer.tx.commit() {
+                Ok(()) => Ok(value),
+                Err(error) => {
+                    self.clock.set(clock_before);
+                    Err(error.into())
+                }
+            },
+            Err(error) => {
+                // Dropping the transaction rolls it back.
+                drop(writer);
+                self.clock.set(clock_before);
+                Err(error)
+            }
+        }
+    }
+
+    /// The connection, for reads.
+    pub(crate) fn conn(&self) -> &Connection {
+        &self.conn
+    }
+}
+
+/// Brings the schema up to date.
+fn migrate(conn: &mut Connection) -> Result<()> {
+    conn.execute_batch(
+        "CREATE TABLE IF NOT EXISTS schema_migrations (
+             version    INTEGER PRIMARY KEY NOT NULL,
+             applied_at TEXT NOT NULL
+         ) STRICT;",
+    )?;
+    let found = current_version(conn)?;
+    if found > SCHEMA_VERSION {
+        return Err(Error::SchemaTooNew {
+            found,
+            known: SCHEMA_VERSION,
+        });
+    }
+    for (version, sql) in MIGRATIONS.iter().filter(|(v, _)| *v > found) {
+        let tx = conn.transaction()?;
+        tx.execute_batch(sql)?;
+        tx.execute(
+            "INSERT INTO schema_migrations (version, applied_at) VALUES (?1, ?2)",
+            params![version, now_timestamp()],
+        )?;
+        tx.commit()?;
+    }
+    Ok(())
+}
+
+/// True when nothing has ever been written: no change and no account type,
+/// live or deleted. The starting lists are written then. Deciding from the
+/// data, not from whether a migration just ran, means a first open that
+/// stopped part way still gets its lists on the next open.
+fn is_empty(conn: &Connection) -> Result<bool> {
+    let rows: i64 = conn.query_row(
+        "SELECT (SELECT COUNT(*) FROM changes) + (SELECT COUNT(*) FROM account_types)",
+        [],
+        |row| row.get(0),
+    )?;
+    Ok(rows == 0)
+}
+
+fn current_version(conn: &Connection) -> Result<i64> {
+    Ok(conn.query_row(
+        "SELECT COALESCE(MAX(version), 0) FROM schema_migrations",
+        [],
+        |row| row.get(0),
+    )?)
+}
+
+/// Reads this device's ID from `local_settings`, making one on first run.
+fn device_id(conn: &Connection) -> Result<String> {
+    let existing: Option<String> = conn
+        .query_row(
+            "SELECT value FROM local_settings WHERE key = 'device_id'",
+            [],
+            |row| row.get(0),
+        )
+        .optional()?;
+    match existing {
+        Some(id) => Ok(id),
+        None => {
+            let id = uuid::Uuid::now_v7().hyphenated().to_string();
+            conn.execute(
+                "INSERT INTO local_settings (key, value) VALUES ('device_id', ?1)",
+                [&id],
+            )?;
+            Ok(id)
+        }
+    }
+}
+
+/// The current time as stored in timestamp columns: UTC, RFC 3339, milliseconds.
+pub(crate) fn now_timestamp() -> String {
+    Utc::now().to_rfc3339_opts(SecondsFormat::Millis, true)
+}
+
+/// The largest counter value: six digits, as written in `changes.at`.
+const HLC_MAX_COUNTER: u32 = 999_999;
+
+/// A hybrid logical clock: wall-clock milliseconds plus a counter, so every
+/// change this device makes gets a later `at` than the one before, even if two
+/// happen in the same millisecond or the system clock steps back.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Hlc {
+    millis: i64,
+    counter: u32,
+}
+
+impl Hlc {
+    /// Picks up from the newest change already in the log.
+    fn resume(conn: &Connection) -> Result<Hlc> {
+        let latest: Option<String> = conn
+            .query_row("SELECT MAX(at) FROM changes", [], |row| row.get(0))
+            .optional()?
+            .flatten();
+        Ok(latest.and_then(|at| Hlc::parse(&at)).unwrap_or(Hlc {
+            millis: 0,
+            counter: 0,
+        }))
+    }
+
+    /// The next reading, after `self`. When the counter would pass
+    /// [`HLC_MAX_COUNTER`], the clock moves on by a millisecond instead, so the
+    /// counter always fits its fixed width and the text keeps sorting in order.
+    fn tick(self, wall_millis: i64) -> Hlc {
+        if wall_millis > self.millis {
+            Hlc {
+                millis: wall_millis,
+                counter: 0,
+            }
+        } else if self.counter < HLC_MAX_COUNTER {
+            Hlc {
+                millis: self.millis,
+                counter: self.counter + 1,
+            }
+        } else {
+            Hlc {
+                millis: self.millis + 1,
+                counter: 0,
+            }
+        }
+    }
+
+    /// `2026-12-20T09:30:00.000Z 000000 <device id>`: sorts as text in the order
+    /// the changes happened.
+    fn format(self, device_id: &str) -> String {
+        let time: DateTime<Utc> = Utc
+            .timestamp_millis_opt(self.millis)
+            .single()
+            .unwrap_or_default();
+        format!(
+            "{} {:06} {}",
+            time.to_rfc3339_opts(SecondsFormat::Millis, true),
+            self.counter,
+            device_id
+        )
+    }
+
+    fn parse(at: &str) -> Option<Hlc> {
+        let mut parts = at.split(' ');
+        let time = DateTime::parse_from_rfc3339(parts.next()?).ok()?;
+        let counter = parts.next()?.parse().ok()?;
+        Some(Hlc {
+            millis: time.timestamp_millis(),
+            counter,
+        })
+    }
+}
+
+/// A value for one column, as stored and as written to the change log.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Val {
+    Null,
+    Text(String),
+    Int(i64),
+}
+
+impl Val {
+    pub(crate) fn text(value: impl ToString) -> Val {
+        Val::Text(value.to_string())
+    }
+
+    pub(crate) fn opt(value: Option<impl ToString>) -> Val {
+        value.map_or(Val::Null, Val::text)
+    }
+
+    fn to_json(&self) -> serde_json::Value {
+        match self {
+            Val::Null => serde_json::Value::Null,
+            Val::Text(text) => serde_json::Value::String(text.clone()),
+            Val::Int(n) => serde_json::Value::from(*n),
+        }
+    }
+}
+
+impl Val {
+    fn to_sql(&self) -> Value {
+        match self {
+            Val::Null => Value::Null,
+            Val::Text(text) => Value::Text(text.clone()),
+            Val::Int(n) => Value::Integer(*n),
+        }
+    }
+}
+
+pub(crate) type Columns = Vec<(&'static str, Val)>;
+
+fn json_object(columns: &[(&'static str, Val)]) -> Result<String> {
+    let map: serde_json::Map<String, serde_json::Value> = columns
+        .iter()
+        .map(|(name, value)| ((*name).to_string(), value.to_json()))
+        .collect();
+    Ok(serde_json::to_string(&map)?)
+}
+
+/// Writes rows inside one transaction, logging each write. Get one from
+/// [`Db::write`].
+pub struct Writer<'db> {
+    tx: Transaction<'db>,
+    device_id: &'db str,
+    clock: &'db Cell<Hlc>,
+}
+
+impl Writer<'_> {
+    /// The connection inside the transaction, for reads that must see this
+    /// transaction's own writes.
+    pub(crate) fn conn(&self) -> &Connection {
+        &self.tx
+    }
+
+    /// Inserts a row and logs it. `columns` excludes `id` (or `key`).
+    pub(crate) fn insert_row(
+        &mut self,
+        table: &'static str,
+        key_column: &'static str,
+        row_id: &str,
+        columns: Columns,
+    ) -> Result<()> {
+        let taken: bool = self.tx.query_row(
+            &format!("SELECT EXISTS (SELECT 1 FROM {table} WHERE {key_column} = ?1)"),
+            [row_id],
+            |row| row.get(0),
+        )?;
+        if taken {
+            return Err(Error::invalid(
+                "id",
+                format!("{row_id} is already used in {table}, possibly by a deleted row"),
+            ));
+        }
+        let names: Vec<&str> = std::iter::once(key_column)
+            .chain(columns.iter().map(|(name, _)| *name))
+            .collect();
+        let placeholders: Vec<String> = (1..=names.len()).map(|i| format!("?{i}")).collect();
+        let sql = format!(
+            "INSERT INTO {table} ({}) VALUES ({})",
+            names.join(", "),
+            placeholders.join(", ")
+        );
+        let values = std::iter::once(Value::Text(row_id.to_string()))
+            .chain(columns.iter().map(|(_, value)| value.to_sql()));
+        self.tx.execute(&sql, params_from_iter(values))?;
+        self.log(
+            table,
+            row_id,
+            ChangeOp::Insert,
+            None,
+            &json_object(&columns)?,
+        )
+    }
+
+    /// Updates the columns that differ between `old` and `new` and logs only
+    /// those. Returns `false`, writing nothing, when nothing changed.
+    pub(crate) fn update_row(
+        &mut self,
+        table: &'static str,
+        key_column: &'static str,
+        row_id: &str,
+        old: &Columns,
+        new: &Columns,
+    ) -> Result<bool> {
+        let mut before = Vec::new();
+        let mut after = Vec::new();
+        for ((name, old_value), (_, new_value)) in old.iter().zip(new) {
+            if old_value != new_value {
+                before.push((*name, old_value.clone()));
+                after.push((*name, new_value.clone()));
+            }
+        }
+        if after.is_empty() {
+            return Ok(false);
+        }
+        let assignments: Vec<String> = after
+            .iter()
+            .enumerate()
+            .map(|(i, (name, _))| format!("{name} = ?{}", i + 1))
+            .collect();
+        let sql = format!(
+            "UPDATE {table} SET {} WHERE {key_column} = ?{}",
+            assignments.join(", "),
+            after.len() + 1
+        );
+        let values = after
+            .iter()
+            .map(|(_, value)| value.to_sql())
+            .chain(std::iter::once(Value::Text(row_id.to_string())));
+        self.tx.execute(&sql, params_from_iter(values))?;
+        self.log(
+            table,
+            row_id,
+            ChangeOp::Update,
+            Some(json_object(&before)?),
+            &json_object(&after)?,
+        )?;
+        Ok(true)
+    }
+
+    /// Soft deletes a live row by setting `deleted_at`, and logs it.
+    pub(crate) fn soft_delete_row(&mut self, table: &'static str, row_id: &str) -> Result<()> {
+        let now = now_timestamp();
+        let updated = self.tx.execute(
+            &format!("UPDATE {table} SET deleted_at = ?1 WHERE id = ?2 AND deleted_at IS NULL"),
+            params![now, row_id],
+        )?;
+        if updated == 0 {
+            return Err(Error::not_found(table, row_id));
+        }
+        self.log(
+            table,
+            row_id,
+            ChangeOp::Delete,
+            Some(json_object(&[("deleted_at", Val::Null)])?),
+            &json_object(&[("deleted_at", Val::Text(now))])?,
+        )
+    }
+
+    fn log(
+        &mut self,
+        table: &str,
+        row_id: &str,
+        op: ChangeOp,
+        old_values: Option<String>,
+        new_values: &str,
+    ) -> Result<()> {
+        let hlc = self.clock.get().tick(Utc::now().timestamp_millis());
+        self.clock.set(hlc);
+        self.tx.execute(
+            "INSERT INTO changes (id, at, device_id, table_name, row_id, op, old_values, new_values)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+            params![
+                ChangeId::new().to_string(),
+                hlc.format(self.device_id),
+                self.device_id,
+                table,
+                row_id,
+                op.as_str(),
+                old_values,
+                new_values
+            ],
+        )?;
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn clock_always_moves_forward() {
+        let start = Hlc {
+            millis: 1_000,
+            counter: 3,
+        };
+        assert_eq!(
+            start.tick(2_000),
+            Hlc {
+                millis: 2_000,
+                counter: 0
+            }
+        );
+        // Same millisecond, or the wall clock stepped back: the counter moves on.
+        assert_eq!(
+            start.tick(1_000),
+            Hlc {
+                millis: 1_000,
+                counter: 4
+            }
+        );
+        assert_eq!(
+            start.tick(500),
+            Hlc {
+                millis: 1_000,
+                counter: 4
+            }
+        );
+    }
+
+    #[test]
+    fn a_full_counter_moves_the_clock_on_instead_of_overflowing() {
+        let full = Hlc {
+            millis: 1_000,
+            counter: HLC_MAX_COUNTER,
+        };
+        let next = full.tick(1_000);
+        assert_eq!(
+            next,
+            Hlc {
+                millis: 1_001,
+                counter: 0
+            }
+        );
+        assert!(full.format("d") < next.format("d"));
+    }
+
+    #[test]
+    fn clock_text_sorts_in_order_and_parses_back() {
+        let a = Hlc {
+            millis: 1_766_000_000_000,
+            counter: 9,
+        };
+        let b = a.tick(a.millis);
+        let c = b.tick(a.millis + 1);
+        let (ta, tb, tc) = (a.format("dev"), b.format("dev"), c.format("dev"));
+        assert!(ta < tb && tb < tc);
+        assert_eq!(Hlc::parse(&tb), Some(b));
+    }
+}

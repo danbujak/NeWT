@@ -2,6 +2,27 @@
 //!
 //! Every rule in NeWT lives in this crate. The desktop app (`app/src-tauri`)
 //! and the command-line tool (`newt-cli`) only call into it.
+//!
+//! - [`money`]: `Currency`, `Money` and `Ownership`, exact and always valid.
+//! - [`model`]: the records NeWT stores (spec 001).
+//! - [`db`]: opening `newt.db`, migrations, and the single write path that
+//!   logs every write in the `changes` table.
+//! - [`store`]: create, read, update and delete for each record, with the
+//!   validation rules.
+
+pub mod db;
+pub mod error;
+pub mod ids;
+pub mod model;
+pub mod money;
+mod seed;
+pub mod store;
+
+pub use db::{Db, Writer};
+pub use error::{Error, Result};
+pub use money::{Currency, Money, Ownership};
+pub use seed::{STARTING_ACCOUNT_TYPES, STARTING_TAX_TREATMENTS};
+pub use store::Queries;
 
 /// The version of NeWT, shared by every crate in the workspace.
 ///
