@@ -11,7 +11,7 @@ Phase 1 is built in three milestones. Each one ends with something the owner can
 | Milestone | Specs | What you can do at the end |
 | --- | --- | --- |
 | **M1. The core works from the command line** | 003, 004, 005, 006, 012 | Run `newt import` on the spreadsheet, then `newt networth --as-of 2019-06-30` and get the same total as the spreadsheet's History tab, for all 50 snapshots (or a difference you have checked and accepted); look at accounts, history and growth with `newt accounts`, `newt history` and `newt growth` |
-| **M2. The app works on real data** | 007, 009, 010 | Open NeWT on macOS or Windows, see your accounts and their history, add and edit accounts, and do a full "update all" check-in with the USD to CAD rate fetched for you |
+| **M2. The app works on real data** | 007, 009, 010 | Open NeWT on macOS or Windows, see your accounts and their history, add and edit accounts, update balances in Update all with the USD to CAD rate fetched for you, and record snapshots |
 | **M3. Phase 1 complete** | 011, 008 | See the dashboard and charts from the mockups, export everything to CSV or JSON, and back up and restore the whole database |
 
 ## The specs
@@ -27,8 +27,8 @@ Spec 007 ("phase 1 screens") is split into three specs (007, 010, 011) so that e
 | 012 | CLI query commands | `newt accounts` (accounts grouped by type, then institution, with their latest balances) and `newt growth` (one date's net worth, totals by category and type, appreciation and growth metrics), so imported data can be looked at before the screens exist. `newt history` (net worth and growth at every check-in) comes with 006. | 005, 006 |
 | 007 | App shell and accounts screens | The real app layout and navigation, the accounts list (grouped by type, then institution), account detail with its entry history, and the forms to add, edit and close accounts, add and edit single entries, and manage groups. Commands are generated with `tauri-specta`; no rules in Svelte. | 004 |
 | 009 | FX rates from the Bank of Canada | Fetches the USD to CAD rate for a date (latest business day on or before it) from the Bank of Canada's public API, stores it with its source and date, allows a manual override, and falls back to typing the rate when offline. | 004 |
-| 010 | Update all | The check-in screen from the mockups: every open account with its last balance, Confirm or Skip on every row, the draft kept in `local_settings` so nothing is lost if the app closes, the fetched FX rate shown with its source, and one save that writes the check-in and all its entries in a single transaction. | 005, 007, 009 |
-| 011 | Dashboard and charts | The dashboard from the mockups: net worth and value by type (ring chart), the large stacked chart by type with net worth as a line, the trend carousel, history charts for one account and one type, the growth metrics, and the CAD/USD display toggle. Charts use ECharts. | 005, 007 |
+| 010 | Update all and Record snapshot | Every open account with its last balance, accounts not updated since the last snapshot marked, a Save (and Undo) on each row that writes its entry straight away, the fetched FX rate shown with its source, and a separate Record snapshot button that records a check-in for a chosen date, warning about stale accounts. (The first version, built in M2, had Confirm or Skip on every row, a saved draft and one all-or-nothing save; it was reworked before M3.) | 005, 007, 009 |
+| 011 | Dashboard and charts | The dashboard from the mockups: net worth and value by type (ring chart), the large stacked chart by type with net worth as a line, the trend carousel, history charts for one account and one type, the growth metrics, the CAD/USD display toggle, and the Record snapshot button (spec 010's `RecordSnapshot` component). Charts use ECharts. | 005, 007, 010 |
 | 008 | Export, daily backup, and restore | Export everything to CSV or JSON, export to one backup file and restore from it (same data back, IDs included), and an automatic daily copy of `newt.db`. Its open questions (backup file format, replace or merge on restore) are answered in the spec. | 004 (screens after 007) |
 
 ## Build order
@@ -81,7 +81,7 @@ The UI tests use fake commands rather than driving the real desktop window, beca
 | 012 | CLI tests on the made-up workbook for each command, including an empty database and a missing FX rate. |
 | 007 | Component tests for each screen and form, including validation errors coming back from the core. Core tests for any new commands. |
 | 009 | The Bank of Canada response is parsed from a saved sample (no network in tests). Weekend and holiday dates pick the previous business day. Offline falls back to manual entry. A manual override is stored with its source. |
-| 010 | A flow test of a full check-in: confirm some rows, skip others, save, and only confirmed rows become entries. The draft survives closing and reopening. A failed save leaves nothing half written. |
+| 010 | A flow test: save two rows, undo one, record a snapshot after the stale accounts are listed, and only the saved entry and the snapshot are written. A failed row save leaves nothing half written. |
 | 011 | Component tests that each chart gets the right series from made-up data, and that the CAD/USD toggle changes every amount. |
 | 008 | Export then restore gives back identical data, IDs included, checked record by record. CSV and JSON exports match a known expected file for a made-up database. The daily backup is written once a day and old ones are pruned. |
 
