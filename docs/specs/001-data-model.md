@@ -230,6 +230,8 @@ Key and value pairs that should be the same on every device, for example `displa
 
 Values that belong to this device only, starting with `device_id` (a UUIDv7 generated on first run) and the window size. Writes here don't go to the change log.
 
+It also holds the unsaved "update all" draft under the key `checkin_draft`: one JSON value, rewritten as you type and deleted in the same transaction that saves the check-in (or when you start over). Nothing in it counts in net worth. See [spec 002](002-ui-mockups.md).
+
 #### `changes` (the change log)
 
 Every write to any synced table goes through one core function that writes the row and a `changes` row in the same transaction. Rows in `changes` are never edited or deleted.
