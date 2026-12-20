@@ -51,7 +51,8 @@
 	</div>
 	<div class="actions">
 		<a class="btn" href="/groups">Manage groups</a>
-		<a class="btn pri" href="/accounts/new">Add account</a>
+		<a class="btn" href="/accounts/new">Add account</a>
+		<a class="btn pri" href="/update-all">Update all</a>
 	</div>
 </div>
 

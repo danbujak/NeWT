@@ -7,9 +7,11 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 use newt_core::Db;
+use newt_core::fx::BankOfCanada;
 use newt_core::screens::{
-    self, AccountDetail, AccountInput, AccountsOverview, EntryForm, EntryInput, FormChoices,
-    GroupInput, GroupRow, Grouping, ScreenError, ScreenResult,
+    self, AccountDetail, AccountInput, AccountsOverview, CheckinDraft, CheckinScreen, CheckinState,
+    EntryForm, EntryInput, FormChoices, GroupInput, GroupRow, Grouping, SavedCheckin, ScreenError,
+    ScreenResult,
 };
 use specta_typescript::Typescript;
 use tauri::{Manager, State};
@@ -150,6 +152,62 @@ fn delete_group(db: State<'_, Database>, id: String) -> Result<(), ScreenError> 
     db.with(|db| screens::delete_group(db, &id))
 }
 
+/// Update all as it opens: the stored draft, or a fresh one dated today.
+#[tauri::command]
+fn checkin_screen(
+    db: State<'_, Database>,
+    display_currency: String,
+) -> Result<CheckinScreen, ScreenError> {
+    db.with(|db| screens::checkin_screen(db, screens::today(), &display_currency))
+}
+
+/// Saves the Update all draft and returns it with its preview.
+#[tauri::command]
+fn update_checkin_draft(
+    db: State<'_, Database>,
+    draft: CheckinDraft,
+    display_currency: String,
+) -> Result<CheckinState, ScreenError> {
+    db.with(|db| screens::update_checkin_draft(db, draft, screens::today(), &display_currency))
+}
+
+/// Fetches the USD to CAD rate for the draft's date from the Bank of Canada,
+/// then stores it and puts it in the draft. The request runs on a background
+/// thread without holding the database, so the window and other commands
+/// keep working while it waits (spec 010).
+#[tauri::command]
+async fn fetch_checkin_rate(
+    db: State<'_, Database>,
+    draft: CheckinDraft,
+    display_currency: String,
+) -> Result<CheckinState, ScreenError> {
+    let date = draft.date.clone();
+    let fetched = tauri::async_runtime::spawn_blocking(move || {
+        screens::fetch_checkin_rate(&BankOfCanada::new(), &date)
+    })
+    .await
+    .map_err(|e| ScreenError::general(format!("the rate fetch stopped: {e}")))??;
+    db.with(|db| {
+        screens::apply_checkin_rate(db, draft, &fetched, screens::today(), &display_currency)
+    })
+}
+
+/// Saves the check-in and deletes the draft.
+#[tauri::command]
+fn save_checkin(
+    db: State<'_, Database>,
+    draft: CheckinDraft,
+    display_currency: String,
+) -> Result<SavedCheckin, ScreenError> {
+    db.with(|db| screens::save_checkin(db, draft, screens::today(), &display_currency))
+}
+
+/// Deletes the Update all draft (Start over).
+#[tauri::command]
+fn discard_checkin_draft(db: State<'_, Database>) -> Result<(), ScreenError> {
+    db.with(screens::discard_checkin_draft)
+}
+
 /// The list of commands the UI can call. Adding a command means adding it here.
 ///
 /// Serde "phases" are off, so each Rust struct becomes one TypeScript type
@@ -174,6 +232,11 @@ fn specta_builder() -> Builder<tauri::Wry> {
             groups_list,
             save_group,
             delete_group,
+            checkin_screen,
+            update_checkin_draft,
+            fetch_checkin_rate,
+            save_checkin,
+            discard_checkin_draft,
         ])
 }
 

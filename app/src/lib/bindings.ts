@@ -36,6 +36,21 @@ export const commands = {
 	saveGroup: (input: GroupInput, options?: InvokeOptions) => __TAURI_INVOKE<string>("save_group", { input }, options),
 	/** Deletes a group no account is in. */
 	deleteGroup: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("delete_group", { id }, options),
+	/** Update all as it opens: the stored draft, or a fresh one dated today. */
+	checkinScreen: (displayCurrency: string, options?: InvokeOptions) => __TAURI_INVOKE<CheckinScreen>("checkin_screen", { displayCurrency }, options),
+	/** Saves the Update all draft and returns it with its preview. */
+	updateCheckinDraft: (draft: CheckinDraft, displayCurrency: string, options?: InvokeOptions) => __TAURI_INVOKE<CheckinState>("update_checkin_draft", { draft, displayCurrency }, options),
+	/**
+	 * Fetches the USD to CAD rate for the draft's date from the Bank of Canada,
+	 * then stores it and puts it in the draft. The request runs on a background
+	 * thread without holding the database, so the window and other commands
+	 * keep working while it waits (spec 010).
+	 */
+	fetchCheckinRate: (draft: CheckinDraft, displayCurrency: string, options?: InvokeOptions) => __TAURI_INVOKE<CheckinState>("fetch_checkin_rate", { draft, displayCurrency }, options),
+	/** Saves the check-in and deletes the draft. */
+	saveCheckin: (draft: CheckinDraft, displayCurrency: string, options?: InvokeOptions) => __TAURI_INVOKE<SavedCheckin>("save_checkin", { draft, displayCurrency }, options),
+	/** Deletes the Update all draft (Start over). */
+	discardCheckinDraft: (options?: InvokeOptions) => __TAURI_INVOKE<null>("discard_checkin_draft", undefined, options),
 };
 
 /** Built-in Tauri events */
@@ -199,10 +214,139 @@ export type Amount = {
 	text: string,
 };
 
+/**  What a row shows that doesn't change as you type. */
+export type CheckinAccount = {
+	/**  Index of this account's row in `draft.rows`. */
+	row: number,
+	id: string,
+	name: string,
+	institution?: string | null,
+	tax_treatment?: string | null,
+	type_name: string,
+	/**  `asset` or `liability`. */
+	category: string,
+	currency: string,
+	/**
+	 *  The latest entry in the account's currency, before ownership. `None`
+	 *  with no entry, or when an FX rate is missing.
+	 */
+	last_balance?: Amount | null,
+	/**  The latest entry's date. */
+	last_on?: string | null,
+	/**  Ownership shows only when it starts at something other than 100%. */
+	show_ownership: boolean,
+	show_book_value: boolean,
+};
+
+/**  Everything typed into Update all so far. */
+export type CheckinDraft = {
+	/**  [`DRAFT_VERSION`]. */
+	version: number,
+	/**  The check-in date, `YYYY-MM-DD` as typed. */
+	date: string,
+	/**  1 USD in CAD, as typed or fetched; empty for none. */
+	fx_rate: string,
+	/**  True once the owner typed over the rate. */
+	fx_typed: boolean,
+	/**
+	 *  Where a rate that wasn't typed came from (`bank_of_canada`, `manual`
+	 *  or `import`); empty for none.
+	 */
+	fx_source: string,
+	/**  The date of that stored rate. */
+	fx_rate_date: string,
+	/**  The check-in date the rate was looked up for. */
+	fx_for: string,
+	/**  One per open account, in screen order. */
+	rows: DraftRow[],
+};
+
+/**  What the typed values give, worked out on every change. */
+export type CheckinPreview = {
+	/**  One per draft row. */
+	rows: RowPreview[],
+	/**
+	 *  Each names its field: `date`, `fx_rate`, `rows.3`, `rows.3.ownership`,
+	 *  `rows.3.book_value`, `rows.3.parts`, `rows.3.parts.1.amount`.
+	 */
+	errors: ScreenError[],
+	confirmed: number,
+	skipped: number,
+	/**  Rows not confirmed or skipped. */
+	left: number,
+	/**
+	 *  Net worth with these balances, as of the check-in date. `None` when
+	 *  the date doesn't read or an FX rate is missing.
+	 */
+	net_worth?: Amount | null,
+	/**  `net_worth` minus net worth at `last_checkin`. */
+	change?: Amount | null,
+	/**  The latest check-in dated before the check-in date. */
+	last_checkin?: string | null,
+	/**  Pairs with no rate, such as "USD to CAD". */
+	missing_rates: string[],
+	/**  "Typed by you", or the rate's source and date: "Bank of Canada, 2026-12-18". */
+	fx_tag?: string | null,
+	/**  A confirmed row has an amount that needs the USD to CAD rate. */
+	rate_needed: boolean,
+	/**  The rate wasn't typed and the box has none for this date: fetch it. */
+	rate_needs_fetch: boolean,
+	/**  Save check-in can be pressed. */
+	ready: boolean,
+	/**  What is left before saving, for the bottom bar. `None` when ready. */
+	to_do?: string | null,
+};
+
+/**  Everything Update all shows when it opens. */
+export type CheckinScreen = {
+	display_currency: string,
+	today: string,
+	/**  The accounts, grouped by type in list order. */
+	sections: CheckinSection[],
+	draft: CheckinDraft,
+	preview: CheckinPreview,
+};
+
+/**  One account type's block. */
+export type CheckinSection = {
+	type_name: string,
+	accounts: CheckinAccount[],
+};
+
+/**  The draft as the core keeps it, and its preview. */
+export type CheckinState = {
+	draft: CheckinDraft,
+	preview: CheckinPreview,
+};
+
 /**  An item of a list. */
 export type Choice = {
 	id: string,
 	name: string,
+};
+
+/**  One part field of a row. */
+export type DraftPart = {
+	/**  `cash`, `invested` or `other`. */
+	kind: string,
+	currency: string,
+	amount: string,
+	/**
+	 *  Added in this draft with "+ Add part": its kind and currency can be
+	 *  changed and it can be removed.
+	 */
+	added: boolean,
+};
+
+/**  One account's row. */
+export type DraftRow = {
+	account_id: string,
+	status: RowStatus,
+	/**  A percentage: `100`, `50`. */
+	ownership: string,
+	/**  Empty for none. */
+	book_value: string,
+	parts: DraftPart[],
 };
 
 /**  The entry form, filled in, and what it should show. */
@@ -298,11 +442,50 @@ export type PartInput = {
 	amount: string,
 };
 
+/**  One part field's preview. */
+export type PartPreview = {
+	/**
+	 *  The amount differs from the last entry's part of the same kind and
+	 *  currency (0 when it had none).
+	 */
+	changed: boolean,
+	/**  The difference, with a sign: `+250.00`. */
+	difference?: Amount | null,
+};
+
 /**  One part of an entry, in its own currency. */
 export type PartRow = {
 	/**  `cash`, `invested` or `other`. */
 	kind: string,
 	amount: Amount,
+};
+
+/**  One row's preview. */
+export type RowPreview = {
+	/**
+	 *  The row's status as the core keeps it (a confirmed row with an error
+	 *  goes back to open).
+	 */
+	status: RowStatus,
+	/**  One per draft part. */
+	parts: PartPreview[],
+};
+
+/**  Where a row stands. */
+export type RowStatus = 
+/**  Not confirmed or skipped yet; editable. */
+"open" | 
+/**  Will be saved as an entry; locked. */
+"confirmed" | 
+/**  Won't be saved; locked. */
+"skipped";
+
+/**  What a save wrote. */
+export type SavedCheckin = {
+	checkin_id: string,
+	date: string,
+	entries: number,
+	skipped: number,
 };
 
 /**  An error to show on a screen. */

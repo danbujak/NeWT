@@ -141,7 +141,7 @@ impl Lists {
 
 /// An entry's parts converted into one currency and added up, or `None`
 /// (with the missing pairs noted) when a rate is missing.
-fn entry_total(
+pub(super) fn entry_total(
     ledger: &Ledger,
     entry: &Entry,
     date: NaiveDate,
@@ -164,7 +164,7 @@ fn entry_total(
 }
 
 /// Positive for an asset, negative for a liability.
-fn signed(category: Category, money: Money) -> Money {
+pub(super) fn signed(category: Category, money: Money) -> Money {
     match category {
         Category::Asset => money,
         Category::Liability => -money,

@@ -1,4 +1,4 @@
-//! What the app's screens read and what its forms send (spec 007).
+//! What the app's screens read and what its forms send (specs 007 and 010).
 //!
 //! The desktop app's Tauri commands are one-line calls into this module, so
 //! every rule stays in the core:
@@ -14,10 +14,12 @@
 //! feature, so `tauri-specta` can generate their TypeScript types.
 
 mod accounts;
+mod checkin;
 mod entries;
 mod groups;
 
 pub use accounts::*;
+pub use checkin::*;
 pub use entries::*;
 pub use groups::*;
 

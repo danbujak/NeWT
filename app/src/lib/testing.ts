@@ -6,6 +6,9 @@ import type {
 	AccountInput,
 	AccountsOverview,
 	Amount,
+	CheckinDraft,
+	CheckinPreview,
+	CheckinScreen,
 	EntryForm,
 	FormChoices,
 	GroupRow
@@ -223,3 +226,101 @@ export function fakeCore(
 	});
 	return calls;
 }
+
+// --- Update all (spec 010) -------------------------------------------------
+
+export const checkinDraft: CheckinDraft = {
+	version: 1,
+	date: '2026-12-20',
+	fx_rate: '',
+	fx_typed: false,
+	fx_source: '',
+	fx_rate_date: '',
+	fx_for: '',
+	rows: [
+		{
+			account_id: 'acc-chequing',
+			status: 'open',
+			ownership: '100',
+			book_value: '',
+			parts: [{ kind: 'cash', currency: 'CAD', amount: '1000', added: false }]
+		},
+		{
+			account_id: 'acc-house',
+			status: 'open',
+			ownership: '50',
+			book_value: '400000',
+			parts: [{ kind: 'other', currency: 'CAD', amount: '600000', added: false }]
+		}
+	]
+};
+
+export function checkinPreview(over: Partial<CheckinPreview> = {}): CheckinPreview {
+	return {
+		rows: [
+			{ status: 'open', parts: [{ changed: false, difference: null }] },
+			{ status: 'open', parts: [{ changed: false, difference: null }] }
+		],
+		errors: [],
+		confirmed: 0,
+		skipped: 0,
+		left: 2,
+		net_worth: amount('301,000.00'),
+		change: amount('+600.00'),
+		last_checkin: '2026-09-30',
+		missing_rates: [],
+		fx_tag: null,
+		rate_needed: false,
+		rate_needs_fetch: false,
+		ready: false,
+		to_do: '2 to confirm or skip',
+		...over
+	};
+}
+
+export const checkinScreen: CheckinScreen = {
+	display_currency: 'CAD',
+	today: '2026-12-20',
+	sections: [
+		{
+			type_name: 'Cash',
+			accounts: [
+				{
+					row: 0,
+					id: 'acc-chequing',
+					name: 'Chequing',
+					institution: 'Example Bank',
+					tax_treatment: null,
+					type_name: 'Cash',
+					category: 'asset',
+					currency: 'CAD',
+					last_balance: amount('1,000.00'),
+					last_on: '2026-09-30',
+					show_ownership: false,
+					show_book_value: false
+				}
+			]
+		},
+		{
+			type_name: 'Property',
+			accounts: [
+				{
+					row: 1,
+					id: 'acc-house',
+					name: '12 Main St.',
+					institution: null,
+					tax_treatment: null,
+					type_name: 'Property',
+					category: 'asset',
+					currency: 'CAD',
+					last_balance: amount('600,000.00'),
+					last_on: '2026-09-30',
+					show_ownership: true,
+					show_book_value: true
+				}
+			]
+		}
+	],
+	draft: checkinDraft,
+	preview: checkinPreview()
+};

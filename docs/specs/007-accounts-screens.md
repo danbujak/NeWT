@@ -29,7 +29,7 @@ In:
 
 Out (and where it goes instead):
 - The dashboard and every chart, including the account screen's "value over time" chart from the mockups: spec 011.
-- Update all (check-ins): spec 010. Until then the sidebar shows Dashboard and Update all greyed out with "Coming soon".
+- Update all (check-ins): [spec 010](010-update-all.md), which also turns its sidebar item into a link. The sidebar shows Dashboard greyed out with "Coming soon" until spec 011.
 - Fetching FX rates: spec 009. This spec only reads stored rates.
 - Editing the account type and tax treatment lists (a phase 1 Must in REQUIREMENTS): not in this spec, to keep the PR reviewable. It is added to [BACKLOG.md](../BACKLOG.md) to get its own small spec in phase 1.
 - Annotations, settings, import and export screens: later specs.
@@ -81,7 +81,7 @@ Each account row carries: name, the last 4 digits of the account number if set, 
 - An open account with no entry yet shows "No entries yet" and no balance. One whose entries are all after today shows "First entry" and that date instead.
 - If a needed FX rate is missing, the list still shows every account. Balances that need the missing rate and every "your share" amount show as unavailable, net worth is unavailable, and a note names the missing pairs ("No USD to CAD rate on or before 2026-12-20"). NeWT never guesses a rate (spec 005).
 
-The screen has the Group by switch, a "Show closed" checkbox, an **Add account** button, a **Manage groups** link and, until spec 010 lands, no Update all button. Clicking an account name opens its screen. Debts show as negative, as the note under the table says.
+The screen has the Group by switch, a "Show closed" checkbox, an **Add account** button, a **Manage groups** link and an **Update all** button (added by [spec 010](010-update-all.md)). Clicking an account name opens its screen. Debts show as negative, as the note under the table says.
 
 ### Account screen
 
@@ -172,7 +172,7 @@ Recorded here rather than in DECISIONS.md, because none changes an earlier decis
 ## Acceptance criteria
 
 - [x] The app opens `newt.db` from the app-data folder, the same file the CLI uses, and shows the error in place of the accounts list if it can't.
-- [x] The sidebar shows Dashboard, Accounts and Update all; Accounts works, the other two say "Coming soon".
+- [x] The sidebar shows Dashboard, Accounts and Update all; Accounts works, the other two say "Coming soon" (Update all works since spec 010).
 - [x] The accounts list groups by type then institution by default, with the other two groupings, subtotals, Show closed, and correct handling of accounts with no entries and of missing FX rates (core tests and component tests).
 - [x] The account screen shows the account's details and every entry newest first, with parts, totals, ownership, your share, book value and appreciation, and marks entries not in a check-in.
 - [x] Accounts can be added, edited, closed, reopened and deleted; entries can be added, edited and deleted; groups can be added, renamed and deleted. Every write goes through the core's write path and is logged (core tests).

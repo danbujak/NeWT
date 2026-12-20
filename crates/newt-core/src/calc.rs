@@ -71,6 +71,15 @@ impl FxTable {
         FxTable { by_pair }
     }
 
+    /// Adds `rate`, replacing a rate stored for the same date and pair (as
+    /// saving it would).
+    pub fn insert(&mut self, rate: &FxRate) {
+        let list = self.by_pair.entry((rate.from, rate.to)).or_default();
+        list.retain(|(date, _)| *date != rate.date);
+        let at = list.partition_point(|(date, _)| *date < rate.date);
+        list.insert(at, (rate.date, rate.rate));
+    }
+
     /// The rate for converting `amount` from `from` to `to` on `date`. A zero
     /// amount is zero in any currency, so when no rate is stored it still
     /// converts, with a rate of 1 and no rate date.
@@ -407,6 +416,23 @@ impl Ledger {
             checkin_dates: checkin_dates.into_iter().collect(),
             fx: FxTable::new(&q.fx_rates()?),
         })
+    }
+
+    /// The same ledger as if `entries` and `rates` were saved: an entry
+    /// replaces the account's entry on the same date, a rate replaces the
+    /// rate for the same date and pair. Nothing is written. Used to preview
+    /// a check-in before it is saved (spec 010).
+    pub fn with_unsaved(mut self, entries: Vec<Entry>, rates: &[FxRate]) -> Ledger {
+        for entry in entries {
+            let list = self.entries.entry(entry.account_id).or_default();
+            list.retain(|e| e.date != entry.date);
+            let at = list.partition_point(|e| e.date < entry.date);
+            list.insert(at, entry);
+        }
+        for rate in rates {
+            self.fx.insert(rate);
+        }
+        self
     }
 
     /// The distinct check-in dates, oldest first.
