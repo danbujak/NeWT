@@ -34,13 +34,13 @@ All data in it is made up: 11 accounts (Example Bank, Example Broker, a joint pr
 
 ### Screens
 
-**Dashboard.** A headline stating the year's change, today's net worth (your share, after debts) and four growth figures: change since the last check-in, change over a year, and average monthly growth over 2 years and since the start. Below that, one chart with assets stacked above zero (cash, invested, property and vehicles), debts stacked below zero, and net worth as a line, with 1Y, 3Y, 5Y and All ranges, a hover tooltip and a table view. Then two cards of bars: totals by type and totals by part kind, debts as negative bars. A CAD / USD switch changes every amount.
+**Dashboard.** Today's net worth (your share, after debts) leads, with four growth figures in the same card: change since the last check-in, change over a year, and average monthly growth over 2 years and since the start. Beside it, "What it's made of": a ring (pie) chart of assets by type and a list of each type with its amount and share of assets, then each debt type, adding up to net worth. Below that, one large net worth chart with 1Y, 3Y, 5Y and All ranges, a hover tooltip and a table view. Below that, a Trends section with three smaller charts: value by type over time, value by part kind (cash, invested, property and vehicles) over time, and the change in net worth at each check-in. A CAD / USD switch changes every amount. Each type keeps one colour on every screen.
 
-**Accounts list.** Every open account with institution, tax treatment, currency, ownership, balance in its own currency, your share in CAD and the date of its latest entry. Grouped by type by default, switchable to account group, institution or tax treatment, with a subtotal per group. "Show closed" reveals closed accounts. Clicking a row opens the account.
+**Accounts list.** Every open account with tax treatment, currency, ownership, balance in its own currency, your share in CAD and the date of its latest entry. Grouped by type, then by institution within each type, with subtotals at both levels. A switch offers "Institution, then type" and "Account group". "Show closed" reveals closed accounts. Clicking a row opens the account.
 
 **Account detail.** The account's fields, a chart of its value over time in its own currency (with book value as a dashed line for property and vehicles), and its entries newest first. Each entry row shows its parts as labels (for example "cash $730.91 USD", "invested $29,240.56 USD"), the total, ownership, your share in CAD, notes, and Edit and Delete. An entry made outside a check-in is marked.
 
-**Update all.** A check-in date and the USD to CAD rate for that date at the top. One row per open account, grouped by type, showing the last balance and date and one field per part, filled with the last amount. A changed field turns green and shows the difference. "+ Add part" adds a part in another currency. Property and vehicles also show a book value field. Ownership shows only when it isn't 100%, and can be changed for this entry. Each row has Skip. A bar at the bottom shows the net worth these balances give and the change since the last check-in, updating as you type, with Save check-in. Saving adds the check-in to the mockup's data until the page is reloaded.
+**Update all.** A check-in date and the USD to CAD rate at the top. The rate starts as the latest stored rate, says which date it comes from, and is highlighted until you type the day's rate or tick "use this one". One row per open account, grouped by type with a colour stripe per type, showing the last balance and date and one field per part, filled with the last amount. A changed field turns green and shows the difference. "+ Add part" adds a part in another currency. Property and vehicles also show a book value field. Ownership shows only when it isn't 100%, and can be changed for this entry. Each row has Confirm and Skip: confirming locks the row and turns it green, skipping greys it out, and unticking makes it editable again. "Confirm all unchanged" confirms every row you haven't edited. A progress counter shows how many rows are done. Save check-in stays off until every row is confirmed or skipped; only confirmed rows are saved as entries. A bar at the bottom shows the net worth these balances give and the change since the last check-in, updating as you type. The draft is kept when you leave the screen and come back. A "Paste from statement" button marks where phase 4's LLM import will start.
 
 ## Acceptance criteria
 
@@ -51,22 +51,32 @@ All data in it is made up: 11 accounts (Example Bank, Example Broker, a joint pr
 
 ## Open questions
 
-Each is marked in the mockups with a pink "Guess N" label, which opens the same text. The recommendation is what the mockups show.
+Each open or changed item is marked in the mockups with a pink label that opens the same text: "Check N" for an answered item whose design changed and should be looked at again, "Guess N" for a new question. Agreed items have no label.
 
-1. **Layout.** A fixed sidebar with three screens: Dashboard, Accounts, Update all. Settings, import and export are added to the sidebar later. Recommended: yes.
-2. **Headline numbers.** Today's net worth plus four growth figures (since last check-in, over a year, average per month over 2 years and since the start). Recommended: yes; spec 005 defines them exactly.
-3. **Main chart.** One chart with assets stacked above zero, debts below zero and net worth as a line, or two charts (a net worth line, and a separate stacked breakdown). Recommended: one chart.
-4. **Display currency.** A CAD / USD switch on the dashboard changes every amount on it. Account screens always show the account's own currency plus your share in CAD. Recommended: yes.
-5. **Totals by type and part kind.** Bars for the latest date, debts as negative bars. Totals by tax treatment, institution and currency could be added as tabs on the same card. Recommended: yes, add those tabs in spec 007.
-6. **Accounts list grouping.** By type by default, switchable to account group, institution or tax treatment. Recommended: yes.
-7. **Closed accounts.** Hidden by default, with a "Show closed" switch. Recommended: yes.
-8. **Entry history.** One row per entry with parts shown as labels, Edit and Delete at the end of each row. Recommended: yes.
-9. **Starting values in Update all.** Each field starts at the last amount, so an unchanged account needs no typing, or each field starts empty with the last amount shown beside it. Recommended: start at the last amount.
-10. **Unchanged accounts on Save.** Saving writes an entry for every account not marked Skip, even if unchanged, so each check-in is a complete snapshot like the spreadsheet's. The alternative is to save only changed accounts and let net worth carry old balances forward. This changes what data is stored. Recommended: save every account not skipped.
-11. **Ownership in Update all.** Only shown when it isn't 100%, as a "50% yours" label that can be changed for this entry. Recommended: yes.
-12. **FX rate in Update all.** The USD to CAD rate for the check-in date sits at the top, filled with the most recent stored rate and editable. Fetching it automatically is a Should for later. Recommended: yes.
-13. **Property book value.** Shown beside market value in Update all, and charted as a dashed line on the account screen, so appreciation is visible. Recommended: yes.
-14. **Dark mode.** The app follows the system's light or dark setting, with no switch of its own. Recommended: yes.
+Agreed as shown:
+
+1. **Layout.** A fixed sidebar with Dashboard, Accounts and Update all. Settings, import and export are added later.
+4. **Display currency.** A CAD / USD switch on the dashboard. Account screens show the account's own currency plus your share in CAD.
+7. **Closed accounts.** Hidden by default, with a "Show closed" switch.
+8. **Entry history.** One row per entry, parts shown as labels, Edit and Delete on each row.
+11. **Ownership in Update all.** Only shown when it isn't 100%, and can be changed per entry.
+13. **Property book value.** Shown beside market value in Update all and charted on the account screen.
+14. **Dark mode.** Follows the system setting.
+
+Answered, with design changes to double check:
+
+2. **Headline numbers.** Answer: lead with today's net worth, and show value by type (with a pie chart) up front, as the spreadsheet does. Changed: the "What it's made of" card beside net worth; growth figures moved into the net worth card.
+3. **Main chart.** Answer: one large net worth chart front and centre, with smaller trend charts tiled below, or on a separate trends screen. Changed: as described under Dashboard. Still open: keep trends on the dashboard or move them to a Trends screen? Recommended: the dashboard for now, a Trends screen once there are more charts.
+5. **Totals by type and part kind.** Answer: not as bars; value by type goes up front and trends by type and part kind are charts. Changed: the bar cards are removed.
+6. **Accounts list grouping.** Answer: by type, then institution, with options for institution first or account group. Changed: two-level grouping with subtotals.
+9. **Update all rows.** Answer: more colour to separate rows, a way to mark each value as confirmed, and the draft kept when switching screens, because this is where pasted or LLM-filled values will land. Changed: type colour stripes, row colours by state, Confirm beside Skip, draft kept.
+10. **Unchanged accounts on Save.** Answer: save every account, made explicit by requiring Confirm or Skip on each row. Changed: Save stays off until every row has one; "Confirm all unchanged" speeds this up.
+12. **FX rate in Update all.** The earlier wording ("filled with the most recent rate") was unclear. Without fetching, the app only knows rates already stored, so the field starts with the rate from the last check-in, shows that date, and stays highlighted until you type the day's rate or accept the old one. Still open: bring automatic fetching from the Bank of Canada (a Should in REQUIREMENTS) into phase 1, so the field fills itself with the day's official rate? Recommended: yes, as its own small spec, with manual override kept.
+
+New:
+
+15. **Where the draft is kept.** In the real app, an unsaved Update all is stored in the database as a draft check-in, so it survives closing the app, and doesn't count in net worth until saved. This adds a draft state to check-ins in [spec 001](001-data-model.md). The alternative is to keep it only while the app is open. Recommended: store it as a draft.
+16. **Paste from a statement or dashboard.** A "Paste from statement" button at the top of Update all. In phase 4 it sends the pasted text to the built-in LLM, which fills matching fields; filled fields still need Confirm. Recommended: reserve this spot now, build it in phase 4.
 
 ## Lesson
 

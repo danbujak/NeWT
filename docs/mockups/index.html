@@ -14,7 +14,7 @@
 --side:light-dark(#04140d,#04140d);--sideink:#d9e6df;--accent:#00a86b;--accent-ink:light-dark(#00804f,#3fd39a);
 --pink:light-dark(#ffd6e0,#4a2430);--pinkink:light-dark(#7a1f38,#ffc2d1);
 --up:light-dark(#00804f,#3fd39a);--down:light-dark(#c62b3a,#ff7b86);
---s-cash:light-dark(#00b894,#00a888);--s-inv:light-dark(#257de0,#338ced);--s-oth:light-dark(#f47230,#e76624);--s-debt:light-dark(#ec4647,#eb6263)}
+--s-cash:light-dark(#00b894,#00a888);--s-inv:light-dark(#257de0,#338ced);--s-oth:light-dark(#f47230,#e76624);--s-debt:light-dark(#ec4647,#eb6263);--s-veh:light-dark(#f2a600,#d28e05)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Schibsted Grotesk",system-ui,sans-serif;overflow-x:clip;font-variant-numeric:tabular-nums}
@@ -85,7 +85,7 @@ input[type=text],input[type=date],select{border:1px solid var(--line);background
 input.amt{width:9.5em;text-align:right}
 input.amt.changed{border-color:var(--accent);background:light-dark(#e9f8f1,#0f2a1e)}
 input.bad{border-color:var(--down);background:light-dark(#fde8ea,#3a1418)}
-.acct{display:grid;grid-template-columns:minmax(0,15em) minmax(0,10em) minmax(0,1fr) auto;gap:14px;padding:14px 0;border-bottom:1px solid var(--line);align-items:start}
+.acct{display:grid;grid-template-columns:minmax(0,15em) minmax(0,10em) minmax(0,1fr) auto;gap:14px;align-items:start}
 .acct .nm{font-weight:600}
 .parts{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end}
 .part label{display:block;font-size:12px;color:var(--ink2)}
@@ -104,6 +104,31 @@ input.bad{border-color:var(--down);background:light-dark(#fde8ea,#3a1418)}
 details{margin-top:10px;font-size:14px}
 summary{cursor:pointer;color:var(--ink2)}
 .banner{font-size:13px;color:var(--ink2);margin:-10px 0 18px}
+.mini{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 16px;margin-top:18px;font-size:13px}
+.mini span{display:block}.mini b{font-size:17px;color:light-dark(#1a0710,#fff)}
+.split{margin:0}.splitin{display:grid;grid-template-columns:minmax(120px,190px) minmax(0,1fr);gap:20px;align-items:center}
+.ring{width:100%;height:auto;max-width:190px}
+table.types td{padding:7px 6px}table.types i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:8px;vertical-align:-1px}
+table.types tr.tot td{font-weight:700;border-bottom:0;border-top:2px solid var(--ink)}
+.cols3{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:20px}
+h3{font-size:16px;margin:0 0 8px}
+.guess.check{border-style:solid}
+tr.grp td:first-child{border-left:5px solid var(--c,var(--line))}
+tr.grp2 td{font-size:13px;color:var(--ink2);font-weight:600;padding-left:22px}
+td.ind{padding-left:22px}
+.tgroup{border-left:5px solid var(--c);padding-left:14px;margin-top:22px}
+.tgroup .typehdr{margin:0;color:var(--ink);font-size:14px}
+.acct{padding:14px 12px;border-radius:10px;margin:6px 0;border:1px solid var(--line)}
+.acct.st-ok{background:light-dark(#e6f7ef,#0f2a1e);border-color:var(--accent)}
+.acct.st-skip{background:var(--panel);opacity:.7}
+.acct.st-ok .nm::after{content:"  Confirmed";color:var(--accent-ink);font-size:13px;font-weight:600}
+.acct.st-skip .nm::after{content:"  Skipped";color:var(--ink2);font-size:13px;font-weight:600}
+.acts{display:flex;flex-direction:column;gap:2px;font-size:14px}.acts label{display:flex;gap:6px;align-items:center;min-height:36px}
+input.stale{border-color:#e08a00;background:light-dark(#fff4e0,#33240a)}
+.fxnote{font-size:13px;color:var(--ink2);max-width:22em;align-self:center}
+.prog{margin-left:auto;min-width:200px}.prog b{display:block}.pbar{height:8px;background:var(--line);border-radius:4px;display:flex;overflow:hidden;margin-top:4px}
+.btn.off{opacity:.55}
+@media(max-width:860px){.splitin{grid-template-columns:minmax(0,1fr)}.ring{margin:auto}}
 @media(max-width:860px){.hero{grid-template-columns:minmax(0,1fr)}.acct{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:760px){.app{grid-template-columns:minmax(0,1fr)}nav{position:static;height:auto;flex-direction:row;flex-wrap:wrap;align-items:center;padding:10px}nav .logo{padding:0 10px 0 4px;font-size:22px}nav .foot{display:none}.bar{left:0}}
 @media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--ink2)}.stack td:empty{display:none}.stack tr.grp{display:block}.stack tr.grp td{padding-inline-start:8px}.stack tr.grp td::before{display:none}}
@@ -118,7 +143,7 @@ summary{cursor:pointer;color:var(--ink2)}
   <a href="#dashboard" data-r="dashboard">Dashboard</a>
   <a href="#accounts" data-r="accounts">Accounts</a>
   <a href="#update-all" data-r="update-all">Update all</a>
-  <div class="foot">Mock-up with made-up numbers. Nothing is saved.<br><a href="#guesses">All guesses to review</a></div>
+  <div class="foot">Mock-up with made-up numbers.<br><a href="#guesses">Guesses to review</a></div>
 </nav>
 <main id="view">Loading mock-up…</main>
 </div>
@@ -126,24 +151,26 @@ summary{cursor:pointer;color:var(--ink2)}
 <div class="toast" id="toast"></div>
 <script>
 {
-/* ---------- Guesses: design choices waiting for the owner's answer ---------- */
+/* ---------- Guesses: design choices. ok = agreed (no label shown); check = changed after feedback, to double check; new = not yet answered ---------- */
 const GUESSES=[
- ['Layout','A fixed sidebar with three screens: Dashboard, Accounts and Update all. Settings, import and export would be added to the sidebar later.'],
- ['Headline numbers','The dashboard leads with today\'s net worth and four growth figures: change since the last check-in, change over a year, and average monthly growth over 2 years and since the start.'],
- ['Main chart','One chart shows assets stacked above zero (cash, invested, property and vehicles), debts stacked below zero, and net worth as a line on top. The alternative is two charts: a net worth line and a separate stacked breakdown.'],
- ['Display currency','A CAD / USD switch in the top right of the dashboard changes every amount on it. Account screens always show each account in its own currency, plus your share in CAD.'],
- ['Totals by type and part kind','Shown as bars, with debts as negative bars to the left of zero, for the latest date only. Totals by tax treatment, institution and currency could be added as more tabs on the same card.'],
- ['Accounts list grouping','Grouped by type by default, with a switch to group by account group, institution or tax treatment instead. Grouping by account group shows a property and its mortgage as one item with its equity.'],
- ['Closed accounts','Hidden by default, with a "Show closed" switch on the accounts list. Their history still counts in past net worth.'],
- ['Entry history','Each entry is one row, with its parts shown as small labels (kind, currency, amount). Edit and Delete sit at the end of each row.'],
- ['Starting values in Update all','Each field starts with the account\'s last amount, so an account that didn\'t change needs no typing. A changed field turns green and shows the difference.'],
- ['Unchanged accounts on Save','Saving the check-in writes an entry for every account that isn\'t marked Skip, even if its amount didn\'t change, so each check-in is a complete snapshot like the spreadsheet\'s. The alternative is to save only accounts you changed, and let net worth carry the old balances forward.'],
- ['Ownership in Update all','Only shown when it isn\'t 100%, as a small "50% yours" label that you can click to change for this entry.'],
- ['FX rate in Update all','The USD to CAD rate for the check-in date sits at the top, filled with the most recent rate and editable. Fetching it automatically comes later.'],
- ['Property book value','A property or vehicle shows its book value next to its market value in Update all, and the account screen charts both, so appreciation is visible.'],
- ['Dark mode','The app follows the system light or dark setting. This mock-up does too.'],
+ ['Layout','A fixed sidebar with three screens: Dashboard, Accounts and Update all. Settings, import and export are added to the sidebar later.','ok'],
+ ['Headline numbers','Changed: today\'s net worth still leads, and value by type now sits right beside it: a ring (pie) chart of assets by type, and a list of each type with its amount and share of assets, then debts and the net worth they add up to. The four growth figures moved into the net worth card. Types come from the editable type list.','check'],
+ ['Main chart','Changed: one large net worth chart, front and centre, with no breakdown inside it. Below it, three smaller trend charts: value by type, cash vs invested vs property, and the change at each check-in. Still open: keep these on the dashboard, or move them to a Trends screen? Recommended: dashboard for now, a Trends screen once there are more charts.','check'],
+ ['Display currency','A CAD / USD switch on the dashboard changes every amount on it. Account screens show the account\'s own currency plus your share in CAD.','ok'],
+ ['Totals by type and part kind','Changed: the bar cards are gone. Value by type is up front (guess 2), and trends by type and by part kind are now charts in the Trends section (guess 3).','check'],
+ ['Accounts list grouping','Changed: grouped by type, then institution under each type, with a subtotal at each level. The switch now offers "Institution, then type" and "Account group". Each type has its own colour, matching the dashboard.','check'],
+ ['Closed accounts','Hidden by default, with a "Show closed" switch.','ok'],
+ ['Entry history','One row per entry, parts shown as labels, Edit and Delete at the end of each row.','ok'],
+ ['Update all rows','Changed: each type has a colour stripe, and rows show their state by colour: plain until you act, green when confirmed, grey when skipped. Fields still start at the last amount and turn green when changed. Your draft is kept when you switch screens (and in this mock-up, even if you reload).','check'],
+ ['Confirm or Skip','Changed: every row has Confirm and Skip. Save stays off until each row has one of them, and a counter shows how many are left. Confirming locks the row; untick it to edit again. "Confirm all unchanged" ticks every row you haven\'t touched.','check'],
+ ['Ownership in Update all','Only shown when it isn\'t 100%, as a "50% yours" label you can change for this entry.','ok'],
+ ['FX rate in Update all','Changed: the app can\'t know today\'s rate without fetching it, so the field starts with the latest stored rate (from the last check-in), says which date it is from, and stays orange until you type today\'s rate or confirm it. Option: bring Bank of Canada fetching (a Should today) into phase 1, so the field fills itself with the day\'s official rate.','check'],
+ ['Property book value','Book value beside market value in Update all, charted as a dashed line on the account screen.','ok'],
+ ['Dark mode','The app follows the system light or dark setting.','ok'],
+ ['Where the draft is kept','New: in the real app, an unsaved Update all is stored in the database as a draft check-in, so it survives closing the app. It doesn\'t count in net worth until saved. This adds a draft state to check-ins in the data model (spec 001). The alternative is to keep it only while the app is open.','new'],
+ ['Paste from a statement or dashboard','New: a "Paste from statement" button at the top of Update all. In phase 4 it sends the pasted text to the built-in LLM, which fills in matching fields; filled fields still need Confirm. The button is shown here to place it but does nothing yet.','new'],
 ];
-const g=n=>`<button class="guess" data-g="${n}" aria-label="Guess ${n}: ${GUESSES[n-1][0]}">Guess ${n}</button>`;
+const g=n=>GUESSES[n-1][2]==='ok'?'':`<button class="guess ${GUESSES[n-1][2]}" data-g="${n}" aria-label="Guess ${n}: ${GUESSES[n-1][0]}">${GUESSES[n-1][2]==='check'?'Check':'Guess'} ${n}</button>`;
 
 /* ---------- Made-up sample data. Amounts are whole cents. ---------- */
 const rngOf=s=>()=>{s|=0;s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
@@ -196,106 +223,134 @@ const allDates=()=>[...new Set(ENTRIES.map(e=>e.date))].sort();
 const checkinDates=()=>CHECKINS.map(x=>x.date).sort();
 
 /* ---------- State ---------- */
-let disp='CAD',range='all',groupBy='type',showClosed=false,draft=null;
+let disp='CAD',range='all',groupBy='type-inst',showClosed=false,draft=null;
 try{disp=localStorage.getItem('newt-disp')||'CAD'}catch(e){}
+try{const d=JSON.parse(localStorage.getItem('newt-draft')||'null');if(d&&d.rows&&d.fxFrom)draft=d}catch(e){}
 const V=document.getElementById('view');
+const TYPE_COLOR={Investment:'--s-inv',Property:'--s-oth',Cash:'--s-cash',Vehicle:'--s-veh',Mortgage:'--s-debt','Credit card':'--s-debt'};
+const PIE_ORDER=['Investment','Property','Cash','Vehicle'];
 
-/* ---------- Chart ---------- */
+/* ---------- Charts ---------- */
 function niceTicks(min,max,n){const span=max-min||1,step0=span/n,mag=Math.pow(10,Math.floor(Math.log10(step0))),f=step0/mag,step=(f<1.5?1:f<3?2:f<7?5:10)*mag;const out=[];for(let v=Math.ceil(min/step)*step;v<=max+1e-9;v+=step)out.push(v);return out}
-function chart(host,{dates,stacks=[],lines=[],tip}){
+function chart(host,{dates,stacks=[],lines=[],bars=null,tip,ticks:nt=5}){
  const svg=host.querySelector('svg'),tipEl=host.querySelector('.tip');
  function draw(){
   const W=svg.clientWidth,H=svg.clientHeight,L=58,R=12,T=12,B=28;if(!W)return;
-  const xs=i=>L+(dates.length<2?0:i*(W-L-R)/(dates.length-1));
-  let lo=0,hi=0;dates.forEach((_,i)=>{let p=0,nn=0;for(const s of stacks){const v=s.v[i];if(v>=0)p+=v;else nn+=v}lo=Math.min(lo,nn);hi=Math.max(hi,p);for(const l of lines){lo=Math.min(lo,l.v[i]);hi=Math.max(hi,l.v[i])}});
-  if(!stacks.length){const all=lines.flatMap(l=>l.v);lo=Math.min(...all);hi=Math.max(...all);const pad=(hi-lo)*0.1||1;lo-=pad;hi+=pad}
-  const ticks=niceTicks(lo,hi,5);lo=Math.min(lo,ticks[0]);hi=Math.max(hi,ticks[ticks.length-1]);
+  const n=dates.length,bw=bars?(W-L-R)/n:0;
+  const xs=i=>bars?L+bw*(i+.5):L+(n<2?0:i*(W-L-R)/(n-1));
+  let lo=0,hi=0;
+  dates.forEach((_,i)=>{let p=0,nn=0;for(const s of stacks){const v=s.v[i];if(v>=0)p+=v;else nn+=v}lo=Math.min(lo,nn);hi=Math.max(hi,p);if(bars){lo=Math.min(lo,bars.v[i]);hi=Math.max(hi,bars.v[i])}});
+  if(!stacks.length&&!bars){const all=lines.flatMap(l=>l.v);lo=Math.min(...all);hi=Math.max(...all);const pad=(hi-lo)*0.08||1;lo-=pad;hi+=pad}
+  else for(const l of lines){lo=Math.min(lo,...l.v);hi=Math.max(hi,...l.v)}
+  const ticks=niceTicks(lo,hi,nt);lo=Math.min(lo,ticks[0]);hi=Math.max(hi,ticks[ticks.length-1]);
   const ys=v=>T+(hi-v)/(hi-lo||1)*(H-T-B);
   let s='';
-  for(const t of ticks)s+=`<line x1="${L}" x2="${W-R}" y1="${ys(t)}" y2="${ys(t)}" stroke="var(--line)" ${t===0?'stroke-width="1.5" stroke="var(--ink2)"':''}/><text x="${L-8}" y="${ys(t)+4}" text-anchor="end" font-size="12" fill="var(--ink2)">${fshort(t)}</text>`;
+  for(const t of ticks)s+=`<line x1="${L}" x2="${W-R}" y1="${ys(t)}" y2="${ys(t)}" stroke="${t===0?'var(--ink2)':'var(--line)'}"/><text x="${L-8}" y="${ys(t)+4}" text-anchor="end" font-size="12" fill="var(--ink2)">${fshort(t)}</text>`;
   const years=[];dates.forEach((d,i)=>{const y=d.slice(0,4);if(!years.length||years[years.length-1][0]!==y)years.push([y,i])});
   const every=Math.ceil(years.length/Math.max(1,Math.floor((W-L)/60)));
-  years.forEach(([y,i],k)=>{if(k%every===0)s+=`<text x="${xs(i)}" y="${H-8}" font-size="12" fill="var(--ink2)" text-anchor="${i===0?'start':'middle'}">${y}</text>`});
+  years.forEach(([y,i],k)=>{if(k%every===0)s+=`<text x="${xs(i)}" y="${H-8}" font-size="12" fill="var(--ink2)" text-anchor="${i===0&&!bars?'start':'middle'}">${y}</text>`});
   const pos=dates.map(()=>0),neg=dates.map(()=>0);
   for(const st of stacks){const top=[],bot=[];dates.forEach((_,i)=>{const v=st.v[i];if(v>=0){bot.push(pos[i]);pos[i]+=v;top.push(pos[i])}else{bot.push(neg[i]);neg[i]+=v;top.push(neg[i])}});
-   const path=dates.map((_,i)=>`${i?'L':'M'}${xs(i)},${ys(top[i])}`).join('')+dates.map((_,i)=>`L${xs(dates.length-1-i)},${ys(bot[dates.length-1-i])}`).join('')+'Z';
-   s+=`<path d="${path}" fill="${st.color}" fill-opacity=".85" stroke="var(--bg)" stroke-width="2" stroke-linejoin="round"/>`}
-  for(const l of lines)s+=`<path d="${dates.map((_,i)=>`${i?'L':'M'}${xs(i)},${ys(l.v[i])}`).join('')}" fill="none" stroke="${l.color}" stroke-width="${l.w||2}" ${l.dash?'stroke-dasharray="6 5"':''} stroke-linejoin="round"/>`;
-  s+=`<line id="xh" y1="${T}" y2="${H-B}" stroke="var(--ink)" stroke-width="1" visibility="hidden"/><g id="dots"></g><rect x="${L}" y="0" width="${W-L-R}" height="${H}" fill="transparent" id="hit"/>`;
+   const path=dates.map((_,i)=>`${i?'L':'M'}${xs(i)},${ys(top[i])}`).join('')+dates.map((_,i)=>`L${xs(n-1-i)},${ys(bot[n-1-i])}`).join('')+'Z';
+   s+=`<path d="${path}" fill="${st.color}" fill-opacity=".9" stroke="var(--bg)" stroke-width="2" stroke-linejoin="round"/>`}
+  if(bars)bars.v.forEach((v,i)=>{const w=Math.max(2,bw*.62),y0=ys(0),y1=ys(v);s+=`<rect x="${xs(i)-w/2}" y="${Math.min(y0,y1)}" width="${w}" height="${Math.max(1,Math.abs(y1-y0))}" rx="${Math.min(3,w/2)}" fill="${v>=0?bars.pos:bars.neg}"/>`});
+  for(const l of lines){const d=dates.map((_,i)=>`${i?'L':'M'}${xs(i)},${ys(l.v[i])}`).join('');
+   if(l.fill)s+=`<path d="${d}L${xs(n-1)},${ys(lo)}L${xs(0)},${ys(lo)}Z" fill="${l.color}" fill-opacity=".12"/>`;
+   s+=`<path d="${d}" fill="none" stroke="${l.color}" stroke-width="${l.w||2}" ${l.dash?'stroke-dasharray="6 5"':''} stroke-linejoin="round"/>`}
+  s+=`<line class="xh" y1="${T}" y2="${H-B}" stroke="var(--ink)" stroke-width="1" visibility="hidden"/><g class="dots"></g><rect x="${L}" y="0" width="${W-L-R}" height="${H}" fill="transparent" class="hit"/>`;
   svg.innerHTML=s;
-  const hit=svg.querySelector('#hit'),xh=svg.querySelector('#xh'),dots=svg.querySelector('#dots');
-  const move=ev=>{const r=svg.getBoundingClientRect(),x=ev.clientX-r.left;let i=Math.round((x-L)/((W-L-R)/Math.max(1,dates.length-1)));i=Math.max(0,Math.min(dates.length-1,i));
+  const hit=svg.querySelector('.hit'),xh=svg.querySelector('.xh'),dots=svg.querySelector('.dots');
+  const move=ev=>{const r=svg.getBoundingClientRect(),x=ev.clientX-r.left;let i=bars?Math.floor((x-L)/bw):Math.round((x-L)/((W-L-R)/Math.max(1,n-1)));i=Math.max(0,Math.min(n-1,i));
    xh.setAttribute('x1',xs(i));xh.setAttribute('x2',xs(i));xh.setAttribute('visibility','visible');
    dots.innerHTML=lines.map(l=>`<circle cx="${xs(i)}" cy="${ys(l.v[i])}" r="4.5" fill="${l.color}" stroke="var(--bg)" stroke-width="2"/>`).join('');
    tipEl.innerHTML=tip(i);tipEl.style.display='block';const tw=tipEl.offsetWidth;let left=xs(i)+12;if(left+tw>W)left=xs(i)-tw-12;tipEl.style.left=Math.max(0,left)+'px';tipEl.style.top='8px'};
   hit.addEventListener('pointermove',move);hit.addEventListener('pointerdown',move);
   hit.addEventListener('pointerleave',()=>{tipEl.style.display='none';xh.setAttribute('visibility','hidden');dots.innerHTML=''})}
  const ro=new ResizeObserver(draw);ro.observe(svg);draw()}
+function ring(items,total){
+ const R=80,r=52,cx=90,cy=90;let a=-Math.PI/2,s='';
+ for(const it of items){const f=it.v/total,a2=a+f*2*Math.PI,lg=f>.5?1:0;
+  const p=(rad,ang)=>`${cx+rad*Math.cos(ang)},${cy+rad*Math.sin(ang)}`;
+  s+=`<path d="M${p(R,a)}A${R},${R} 0 ${lg} 1 ${p(R,a2)}L${p(r,a2)}A${r},${r} 0 ${lg} 0 ${p(r,a)}Z" fill="var(${it.c})" stroke="var(--bg)" stroke-width="2"><title>${esc(it.l)}: ${fm(it.v,disp)} (${Math.round(f*100)}%)</title></path>`;a=a2}
+ return`<svg viewBox="0 0 180 180" class="ring" role="img" aria-label="Assets by type">${s}<text x="90" y="86" text-anchor="middle" font-size="12" fill="var(--ink2)">Assets</text><text x="90" y="104" text-anchor="middle" font-size="17" font-weight="600" fill="var(--ink)">${fshort(total)}</text></svg>`}
 
 /* ---------- Dashboard ---------- */
 function dashboard(){
  const cds=checkinDates(),dates=allDates().filter(d=>d<=TODAY);
  const now=snapshot(TODAY,disp),last=cds[cds.length-1],prev=cds[cds.length-2];
  const nLast=snapshot(last,disp).nw,nPrev=snapshot(prev,disp).nw;
- const yearAgo=cds.filter(d=>d<=String(+last.slice(0,4)-1)+last.slice(4)).pop(),nYear=snapshot(yearAgo,disp).nw;
- const twoAgo=cds.filter(d=>d<=String(+last.slice(0,4)-2)+last.slice(4)).pop(),nTwo=snapshot(twoAgo,disp).nw;
- const start=cds[0],nStart=snapshot(start,disp).nw;
+ const back=y=>cds.filter(d=>d<=String(+last.slice(0,4)-y)+last.slice(4)).pop();
+ const yearAgo=back(1),nYear=snapshot(yearAgo,disp).nw,twoAgo=back(2),nTwo=snapshot(twoAgo,disp).nw,start=cds[0],nStart=snapshot(start,disp).nw;
  const months=(a,b)=>(+b.slice(0,4)-+a.slice(0,4))*12+(+b.slice(5,7)-+a.slice(5,7));
  const t=(l,v,extra='')=>`<div class="tile"><div class="l">${l}</div><div class="v ${v<0?'down':'up'}">${fm(v,disp,true)}</div><div class="muted">${extra}</div></div>`;
  const cut={'1y':'2025-12-20','3y':'2023-12-20','5y':'2021-12-20',all:'0000'}[range];
  const ds=dates.filter(d=>d>=cut),snaps=ds.map(d=>snapshot(d,disp));
  const kinds=[['cash','Cash','--s-cash'],['invested','Invested','--s-inv'],['other','Property and vehicles','--s-oth']];
- const typeRows=TYPE_ORDER.filter(k=>now.byType[k]).map(k=>[k,now.byType[k]]);
- const kindRows=[...kinds.map(([k,l])=>[l,now[k]]),['Debts',-now.debt]];
- const bars=rows=>{const mx=Math.max(...rows.map(r=>Math.abs(r[1]))),mn=Math.min(0,...rows.map(r=>r[1])),neg=-mn/(mx+(-mn))*100;
-  return rows.map(([l,v])=>{const w=Math.abs(v)/(mx+(-mn))*100;return`<div class="row"><span>${esc(l)}</span><div class="track"><div class="zero" style="left:${neg}%"></div><div class="fill" style="${v>=0?`left:${neg}%`:`left:${neg-w}%`};width:${w}%;background:var(${v>=0?'--s-inv':'--s-debt'})"></div></div><span class="amt">${fshort(v)}</span></div>`}).join('')};
+ const assets=PIE_ORDER.filter(k=>now.byType[k]>0).map(k=>({l:k,v:now.byType[k],c:TYPE_COLOR[k]})),totA=assets.reduce((s,x)=>s+x.v,0);
+ const debts=TYPE_ORDER.filter(k=>TYPES[k].cat==='liability'&&now.byType[k]).map(k=>[k,now.byType[k]]);
+ const types=TYPE_ORDER.filter(k=>snaps.some(s=>s.byType[k]));
+ const cis=cds.filter(d=>d>=cut&&d<=TODAY),ciN=cis.map(d=>snapshot(d,disp).nw),ciCh=ciN.map((v,i)=>i?v-ciN[i-1]:0).slice(1),ciD=cis.slice(1);
  V.innerHTML=`
  <div class="top"><div><h1>Your net worth is up ${pct(nLast,nYear)} over the last year</h1></div>
   <div class="seg" role="group" aria-label="Display currency">${['CAD','USD'].map(x=>`<button data-disp="${x}" class="${x===disp?'on':''}">${x}</button>`).join('')}</div></div>
- <p class="sub">As of ${fd(TODAY)}. Last check-in ${fd(last)}.${g(1)}${g(4)}</p>
+ <p class="sub">As of ${fd(TODAY)}. Last check-in ${fd(last)}.</p>
  <div class="hero">
-  <div class="big"><div class="l">Net worth today</div><div class="v">${fm(now.nw,disp)}</div><div class="l">Your share, after debts${g(2)}</div></div>
-  <div class="tiles">
-   ${t('Since last check-in',nLast-nPrev,`${pct(nLast,nPrev)} vs ${fd(prev)}`)}
-   ${t('Over the last year',nLast-nYear,`${pct(nLast,nYear)} vs ${fd(yearAgo)}`)}
-   ${t('Average per month, 2 years',Math.round((nLast-nTwo)/months(twoAgo,last)),`since ${fd(twoAgo)}`)}
-   ${t('Average per month, all time',Math.round((nLast-nStart)/months(start,last)),`since ${fd(start)}`)}
-  </div></div>
+  <div class="big"><div class="l">Net worth today</div><div class="v">${fm(now.nw,disp)}</div><div class="l">Your share, after debts</div>
+   <div class="mini">${[['Since last check-in',nLast-nPrev],['Over the last year',nLast-nYear],['Per month, 2 years',Math.round((nLast-nTwo)/months(twoAgo,last))],['Per month, all time',Math.round((nLast-nStart)/months(start,last))]].map(([l,v])=>`<div><span>${l}</span><b>${fm(v,disp,true)}</b></div>`).join('')}</div></div>
+  <div class="card split"><h2>What it's made of${g(2)}</h2><div class="splitin">${ring(assets,totA)}
+   <table class="types"><tbody>${assets.map(x=>`<tr><td><i style="background:var(${x.c})"></i>${esc(x.l)}</td><td class="n">${fm(x.v,disp)}</td><td class="n muted">${Math.round(x.v/totA*100)}%</td></tr>`).join('')}
+   ${debts.map(([k,v])=>`<tr><td><i style="background:var(--s-debt)"></i>${esc(k)}</td><td class="n">${fm(v,disp)}</td><td></td></tr>`).join('')}
+   <tr class="tot"><td>Net worth</td><td class="n">${fm(now.nw,disp)}</td><td></td></tr></tbody></table></div></div>
+ </div>
  <div class="card">
   <div class="top"><h2>Net worth over time${g(3)}</h2>
    <div class="seg" role="group" aria-label="Time range">${[['1y','1Y'],['3y','3Y'],['5y','5Y'],['all','All']].map(([k,l])=>`<button data-range="${k}" class="${k===range?'on':''}">${l}</button>`).join('')}</div></div>
-  <div class="chart" id="nwc"><svg role="img" aria-label="Net worth over time, with assets stacked above zero and debts below"></svg><div class="tip"></div></div>
-  <div class="legend"><span><i style="background:var(--ink)"></i>Net worth</span>${kinds.map(([,l,v])=>`<span><i style="background:var(${v})"></i>${l}</span>`).join('')}<span><i style="background:var(--s-debt)"></i>Debts</span></div>
-  <details><summary>Show as a table</summary><div class="scroll"><table><thead><tr><th>Date</th><th class="n">Net worth</th><th class="n">Cash</th><th class="n">Invested</th><th class="n">Property and vehicles</th><th class="n">Debts</th></tr></thead><tbody>
-   ${ds.map((d,i)=>`<tr><td>${fd(d)}</td><td class="n">${fm(snaps[i].nw,disp)}</td><td class="n">${fm(snaps[i].cash,disp)}</td><td class="n">${fm(snaps[i].invested,disp)}</td><td class="n">${fm(snaps[i].other,disp)}</td><td class="n">${fm(-snaps[i].debt,disp)}</td></tr>`).reverse().join('')}</tbody></table></div></details>
+  <div class="chart" id="nwc"><svg role="img" aria-label="Net worth over time" style="height:380px"></svg><div class="tip"></div></div>
+  <details><summary>Show as a table</summary><div class="scroll"><table><thead><tr><th>Date</th><th class="n">Net worth</th>${types.map(k=>`<th class="n">${esc(k)}</th>`).join('')}</tr></thead><tbody>
+   ${ds.map((d,i)=>`<tr><td>${fd(d)}</td><td class="n">${fm(snaps[i].nw,disp)}</td>${types.map(k=>`<td class="n">${fm(snaps[i].byType[k]||0,disp)}</td>`).join('')}</tr>`).reverse().join('')}</tbody></table></div></details>
  </div>
- <div class="cols">
-  <div class="card"><h2>By type${g(5)}</h2><div class="bars">${bars(typeRows)}</div></div>
-  <div class="card"><h2>By part kind</h2><div class="bars">${bars(kindRows)}</div><p class="muted">Cash and invested are the parts of each entry, so a brokerage account adds to both.</p></div>
+ <h2 style="margin-top:6px">Trends${g(5)}</h2>
+ <div class="cols3">
+  <div class="card"><h3>Value by type</h3><div class="chart small" id="c-type"><svg role="img" aria-label="Value by type over time"></svg><div class="tip"></div></div>
+   <div class="legend">${types.map(k=>`<span><i style="background:var(${TYPE_COLOR[k]})"></i>${esc(k)}</span>`).join('')}</div></div>
+  <div class="card"><h3>Cash, invested and property</h3><div class="chart small" id="c-kind"><svg role="img" aria-label="Value by part kind over time"></svg><div class="tip"></div></div>
+   <div class="legend">${kinds.map(([,l,v])=>`<span><i style="background:var(${v})"></i>${l}</span>`).join('')}</div></div>
+  <div class="card"><h3>Change at each check-in</h3><div class="chart small" id="c-ch"><svg role="img" aria-label="Change in net worth at each check-in"></svg><div class="tip"></div></div>
+   <div class="legend"><span><i style="background:var(--up)"></i>Up</span><span><i style="background:var(--down)"></i>Down</span></div></div>
  </div>`;
- chart(document.getElementById('nwc'),{dates:ds,
-  stacks:[...kinds.map(([k,,v])=>({v:snaps.map(s=>s[k]),color:`var(${v})`})),{v:snaps.map(s=>-s.debt),color:'var(--s-debt)'}],
-  lines:[{v:snaps.map(s=>s.nw),color:'var(--ink)',w:2.5}],
-  tip:i=>`<b>${fd(ds[i])}</b>Net worth ${fm(snaps[i].nw,disp)}<br>Cash ${fshort(snaps[i].cash)} · Invested ${fshort(snaps[i].invested)}<br>Property and vehicles ${fshort(snaps[i].other)} · Debts ${fshort(-snaps[i].debt)}`});
+ chart(document.getElementById('nwc'),{dates:ds,lines:[{v:snaps.map(s=>s.nw),color:'var(--accent)',w:3,fill:1}],
+  tip:i=>`<b>${fd(ds[i])}</b>Net worth ${fm(snaps[i].nw,disp)}`});
+ const typeStacks=['Cash','Investment','Property','Vehicle','Mortgage','Credit card'].filter(k=>types.includes(k));
+ chart(document.getElementById('c-type'),{dates:ds,ticks:4,stacks:typeStacks.map(k=>({v:snaps.map(s=>s.byType[k]||0),color:`var(${TYPE_COLOR[k]})`})),
+  tip:i=>`<b>${fd(ds[i])}</b>${typeStacks.map(k=>`${esc(k)} ${fshort(snaps[i].byType[k]||0)}`).join('<br>')}`});
+ chart(document.getElementById('c-kind'),{dates:ds,ticks:4,stacks:kinds.map(([k,,v])=>({v:snaps.map(s=>s[k]),color:`var(${v})`})),
+  tip:i=>`<b>${fd(ds[i])}</b>${kinds.map(([k,l])=>`${l} ${fshort(snaps[i][k])}`).join('<br>')}`});
+ chart(document.getElementById('c-ch'),{dates:ciD,ticks:4,bars:{v:ciCh,pos:'var(--up)',neg:'var(--down)'},
+  tip:i=>`<b>${fd(ciD[i])}</b>${fm(ciCh[i],disp,true)} since ${fd(cis[i])}`});
 }
 
 /* ---------- Accounts list ---------- */
 function accounts(){
  const snap=snapshot(TODAY,'CAD');
- const keyOf={type:a=>a.type,group:a=>a.group||'Not grouped',inst:a=>a.inst||'No institution',tax:a=>a.tax||'No tax treatment'}[groupBy];
  const list=ACCOUNTS.filter(a=>showClosed||!a.closed);
- const keys=[...new Set(list.map(keyOf))];if(groupBy==='type')keys.sort((x,y)=>TYPE_ORDER.indexOf(x)-TYPE_ORDER.indexOf(y));
+ const inst=a=>a.inst||'No institution',ty=a=>a.type,grp=a=>a.group||'Not grouped';
+ const [k1,k2]={'type-inst':[ty,inst],'inst-type':[inst,ty],group:[grp,null]}[groupBy];
+ const order=(keys,f)=>f===ty?keys.sort((x,y)=>TYPE_ORDER.indexOf(x)-TYPE_ORDER.indexOf(y)):keys.sort((x,y)=>x==='Not grouped'||x==='No institution'?1:y==='Not grouped'||y==='No institution'?-1:x.localeCompare(y));
+ const sum=items=>items.reduce((s,a)=>s+(snap.byAcct[a.id]||0),0);
+ const row=a=>{const e=latest(a.id,TODAY);const nat=e?entryTotal(e,a.cur,TODAY):0;const liab=TYPES[a.type].cat==='liability';
+  return`<tr class="click ${a.closed?'closed':''}" data-acct="${a.id}" tabindex="0"><td class="ind"><b>${esc(a.name)}</b>${a.closed?` <span class="muted">closed ${fd(a.closed)}</span>`:''}</td><td>${esc(groupBy==='group'?a.type:(a.tax||''))}</td><td>${a.cur}</td><td class="n">${a.own/100}%</td>
+   <td class="n">${a.closed?'':fm(liab?-nat:nat,a.cur)}</td><td class="n">${a.closed?'':fm(snap.byAcct[a.id]||0)}</td><td class="muted">${e&&!a.closed?fd(e.date):''}</td></tr>`};
  let rows='';
- for(const k of keys){const items=list.filter(a=>keyOf(a)===k);const sub=items.reduce((s,a)=>s+(snap.byAcct[a.id]||0),0);
-  rows+=`<tr class="grp"><td colspan="6">${esc(k)}</td><td class="n">${fm(sub)}</td><td></td></tr>`;
-  for(const a of items){const e=latest(a.id,TODAY);const nat=e?entryTotal(e,a.cur,TODAY):0;const liab=TYPES[a.type].cat==='liability';
-   rows+=`<tr class="click ${a.closed?'closed':''}" data-acct="${a.id}" tabindex="0"><td><b>${esc(a.name)}</b>${a.closed?` <span class="muted">closed ${fd(a.closed)}</span>`:''}</td><td>${esc(a.inst||'')}</td><td>${esc(groupBy==='type'?(a.tax||''):a.type+(a.tax?' · '+a.tax:''))}</td><td>${a.cur}</td><td class="n">${a.own/100}%</td>
-   <td class="n">${a.closed?'':fm(liab?-nat:nat,a.cur)}</td><td class="n">${a.closed?'':fm(snap.byAcct[a.id]||0)}</td><td class="muted">${e&&!a.closed?fd(e.date):''}</td></tr>`}}
+ for(const g1 of order([...new Set(list.map(k1))],k1)){const items=list.filter(a=>k1(a)===g1);
+  rows+=`<tr class="grp" style="--c:var(${groupBy==='type-inst'?TYPE_COLOR[g1]:'--line'})"><td colspan="5">${esc(g1)}</td><td class="n">${fm(sum(items))}</td><td></td></tr>`;
+  if(!k2){rows+=items.map(row).join('');continue}
+  for(const g2 of order([...new Set(items.map(k2))],k2)){const sub=items.filter(a=>k2(a)===g2);
+   rows+=`<tr class="grp2"><td colspan="5">${esc(g2)}</td><td class="n">${sub.length>1?fm(sum(sub)):''}</td><td></td></tr>`+sub.map(row).join('')}}
  V.innerHTML=`<div class="top"><div><h1>Accounts</h1><p class="sub">${list.filter(a=>!a.closed).length} open accounts. Net worth ${fm(snap.nw)}.</p></div>
   <div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn" id="addAcct">Add account</button><a class="btn pri" href="#update-all" style="text-decoration:none;display:inline-flex;align-items:center">Update all</a></div></div>
- <div class="top" style="margin-bottom:14px"><div><span class="muted">Group by </span><div class="seg" role="group" aria-label="Group by">${[['type','Type'],['group','Account group'],['inst','Institution'],['tax','Tax treatment']].map(([k,l])=>`<button data-group="${k}" class="${k===groupBy?'on':''}">${l}</button>`).join('')}</div>${g(6)}</div>
- <label style="display:flex;gap:8px;align-items:center;min-height:44px"><input type="checkbox" id="showClosed" ${showClosed?'checked':''}> Show closed${g(7)}</label></div>
- <div class="card"><div class="scroll"><table class="stack"><thead><tr><th>Account</th><th>Institution</th><th>${groupBy==='type'?'Tax treatment':'Type'}</th><th>Currency</th><th class="n">Yours</th><th class="n">Balance</th><th class="n">Your share (CAD)</th><th>Updated</th></tr></thead><tbody>${rows}</tbody></table></div>
+ <div class="top" style="margin-bottom:14px"><div><span class="muted">Group by </span><div class="seg" role="group" aria-label="Group by">${[['type-inst','Type, then institution'],['inst-type','Institution, then type'],['group','Account group']].map(([k,l])=>`<button data-group="${k}" class="${k===groupBy?'on':''}">${l}</button>`).join('')}</div>${g(6)}</div>
+ <label style="display:flex;gap:8px;align-items:center;min-height:44px"><input type="checkbox" id="showClosed" ${showClosed?'checked':''}> Show closed</label></div>
+ <div class="card"><div class="scroll"><table class="stack"><thead><tr><th>Account</th><th>${groupBy==='group'?'Type':'Tax treatment'}</th><th>Currency</th><th class="n">Yours</th><th class="n">Balance</th><th class="n">Your share (CAD)</th><th>Updated</th></tr></thead><tbody>${rows}</tbody></table></div>
  <p class="muted">Debts show as negative. Balance is in the account's own currency; your share applies ownership and today's exchange rate.</p></div>`;
 }
 
@@ -325,55 +380,67 @@ function account(id){
 const parseAmt=s=>{s=String(s).replace(/[$,\s]/g,'');if(!/^-?\d+(\.\d{0,2})?$/.test(s))return null;const neg=s.startsWith('-'),[w,f='']=s.replace('-','').split('.');return(neg?-1:1)*(+w*100+ +(f+'00').slice(0,2))};
 const toStr=c=>(c<0?'-':'')+Math.floor(Math.abs(c)/100)+'.'+String(Math.abs(c)%100).padStart(2,'0');
 function newDraft(){const last=checkinDates().pop();
- return{date:TODAY,fx:toStr(fxOn(last)).replace(/(\.\d\d)$/,m=>m),fxRaw:(fxOn(last)/10000).toFixed(4),rows:ACCOUNTS.filter(a=>!a.closed).map(a=>{const e=latest(a.id,TODAY);
-  return{id:a.id,skip:false,own:String(e?e.own/100:a.own/100),ownOpen:false,book:a.book!=null?toStr(e?.book??a.book):null,
+ return{date:TODAY,fxRaw:(fxOn(last)/10000).toFixed(4),fxFrom:last,fxOk:false,rows:ACCOUNTS.filter(a=>!a.closed).map(a=>{const e=latest(a.id,TODAY);
+  return{id:a.id,st:'',own:String(e?e.own/100:a.own/100),ownOpen:false,book:a.book!=null?toStr(e?.book??a.book):null,
    parts:(e?e.parts:[{kind:TYPES[a.type].kind,cur:a.cur,amt:0}]).map(p=>({kind:p.kind,cur:p.cur,val:toStr(p.amt),was:p.amt}))}})}}
+const touched=r=>r.parts.some(p=>parseAmt(p.val)!==p.was);
 function draftTotals(){
  const rate=Math.round(parseFloat(draft.fxRaw)*10000)||fxOn(TODAY);let nw=0,bad=0;
  for(const r of draft.rows){const a=A[r.id];let v=0;const own=Math.round(parseFloat(r.own)*100);
-  for(const p of r.parts){const amt=r.skip?p.was:parseAmt(p.val);if(amt==null){bad++;continue}v+=p.cur==='USD'?Math.round(amt*rate/10000):amt}
+  for(const p of r.parts){const amt=r.st==='skip'?p.was:parseAmt(p.val);if(amt==null){bad++;continue}v+=p.cur==='USD'?Math.round(amt*rate/10000):amt}
   nw+=(TYPES[a.type].cat==='asset'?1:-1)*share(v,own||0)}
- return{nw,bad}}
+ const ok=draft.rows.filter(r=>r.st==='ok').length,skip=draft.rows.filter(r=>r.st==='skip').length;
+ return{nw,bad,ok,skip,left:draft.rows.length-ok-skip}}
 function updateAll(){
  if(!draft)draft=newDraft();
  const last=checkinDates().pop(),lastNw=snapshot(last,'CAD').nw;
  let html='',curType=null;
  const rows=[...draft.rows].sort((x,y)=>TYPE_ORDER.indexOf(A[x.id].type)-TYPE_ORDER.indexOf(A[y.id].type));
- for(const r of rows){const a=A[r.id],e=latest(a.id,TODAY);
-  if(a.type!==curType){curType=a.type;html+=`<div class="typehdr">${esc(a.type)}</div>`}
+ for(const r of rows){const a=A[r.id],e=latest(a.id,TODAY),lock=r.st!=='';
+  if(a.type!==curType){if(curType)html+='</div>';curType=a.type;html+=`<div class="tgroup" style="--c:var(${TYPE_COLOR[a.type]})"><div class="typehdr">${esc(a.type)}</div>`}
   const ri=draft.rows.indexOf(r);
-  html+=`<div class="acct" data-row="${ri}"><div><div class="nm">${esc(a.name)}</div><div class="muted">${esc([a.inst,a.tax].filter(Boolean).join(' · '))}</div>
-   ${+r.own!==100||r.ownOpen?(r.ownOpen?`<label class="part" style="margin-top:6px"><label>Yours (%)</label><input type="text" inputmode="decimal" class="amt" style="width:6em" id="own-${r.id}" data-own value="${esc(r.own)}"></label>`:`<button class="own" data-ownopen>${esc(r.own)}% yours</button>${r.id==='house'?g(11):''}`):''}</div>
+  html+=`<div class="acct st-${r.st||'none'}" data-row="${ri}"><div><div class="nm">${esc(a.name)}</div><div class="muted">${esc([a.inst,a.tax].filter(Boolean).join(' · '))}</div>
+   ${+r.own!==100||r.ownOpen?(r.ownOpen&&!lock?`<label class="part" style="margin-top:6px"><label>Yours (%)</label><input type="text" inputmode="decimal" class="amt" style="width:6em" id="own-${r.id}" data-own value="${esc(r.own)}"></label>`:`<button class="own" data-ownopen ${lock?'disabled':''}>${esc(r.own)}% yours</button>`):''}</div>
    <div class="muted">Last: ${e?fm(entryTotal(e,a.cur,e.date),a.cur):'none'}<br>${e?fd(e.date):''}</div>
    <div class="parts">${r.parts.map((p,pi)=>{const v=parseAmt(p.val),ch=v!=null&&v!==p.was;
-     return`<div class="part"><label for="p-${r.id}-${pi}">${pl(a,p.kind)} ${p.cur}</label><input type="text" inputmode="decimal" class="amt ${ch?'changed':''} ${v==null?'bad':''}" id="p-${r.id}-${pi}" data-part="${pi}" value="${esc(p.val)}" ${r.skip?'disabled':''}><div class="muted" data-delta>${ch?fm(v-p.was,p.cur,true):'&nbsp;'}</div></div>`}).join('')}
-     ${r.book!=null?`<div class="part"><label for="b-${r.id}">book value ${a.cur}</label><input type="text" inputmode="decimal" class="amt" id="b-${r.id}" data-book value="${esc(r.book)}" ${r.skip?'disabled':''}><div class="muted">&nbsp;</div></div>`:''}
-     ${r.skip?'':`<button class="link" data-addpart>+ Add part</button>`}</div>
-   <label style="display:flex;gap:6px;align-items:center;font-size:14px;min-height:44px"><input type="checkbox" data-skip id="skip-${r.id}" ${r.skip?'checked':''}> Skip</label></div>`}
+     return`<div class="part"><label for="p-${r.id}-${pi}">${pl(a,p.kind)} ${p.cur}</label><input type="text" inputmode="decimal" class="amt ${ch?'changed':''} ${v==null?'bad':''}" id="p-${r.id}-${pi}" data-part="${pi}" value="${esc(p.val)}" ${lock?'disabled':''}><div class="muted" data-delta>${ch?fm(v-p.was,p.cur,true):'&nbsp;'}</div></div>`}).join('')}
+     ${r.book!=null?`<div class="part"><label for="b-${r.id}">book value ${a.cur}</label><input type="text" inputmode="decimal" class="amt" id="b-${r.id}" data-book value="${esc(r.book)}" ${lock?'disabled':''}><div class="muted">&nbsp;</div></div>`:''}
+     ${lock?'':`<button class="link" data-addpart>+ Add part</button>`}</div>
+   <div class="acts"><label><input type="checkbox" data-st="ok" id="ok-${r.id}" ${r.st==='ok'?'checked':''}> Confirm</label><label><input type="checkbox" data-st="skip" id="skip-${r.id}" ${r.st==='skip'?'checked':''}> Skip</label></div></div>`}
+ html+='</div>';
  const tt=draftTotals();
- V.innerHTML=`<h1>Update all</h1><p class="sub">Type each account's balance from its statement, then save the check-in. Fields start at the last amount.${g(9)}</p>
+ V.innerHTML=`<div class="top"><div><h1>Update all</h1><p class="sub">Type each account's balance from its statement, then Confirm it, or Skip it.${g(9)}</p></div>
+  <div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn" data-nyi="Pasting from a statement (phase 4)">Paste from statement</button>${g(16)}<button class="btn" id="ua-okall">Confirm all unchanged</button></div></div>
  <div class="ua-head"><label class="f">Check-in date<input type="date" id="ua-date" value="${draft.date}"></label>
-  <label class="f">1 USD in CAD on this date<input type="text" inputmode="decimal" id="ua-fx" value="${esc(draft.fxRaw)}" style="width:8em"></label>${g(12)}</div>
+  <div><label class="f">1 USD in CAD<input type="text" inputmode="decimal" id="ua-fx" class="${draft.fxOk?'':'stale'}" value="${esc(draft.fxRaw)}" style="width:8em"></label></div>
+  <div class="fxnote">${draft.fxOk?'Rate set for this check-in.':`Latest stored rate, from ${fd(draft.fxFrom)}. Type today's rate, or <label><input type="checkbox" id="ua-fxok"> use this one</label>`}${g(12)}</div>
+  <div class="prog" id="ua-prog"></div></div>
  <div id="ua-rows">${html}</div>
  <div class="bar"><div><div class="l">Net worth with these balances</div><div class="v" id="ua-nw">${fm(tt.nw)}</div></div>
-  <div><div class="l">Change since ${fd(last)}</div><div class="v" id="ua-ch">${fm(tt.nw-lastNw,'CAD',true)}</div></div><span class="muted" id="ua-bad" style="color:#ffb3bf">${tt.bad?tt.bad+' amount(s) need fixing':''}</span>
-  <span class="sp"></span><button class="btn" id="ua-reset">Start over</button><button class="btn pri" id="ua-save">Save check-in</button>${g(10)}</div>`;
+  <div><div class="l">Change since ${fd(last)}</div><div class="v" id="ua-ch">${fm(tt.nw-lastNw,'CAD',true)}</div></div><span class="muted" id="ua-bad" style="color:#ffb3bf"></span>
+  <span class="sp"></span><button class="btn" id="ua-reset">Start over</button>${g(15)}<button class="btn pri" id="ua-save">Save check-in</button>${g(10)}</div>`;
+ refreshTotals();
 }
 function refreshTotals(){const last=checkinDates().pop(),lastNw=snapshot(last,'CAD').nw,tt=draftTotals();
- const a=document.getElementById('ua-nw');if(!a)return;a.textContent=fm(tt.nw);document.getElementById('ua-ch').textContent=fm(tt.nw-lastNw,'CAD',true);document.getElementById('ua-bad').textContent=tt.bad?tt.bad+' amount(s) need fixing':''}
+ const a=document.getElementById('ua-nw');if(!a)return;a.textContent=fm(tt.nw);document.getElementById('ua-ch').textContent=fm(tt.nw-lastNw,'CAD',true);
+ document.getElementById('ua-bad').textContent=tt.bad?tt.bad+' amount(s) need fixing':tt.left?`${tt.left} to confirm or skip`:'';
+ document.getElementById('ua-prog').innerHTML=`<b>${tt.ok+tt.skip} of ${draft.rows.length} done</b><span class="muted">${tt.ok} confirmed, ${tt.skip} skipped</span><div class="pbar"><i style="width:${tt.ok/draft.rows.length*100}%;background:var(--accent)"></i><i style="width:${tt.skip/draft.rows.length*100}%;background:var(--ink2)"></i></div>`;
+ const sv=document.getElementById('ua-save');sv.setAttribute('aria-disabled',String(!!(tt.left||tt.bad)));sv.classList.toggle('off',!!(tt.left||tt.bad))}
 function saveDraft(){
  const tt=draftTotals();if(tt.bad){toast('Fix the highlighted amounts first.');return}
+ if(tt.left){toast(`${tt.left} account(s) still need Confirm or Skip.`);return}
  const d=draft.date;if(!/^\d{4}-\d\d-\d\d$/.test(d)){toast('Pick a check-in date.');return}
  FX[d]=Math.round(parseFloat(draft.fxRaw)*10000)||fxOn(d);
- ENTRIES=ENTRIES.filter(e=>!(e.date===d&&draft.rows.some(r=>!r.skip&&r.id===e.acct)));
- let n=0;for(const r of draft.rows){if(r.skip)continue;n++;
+ ENTRIES=ENTRIES.filter(e=>!(e.date===d&&draft.rows.some(r=>r.st==='ok'&&r.id===e.acct)));
+ let n=0;for(const r of draft.rows){if(r.st!=='ok')continue;n++;
   ENTRIES.push({acct:r.id,date:d,checkin:d,own:Math.round(parseFloat(r.own)*100)||A[r.id].own,book:r.book!=null?parseAmt(r.book):null,parts:r.parts.map(p=>({kind:p.kind,cur:p.cur,amt:parseAmt(p.val)})),notes:''})}
  if(!CHECKINS.some(x=>x.date===d))CHECKINS.push({date:d});
  draft=null;save();location.hash='#dashboard';toast(`Check-in saved for ${fd(d)} with ${n} entries. In this mock-up it lasts until you reload.`)}
 
 /* ---------- Guesses page ---------- */
-function guesses(){V.innerHTML=`<h1>Guesses to review</h1><p class="sub">Each pink "Guess" label in the mock-ups marks a choice made without an answer yet. Agree, change or reject each one; the answers go into spec 002.</p>
- <ol class="notes">${GUESSES.map(([t,b])=>`<li><b>${esc(t)}</b>${esc(b)}</li>`).join('')}</ol>`}
+function guesses(){const sec=(st,h,p)=>{const l=GUESSES.map((x,i)=>[i+1,...x]).filter(x=>x[3]===st);return l.length?`<h2>${h}</h2><p class="muted">${p}</p><ul class="notes">${l.map(([n,t,b])=>`<li><b>${n}. ${esc(t)}</b>${esc(b)}</li>`).join('')}</ul>`:''};
+ V.innerHTML=`<h1>Guesses to review</h1><p class="sub">Pink labels in the mock-ups mark choices to look at. "Check" means it was changed after your answer; "Guess" means it is new.</p>
+ ${sec('check','Changed, please double check','Each says what changed.')}${sec('new','New guesses','Not answered yet.')}${sec('ok','Agreed','No label in the mock-ups any more.')}`}
 
 /* ---------- Router and events ---------- */
 const pop=document.getElementById('pop'),toastEl=document.getElementById('toast');let tt0;
@@ -382,9 +449,9 @@ function route(){const h=location.hash.slice(1)||'dashboard';
  document.querySelectorAll('nav a[data-r]').forEach(a=>a.classList.toggle('on',a.dataset.r===h||(h.startsWith('acct-')&&a.dataset.r==='accounts')));
  if(h==='accounts')accounts();else if(h.startsWith('acct-'))account(h.slice(5));else if(h==='update-all')updateAll();else if(h==='guesses')guesses();else dashboard();
  window.scrollTo(0,0)}
-function save(){try{window.claude?.hot?.snapshot?.(()=>({draft,disp,range,groupBy,showClosed}))}catch(e){}}
+function save(){try{localStorage.setItem('newt-draft',JSON.stringify(draft))}catch(e){}try{window.claude?.hot?.snapshot?.(()=>({draft,disp,range,groupBy,showClosed}))}catch(e){}}
 document.addEventListener('click',ev=>{const t=ev.target.closest('button,tr[data-acct]');if(!t)return;
- if(t.dataset.g){const[a,b]=GUESSES[t.dataset.g-1];document.getElementById('popT').textContent=`Guess ${t.dataset.g}: ${a}`;document.getElementById('popB').textContent=b;pop.classList.add('show');return}
+ if(t.dataset.g){const[a,b,st]=GUESSES[t.dataset.g-1];document.getElementById('popT').textContent=`${st==='check'?'Check':'Guess'} ${t.dataset.g}: ${a}`;document.getElementById('popB').textContent=b;pop.classList.add('show');return}
  if(t.id==='popX'){pop.classList.remove('show');return}
  if(t.dataset.disp){disp=t.dataset.disp;try{localStorage.setItem('newt-disp',disp)}catch(e){}dashboard();return}
  if(t.dataset.range){range=t.dataset.range;dashboard();return}
@@ -399,23 +466,25 @@ document.addEventListener('click',ev=>{const t=ev.target.closest('button,tr[data
    if(r.parts.some(p=>p.kind===kind&&p.cur===cur)){toast('This account already has that part. Pick the kind and currency in the real app.');return}
    r.parts.push({kind,cur,val:'0.00',was:0});updateAll();save();toast(`Added a ${kind} ${cur} part. The real app lets you pick the kind and currency.`);return}}
  if(t.id==='ua-reset'){draft=null;updateAll();save();return}
+ if(t.id==='ua-okall'&&draft){let k=0;for(const r of draft.rows)if(!r.st&&!touched(r)){r.st='ok';k++}updateAll();save();toast(`Confirmed ${k} unchanged account(s).`);return}
  if(t.id==='ua-save'){saveDraft();return}});
 document.addEventListener('keydown',ev=>{if(ev.key==='Enter'&&ev.target.dataset?.acct)location.hash='#acct-'+ev.target.dataset.acct;if(ev.key==='Escape')pop.classList.remove('show')});
 document.addEventListener('input',ev=>{const t=ev.target;
  if(t.id==='showClosed'){showClosed=t.checked;accounts();return}
  if(!draft)return;
  if(t.id==='ua-date'){draft.date=t.value;save();return}
- if(t.id==='ua-fx'){draft.fxRaw=t.value;refreshTotals();save();return}
+ if(t.id==='ua-fx'){draft.fxRaw=t.value;if(!draft.fxOk){draft.fxOk=true;t.classList.remove('stale');document.querySelector('.fxnote').innerHTML='Rate set for this check-in.'+g(12)}refreshTotals();save();return}
+ if(t.id==='ua-fxok'){draft.fxOk=true;updateAll();save();return}
  const row=t.closest('[data-row]');if(!row)return;const r=draft.rows[+row.dataset.row];
  if(t.dataset.part!=null){const p=r.parts[+t.dataset.part];p.val=t.value;const v=parseAmt(t.value),ch=v!=null&&v!==p.was;
   t.classList.toggle('changed',ch);t.classList.toggle('bad',v==null);t.parentElement.querySelector('[data-delta]').innerHTML=ch?fm(v-p.was,p.cur,true):'&nbsp;'}
  else if('own' in t.dataset)r.own=t.value;
  else if('book' in t.dataset)r.book=t.value;
- else if('skip' in t.dataset){r.skip=t.checked;updateAll();save();return}
+ else if(t.dataset.st){if(t.checked&&t.dataset.st==='ok'&&r.parts.some(p=>parseAmt(p.val)==null)){t.checked=false;toast('Fix this amount before confirming.');return}r.st=t.checked?t.dataset.st:'';updateAll();save();return}
  refreshTotals();save()});
 document.addEventListener('change',ev=>{if(ev.target.id==='showClosed'){showClosed=ev.target.checked;accounts()}});
 addEventListener('hashchange',route);
-const start=d=>{if(d&&typeof d==='object'){draft=d.draft??null;disp=d.disp||disp;range=d.range||range;groupBy=d.groupBy||groupBy;showClosed=!!d.showClosed}route()};
+const start=d=>{if(d&&typeof d==='object'){draft=d.draft?.fxFrom?d.draft:draft;disp=d.disp||disp;range=d.range||range;groupBy=['type-inst','inst-type','group'].includes(d.groupBy)?d.groupBy:groupBy;showClosed=!!d.showClosed}route()};
 window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??{});
 }
 </script>
