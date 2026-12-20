@@ -139,3 +139,121 @@ fn a_missing_rate_is_an_error_not_a_number() {
     assert!(!ok);
     assert!(err.contains("no FX rate"), "{err}");
 }
+
+/// The made-up workbook imported into a fresh database.
+fn imported_example(dir: &std::path::Path) -> std::path::PathBuf {
+    let workbook = dir.join("example.xlsx");
+    let map = dir.join("map.toml");
+    let db = dir.join("newt.db");
+    example_workbook::write_example_workbook(&workbook);
+    let (ok, _, err) = newt(&[
+        "import-map".as_ref(),
+        workbook.as_os_str(),
+        "-o".as_ref(),
+        map.as_os_str(),
+    ]);
+    assert!(ok, "{err}");
+    let (ok, _, err) = newt(&[
+        "import".as_ref(),
+        workbook.as_os_str(),
+        "-m".as_ref(),
+        map.as_os_str(),
+        "--db".as_ref(),
+        db.as_os_str(),
+    ]);
+    assert!(ok, "{err}");
+    db
+}
+
+#[test]
+fn accounts_are_listed_by_type_then_institution_with_their_values() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let db = imported_example(dir.path());
+    let (ok, out, err) = newt(&[
+        "accounts".as_ref(),
+        "--as-of".as_ref(),
+        "2022-12-01".as_ref(),
+        "--db".as_ref(),
+        db.as_os_str(),
+    ]);
+    assert!(ok, "{err}");
+    assert!(
+        out.starts_with("Accounts on 2022-12-01, values in CAD"),
+        "{out}"
+    );
+    assert!(out.contains("\nCash\n"), "{out}");
+    assert!(out.contains("Example Chequing (1234)"), "{out}");
+    assert!(out.contains("Total Cash"), "{out}");
+    assert!(out.contains(" x 50%"), "{out}");
+    assert!(
+        out.trim_end().ends_with("Net worth: CAD 238,000.00"),
+        "{out}"
+    );
+    // Closed accounts only with --all.
+    assert!(!out.contains("Old Savings"), "{out}");
+    let (ok, out, err) = newt(&[
+        "accounts".as_ref(),
+        "--as-of".as_ref(),
+        "2022-12-01".as_ref(),
+        "--all".as_ref(),
+        "--db".as_ref(),
+        db.as_os_str(),
+    ]);
+    assert!(ok, "{err}");
+    assert!(out.contains("closed 2022-12-01"), "{out}");
+}
+
+#[test]
+fn growth_summarizes_one_date() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let db = imported_example(dir.path());
+    let (ok, out, err) = newt(&[
+        "growth".as_ref(),
+        "--as-of".as_ref(),
+        "2022-12-01".as_ref(),
+        "--db".as_ref(),
+        db.as_os_str(),
+    ]);
+    assert!(ok, "{err}");
+    assert!(out.starts_with("2022-12-01, in CAD"), "{out}");
+    assert!(out.contains("238,000.00"), "{out}");
+    assert!(
+        out.contains("By type") && out.contains("By tax treatment"),
+        "{out}"
+    );
+    assert!(out.contains("Latest check-in"), "{out}");
+    // 238,000 at 2022-12-01 minus 229,900 at 2022-06-01.
+    assert!(out.contains("8,100.00"), "{out}");
+}
+
+#[test]
+fn the_query_commands_work_on_an_empty_database() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let db = dir.path().join("empty.db");
+    let (ok, out, err) = newt(&["accounts".as_ref(), "--db".as_ref(), db.as_os_str()]);
+    assert!(ok, "{err}");
+    assert!(out.contains("(no accounts)"), "{out}");
+    assert!(out.contains("Net worth: CAD 0.00"), "{out}");
+    let (ok, out, err) = newt(&["growth".as_ref(), "--db".as_ref(), db.as_os_str()]);
+    assert!(ok, "{err}");
+    assert!(out.contains("No check-in on or before"), "{out}");
+}
+
+#[test]
+fn the_query_commands_report_a_missing_rate() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let db = imported_example(dir.path());
+    for command in ["accounts", "growth"] {
+        let (ok, _, err) = newt(&[
+            command.as_ref(),
+            "--as-of".as_ref(),
+            "2020-06-01".as_ref(),
+            "--currency".as_ref(),
+            "USD".as_ref(),
+            "--db".as_ref(),
+            db.as_os_str(),
+        ]);
+        assert!(!ok, "{command}");
+        assert!(err.contains("no FX rate"), "{command}: {err}");
+    }
+}

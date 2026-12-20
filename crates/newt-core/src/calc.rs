@@ -202,6 +202,25 @@ pub enum RollupKey {
     Account(AccountId),
 }
 
+/// One account's part of a [`Valuation`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AccountValue {
+    pub account_id: AccountId,
+    /// The date of the entry used.
+    pub entry_date: NaiveDate,
+    pub category: Category,
+    /// The entry's ownership share.
+    pub ownership: Decimal,
+    /// The entry's parts as stored, in their own currencies (the whole
+    /// account, before the ownership share).
+    pub parts: Vec<Money>,
+    /// Your share in the valuation currency; for a liability, the amount
+    /// owed as a positive number.
+    pub value: Money,
+    /// What it adds to net worth: negative for a liability.
+    pub net: Money,
+}
+
 /// Net worth as of one date in one currency.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Valuation {
@@ -265,6 +284,31 @@ impl Valuation {
                 .sum(),
             self.currency,
         )
+    }
+
+    /// One row per counted account, in account order: the entry used, its
+    /// parts as stored, and the account's share in the valuation currency.
+    pub fn accounts(&self) -> Vec<AccountValue> {
+        let mut out: Vec<AccountValue> = Vec::new();
+        for line in &self.lines {
+            match out.last_mut() {
+                Some(row) if row.account_id == line.account_id => {
+                    row.parts.push(line.amount);
+                    row.value.amount += line.value.amount;
+                    row.net.amount += line.net.amount;
+                }
+                _ => out.push(AccountValue {
+                    account_id: line.account_id,
+                    entry_date: line.entry_date,
+                    category: line.category,
+                    ownership: line.ownership,
+                    parts: vec![line.amount],
+                    value: line.value,
+                    net: line.net,
+                }),
+            }
+        }
+        out
     }
 
     fn sum(&self, keep: impl Fn(&Line) -> bool, pick: impl Fn(&Line) -> Money) -> Money {

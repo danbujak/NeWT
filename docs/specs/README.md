@@ -14,14 +14,14 @@ A spec describes one piece of work well enough that someone (a person or an AI a
 - **Draft:** being written, or has open questions.
 - **Ready:** questions answered, can be handed off.
 - **In progress:** someone is building it (link the PR).
-- **Done:** merged and acceptance criteria met.
+- **Done:** merged and acceptance criteria met. A design spec that other specs build (such as 001) is Done once those specs are Done.
 - **Superseded:** replaced by a newer spec (link it).
 
 ## Index
 
 | # | Spec | Phase | Status |
 | --- | --- | --- | --- |
-| 001 | [Data model](001-data-model.md) (accounts, entries, parts, FX rates, annotations, check-ins, change log; holdings-ready) | 1 | Ready |
+| 001 | [Data model](001-data-model.md) (accounts, entries, parts, FX rates, annotations, check-ins, change log; holdings-ready) | 1 | Done (built by 004, 005, 006) |
 | 002 | [UI mockups](002-ui-mockups.md) (dashboard, accounts list, account detail, update all; clickable, made-up data) | 1 | Done |
 | 003 | [Repository scaffold and CI](003-repo-scaffold.md) (Cargo workspace, Tauri + SvelteKit app, CI on macOS and Windows) | 1 | Done |
 | 004 | [Core types and storage](004-core-storage.md) (migrations, write path, validation) | 1 | Done |
@@ -32,6 +32,6 @@ A spec describes one piece of work well enough that someone (a person or an AI a
 | 009 | FX rates from the Bank of Canada | 1 | Not written |
 | 010 | Update all (check-in screen) | 1 | Not written |
 | 011 | Dashboard and charts | 1 | Not written |
-| 012 | CLI query commands (accounts, history, growth) | 1 | Not written |
+| 012 | [CLI query commands](012-cli-queries.md) (`newt accounts`, `newt growth`) | 1 | Done |
 
 Specs 003 to 012 are the phase 1 build. What each adds, the order they are built in and how each is tested are in [PHASE_1_PLAN.md](../PHASE_1_PLAN.md).

@@ -619,3 +619,38 @@ fn several_check_ins_on_one_date_make_one_history_row() {
     b.checkin("2026-01-01");
     assert_eq!(b.ledger().history(CAD).unwrap().len(), 1);
 }
+
+#[test]
+fn accounts_gathers_each_accounts_lines_and_sums_to_net_worth() {
+    let mut book = Book::new();
+    let mut brokerage = book.account("Example Brokerage", "Investment", USD);
+    brokerage.default_ownership = Ownership::new(dec!(0.5)).unwrap();
+    book.save(&mut brokerage);
+    let card = book.account("Example Card", "Credit card", CAD);
+    book.rate("2026-01-01", dec!(1.4));
+    book.entry(
+        &brokerage,
+        "2026-01-01",
+        &[
+            (PartKind::Cash, dec!(100), USD),
+            (PartKind::Invested, dec!(900), USD),
+        ],
+    );
+    book.entry(&card, "2026-01-15", &[(PartKind::Other, dec!(300), CAD)]);
+
+    let v = book.ledger().net_worth(d("2026-02-01"), CAD).unwrap();
+    let rows = v.accounts();
+    assert_eq!(rows.len(), 2);
+    let b = rows.iter().find(|r| r.account_id == brokerage.id).unwrap();
+    assert_eq!(b.entry_date, d("2026-01-01"));
+    assert_eq!(b.ownership, dec!(0.5));
+    assert_eq!(b.parts, vec![money(dec!(100), USD), money(dec!(900), USD)]);
+    assert_eq!(b.value, money(dec!(700), CAD));
+    assert_eq!(b.net, money(dec!(700), CAD));
+    let c = rows.iter().find(|r| r.account_id == card.id).unwrap();
+    assert_eq!(c.category, Category::Liability);
+    assert_eq!(c.value, money(dec!(300), CAD));
+    assert_eq!(c.net, money(dec!(-300), CAD));
+    let total: Decimal = rows.iter().map(|r| r.net.amount).sum();
+    assert_eq!(total, v.net_worth.amount);
+}
