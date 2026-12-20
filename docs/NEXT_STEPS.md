@@ -6,7 +6,7 @@ Last updated: 20 Dec 2026.
 
 1. [x] **Tech stack.** Local-first: Rust core + SQLite, Tauri desktop app, SvelteKit UI, sync and LLM later. See [ARCHITECTURE.md](ARCHITECTURE.md).
 2. [x] **Data model.** Design accounts, entries with parts, FX rates, annotations and the change log, with holdings in mind. Specified in [spec 001](specs/001-data-model.md) (Ready). Built by the storage, calculations and import specs.
-3. [ ] **UI mockups.** Clickable mockups of the dashboard, accounts list, account detail and "update all" are in [docs/mockups/](mockups/). Waiting on answers to the open questions in [spec 002](specs/002-ui-mockups.md).
+3. [x] **UI mockups.** Clickable mockups of the dashboard, accounts list, account detail, "update all" and the assistant panel are in [docs/mockups/](mockups/), with every design question answered in [spec 002](specs/002-ui-mockups.md) (Done). Spec 007 builds the screens from it.
 4. [ ] **Lessons plan.** Decide the format of the lessons that accompany the build. Goals, options and topics are in [LEARNING.md](LEARNING.md).
 5. [x] **GitHub repository.** Created at [danbujak/NeWT](https://github.com/danbujak/NeWT) (private), with these docs in it.
 6. [ ] **Build phase 1.** Core net worth tracking, including the history import from the spreadsheet.
