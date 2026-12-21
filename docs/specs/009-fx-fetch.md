@@ -127,7 +127,7 @@ USD to CAD for 2026-12-20: 1.3750 (Bank of Canada, 2026-12-18). Saved.
 2026-12-20 uses a later rate: 1.40 (typed by hand, 2026-12-20).
 
 $ newt-cli fx fetch                        # offline
-newt: couldn't reach the Bank of Canada (…): type the rate instead, with `newt-cli fx set --rate <rate>`
+newt-cli: couldn't reach the Bank of Canada (…): type the rate instead, with `newt-cli fx set --rate <rate>`
 
 $ newt-cli fx set --date 2026-12-20 --rate 1.38
 Saved USD to CAD 1.38 for 2026-12-20 (typed by hand).
