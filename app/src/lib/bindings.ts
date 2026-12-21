@@ -117,6 +117,18 @@ export const commands = {
 	exportJson: (path: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("export_json", { path }, options),
 	/** Exports every record as CSV files into a new folder inside `parent`. */
 	exportCsv: (parent: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("export_csv", { parent }, options),
+	/** Which database file is open. */
+	databaseInfo: (options?: InvokeOptions) => __TAURI_INVOKE<DatabaseInfo>("database_info", undefined, options),
+	/** Opens a NeWT database file the user picked. */
+	openDatabaseFile: (path: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("open_database_file", { path }, options),
+	/** Makes a new empty database at `path` and opens it. */
+	newDatabaseFile: (path: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("new_database_file", { path }, options),
+	/** Opens the made-up sample database, making it the first time. */
+	openSampleDatabase: (options?: InvokeOptions) => __TAURI_INVOKE<null>("open_sample_database", undefined, options),
+	/** Throws the open sample away and makes a fresh one. */
+	resetSampleDatabase: (options?: InvokeOptions) => __TAURI_INVOKE<null>("reset_sample_database", undefined, options),
+	/** Closes the open file and goes back to NeWT's own data. */
+	useOwnDatabase: (options?: InvokeOptions) => __TAURI_INVOKE<null>("use_own_database", undefined, options),
 };
 
 /** Built-in Tauri events */
@@ -410,6 +422,23 @@ export type DashboardScreen = {
 	missing_rates: string[],
 	/**  The sentences the screen shows, in order. */
 	notes: string[],
+};
+
+/**  Which database file is open (spec 021). */
+export type DatabaseInfo = {
+	/**  The full path of the open file. */
+	path: string,
+	/**  The file's name, for the banner. */
+	name: string,
+	/**
+	 *  `own` (the usual file), `other` (a file the user opened or made) or
+	 *  `sample` (the made-up data).
+	 */
+	kind: string,
+	/**  Where the sample database lives, the file "Open the sample" uses. */
+	sample_path: string,
+	/**  Why the remembered file wasn't opened at start, if it wasn't. */
+	notice?: string | null,
 };
 
 /**  The entry form, filled in, and what it should show. */

@@ -2,10 +2,12 @@
 	import '../app.css';
 	import { page } from '$app/state';
 	import Sidebar from '#lib/Sidebar.svelte';
+	import DatabaseBanner from '#lib/DatabaseBanner.svelte';
 
 	let { children } = $props();
 </script>
 
+<DatabaseBanner />
 <div class="app">
 	<Sidebar path={page.url.pathname} />
 	<main>

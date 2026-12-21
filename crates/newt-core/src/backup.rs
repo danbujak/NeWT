@@ -75,7 +75,17 @@ pub fn write_backup(db: &Db, path: &Path) -> Result<()> {
 /// beside it: writing a backup or an export over them would corrupt the data
 /// in use.
 pub(crate) fn refuse_database_files(db: &Db, target: &Path) -> Result<()> {
-    let Some(live) = db.path().and_then(|p| fs::canonicalize(p).ok()) else {
+    match db.path() {
+        Some(live) => refuse_files_of(live, target),
+        None => Ok(()),
+    }
+}
+
+/// Like [`refuse_database_files`] for the database file at `live`, which need
+/// not be the open one: NeWT's own file must not be written over while
+/// another file is open either (spec 021).
+pub fn refuse_files_of(live: &Path, target: &Path) -> Result<()> {
+    let Ok(live) = fs::canonicalize(live) else {
         return Ok(());
     };
     let Some(name) = target.file_name() else {

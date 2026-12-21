@@ -166,3 +166,52 @@ pub fn export_csv(db: &Db, parent: &str, today: NaiveDate) -> ScreenResult<Strin
     let folder: PathBuf = export::write_csv(db, Path::new(parent), today)?;
     Ok(path_text(&folder))
 }
+
+/// Which database file is open (spec 021).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct DatabaseInfo {
+    /// The full path of the open file.
+    pub path: String,
+    /// The file's name, for the banner.
+    pub name: String,
+    /// `own` (the usual file), `other` (a file the user opened or made) or
+    /// `sample` (the made-up data).
+    pub kind: String,
+    /// Where the sample database lives, the file "Open the sample" uses.
+    pub sample_path: String,
+    /// Why the remembered file wasn't opened at start, if it wasn't.
+    pub notice: Option<String>,
+}
+
+impl DatabaseInfo {
+    /// Describes the open file. `own` is the usual file in the app-data
+    /// folder; any other file is `other`, or `sample` when it holds the
+    /// made-up data.
+    pub fn new(
+        open: &std::path::Path,
+        own: Option<&std::path::Path>,
+        sample: bool,
+        sample_path: &std::path::Path,
+        notice: Option<String>,
+    ) -> DatabaseInfo {
+        let is_own = own.is_some_and(|own| crate::files::same_file(own, open));
+        let kind = if is_own {
+            "own"
+        } else if sample {
+            "sample"
+        } else {
+            "other"
+        };
+        DatabaseInfo {
+            path: open.display().to_string(),
+            name: open
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_default(),
+            kind: kind.to_string(),
+            sample_path: sample_path.display().to_string(),
+            notice,
+        }
+    }
+}

@@ -10,7 +10,7 @@ use newt_core::Db;
 use newt_core::fx::BankOfCanada;
 use newt_core::screens::{
     self, AccountChart, AccountDetail, AccountInput, AccountsOverview, ClassInput, DashboardScreen,
-    EntryForm, EntryInput, FormChoices, GroupInput, GroupRow, Grouping, HoldingInput,
+    DatabaseInfo, EntryForm, EntryInput, FormChoices, GroupInput, GroupRow, Grouping, HoldingInput,
     HoldingsPreview, ListsScreen, MarkedUnchanged, RateBox, RateView, RestorePreview, RowCheck,
     RowInput, RowSaved, RowUndo, RowUndone, ScreenError, ScreenResult, SecuritiesScreen,
     SecurityChoice, SecurityInput, SettingsScreen, SnapshotCheck, SnapshotInput, SnapshotRecorded,
@@ -20,20 +20,47 @@ use specta_typescript::Typescript;
 use tauri::{Manager, State};
 use tauri_specta::{Builder, collect_commands};
 
+/// Which file is open, and why (spec 021).
+struct Source {
+    /// The open file. `None` only when the app-data folder can't be found.
+    path: Option<PathBuf>,
+    /// True when the open file holds the made-up sample data.
+    sample: bool,
+    /// Why the remembered file wasn't opened at start, if it wasn't.
+    notice: Option<String>,
+}
+
 /// The open database, or why it couldn't be opened. Commands run one at a
 /// time, because the mutex lets only one use the database at once.
 struct Database {
     db: Mutex<Result<Db, String>>,
-    /// Where `newt.db` is, kept so a database that failed to open can still be
-    /// restored over (spec 008).
+    /// Where NeWT's own `newt.db` is (the default file), kept so a database
+    /// that failed to open can still be restored over (spec 008).
     path: Option<PathBuf>,
+    /// The file that is open now. Only changed while `db` is locked, so it
+    /// always matches what is open. Only one file is open at a time: while
+    /// another one is, NeWT's own file is closed and nothing can write to it.
+    source: Mutex<Source>,
 }
+
+/// Why backups and restores are off in the sample (spec 021).
+const NOT_IN_SAMPLE: &str = "Backups and restores are switched off while you are using the \
+    sample data. Go back to your own data first.";
+
+/// The file that remembers which database to open at start (spec 021).
+const LAST_FILE: &str = "last-database.txt";
 
 impl Database {
     fn new(db: Result<Db, String>, path: Option<PathBuf>) -> Database {
+        let source = Source {
+            path: path.clone(),
+            sample: false,
+            notice: None,
+        };
         Database {
             db: Mutex::new(db),
             path,
+            source: Mutex::new(source),
         }
     }
 
@@ -43,12 +70,243 @@ impl Database {
         })
     }
 
+    fn source(&self) -> std::sync::MutexGuard<'_, Source> {
+        self.source.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    fn in_sample(&self) -> bool {
+        self.source().sample
+    }
+
+    /// True when the open file is NeWT's own (the default).
+    fn is_own_file(&self) -> bool {
+        let source = self.source();
+        match (&source.path, &self.path) {
+            (Some(open), Some(own)) => newt_core::files::same_file(open, own),
+            (None, _) => true,
+            // A file is open but NeWT's own can't be found: not own data.
+            (Some(_), None) => false,
+        }
+    }
+
+    /// Refuses to go on while the sample is open. Call with the lock held.
+    fn deny_in_sample(&self) -> ScreenResult<()> {
+        if self.in_sample() {
+            Err(ScreenError::general(NOT_IN_SAMPLE))
+        } else {
+            Ok(())
+        }
+    }
+
+    /// Where the sample database lives: a `sample` folder beside NeWT's own
+    /// file, so the two are different files.
+    fn sample_path(&self) -> ScreenResult<PathBuf> {
+        self.path
+            .as_deref()
+            .and_then(Path::parent)
+            .map(|dir| dir.join("sample").join("newt-sample.db"))
+            .ok_or_else(|| ScreenError::general("this computer's app-data folder can't be found"))
+    }
+
+    /// Whether `db` at `path` is treated as the sample. NeWT's own file never
+    /// is, even if a restored backup carried the sample marker into it, so
+    /// the sample's rules (and reset) can't be pointed at it.
+    fn counts_as_sample(&self, db: &Db, path: &Path) -> bool {
+        newt_core::sample::is_sample(db)
+            && !self
+                .path
+                .as_deref()
+                .is_some_and(|own| newt_core::files::same_file(own, path))
+    }
+
+    /// Refuses a backup or export target that is NeWT's own file (or one
+    /// beside it) while another file is open: the open file's own check only
+    /// covers the open file.
+    fn deny_own_file_target(&self, target: &str) -> ScreenResult<()> {
+        match self.path.as_deref() {
+            Some(own) => newt_core::backup::refuse_files_of(own, Path::new(target))
+                .map_err(|e| ScreenError::general(e.to_string())),
+            None => Ok(()),
+        }
+    }
+
+    /// Which file is open, for the banner and the Settings screen.
+    fn info(&self) -> ScreenResult<DatabaseInfo> {
+        let sample_path = self.sample_path()?;
+        let source = self.source();
+        let open = source
+            .path
+            .clone()
+            .ok_or_else(|| ScreenError::general("no database file is open"))?;
+        Ok(DatabaseInfo::new(
+            &open,
+            self.path.as_deref(),
+            source.sample,
+            &sample_path,
+            source.notice.clone(),
+        ))
+    }
+
+    /// Remembers the open file for the next start; NeWT's own file is
+    /// remembered by having no entry. Failing to remember isn't an error.
+    fn remember(&self, open: &Path) {
+        let Some(own) = self.path.as_deref() else {
+            return;
+        };
+        let Some(dir) = own.parent() else { return };
+        let file = dir.join(LAST_FILE);
+        let result = if newt_core::files::same_file(open, own) {
+            match std::fs::remove_file(&file) {
+                Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e),
+                _ => Ok(()),
+            }
+        } else {
+            std::fs::write(&file, open.to_string_lossy().as_bytes())
+        };
+        if let Err(error) = result {
+            eprintln!("Could not remember the open database: {error}");
+        }
+    }
+
+    /// Makes `opened` the open database. The old one is closed only now, so a
+    /// file that failed to open changes nothing.
+    fn switch(&self, opened: newt_core::Result<(Db, PathBuf)>) -> ScreenResult<()> {
+        let mut guard = self.lock()?;
+        let (db, path) = opened.map_err(|e| ScreenError::general(e.to_string()))?;
+        let sample = self.counts_as_sample(&db, &path);
+        *guard = Ok(db);
+        *self.source() = Source {
+            path: Some(path.clone()),
+            sample,
+            notice: None,
+        };
+        self.remember(&path);
+        Ok(())
+    }
+
+    /// Opens a database file the user picked.
+    fn open_file(&self, path: &str) -> ScreenResult<()> {
+        let path = PathBuf::from(path);
+        self.switch(newt_core::files::open_existing(&path).map(|db| (db, path)))
+    }
+
+    /// Makes a new empty database file the user named, and opens it.
+    fn new_file(&self, path: &str) -> ScreenResult<()> {
+        let path = PathBuf::from(path);
+        self.switch(newt_core::files::create_new(&path).map(|db| (db, path)))
+    }
+
+    /// Opens the sample, making it the first time.
+    fn open_sample(&self) -> ScreenResult<()> {
+        let path = self.sample_path()?;
+        if let Some(dir) = path.parent() {
+            std::fs::create_dir_all(dir).map_err(|e| {
+                ScreenError::general(format!("can't create {}: {e}", dir.display()))
+            })?;
+        }
+        let opened = if path.exists() {
+            newt_core::files::open_existing(&path)
+        } else {
+            newt_core::sample::create_at(&path, screens::today())
+        };
+        self.switch(opened.map(|db| (db, path)))
+    }
+
+    /// Throws the open sample away and makes a fresh one in the same file.
+    /// Only while the sample is open, so nothing else can be deleted.
+    fn reset_sample(&self) -> ScreenResult<()> {
+        let mut guard = self.lock()?;
+        if !self.in_sample() {
+            return Err(ScreenError::general("The sample data isn't open."));
+        }
+        let path = self
+            .source()
+            .path
+            .clone()
+            .ok_or_else(|| ScreenError::general("no database file is open"))?;
+        // Only the sample file itself is ever rebuilt.
+        if !newt_core::files::same_file(&path, &self.sample_path()?) {
+            return Err(ScreenError::general("Only the sample data can be reset."));
+        }
+        // The connection must go before the file can be replaced.
+        *guard = Err("the sample is being rebuilt".to_string());
+        match newt_core::sample::create_at(&path, screens::today()) {
+            Ok(db) => {
+                *guard = Ok(db);
+                Ok(())
+            }
+            Err(error) => Err(ScreenError::general(format!(
+                "can't rebuild the sample data: {error}. \
+                 Go back to your own data and try again"
+            ))),
+        }
+    }
+
+    /// Closes the open file and opens NeWT's own again.
+    fn open_own(&self) -> ScreenResult<()> {
+        let mut guard = self.lock()?;
+        let own = self.path.clone().ok_or_else(|| {
+            ScreenError::general("this computer's app-data folder can't be found")
+        })?;
+        if self.is_own_file() {
+            return Ok(());
+        }
+        let dir = own
+            .parent()
+            .ok_or_else(|| ScreenError::general("can't find the database folder"))?;
+        *guard = open_database(dir);
+        *self.source() = Source {
+            path: Some(own.clone()),
+            sample: false,
+            notice: None,
+        };
+        self.remember(&own);
+        Ok(())
+    }
+
+    /// At start: opens the remembered file, or NeWT's own when there is none
+    /// or it can't be opened (saying so).
+    fn open_remembered(&self) {
+        let Some(own) = self.path.as_deref() else {
+            return;
+        };
+        let Some(dir) = own.parent() else { return };
+        let Ok(text) = std::fs::read_to_string(dir.join(LAST_FILE)) else {
+            return;
+        };
+        let remembered = PathBuf::from(text.trim());
+        if text.trim().is_empty() || newt_core::files::same_file(&remembered, own) {
+            return;
+        }
+        match newt_core::files::open_existing(&remembered) {
+            Ok(db) => {
+                let sample = self.counts_as_sample(&db, &remembered);
+                if let Ok(mut guard) = self.db.lock() {
+                    *guard = Ok(db);
+                }
+                *self.source() = Source {
+                    path: Some(remembered),
+                    sample,
+                    notice: None,
+                };
+            }
+            Err(error) => {
+                self.source().notice = Some(format!(
+                    "Couldn't open {}: {error}. Your own data is open instead.",
+                    remembered.display()
+                ));
+                let _ = std::fs::remove_file(dir.join(LAST_FILE));
+            }
+        }
+    }
+
     /// Restores a backup. With the database open, it is restored in place. If
     /// the database failed to open, restore is the way out: the file is
     /// replaced (no connection is held, so nothing is in the way) and then
     /// opened again.
     fn restore(&self, backup: &str) -> ScreenResult<String> {
         let mut guard = self.lock()?;
+        self.deny_in_sample()?;
         let now = screens::now_local();
         match guard.as_mut() {
             Ok(db) => screens::restore_backup(db, backup, now),
@@ -78,6 +336,7 @@ impl Database {
     /// the way out.
     fn inspect(&self, backup: &str) -> ScreenResult<RestorePreview> {
         let guard = self.lock()?;
+        self.deny_in_sample()?;
         match guard.as_ref() {
             Ok(db) => screens::inspect_backup(db, backup),
             Err(_) => {
@@ -94,6 +353,11 @@ impl Database {
     /// Nothing is written when the database failed to open.
     fn run_daily_backup(&self) {
         let Ok(mut guard) = self.lock() else { return };
+        // Daily backups are for NeWT's own file only: other files (and the
+        // sample) would mix into its backup folder.
+        if !self.is_own_file() {
+            return;
+        }
         if let Ok(db) = guard.as_mut()
             && let Err(error) =
                 newt_core::backup::run_daily(db, screens::today(), screens::now_local())
@@ -568,7 +832,11 @@ fn suggested_paths(db: State<'_, Database>) -> Result<SuggestedPaths, ScreenErro
 /// Writes a backup to `path`.
 #[tauri::command]
 fn back_up_now(db: State<'_, Database>, path: String) -> Result<String, ScreenError> {
-    db.with(|db| screens::back_up_now(db, &path))
+    db.with(|d| {
+        db.deny_in_sample()?;
+        db.deny_own_file_target(&path)?;
+        screens::back_up_now(d, &path)
+    })
 }
 
 /// Checks a picked backup and shows it next to the current data.
@@ -586,13 +854,52 @@ fn restore_backup(db: State<'_, Database>, path: String) -> Result<String, Scree
 /// Exports every record to a JSON file.
 #[tauri::command]
 fn export_json(db: State<'_, Database>, path: String) -> Result<String, ScreenError> {
-    db.with(|db| screens::export_json(db, &path))
+    db.with(|d| {
+        db.deny_own_file_target(&path)?;
+        screens::export_json(d, &path)
+    })
 }
 
 /// Exports every record as CSV files into a new folder inside `parent`.
 #[tauri::command]
 fn export_csv(db: State<'_, Database>, parent: String) -> Result<String, ScreenError> {
     db.with(|db| screens::export_csv(db, &parent, screens::today()))
+}
+
+/// Which database file is open.
+#[tauri::command]
+fn database_info(db: State<'_, Database>) -> Result<DatabaseInfo, ScreenError> {
+    db.info()
+}
+
+/// Opens a NeWT database file the user picked.
+#[tauri::command]
+fn open_database_file(db: State<'_, Database>, path: String) -> Result<(), ScreenError> {
+    db.open_file(&path)
+}
+
+/// Makes a new empty database at `path` and opens it.
+#[tauri::command]
+fn new_database_file(db: State<'_, Database>, path: String) -> Result<(), ScreenError> {
+    db.new_file(&path)
+}
+
+/// Opens the made-up sample database, making it the first time.
+#[tauri::command]
+fn open_sample_database(db: State<'_, Database>) -> Result<(), ScreenError> {
+    db.open_sample()
+}
+
+/// Throws the open sample away and makes a fresh one.
+#[tauri::command]
+fn reset_sample_database(db: State<'_, Database>) -> Result<(), ScreenError> {
+    db.reset_sample()
+}
+
+/// Closes the open file and goes back to NeWT's own data.
+#[tauri::command]
+fn use_own_database(db: State<'_, Database>) -> Result<(), ScreenError> {
+    db.open_own()
 }
 
 /// The list of commands the UI can call. Adding a command means adding it here.
@@ -663,6 +970,12 @@ fn specta_builder() -> Builder<tauri::Wry> {
             restore_backup,
             export_json,
             export_csv,
+            database_info,
+            open_database_file,
+            new_database_file,
+            open_sample_database,
+            reset_sample_database,
+            use_own_database,
         ])
 }
 
@@ -737,6 +1050,7 @@ pub fn run() {
                     None,
                 ),
             };
+            state.open_remembered();
             app.manage(state);
             start_daily_backups(app.handle().clone());
             Ok(())
@@ -752,6 +1066,7 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use newt_core::Queries;
 
     #[test]
     fn commands_use_the_opened_database() {
@@ -818,6 +1133,209 @@ mod tests {
             .expect("restore");
         assert!(safety.ends_with("-unreadable.sqlite"));
         assert!(state.with(|db| screens::form_choices(db)).is_ok());
+    }
+
+    /// A made-up own database in a temp folder, with one account in it.
+    fn own_state(dir: &Path) -> Database {
+        let state = Database::new(open_database(dir), Some(dir.join("newt.db")));
+        add_account(&state, "Own account");
+        state
+    }
+
+    fn add_account(state: &Database, name: &str) {
+        state
+            .with(|db| {
+                let account = newt_core::model::Account::new(
+                    name,
+                    db.account_types().expect("types")[0].id,
+                    newt_core::Currency::CAD,
+                );
+                db.write(|w| w.create_account(&account)).expect("account");
+                Ok(())
+            })
+            .expect("add account");
+    }
+
+    fn account_names(state: &Database) -> Vec<String> {
+        state
+            .with(|db| {
+                Ok(db
+                    .accounts()
+                    .expect("accounts")
+                    .into_iter()
+                    .map(|a| a.name)
+                    .collect())
+            })
+            .expect("accounts")
+    }
+
+    fn kind(state: &Database) -> String {
+        state.info().expect("info").kind
+    }
+
+    #[test]
+    fn the_sample_is_a_separate_file_and_the_own_one_is_not_written() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let state = own_state(dir.path());
+        let own = dir.path().join("newt.db");
+        assert_eq!(kind(&state), "own");
+
+        state.open_sample().expect("sample");
+        assert_eq!(kind(&state), "sample");
+        assert!(dir.path().join("sample").join("newt-sample.db").exists());
+        let names = account_names(&state);
+        assert!(names.len() > 3 && !names.contains(&"Own account".to_string()));
+
+        // Writing in the sample can't reach the own file: compare its bytes.
+        let before = std::fs::read(&own).expect("read own");
+        add_account(&state, "Scratch");
+        assert_eq!(std::fs::read(&own).expect("read own"), before);
+
+        // A reset forgets the scratch account; the own data is still there.
+        state.reset_sample().expect("reset");
+        assert_eq!(kind(&state), "sample");
+        assert!(!account_names(&state).contains(&"Scratch".to_string()));
+        state.open_own().expect("back");
+        assert_eq!(kind(&state), "own");
+        assert_eq!(account_names(&state), vec!["Own account"]);
+    }
+
+    #[test]
+    fn another_open_file_cannot_back_up_or_export_over_the_own_file() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let state = own_state(dir.path());
+        let own = dir.path().join("newt.db");
+        let own_text = own.to_str().expect("UTF-8 path").to_string();
+        let other = dir.path().join("Other.db");
+        state
+            .new_file(other.to_str().expect("UTF-8 path"))
+            .expect("new");
+        let before = std::fs::read(&own).expect("read own");
+        assert!(state.deny_own_file_target(&own_text).is_err());
+        let wal = format!("{own_text}-wal");
+        assert!(state.deny_own_file_target(&wal).is_err());
+        assert!(
+            state
+                .deny_own_file_target(dir.path().join("fine.sqlite").to_str().expect("path"))
+                .is_ok()
+        );
+        assert_eq!(std::fs::read(&own).expect("read own"), before);
+    }
+
+    #[test]
+    fn a_sample_marker_inside_the_own_file_does_not_make_it_a_sample() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let state = own_state(dir.path());
+        state
+            .with(|db| {
+                db.write(|w| w.set_setting("sample_data", "true"))
+                    .expect("mark");
+                Ok(())
+            })
+            .expect("mark the own file");
+        state.open_sample().expect("sample");
+        state.open_own().expect("back");
+        let own = dir.path().join("newt.db");
+        state
+            .open_file(own.to_str().expect("UTF-8 path"))
+            .expect("open own");
+        assert_eq!(kind(&state), "own");
+        assert!(!state.in_sample());
+        assert!(state.reset_sample().is_err());
+        assert_eq!(account_names(&state), vec!["Own account"]);
+        assert!(own.exists());
+    }
+
+    #[test]
+    fn reset_only_works_on_the_sample() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let state = own_state(dir.path());
+        assert!(state.reset_sample().is_err());
+        assert_eq!(account_names(&state), vec!["Own account"]);
+    }
+
+    #[test]
+    fn backups_and_restores_are_off_in_the_sample() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let state = own_state(dir.path());
+        let file = dir.path().join("b.sqlite");
+        let file_text = file.to_str().expect("UTF-8 path").to_string();
+        state
+            .with(|db| screens::back_up_now(db, &file_text))
+            .expect("back up the own data");
+        state.open_sample().expect("sample");
+        assert!(state.restore(&file_text).is_err());
+        assert!(state.inspect(&file_text).is_err());
+        assert!(
+            state
+                .with(|d| {
+                    state.deny_in_sample()?;
+                    screens::back_up_now(d, &file_text)
+                })
+                .is_err()
+        );
+        state.run_daily_backup();
+        assert!(account_names(&state).len() > 3);
+        state.open_own().expect("back");
+        assert_eq!(account_names(&state), vec!["Own account"]);
+    }
+
+    #[test]
+    fn new_and_open_switch_files_and_the_last_one_is_remembered() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let state = own_state(dir.path());
+        let other = dir.path().join("Other.db");
+        let other_text = other.to_str().expect("UTF-8 path").to_string();
+
+        state.new_file(&other_text).expect("new");
+        assert_eq!(kind(&state), "other");
+        assert!(account_names(&state).is_empty());
+        add_account(&state, "In other");
+        // Making a file never replaces one that is there.
+        assert!(state.new_file(&other_text).is_err());
+        assert_eq!(account_names(&state), vec!["In other"]);
+
+        // A restart opens the remembered file.
+        let next = Database::new(open_database(dir.path()), Some(dir.path().join("newt.db")));
+        next.open_remembered();
+        assert_eq!(kind(&next), "other");
+        assert_eq!(account_names(&next), vec!["In other"]);
+        drop(next);
+
+        // Going back to the own file forgets the other one.
+        state.open_own().expect("own");
+        let next = Database::new(open_database(dir.path()), Some(dir.path().join("newt.db")));
+        next.open_remembered();
+        assert_eq!(kind(&next), "own");
+        assert_eq!(account_names(&next), vec!["Own account"]);
+        // Open picks the file again.
+        state.open_file(&other_text).expect("open");
+        assert_eq!(account_names(&state), vec!["In other"]);
+    }
+
+    #[test]
+    fn a_file_that_is_not_a_database_is_refused_and_left_alone() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let state = own_state(dir.path());
+        let text = dir.path().join("notes.db");
+        std::fs::write(&text, "hello").expect("write");
+        let text_path = text.to_str().expect("UTF-8 path");
+        assert!(state.open_file(text_path).is_err());
+        assert!(state.open_file("/no/such/file.db").is_err());
+        assert_eq!(std::fs::read(&text).expect("read"), b"hello");
+        assert_eq!(kind(&state), "own");
+        assert_eq!(account_names(&state), vec!["Own account"]);
+    }
+
+    #[test]
+    fn a_remembered_file_that_is_gone_falls_back_with_a_notice() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        std::fs::write(dir.path().join(LAST_FILE), "/no/such/Other.db").expect("write");
+        let state = own_state(dir.path());
+        state.open_remembered();
+        assert_eq!(kind(&state), "own");
+        assert!(state.info().expect("info").notice.is_some());
+        assert!(!dir.path().join(LAST_FILE).exists());
     }
 
     #[test]
