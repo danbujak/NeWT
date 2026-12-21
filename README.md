@@ -18,6 +18,37 @@ NeWT is a personal, local-first net worth tracker that replaces Dan's NetWorthTr
 | 3. Planning | Goals by bucket and year, projections and coast curve, retirement levels |
 | 4. Income and import | Income, tax and savings rate, plus statement upload parsed by an LLM into entries you confirm |
 
+## Install
+
+NeWT is not published yet. To try it, download a build from CI:
+
+1. On GitHub, open the [Actions tab](https://github.com/danbujak/newt/actions/workflows/ci.yml), pick the latest green run on `main`, and scroll to **Artifacts** on its Summary page (you must be signed in to GitHub).
+2. Download `NeWT-macOS` (Apple Silicon Macs only) or `NeWT-Windows` and unzip it.
+3. **macOS:** open the `.dmg` and drag NeWT.app into Applications. The first launch is blocked because the app is signed but not notarized: choose Done, then open System Settings > Privacy & Security and click **Open Anyway** next to the message about NeWT. **Windows:** run the `.msi` or `-setup.exe`. If SmartScreen warns about an unknown publisher, choose "More info", then "Run anyway".
+
+To build from source instead, install Rust, Node and Tauri's platform tools (prerequisites in [AGENTS.md](AGENTS.md#build-and-run)), then run:
+
+```
+cd app
+npm install
+npm run tauri dev
+```
+
+## Using NeWT
+
+- **First launch.** NeWT starts with an empty database stored in the app's data folder on your computer. Nothing leaves your machine.
+- **Accounts.** Add accounts from the Accounts screen (type, tax treatment, currency, owner). The type and tax lists can be edited under Settings > Lists. People coming from the spreadsheet can import its history with the CLI (see below and [spec 006](docs/specs/006-spreadsheet-import.md)).
+- **Update all.** Enter new balances for your accounts in one pass, or mark the ones that haven't changed. Foreign currency amounts use stored FX rates, fetched from the Bank of Canada. See [spec 010](docs/specs/010-update-all.md).
+- **Record snapshot.** When the balances are right, record a snapshot: it is the dated point in your history that the dashboard and charts are built from. The Snapshots screen lists them. See [spec 014](docs/specs/014-snapshots-list.md).
+- **Dashboard.** Net worth, trends, growth and breakdowns over time. See [spec 011](docs/specs/011-dashboard.md).
+- **Backups.** A backup of the whole database is written daily to a folder you choose in Settings. You can also back up by hand, restore a backup, or export everything to CSV or JSON. See [spec 008](docs/specs/008-backup-and-export.md).
+
+The [lessons](docs/lessons/) explain how each part is built, and the [specs](docs/specs/) describe each screen in full.
+
+## Command-line tool
+
+`newt-cli` is an optional command-line tool that uses the same database. It imports the spreadsheet history, renames accounts in bulk, and prints net worth, history, accounts and growth. You don't need it to use the app. Commands are listed in [AGENTS.md](AGENTS.md#build-and-run) and run with `cargo run -p newt-cli -- --help`.
+
 ## Documents
 
 | Document | What it holds |
