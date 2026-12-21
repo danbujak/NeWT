@@ -106,7 +106,7 @@ Errors show beside the field they name (`name`, `parent`, `kind`, `symbol`, `cur
 
 Two additions, shown for asset accounts only (a liability's class always comes from its type):
 
-- **Asset class**: a choice of "Use the type's default (*Equities*)" or "None", or any live class, labelled "Equities / US equity". The first option's text names the type's current default class, or "(none set)". Saved as the account's `asset_class_id`; "use the type's default" saves none.
+- **Asset class**: a choice of "Use the type's default (*Equities*)", or any live class, labelled "Equities / US equity". The first option's text names the type's current default class, or "(none set)". Saved as the account's `asset_class_id`; "use the type's default" saves none. An account can't opt out of its type's default, since the model stores "none" and "use the default" the same way; to count it elsewhere, give it a class.
 - **Split by holdings** (a checkbox, on by default): "When an entry lists holdings, count each holding in its own asset class. Turn this off to count the whole account in the class above, for an account kept as one pot." Saved as `classify_by_holdings`.
 
 Under the choice, a plain sentence from the core says what will happen, so the owner can tell what allocation will do before step 4 shows it: "Entries with holdings are split by each holding's class. Older entries without holdings count in Equities." or "No class: entries without holdings show as Unclassified, except their cash, which counts as Cash." This is the "Classifying value" rule of spec 017 written out for this account (`classification_note` in the core).

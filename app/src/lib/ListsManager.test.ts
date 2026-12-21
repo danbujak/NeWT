@@ -255,3 +255,18 @@ test("a type's default class shows in its row and is saved from the edit form", 
 	>;
 	expect(saved.default_class_id).toBe('cl-us');
 });
+
+test("a refused default class shows beside the Default class field", async () => {
+	fakeCore({
+		lists_screen: listsScreen,
+		save_account_type: () => {
+			throw { field: 'default_class_id', message: "the asset class doesn't exist" };
+		}
+	});
+	render(ListsManager);
+	await screen.findByText('Investment');
+	await fireEvent.click(screen.getByRole('button', { name: 'Edit Investment' }));
+	const form = screen.getByRole('form', { name: 'Edit type' });
+	await fireEvent.click(within(form).getByRole('button', { name: 'Save' }));
+	expect(await within(form).findByRole('alert')).toHaveTextContent("asset class doesn't exist");
+});

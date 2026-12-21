@@ -69,7 +69,7 @@
 	}
 
 	/** The class a cash kind starts on: the choice labelled Cash. */
-	const cashClass = $derived(screen?.class_choices.find((c) => c.label === 'Cash')?.value ?? '');
+	const cashClass = $derived(screen?.cash_class_id ?? '');
 
 	function kindChanged(form: SecurityForm) {
 		if (form.kind !== 'invested' && form.class_id === '') form.class_id = cashClass;
@@ -183,7 +183,7 @@
 		{#if locked}
 			<span class="f"
 				>Kind <b>{locked.kind_label}</b>
-				<span class="muted">Used by {locked.holding_count} holdings; kind and currency can't change.</span>
+				<span class="muted">{locked.locked_note}</span>
 			</span>
 		{:else}
 			<label class="f"

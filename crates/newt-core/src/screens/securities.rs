@@ -25,6 +25,9 @@ pub struct SecuritiesScreen {
     pub class_choices: Vec<ListChoice>,
     /// The top-level classes, for the **Under** choice.
     pub parent_choices: Vec<ListChoice>,
+    /// The class a Cash or Cash-like security starts on: the top-level class
+    /// named Cash, or empty when there is none.
+    pub cash_class_id: String,
 }
 
 /// One asset class on the screen.
@@ -63,6 +66,9 @@ pub struct SecurityRow {
     pub holding_count: u32,
     /// True while a live holding uses it: kind and currency can't change.
     pub locked: bool,
+    /// "Used by 4 holdings; kind and currency can't change." when locked,
+    /// otherwise empty.
+    pub locked_note: String,
 }
 
 /// The class form's fields, as typed.
@@ -279,6 +285,14 @@ pub fn securities_screen(db: &Db) -> ScreenResult<SecuritiesScreen> {
                 notes: s.notes.unwrap_or_default(),
                 holding_count: n as u32,
                 locked: n > 0,
+                locked_note: if n > 0 {
+                    format!(
+                        "Used by {}; kind and currency can't change.",
+                        plural(n, "holding", "holdings")
+                    )
+                } else {
+                    String::new()
+                },
                 name: s.name,
             }
         })
@@ -299,6 +313,11 @@ pub fn securities_screen(db: &Db) -> ScreenResult<SecuritiesScreen> {
         })
         .collect(),
         class_choices: class_choices(&classes),
+        cash_class_id: classes
+            .iter()
+            .find(|c| c.parent_id.is_none() && c.name.eq_ignore_ascii_case("cash"))
+            .map(|c| c.id.to_string())
+            .unwrap_or_default(),
         parent_choices: classes
             .iter()
             .filter(|c| c.parent_id.is_none())

@@ -17,7 +17,7 @@ handlers.securities_screen = () => ({
     first: i === 0, last: i === state.classes.length - 1, has_children: false })),
   securities: state.securities,
   kinds: [{ value: 'invested', label: 'Investment' }, { value: 'cash_like', label: 'Cash-like (counts as cash)' }, { value: 'currency', label: 'Cash' }],
-  class_choices: pairs(state.classes), parent_choices: pairs(state.classes)
+  class_choices: pairs(state.classes), parent_choices: pairs(state.classes), cash_class_id: 'c-cash'
 });
 handlers.save_asset_class = ({ input }) => {
   if (state.classes.some((c) => c.name.toLowerCase() === input.name.toLowerCase()))
@@ -29,7 +29,7 @@ handlers.save_security = ({ input }) => {
   const cls = state.classes.find((c) => c.id === input.class_id);
   state.securities.push({ id: 's1', symbol: input.symbol, exchange: input.exchange, name: input.name, kind: input.kind,
     kind_label: 'Investment', currency: input.currency, class_id: input.class_id, class_label: cls.name, notes: '',
-    holding_count: 0, locked: false });
+    holding_count: 0, locked: false, locked_note: '' });
   return 's1';
 };
 handlers.account_form = () => ({ ...state.account });

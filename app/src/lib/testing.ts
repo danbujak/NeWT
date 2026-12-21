@@ -306,8 +306,8 @@ export const securitiesScreen: SecuritiesScreen = {
 		{ id: 'cl-cash', name: 'Cash', parent_id: '', depth: 0, used_by: '1 security', first: false, last: true, has_children: false }
 	],
 	securities: [
-		{ id: 'sec-exa', symbol: 'EXA', exchange: 'TSX', name: 'Example US Equity ETF', kind: 'invested', kind_label: 'Investment', currency: 'USD', class_id: 'cl-us', class_label: 'Equities / US equity', notes: '', holding_count: 4, locked: true },
-		{ id: 'sec-cad', symbol: '', exchange: '', name: 'CAD cash', kind: 'currency', kind_label: 'Cash', currency: 'CAD', class_id: 'cl-cash', class_label: 'Cash', notes: '', holding_count: 0, locked: false }
+		{ id: 'sec-exa', symbol: 'EXA', exchange: 'TSX', name: 'Example US Equity ETF', kind: 'invested', kind_label: 'Investment', currency: 'USD', class_id: 'cl-us', class_label: 'Equities / US equity', notes: '', holding_count: 4, locked: true, locked_note: "Used by 4 holdings; kind and currency can't change." },
+		{ id: 'sec-cad', symbol: '', exchange: '', name: 'CAD cash', kind: 'currency', kind_label: 'Cash', currency: 'CAD', class_id: 'cl-cash', class_label: 'Cash', notes: '', holding_count: 0, locked: false, locked_note: '' }
 	],
 	kinds: [
 		{ value: 'invested', label: 'Investment' },
@@ -322,7 +322,8 @@ export const securitiesScreen: SecuritiesScreen = {
 	parent_choices: [
 		{ value: 'cl-eq', label: 'Equities' },
 		{ value: 'cl-cash', label: 'Cash' }
-	]
+	],
+	cash_class_id: 'cl-cash'
 };
 
 export type Call = { cmd: string; args: Record<string, unknown> };

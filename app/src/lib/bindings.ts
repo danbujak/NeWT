@@ -677,6 +677,11 @@ export type SecuritiesScreen = {
 	class_choices: ListChoice[],
 	/**  The top-level classes, for the **Under** choice. */
 	parent_choices: ListChoice[],
+	/**
+	 *  The class a Cash or Cash-like security starts on: the top-level class
+	 *  named Cash, or empty when there is none.
+	 */
+	cash_class_id: string,
 };
 
 /**  The security form's fields, as typed. */
@@ -708,6 +713,11 @@ export type SecurityRow = {
 	holding_count: number,
 	/**  True while a live holding uses it: kind and currency can't change. */
 	locked: boolean,
+	/**
+	 *  "Used by 4 holdings; kind and currency can't change." when locked,
+	 *  otherwise empty.
+	 */
+	locked_note: string,
 };
 
 /**  What the Settings screen shows. */
