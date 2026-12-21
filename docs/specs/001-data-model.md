@@ -3,7 +3,7 @@
 Status: Done (built by [004](004-core-storage.md), [005](005-calculations.md) and [006](006-spreadsheet-import.md); the phase 2 and later tables in "How later features attach" are built by their own specs)
 Phase: 1 (designed so phase 2 holdings and later sync fit without reshaping it)
 Depends on: [ARCHITECTURE.md](../ARCHITECTURE.md), [DECISIONS.md](../DECISIONS.md) (local-first, SQLite, exact decimals, UUIDv7, change log)
-Last updated: 2026-12-20
+Last updated: 2026-12-21
 
 ## Goal
 
@@ -54,7 +54,7 @@ These apply to every table.
 | Fractions (ownership) | `TEXT` decimal string between 0 and 1, for example `"0.5"` | Exact, same reason as money |
 | Deletes | `deleted_at` timestamp column, `NULL` when live | Soft delete, so a deletion can be synced |
 
-No table uses auto-increment integer keys, and no stored column holds a value that can be derived from other rows (for example an entry's total), so there is nothing that can fall out of step.
+No table uses auto-increment integer keys, and no stored column holds a value that can be derived from other rows (for example an entry's total), so there is nothing that can fall out of step. (Phase 2 makes one recorded exception: an entry's parts are written from its holdings, see [spec 017](017-holdings-model.md).)
 
 ### Tables
 
@@ -187,7 +187,7 @@ The entry has no total column. Its value is the sum of its parts.
 
 Unique: one live part per (`entry_id`, `kind`, `currency`). So a brokerage account holding both USD and CAD cash has a `cash` part in each currency. Every live entry has at least one part. An entry that isn't split has a single part whose kind is the account type's `default_part_kind`.
 
-Part kinds are a fixed list in code, not an editable table, because calculations depend on them: the spreadsheet's Cash and Invest totals are the sum of `cash` and `invested` parts across asset accounts. Phase 2 adds holdings under the `invested` part (see "How later features attach").
+Part kinds are a fixed list in code, not an editable table, because calculations depend on them: the spreadsheet's Cash and Invest totals are the sum of `cash` and `invested` parts across asset accounts. Phase 2 adds holdings, which write an entry's `cash` and `invested` parts ([spec 017](017-holdings-model.md)).
 
 #### `fx_rates`
 
@@ -334,7 +334,7 @@ Rollups (by category, type, tax treatment, tax class, institution, currency, gro
 
 **A brokerage account with cash and invested money.** "Example Broker TFSA", type Investment, tax treatment TFSA, CAD. Entry on 2026-10-01 with parts `cash 2,000.00` and `invested 48,000.00`. Its value is 50,000.00. In the spreadsheet this was two rows, one of them a formula.
 
-**A brokerage account with cash in two currencies.** "Example Broker margin", institution "Example Broker", type Investment, tax treatment Unregistered, main currency USD. Entry on 2026-10-01 with parts `cash USD 1,000.00`, `cash CAD 500.00` and `invested USD 20,000.00`. With USD→CAD at 1.3500, it counts 1,350.00 + 500.00 + 27,000.00 = 28,850.00 CAD. The other accounts under the same login (a 401k, a Roth IRA) are separate accounts with the same institution, because each has its own tax treatment. In phase 2 the invested part is replaced by the account's individual holdings, each in its own currency.
+**A brokerage account with cash in two currencies.** "Example Broker margin", institution "Example Broker", type Investment, tax treatment Unregistered, main currency USD. Entry on 2026-10-01 with parts `cash USD 1,000.00`, `cash CAD 500.00` and `invested USD 20,000.00`. With USD→CAD at 1.3500, it counts 1,350.00 + 500.00 + 27,000.00 = 28,850.00 CAD. The other accounts under the same login (a 401k, a Roth IRA) are separate accounts with the same institution, because each has its own tax treatment. In phase 2 the account's individual holdings, each in its own currency and cash included, write these parts ([spec 017](017-holdings-model.md)).
 
 **A joint property with a mortgage.** Group "12 Main St." holds two accounts:
 - "12 Main St." type Property, CAD, default ownership 0.5. Entry: part `other 800,000.00`, `book_value 600,000.00`. It counts 400,000.00 toward net worth, of which 100,000.00 is your share of appreciation.
@@ -369,19 +369,21 @@ The History tab's category totals map to rollups: Asset = sum of `book_value` on
 
 ### How later features attach
 
-**Holdings (phase 2).** New tables, no changes to the ones above:
+Phase 2's model is specified in full in [spec 017](017-holdings-model.md), which refines what follows (and drops the `prices` table: holdings store their value from the statement): asset classes form a two-level tree, cash is a holding too, holdings write the entry's parts, and account types and accounts gain an asset class column.
+
+**Holdings (phase 2).** New tables (spec 017 also adds asset class columns to `account_types` and `accounts`):
 - `asset_classes`: an editable list (for example Canadian equity, US equity, bonds, cash).
 - `securities`: ticker, name, currency, asset class (a reference to `asset_classes`).
 - `prices`: security, date, price, source.
 - `entry_holdings`: entry, security, quantity, and the price used.
 
-An entry's `invested` part then equals the value of its holdings. The core either computes the part from the holdings or checks that they agree, which the phase 2 spec decides. Accounts and entries without holdings keep working as they do now. A holding is in its own currency and is valued through `fx_rates`, the same way parts are.
+An entry's parts then equal the value of its holdings: [spec 017](017-holdings-model.md) has the core write them from the holdings, cash included, as a recorded exception to the no derived columns convention above. Accounts and entries without holdings keep working as they do now. A holding is in its own currency and is valued through `fx_rates`, the same way parts are.
 
 **Target allocations (phase 2).** Target allocations change over time, so they keep their history. New tables:
 - `allocation_targets`: one row per set of targets, with `effective_on` (a date, unique among live sets) and a note.
 - `allocation_target_lines`: target set, asset class (a reference to `asset_classes`), and target share, stored as a fraction like ownership (for example `"0.6"` for 60%). The live lines of one set add up to exactly `"1"`.
 
-Targets are versioned by date, not edited in place: changing them adds a new set with a new `effective_on`, so the targets in force on any date are those of the latest live set dated on or before it. Past allocation comparisons use the targets in force on their own date. A set entered by mistake is soft deleted, like any other row. The spreadsheet's Portfolio tab has half-yearly targets, which the phase 2 import can use to fill in the history. Whether targets can also be set per account or group, and not only for the whole portfolio, is for the phase 2 spec.
+Targets are versioned by date, not edited in place: changing them adds a new set with a new `effective_on`, so the targets in force on any date are those of the latest live set dated on or before it. Past allocation comparisons use the targets in force on their own date. A set entered by mistake is soft deleted, like any other row. The spreadsheet's Portfolio tab turned out to hold only one set of targets (its half-yearly columns are actual allocation), so there is no target history to import. Targets are for the whole net worth; per account or group targets are [BACKLOG.md](../BACKLOG.md) #31.
 
 **Beneficiaries and estate document (Could).** An `account_beneficiaries` table (account, beneficiary name, share as a fraction, designation such as primary or contingent, note), plus a free-text estate note on each account. Nothing above changes. The estate planning document (backlog item 11 in [BACKLOG.md](../BACKLOG.md)) reads these with each account's owners and latest value.
 
@@ -389,7 +391,7 @@ Targets are versioned by date, not edited in place: changing them adds a new set
 
 **Goals, projections, retirement levels (phase 3).** New tables that point at accounts, groups, tags or (for goal buckets) securities. They read entries; they don't change them.
 
-**Sync.** Already prepared by: UUIDv7 keys everywhere, soft deletes, no derived columns, a per-device ID, and a change log with hybrid logical clock timestamps and per-column values. Two things the sync spec must still settle: how to merge two devices that each add an entry for the same account and date (the uniqueness rule), and how the change log is encrypted and trimmed.
+**Sync.** Already prepared by: UUIDv7 keys everywhere, soft deletes, no derived columns (except parts written from holdings, which the sync spec must keep in step, see spec 017), a per-device ID, and a change log with hybrid logical clock timestamps and per-column values. Two things the sync spec must still settle: how to merge two devices that each add an entry for the same account and date (the uniqueness rule), and how the change log is encrypted and trimmed.
 
 ## Acceptance criteria
 
