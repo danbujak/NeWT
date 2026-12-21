@@ -182,7 +182,9 @@ pub fn merge_accounts(
             }
             (Some(t), _) => Some(t.ownership),
             (None, Some(s)) => Some(s.ownership),
-            (None, None) => None,
+            // The source closed before the target's first entry: end what
+            // the earlier merged entries held.
+            (None, None) => plans.last().map(|p: &Plan| p.entry.ownership),
         }) else {
             continue;
         };
@@ -193,6 +195,17 @@ pub fn merge_accounts(
         for part in s.iter().flat_map(|s| &s.parts) {
             if !part.value.amount.is_zero() {
                 *sums.entry((part.kind, part.value.currency)).or_default() += part.value.amount;
+            }
+        }
+        if t.is_none()
+            && s.is_none()
+            && let Some(prev) = plans.last()
+        {
+            if prev.entry.parts.iter().all(|p| p.value.amount.is_zero()) {
+                continue;
+            }
+            for part in &prev.entry.parts {
+                sums.entry((part.kind, part.value.currency)).or_default();
             }
         }
         if sums.is_empty() {

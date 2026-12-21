@@ -564,3 +564,25 @@ fn a_target_with_no_value_still_shows_and_a_zero_base_has_no_shares() {
     );
     assert_adds_up(&alloc);
 }
+
+#[test]
+fn holdings_that_cancel_out_need_no_fx_rate() {
+    let mut db = Db::open_in_memory().unwrap();
+    let a = account(&mut db, "US margin", "Investment", Currency::USD);
+    let fund = make_security(
+        &mut db,
+        SecurityKind::CashLike,
+        "EXMM",
+        Currency::USD,
+        "Cash",
+    );
+    let cash = ensure_cash(&mut db, Currency::USD);
+    with_holdings(
+        &mut db,
+        &a,
+        "2027-03-31",
+        vec![holding(&cash, dec!(-500)), holding(&fund, dec!(500))],
+    );
+    let alloc = allocation(&db, "2027-03-31");
+    assert_eq!(alloc.net_worth, cad(dec!(0)));
+}

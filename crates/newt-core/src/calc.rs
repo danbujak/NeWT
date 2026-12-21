@@ -734,7 +734,7 @@ impl Ledger {
         let valuation = self.net_worth(date, currency)?;
         let mut placed: BTreeMap<Option<AssetClassId>, Decimal> = BTreeMap::new();
         for line in &valuation.lines {
-            for (class, amount) in self.place_line(line, date, currency)? {
+            for (class, amount) in self.place_line(line, date)? {
                 *placed.entry(class).or_default() += amount;
             }
         }
@@ -784,7 +784,10 @@ impl Ledger {
                 children,
             });
         }
-        let unclassified = placed.get(&None).copied().unwrap_or(Decimal::ZERO);
+        // Anything placed on a class that is not in the tree goes to
+        // Unclassified, so the rows always add up to net worth.
+        let in_rows: Decimal = rows.iter().map(|r| r.top.amount.amount).sum();
+        let unclassified = net_worth - in_rows;
         if !unclassified.is_zero() {
             rows.push(AllocationRow {
                 top: ClassAmount {
@@ -810,7 +813,6 @@ impl Ledger {
         &self,
         line: &Line,
         date: NaiveDate,
-        currency: Currency,
     ) -> Result<Vec<(Option<AssetClassId>, Decimal)>> {
         let account = self
             .accounts
@@ -836,15 +838,7 @@ impl Ledger {
                 {
                     continue;
                 }
-                let rate = match self.fx.rate_for(date, h.value, security.currency, currency) {
-                    Some(fx) => fx.rate,
-                    None => {
-                        return Err(Error::MissingFxRates {
-                            date,
-                            pairs: vec![(security.currency, currency)],
-                        });
-                    }
-                };
+                let rate = line.fx.rate;
                 let value = rounded(h.value * line.ownership * rate);
                 let signed = match line.category {
                     Category::Asset => value,

@@ -210,6 +210,22 @@ impl Writer<'_> {
                 ));
             }
         }
+        if t.category == Category::Liability && old.category == Category::Asset {
+            let with_holdings: i64 = self.conn().query_row(
+                "SELECT COUNT(*) FROM entry_holdings h
+                 JOIN entries e ON e.id = h.entry_id JOIN accounts a ON a.id = e.account_id
+                 WHERE a.type_id = ?1 AND a.deleted_at IS NULL
+                   AND e.deleted_at IS NULL AND h.deleted_at IS NULL",
+                [t.id.to_string()],
+                |row| row.get(0),
+            )?;
+            if with_holdings > 0 {
+                return Err(Error::invalid(
+                    "category",
+                    "entries of accounts of this type have holdings, which only assets can have",
+                ));
+            }
+        }
         if t.category == Category::Asset && old.category == Category::Liability {
             let with_limit: i64 = self.conn().query_row(
                 "SELECT COUNT(*) FROM accounts WHERE type_id = ?1 AND credit_limit IS NOT NULL AND deleted_at IS NULL",
@@ -338,6 +354,18 @@ impl Writer<'_> {
                 return Err(Error::invalid(
                     "type_id",
                     "the account's entries have a book value, which only asset accounts can have",
+                ));
+            }
+            let with_holdings: i64 = self.conn().query_row(
+                "SELECT COUNT(*) FROM entry_holdings h JOIN entries e ON e.id = h.entry_id
+                 WHERE e.account_id = ?1 AND e.deleted_at IS NULL AND h.deleted_at IS NULL",
+                [a.id.to_string()],
+                |row| row.get(0),
+            )?;
+            if with_holdings > 0 {
+                return Err(Error::invalid(
+                    "type_id",
+                    "the account's entries have holdings, which only asset accounts can have",
                 ));
             }
         }

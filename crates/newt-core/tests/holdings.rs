@@ -802,3 +802,28 @@ fn balance_unchanged_copies_the_holdings() {
     }
     assert_eq!(copy.parts.len(), 2);
 }
+
+#[test]
+fn an_account_with_holdings_cannot_become_a_liability() {
+    let (mut db, a) = broker_db();
+    let cad = ensure_cash(&mut db, Currency::CAD);
+    db.write(|w| w.save_entry(&entry_with(&a, "2027-03-31", vec![holding(&cad, dec!(10))])))
+        .unwrap();
+    let loan = type_id(&db, "Loan");
+    let moved = Account {
+        type_id: loan,
+        ..a.clone()
+    };
+    rejected(&mut db, "type_id", |w| w.update_account(&moved));
+    let investment = db
+        .account_types()
+        .unwrap()
+        .into_iter()
+        .find(|t| t.name == "Investment")
+        .unwrap();
+    let liability = AccountType {
+        category: Category::Liability,
+        ..investment
+    };
+    rejected(&mut db, "category", |w| w.update_account_type(&liability));
+}

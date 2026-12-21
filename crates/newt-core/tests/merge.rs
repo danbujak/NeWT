@@ -357,3 +357,35 @@ fn refusals_write_nothing() {
     assert!(m.contains("closed"));
     assert!(db.setting("accounts_merged").unwrap().is_none());
 }
+
+#[test]
+fn a_source_closed_before_the_targets_first_entry_is_ended_on_its_closing_date() {
+    let mut db = Db::open_in_memory().unwrap();
+    rates(&mut db);
+    let main = account(&mut db, "Crypto", "Investment");
+    let cash = account(&mut db, "Crypto cash", "Cash");
+    put(&mut db, &cash, "2025-01-01", &[(PartKind::Cash, dec!(500))]);
+    db.write(|w| {
+        w.update_account(&Account {
+            closed_on: Some(d("2025-06-01")),
+            ..cash.clone()
+        })
+    })
+    .unwrap();
+    put(
+        &mut db,
+        &main,
+        "2025-09-01",
+        &[(PartKind::Invested, dec!(10000))],
+    );
+    db.write(|w| merge_accounts(w, cash.id, main.id)).unwrap();
+    assert_eq!(
+        parts_on(&db, &main, "2025-01-01"),
+        vec![(PartKind::Cash, dec!(500))]
+    );
+    assert_eq!(
+        parts_on(&db, &main, "2025-06-01"),
+        vec![(PartKind::Cash, dec!(0))]
+    );
+    assert_eq!(worth(&db, "2025-07-01", Currency::CAD), dec!(0));
+}
