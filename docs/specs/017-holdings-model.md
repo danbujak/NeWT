@@ -206,7 +206,7 @@ Folds a source account into a target account with its history, for example an ac
 The merge is refused when:
 - the two accounts aren't the same category;
 - their entries' ownership differs on any merge date where both count (the sum would change net worth);
-- either account has an entry with holdings or a `book_value` (the merge is meant to run before holdings are entered, and adding book values would change appreciation);
+- either account has an entry with holdings, or the source has a `book_value` (the merge is meant to run before holdings are entered; a target's book values are kept as they are, see [spec 018](018-holdings-core.md));
 - the target is closed on or before any merge date on which the source still counts. Net worth at every date, and the totals by part kind, are the same before and after; totals by account, type, institution and tax treatment change, because the money now belongs to the target.
 
 ### Rust types (in `newt-core`)
