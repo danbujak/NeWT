@@ -441,6 +441,8 @@ pub struct AccountDetail {
     pub today: String,
     /// Pairs with no stored rate on or before some entry's date.
     pub missing_rates: Vec<String>,
+    /// How the account's value is classified, as in the account form (spec 019).
+    pub classification_note: String,
     /// Newest first.
     pub entries: Vec<EntryRow>,
 }
@@ -463,6 +465,44 @@ pub struct EntryRow {
     /// `total` minus `book_value`.
     pub appreciation: Option<Amount>,
     pub notes: Option<String>,
+    /// What the account held on this date, by security name (spec 019).
+    pub holdings: Vec<HoldingRow>,
+}
+
+/// One holding of an entry, in its security's own currency.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct HoldingRow {
+    pub security_id: String,
+    /// Empty for cash and other securities with no ticker.
+    pub symbol: String,
+    pub name: String,
+    /// As the core classifies it, for example "Equities / US equity".
+    pub class_label: String,
+    /// Investment, Cash-like (counts as cash) or Cash.
+    pub kind_label: String,
+    pub value: Amount,
+    pub quantity: Option<String>,
+}
+
+/// The holdings of `entry` as screen rows, ordered by security name.
+pub(super) fn holding_rows(db: &Db, entry: &Entry) -> ScreenResult<Vec<HoldingRow>> {
+    let classes = db.asset_classes()?;
+    let mut rows = Vec::with_capacity(entry.holdings.len());
+    for h in &entry.holdings {
+        let s = db.security(h.security_id)?;
+        rows.push(HoldingRow {
+            security_id: s.id.to_string(),
+            symbol: s.symbol.clone().unwrap_or_default(),
+            class_label: class_label(&classes, s.asset_class_id),
+            kind_label: security_kind_label(s.kind).to_string(),
+            value: Amount::new(Money::new(h.value, s.currency)),
+            quantity: h.quantity.map(|q| q.normalize().to_string()),
+            name: s.name,
+        });
+    }
+    rows.sort_by_cached_key(|r| r.name.to_lowercase());
+    Ok(rows)
 }
 
 /// One part of an entry, in its own currency.
@@ -514,7 +554,7 @@ pub fn account_detail(
             )
             .map(|s| signed(category, s));
             let book = e.book_value.map(|b| Money::new(b, account.currency));
-            EntryRow {
+            Ok(EntryRow {
                 id: e.id.to_string(),
                 date: e.date.to_string(),
                 parts: e
@@ -537,9 +577,10 @@ pub fn account_detail(
                     _ => None,
                 },
                 notes: e.notes.clone(),
-            }
+                holdings: holding_rows(db, e)?,
+            })
         })
-        .collect();
+        .collect::<ScreenResult<Vec<_>>>()?;
 
     Ok(AccountDetail {
         id: account.id.to_string(),
@@ -561,6 +602,13 @@ pub fn account_detail(
         display_currency: currency.to_string(),
         today: today.to_string(),
         missing_rates: pair_texts(&missing.into_iter().collect::<Vec<_>>()),
+        classification_note: note_text(
+            db,
+            category,
+            account.asset_class_id,
+            account_type.default_asset_class_id,
+            account.classify_by_holdings,
+        )?,
         entries: rows,
     })
 }

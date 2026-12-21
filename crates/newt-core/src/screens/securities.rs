@@ -97,7 +97,7 @@ pub struct SecurityInput {
     pub notes: String,
 }
 
-fn kind_label(kind: SecurityKind) -> &'static str {
+pub(super) fn security_kind_label(kind: SecurityKind) -> &'static str {
     match kind {
         SecurityKind::Invested => "Investment",
         SecurityKind::CashLike => "Cash-like (counts as cash)",
@@ -278,7 +278,7 @@ pub fn securities_screen(db: &Db) -> ScreenResult<SecuritiesScreen> {
                 symbol: s.symbol.unwrap_or_default(),
                 exchange: s.exchange.unwrap_or_default(),
                 kind: s.kind.as_str().into(),
-                kind_label: kind_label(s.kind).into(),
+                kind_label: security_kind_label(s.kind).into(),
                 currency: s.currency.to_string(),
                 class_label: class_label(&classes, s.asset_class_id),
                 class_id: s.asset_class_id.to_string(),
@@ -309,7 +309,7 @@ pub fn securities_screen(db: &Db) -> ScreenResult<SecuritiesScreen> {
         .iter()
         .map(|k| ListChoice {
             value: k.as_str().into(),
-            label: kind_label(*k).into(),
+            label: security_kind_label(*k).into(),
         })
         .collect(),
         class_choices: class_choices(&classes),

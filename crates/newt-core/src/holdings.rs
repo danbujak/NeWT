@@ -255,6 +255,24 @@ pub(crate) fn load_holdings(
     Ok(out)
 }
 
+/// The parts that `holdings` add up to: one per part kind and currency, each
+/// the exact sum of its holdings' values. Saving an entry and the entry
+/// form's live preview both use this, so they always agree.
+pub(crate) fn parts_from_holdings(
+    q: &impl Queries,
+    holdings: &[Holding],
+) -> Result<Vec<EntryPart>> {
+    let mut sums: BTreeMap<(PartKind, Currency), Decimal> = BTreeMap::new();
+    for h in holdings {
+        let s = q.security(h.security_id)?;
+        *sums.entry((s.kind.part_kind(), s.currency)).or_default() += h.value;
+    }
+    Ok(sums
+        .into_iter()
+        .map(|((kind, currency), amount)| EntryPart::new(kind, Money::new(amount, currency)))
+        .collect())
+}
+
 // ---------------------------------------------------------------------------
 // Writes.
 
@@ -647,15 +665,7 @@ impl Writer<'_> {
     /// The parts that `holdings` add up to: one per part kind and currency,
     /// each the exact sum of its holdings' values.
     pub(crate) fn parts_from_holdings(&self, holdings: &[Holding]) -> Result<Vec<EntryPart>> {
-        let mut sums: BTreeMap<(PartKind, Currency), Decimal> = BTreeMap::new();
-        for h in holdings {
-            let s = self.security(h.security_id)?;
-            *sums.entry((s.kind.part_kind(), s.currency)).or_default() += h.value;
-        }
-        Ok(sums
-            .into_iter()
-            .map(|((kind, currency), amount)| EntryPart::new(kind, Money::new(amount, currency)))
-            .collect())
+        parts_from_holdings(self, holdings)
     }
 
     /// `e` with its parts worked out from its holdings, after checking rules

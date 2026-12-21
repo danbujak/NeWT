@@ -39,7 +39,9 @@ test('shows the institution and last 4 digits under the title, leaving out what 
 	expect(await screen.findByTestId('subtitle')).toHaveTextContent(/^\(9876\)$/);
 	second.unmount();
 
-	fakeCore({ account_detail: { ...detail, institution: null, number_hint: null } });
+	fakeCore({
+		account_detail: { ...detail, institution: null, number_hint: null }
+	});
 	render(AccountDetail, { id: 'acc-broker' });
 	await screen.findByRole('heading', { name: 'Example Brokerage' });
 	expect(screen.queryByTestId('subtitle')).toBeNull();
@@ -170,4 +172,42 @@ test('calls a liability chart "Amount owed" and draws nothing without entries', 
 	render(AccountDetail, { id: 'acc-broker' });
 	await screen.findByRole('heading', { name: 'Example Brokerage' });
 	expect(screen.queryByRole('img')).not.toBeInTheDocument();
+});
+
+test("lists each entry's holdings, open on the newest only, and the asset class line", async () => {
+	const h = (name: string, symbol: string, value: string, quantity: string | null) => ({
+		security_id: `sec-${name}`,
+		symbol,
+		name,
+		class_label: 'Equities / US equity',
+		kind_label: 'Investment',
+		value: { amount: value.replace(',', ''), currency: 'USD', text: value },
+		quantity
+	});
+	const withHoldings = {
+		...detail,
+		entries: [
+			{
+				...detail.entries[0],
+				holdings: [h('Example US Equity ETF', 'EXA', '1,000.00', '12.5')]
+			},
+			{
+				...detail.entries[1],
+				holdings: [h('Example US Equity ETF', 'EXA', '800.00', null)]
+			}
+		]
+	};
+	fakeCore({ account_detail: withHoldings });
+	render(AccountDetail, { id: 'acc-broker' });
+	await screen.findByRole('heading', { name: 'Example Brokerage' });
+	expect(screen.getByText('Asset class').parentElement).toHaveTextContent('Counts in Equities.');
+	const open = document.querySelectorAll('details');
+	expect(open).toHaveLength(2);
+	expect((open[0] as HTMLDetailsElement).open).toBe(true);
+	expect((open[1] as HTMLDetailsElement).open).toBe(false);
+	expect(open[0]).toHaveTextContent('Holdings (1)');
+	expect(open[0]).toHaveTextContent('EXA · Example US Equity ETF');
+	expect(open[0]).toHaveTextContent('Equities / US equity');
+	expect(open[0]).toHaveTextContent('1,000.00 USD');
+	expect(open[0]).toHaveTextContent('12.5');
 });

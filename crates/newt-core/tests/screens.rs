@@ -93,6 +93,7 @@ impl App {
                     amount: (*amount).into(),
                 })
                 .collect(),
+            ..EntryInput::default()
         };
         save_entry(&mut self.db, &input).unwrap()
     }
@@ -352,6 +353,7 @@ fn account_detail_lists_entries_newest_first() {
             currency: "CAD".into(),
             amount: "500000".into(),
         }],
+        ..EntryInput::default()
     };
     save_entry(&mut app.db, &input).unwrap();
 
@@ -619,6 +621,7 @@ fn entry_form_errors_name_their_field_and_save_nothing() {
                 amount: "20".into(),
             },
         ],
+        ..EntryInput::default()
     };
     let cases: Vec<Case<EntryInput>> = vec![
         ("date", Box::new(|i| i.date = String::new())),

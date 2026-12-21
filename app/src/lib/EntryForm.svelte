@@ -1,5 +1,13 @@
 <script lang="ts">
-	import { commands, type EntryInput, type FormChoices } from './bindings.ts';
+	import {
+		commands,
+		type EntryInput,
+		type FormChoices,
+		type HoldingsPreview,
+		type PartInput,
+		type SecurityChoice
+	} from './bindings.ts';
+	import HoldingsEditor from './HoldingsEditor.svelte';
 	import { fieldErrors, kindLabel } from './api.ts';
 
 	// The form for one entry (one balance on one date), new or existing. The
@@ -9,12 +17,15 @@
 		accountId,
 		entryId = null,
 		onSaved,
-		onCancel
+		onCancel,
+		onHoldingsCleared
 	}: {
 		accountId: string;
 		entryId?: string | null;
 		onSaved: (id: string) => void;
 		onCancel: () => void;
+		/** Called after Stop tracking holdings, so the screen shows the change. */
+		onHoldingsCleared?: () => void;
 	} = $props();
 
 	let input = $state<EntryInput | null>(null);
@@ -22,6 +33,18 @@
 	let choices = $state<FormChoices | null>(null);
 	let errors = $state<Record<string, string>>({});
 	let saving = $state(false);
+	/** `parts` or `holdings`: which way this entry is typed. */
+	let mode = $state<'parts' | 'holdings'>('parts');
+	let canUseHoldings = $state(false);
+	let securityChoices = $state<SecurityChoice[]>([]);
+	/** Which in-place question is open, if any. */
+	let asking = $state<'to-holdings' | 'stop-tracking' | null>(null);
+	let hadHoldings = $state(false);
+	let defaultParts = $state<PartInput[]>([]);
+	/** The parts typed before switching to holdings, put back on switching back. */
+	let savedParts: PartInput[] | null = null;
+	let preview = $state<HoldingsPreview | null>(null);
+	let asked = 0;
 
 	$effect(() => {
 		load(accountId, entryId);
@@ -35,10 +58,71 @@
 			]);
 			input = form.input;
 			bookValueAllowed = form.book_value_allowed;
+			canUseHoldings = form.can_use_holdings;
+			securityChoices = form.security_choices;
+			defaultParts = form.default_parts;
+			savedParts = null;
+			mode = form.mode === 'holdings' ? 'holdings' : 'parts';
+			hadHoldings = form.mode === 'holdings' && !!entry;
 			choices = lists;
 			errors = {};
+			asking = null;
+			refreshPreview();
 		} catch (e) {
 			errors = fieldErrors(e);
+		}
+	}
+
+	/** Asks the core what the parts will be; ignores an answer that a newer
+	 * question has overtaken. */
+	function refreshPreview() {
+		if (!input || mode !== 'holdings') {
+			preview = null;
+			return;
+		}
+		const n = ++asked;
+		commands
+			.holdingsPreview(accountId, $state.snapshot(input.holdings))
+			.then((p) => {
+				if (n === asked) preview = p;
+			})
+			.catch(() => {
+				if (n === asked) preview = null;
+			});
+	}
+
+	async function reloadChoices() {
+		securityChoices = (await commands.entryForm(accountId, entryId)).security_choices;
+	}
+
+	function switchToHoldings() {
+		if (!input) return;
+		savedParts = $state.snapshot(input.parts);
+		input.parts = [];
+		input.holdings = [{ security_id: '', value: '', quantity: '' }];
+		mode = 'holdings';
+		asking = null;
+		refreshPreview();
+	}
+
+	function switchToParts() {
+		if (!input) return;
+		input.holdings = [];
+		input.parts = savedParts ?? $state.snapshot(defaultParts);
+		mode = 'parts';
+		asked++;
+		preview = null;
+	}
+
+	async function stopTracking() {
+		if (!entryId) return;
+		try {
+			await commands.clearEntryHoldings(entryId);
+			await load(accountId, entryId);
+			onHoldingsCleared?.();
+		} catch (e) {
+			errors = fieldErrors(e);
+			asking = null;
 		}
 	}
 
@@ -72,6 +156,8 @@
 	/** Whether an error for `field` shows beside an input on this form. */
 	function shownHere(field: string): boolean {
 		if (field === '' || field === 'date' || field === 'ownership' || field === 'parts') return true;
+		if (field === 'holdings') return mode === 'holdings';
+		if (/^holdings\.\d+\.(security|value|quantity)$/.test(field)) return mode === 'holdings';
 		if (field === 'book_value') return bookValueAllowed;
 		return /^parts\.\d+\.(kind|currency|amount)$/.test(field);
 	}
@@ -115,6 +201,35 @@
 			</div>
 		{/if}
 
+		{#if mode === 'holdings'}
+			<fieldset class="wide parts">
+				<legend>Holdings</legend>
+				<HoldingsEditor
+					bind:rows={input.holdings}
+					choices={securityChoices}
+					{errors}
+					onchange={refreshPreview}
+					onsecuritycreated={reloadChoices}
+				/>
+				{#if preview?.summary}<p data-testid="holdings-preview"><b>{preview.summary}</b></p>{/if}
+				{#if preview?.note}<p class="muted">{preview.note}</p>{/if}
+				{#if hadHoldings}
+					{#if asking === 'stop-tracking'}
+						<p class="confirm">
+							The entry keeps its balance but no longer lists what it holds. Continue?
+							<button class="btn danger" type="button" onclick={stopTracking}>Continue</button>
+							<button class="btn" type="button" onclick={() => (asking = null)}>Cancel</button>
+						</p>
+					{:else}
+						<button class="link" type="button" onclick={() => (asking = 'stop-tracking')}
+							>Stop tracking holdings for this entry</button
+						>
+					{/if}
+				{:else}
+					<button class="link" type="button" onclick={switchToParts}>Enter as parts instead</button>
+				{/if}
+			</fieldset>
+		{:else}
 		<fieldset class="wide parts">
 			<legend>Parts</legend>
 			{#each input.parts as part, i (i)}
@@ -161,7 +276,21 @@
 			</datalist>
 			<button class="link" type="button" onclick={addPart}>+ Add part</button>
 			{#if errors.parts}<p class="err" role="alert">{errors.parts}</p>{/if}
+			{#if canUseHoldings}
+				{#if asking === 'to-holdings'}
+					<p class="confirm">
+						The balance will come from the holdings you enter. Change?
+						<button class="btn" type="button" onclick={switchToHoldings}>Change</button>
+						<button class="btn" type="button" onclick={() => (asking = null)}>Cancel</button>
+					</p>
+				{:else}
+					<button class="link" type="button" onclick={() => (asking = 'to-holdings')}
+						>Enter as holdings instead</button
+					>
+				{/if}
+			{/if}
 		</fieldset>
+		{/if}
 
 		<label class="f wide"
 			>Notes

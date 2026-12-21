@@ -49,6 +49,10 @@ export const commands = {
 	deleteSecurity: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("delete_security", { id }, options),
 	/** The sentence saying how an account's value will be classified. */
 	classificationNote: (input: AccountInput, options?: InvokeOptions) => __TAURI_INVOKE<string>("classification_note", { input }, options),
+	/** What an entry's parts will be from the holdings typed so far. */
+	holdingsPreview: (accountId: string, holdings: HoldingInput[], options?: InvokeOptions) => __TAURI_INVOKE<HoldingsPreview>("holdings_preview", { accountId, holdings }, options),
+	/** Deletes an entry's holdings, leaving its parts. */
+	clearEntryHoldings: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("clear_entry_holdings", { id }, options),
 	saveTaxTreatment: (input: TaxTreatmentInput, options?: InvokeOptions) => __TAURI_INVOKE<string>("save_tax_treatment", { input }, options),
 	deleteTaxTreatment: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("delete_tax_treatment", { id }, options),
 	moveTaxTreatment: (id: string, direction: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("move_tax_treatment", { id, direction }, options),
@@ -189,6 +193,8 @@ export type AccountDetail = {
 	today: string,
 	/**  Pairs with no stored rate on or before some entry's date. */
 	missing_rates: string[],
+	/**  How the account's value is classified, as in the account form (spec 019). */
+	classification_note: string,
 	/**  Newest first. */
 	entries: EntryRow[],
 };
@@ -411,6 +417,17 @@ export type EntryForm = {
 	book_value_allowed: boolean,
 	account_name: string,
 	account_currency: string,
+	/**  `parts` or `holdings`: how the form opens (spec 019). */
+	mode: string,
+	/**  True for asset accounts: a liability's entries never have holdings. */
+	can_use_holdings: boolean,
+	security_choices: SecurityChoice[],
+	/**
+	 *  Empty part rows (the latest entry's kinds and currencies, or the
+	 *  type's default kind in the account's currency), for switching an
+	 *  entry from holdings back to parts.
+	 */
+	default_parts: PartInput[],
 };
 
 /**  The entry form's fields, as typed. */
@@ -424,8 +441,13 @@ export type EntryInput = {
 	/**  Asset accounts only; empty for none. */
 	book_value: string,
 	notes: string,
-	/**  At least one. */
+	/**  At least one, unless the entry is entered as holdings. */
 	parts: PartInput[],
+	/**
+	 *  What the account held, for an entry in holdings mode (spec 019). When
+	 *  not empty, `parts` is ignored: the core writes the parts from these.
+	 */
+	holdings: HoldingInput[],
 };
 
 /**  One entry on the account screen. */
@@ -448,6 +470,8 @@ export type EntryRow = {
 	/**  `total` minus `book_value`. */
 	appreciation?: Amount | null,
 	notes?: string | null,
+	/**  What the account held on this date, by security name (spec 019). */
+	holdings: HoldingRow[],
 };
 
 /**  The lists the account and entry forms choose from. */
@@ -499,6 +523,47 @@ export type GrowthFigures = {
 	per_month_all_time?: Amount | null,
 	/**  A rate was missing: every figure is `None` and shows "Unavailable". */
 	unavailable: boolean,
+};
+
+/**  One holding row of the entry form, as typed. */
+export type HoldingInput = {
+	security_id: string,
+	/**  In the security's currency; may be negative (a margin cash balance). */
+	value: string,
+	/**  Optional units, for reference only. Empty for none. */
+	quantity: string,
+};
+
+/**  One holding of an entry, in its security's own currency. */
+export type HoldingRow = {
+	security_id: string,
+	/**  Empty for cash and other securities with no ticker. */
+	symbol: string,
+	name: string,
+	/**  As the core classifies it, for example "Equities / US equity". */
+	class_label: string,
+	/**  Investment, Cash-like (counts as cash) or Cash. */
+	kind_label: string,
+	value: Amount,
+	quantity?: string | null,
+};
+
+/**  One part of the preview. */
+export type HoldingsPartPreview = {
+	kind_label: string,
+	amount: Amount,
+};
+
+/**  What an entry's parts will be, worked out from typed holdings. */
+export type HoldingsPreview = {
+	parts: HoldingsPartPreview[],
+	/**
+	 *  "Balance: Invested 14,000.00 USD, Cash 1,000.00 CAD", or empty when no
+	 *  row is complete yet.
+	 */
+	summary: string,
+	/**  "2 holdings have no value yet", or empty. */
+	note: string,
 };
 
 /**  One choice in a select: the stored text and what the user reads. */
@@ -682,6 +747,16 @@ export type SecuritiesScreen = {
 	 *  named Cash, or empty when there is none.
 	 */
 	cash_class_id: string,
+};
+
+/**  A security the holdings table can pick. */
+export type SecurityChoice = {
+	id: string,
+	/**  "EXA · Example US Equity ETF (USD)", or "CAD cash". */
+	label: string,
+	currency: string,
+	/**  `invested`, `cash_like` or `currency`. */
+	kind: string,
 };
 
 /**  The security form's fields, as typed. */
