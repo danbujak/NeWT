@@ -422,6 +422,12 @@ export type EntryForm = {
 	/**  True for asset accounts: a liability's entries never have holdings. */
 	can_use_holdings: boolean,
 	security_choices: SecurityChoice[],
+	/**
+	 *  Empty part rows (the latest entry's kinds and currencies, or the
+	 *  type's default kind in the account's currency), for switching an
+	 *  entry from holdings back to parts.
+	 */
+	default_parts: PartInput[],
 };
 
 /**  The entry form's fields, as typed. */

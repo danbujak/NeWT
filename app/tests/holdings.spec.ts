@@ -25,7 +25,7 @@ handlers.account_chart = () => ({ currency: 'CAD', owed: false, has_book_value: 
 handlers.form_choices = () => ({ types: [], tax_treatments: [], groups: [], currencies: ['CAD', 'USD'], part_kinds: ['cash', 'invested', 'other'], classes: [] });
 handlers.entry_form = ({ entryId }) => {
   const old = state.entries.find((e) => e.id === entryId);
-  const base = { book_value_allowed: true, account_name: 'Example Brokerage', account_currency: 'CAD', can_use_holdings: true,
+  const base = { book_value_allowed: true, account_name: 'Example Brokerage', account_currency: 'CAD', can_use_holdings: true, default_parts: [{ kind: 'cash', currency: 'CAD', amount: '' }],
     security_choices: securities.map(({ id, label, currency, kind }) => ({ id, label, currency, kind })) };
   const input = old ? { id: old.id, account_id: 'acc-1', date: old.date, ownership: '100', book_value: '', notes: '', parts: old.holdings.length ? [] : old.parts.map((p) => ({ kind: p.kind, currency: p.amount.currency, amount: p.amount.amount })), holdings: old.holdings }
     : { id: '', account_id: 'acc-1', date: '2026-12-20', ownership: '100', book_value: '', notes: '', parts: [{ kind: 'cash', currency: 'CAD', amount: '' }], holdings: [] };

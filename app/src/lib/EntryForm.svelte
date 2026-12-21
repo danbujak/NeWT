@@ -4,6 +4,7 @@
 		type EntryInput,
 		type FormChoices,
 		type HoldingsPreview,
+		type PartInput,
 		type SecurityChoice
 	} from './bindings.ts';
 	import HoldingsEditor from './HoldingsEditor.svelte';
@@ -39,6 +40,9 @@
 	/** Which in-place question is open, if any. */
 	let asking = $state<'to-holdings' | 'stop-tracking' | null>(null);
 	let hadHoldings = $state(false);
+	let defaultParts = $state<PartInput[]>([]);
+	/** The parts typed before switching to holdings, put back on switching back. */
+	let savedParts: PartInput[] | null = null;
 	let preview = $state<HoldingsPreview | null>(null);
 	let asked = 0;
 
@@ -56,6 +60,8 @@
 			bookValueAllowed = form.book_value_allowed;
 			canUseHoldings = form.can_use_holdings;
 			securityChoices = form.security_choices;
+			defaultParts = form.default_parts;
+			savedParts = null;
 			mode = form.mode === 'holdings' ? 'holdings' : 'parts';
 			hadHoldings = form.mode === 'holdings' && !!entry;
 			choices = lists;
@@ -91,6 +97,7 @@
 
 	function switchToHoldings() {
 		if (!input) return;
+		savedParts = $state.snapshot(input.parts);
 		input.parts = [];
 		input.holdings = [{ security_id: '', value: '', quantity: '' }];
 		mode = 'holdings';
@@ -101,8 +108,9 @@
 	function switchToParts() {
 		if (!input) return;
 		input.holdings = [];
-		input.parts = [{ kind: 'cash', currency: 'CAD', amount: '' }];
+		input.parts = savedParts ?? $state.snapshot(defaultParts);
 		mode = 'parts';
+		asked++;
 		preview = null;
 	}
 

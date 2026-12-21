@@ -29,7 +29,7 @@ handlers.form_choices = () => ({ types: [{ id: 't-cash', name: 'Cash', category:
   currencies: ['CAD', 'USD'], part_kinds: ['cash', 'invested', 'other'], classes: [] });
 handlers.entry_form = () => ({ input: { id: '', account_id: 'acc-1', date: '2026-12-20', ownership: '100', book_value: '',
   notes: '', parts: [{ kind: 'cash', currency: 'CAD', amount: '' }], holdings: [] }, book_value_allowed: true,
-  account_name: 'Example Chequing', account_currency: 'CAD', mode: 'parts', can_use_holdings: false, security_choices: [] });
+  account_name: 'Example Chequing', account_currency: 'CAD', mode: 'parts', can_use_holdings: false, security_choices: [], default_parts: [] });
 handlers.save_entry = ({ input }) => {
   if (input.parts.some((p) => p.amount.trim() === '')) throw { field: 'parts.0.amount', message: 'enter an amount' };
   const n = input.parts[0].amount.trim();

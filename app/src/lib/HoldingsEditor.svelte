@@ -57,6 +57,7 @@
 	function remove(i: number) {
 		rows.splice(i, 1);
 		if (creating === i) creating = null;
+		else if (creating !== null && i < creating) creating--;
 		onchange?.();
 	}
 
@@ -68,6 +69,7 @@
 			return;
 		}
 		rows[i].security_id = '';
+		onchange?.();
 		freshErrors = {};
 		fresh = { kind: 'invested', symbol: '', exchange: '', name: '', currency: '', class_id: '', notes: '' };
 		creating = i;
@@ -89,12 +91,13 @@
 	async function createSecurity(event: SubmitEvent) {
 		event.preventDefault();
 		if (creating === null || busy) return;
+		const target = creating;
 		busy = true;
 		try {
 			const id = await commands.saveSecurity({ id: '', ...$state.snapshot(fresh) });
 			await onsecuritycreated?.();
 			setup = await commands.securitiesScreen();
-			rows[creating].security_id = id;
+			rows[target].security_id = id;
 			creating = null;
 			onchange?.();
 		} catch (e) {

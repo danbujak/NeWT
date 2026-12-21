@@ -97,6 +97,10 @@ pub struct EntryForm {
     /// True for asset accounts: a liability's entries never have holdings.
     pub can_use_holdings: bool,
     pub security_choices: Vec<SecurityChoice>,
+    /// Empty part rows (the latest entry's kinds and currencies, or the
+    /// type's default kind in the account's currency), for switching an
+    /// entry from holdings back to parts.
+    pub default_parts: Vec<PartInput>,
 }
 
 /// An entry as the entry form's fields, for editing it or putting it back
@@ -175,6 +179,26 @@ pub fn entry_form(
 ) -> ScreenResult<EntryForm> {
     let account = db.account(parse_id::<AccountId>("account_id", account_id)?)?;
     let account_type = db.account_type(account.type_id)?;
+    let latest_entry = db
+        .entries_for_account(account.id)?
+        .into_iter()
+        .max_by_key(|e| e.date);
+    let default_parts: Vec<PartInput> = match &latest_entry {
+        Some(e) if !e.parts.is_empty() => e
+            .parts
+            .iter()
+            .map(|p| PartInput {
+                kind: p.kind.to_string(),
+                currency: p.value.currency.to_string(),
+                amount: String::new(),
+            })
+            .collect(),
+        _ => vec![PartInput {
+            kind: account_type.default_part_kind.to_string(),
+            currency: account.currency.to_string(),
+            amount: String::new(),
+        }],
+    };
     let input = match entry_id {
         Some(id) => {
             let e = db.entry(super::accounts::entry_id(id)?)?;
@@ -186,10 +210,7 @@ pub fn entry_form(
             entry_input(&e)
         }
         None => {
-            let latest = db
-                .entries_for_account(account.id)?
-                .into_iter()
-                .max_by_key(|e| e.date);
+            let latest = latest_entry;
             // A new entry starts from the latest entry's holdings, with empty
             // values, as parts start with empty amounts.
             let holdings: Vec<HoldingInput> = latest
@@ -205,22 +226,10 @@ pub fn entry_form(
                         .collect()
                 })
                 .unwrap_or_default();
-            let parts = match &latest {
-                _ if !holdings.is_empty() => Vec::new(),
-                Some(e) => e
-                    .parts
-                    .iter()
-                    .map(|p| PartInput {
-                        kind: p.kind.to_string(),
-                        currency: p.value.currency.to_string(),
-                        amount: String::new(),
-                    })
-                    .collect(),
-                None => vec![PartInput {
-                    kind: account_type.default_part_kind.to_string(),
-                    currency: account.currency.to_string(),
-                    amount: String::new(),
-                }],
+            let parts = if holdings.is_empty() {
+                default_parts.clone()
+            } else {
+                Vec::new()
             };
             EntryInput {
                 id: String::new(),
@@ -247,6 +256,7 @@ pub fn entry_form(
         account_name: account.name,
         account_currency: account.currency.to_string(),
         can_use_holdings: asset,
+        default_parts,
         security_choices: if asset {
             security_choices(db)?
         } else {
@@ -342,16 +352,16 @@ fn parse_holdings(db: &Db, rows: &[HoldingInput]) -> ScreenResult<Vec<crate::mod
     for (i, row) in rows.iter().enumerate() {
         let field = |name: &str| format!("holdings.{i}.{name}");
         if row.security_id.trim().is_empty() {
-            return Err(ScreenError::field(field("security"), "Choose a security."));
+            return Err(ScreenError::field(field("security"), "choose a security"));
         }
         let id: crate::ids::SecurityId = parse_id(&field("security"), &row.security_id)?;
-        let security = db.security(id).map_err(|_| {
-            ScreenError::field(field("security"), "That security no longer exists.")
-        })?;
+        let security = db
+            .security(id)
+            .map_err(|_| ScreenError::field(field("security"), "that security no longer exists"))?;
         if !seen.insert(id) {
             return Err(ScreenError::field(
                 field("security"),
-                format!("{} is listed twice: combine its holdings.", security.name),
+                format!("{} is listed twice: combine its holdings", security.name),
             ));
         }
         let value = parse_amount(&field("value"), &row.value)?;
@@ -360,11 +370,11 @@ fn parse_holdings(db: &Db, rows: &[HoldingInput]) -> ScreenResult<Vec<crate::mod
             if q < Decimal::ZERO {
                 return Err(ScreenError::field(
                     field("quantity"),
-                    "Units can't be negative.",
+                    "units can't be negative",
                 ));
             }
             if security.kind == crate::model::SecurityKind::Currency {
-                return Err(ScreenError::field(field("quantity"), "Cash has no units."));
+                return Err(ScreenError::field(field("quantity"), "cash has no units"));
             }
         }
         let mut holding = crate::model::Holding::new(id, value);
@@ -439,8 +449,8 @@ pub fn holdings_preview(
         summary,
         note: match incomplete {
             0 => String::new(),
-            1 => "1 holding has no value yet".to_string(),
-            n => format!("{n} holdings have no value yet"),
+            1 => "1 holding is incomplete".to_string(),
+            n => format!("{n} holdings are incomplete"),
         },
     })
 }

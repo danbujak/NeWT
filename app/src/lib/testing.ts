@@ -220,6 +220,7 @@ export const newEntry: EntryForm = {
 	account_currency: 'USD',
 	mode: 'parts',
 	can_use_holdings: true,
+	default_parts: [{ kind: 'cash', currency: 'USD', amount: '' }],
 	security_choices: [
 		{ id: 'sec-exa', label: 'EXA · Example US Equity ETF (USD)', currency: 'USD', kind: 'invested' },
 		{ id: 'sec-cad', label: 'CAD cash', currency: 'CAD', kind: 'currency' }

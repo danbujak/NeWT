@@ -151,7 +151,7 @@ test('switching a parts entry to holdings asks first and drops the typed parts',
 	await screen.findByLabelText('Value 1');
 	expect(screen.queryByLabelText('Amount')).toBeNull();
 	await fireEvent.click(screen.getByRole('button', { name: 'Enter as parts instead' }));
-	expect(screen.getAllByLabelText('Amount')).toHaveLength(1);
+	expect(screen.getAllByLabelText('Amount')).toHaveLength(2);
 	expect(calls.some((c) => c.cmd === 'save_entry')).toBe(false);
 });
 
@@ -217,4 +217,17 @@ test('a debt offers no holdings mode', async () => {
 	});
 	await screen.findByRole('form', { name: 'New entry' });
 	expect(screen.queryByRole('button', { name: 'Enter as holdings instead' })).toBeNull();
+});
+
+test('switching to holdings and back puts the typed parts back', async () => {
+	holdingsSetup(newEntry);
+	await screen.findByRole('form', { name: 'Edit entry' });
+	await fireEvent.input(screen.getAllByLabelText('Amount')[0], { target: { value: '5' } });
+	await fireEvent.click(screen.getByRole('button', { name: 'Enter as holdings instead' }));
+	await fireEvent.click(screen.getByRole('button', { name: 'Change' }));
+	await screen.findByLabelText('Value 1');
+	await fireEvent.click(screen.getByRole('button', { name: 'Enter as parts instead' }));
+	const amounts = screen.getAllByLabelText('Amount');
+	expect(amounts).toHaveLength(2);
+	expect(amounts[0]).toHaveValue('5');
 });

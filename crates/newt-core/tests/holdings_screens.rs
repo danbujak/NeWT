@@ -359,7 +359,7 @@ fn screen_refusals_name_the_row_and_field_and_save_nothing() {
     };
     assert_eq!(
         fails(vec![row("", "5")], "holdings.0.security"),
-        "Choose a security."
+        "choose a security"
     );
     let m = fails(
         vec![row(&a.exc, "5"), row(&a.exc, "6")],
@@ -372,13 +372,13 @@ fn screen_refusals_name_the_row_and_field_and_save_nothing() {
     neg.quantity = "-1".into();
     assert_eq!(
         fails(vec![neg], "holdings.0.quantity"),
-        "Units can't be negative."
+        "units can't be negative"
     );
     let mut cash = row(&a.cad, "5");
     cash.quantity = "3".into();
     assert_eq!(
         fails(vec![row(&a.exc, "1"), cash], "holdings.1.quantity"),
-        "Cash has no units."
+        "cash has no units"
     );
     assert_eq!(a.db.changes().unwrap().len(), before);
 }
@@ -424,11 +424,11 @@ fn the_preview_skips_incomplete_rows_and_says_how_many() {
     ];
     let p = holdings_preview(&a.db, &a.account, &rows).unwrap();
     assert_eq!(p.summary, "Balance: Invested 100.00 CAD");
-    assert_eq!(p.note, "3 holdings have no value yet");
+    assert_eq!(p.note, "3 holdings are incomplete");
     let none = holdings_preview(&a.db, &a.account, &[row(&a.exc, "")]).unwrap();
     assert_eq!(
         (none.summary.as_str(), none.note.as_str()),
-        ("", "1 holding has no value yet")
+        ("", "1 holding is incomplete")
     );
 }
 
@@ -457,4 +457,24 @@ fn the_account_screen_says_how_the_account_is_classified() {
         a.detail().classification_note,
         "Entries with holdings are split by each holding's class. Entries without holdings count in Equities."
     );
+}
+
+#[test]
+fn holdings_mode_keeps_the_date_rules_and_offers_default_parts() {
+    let mut a = app();
+    a.save("2027-03-31", a.broker_rows());
+    let later = a.save("2027-04-30", a.broker_rows());
+    // A new holdings entry on a taken date is refused.
+    let mut dup = a.input("2027-03-31", a.broker_rows());
+    let e = save_entry(&mut a.db, &dup).unwrap_err();
+    assert_eq!(e.field.as_deref(), Some("date"));
+    // Moving an entry onto a taken date is refused too.
+    dup.id = later;
+    dup.date = "2027-03-31".into();
+    let e = save_entry(&mut a.db, &dup).unwrap_err();
+    assert_eq!(e.field.as_deref(), Some("date"));
+    // Default parts for going back to parts mode: the account's currency.
+    let form = entry_form(&a.db, &a.account, None, d(TODAY)).unwrap();
+    assert_eq!(form.default_parts.len(), 4);
+    assert!(form.default_parts.iter().all(|p| p.amount.is_empty()));
 }
