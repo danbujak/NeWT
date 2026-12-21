@@ -66,6 +66,7 @@ Phase numbers refer to the plan in the [README](../README.md).
 
 - **Must:** Export everything to CSV or JSON at any time.
 - **Must:** Export all data to a single backup file, and import that file to restore it, on the same device or a new one. Export then import gives back exactly the same data: every account, entry, part, FX rate, note, check-in and ID. The backup file is a copy of the database; restoring replaces all current data, after saving a safety copy of it.
+- **Should:** Open a different database file, make a new one, or open a built-in sample of made-up data to try the app safely. The last file is remembered, and a banner shows whenever it isn't the user's own data.
 - **Must:** A backup is written automatically once a day to a folder the user picks, and old daily backups are pruned.
 - **Should (phase 4):** Upload statement exports and CSVs, which an LLM parses and checks before you confirm the resulting entries, including a brokerage account's holdings and their values.
 - **Not planned:** Bank linking through an aggregator. Values come from manual entry or uploaded statements.

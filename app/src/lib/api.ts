@@ -58,3 +58,11 @@ export function typeColor(typeName: string | null | undefined): string {
 export function kindLabel(kind: string): string {
 	return kind.charAt(0).toUpperCase() + kind.slice(1);
 }
+
+/**
+ * Starts the app over on the dashboard. Used after another database is
+ * opened, so no screen keeps showing the old one's numbers (spec 021).
+ */
+export function reloadApp() {
+	window.location.assign('/dashboard');
+}
