@@ -3,8 +3,9 @@
 	import { DISPLAY_CURRENCY, screenError, typeColor } from './api.ts';
 	import Amount from './Amount.svelte';
 
-	// The accounts list (spec 007): every account grouped by type then
-	// institution, institution then type, or account group, with subtotals.
+	// The accounts list (spec 007): every account grouped by type, institution
+	// or account group, with section subtotals. The second level (institution
+	// or type) is a column on each row, not a separator row.
 	// The grouping, sorting and totals all come from the core.
 
 	const groupings: { value: Grouping; label: string }[] = [
@@ -96,6 +97,8 @@
 					<thead>
 						<tr>
 							<th>Account</th>
+							{#if grouping === 'type_institution'}<th>Institution</th>{/if}
+							{#if grouping === 'institution_type'}<th>Type</th>{/if}
 							<th>{grouping === 'group' ? 'Type' : 'Tax treatment'}</th>
 							<th>Currency</th>
 							<th class="n">Yours</th>
@@ -107,18 +110,11 @@
 					<tbody>
 						{#each overview.sections as section, s (s)}
 							<tr class="grp" style:--c={typeColor(section.type_name)}>
-								<td colspan="5">{section.title}</td>
+								<td colspan={grouping === 'group' ? 5 : 6}>{section.title}</td>
 								<td class="n"><Amount value={section.total} empty="" /></td>
 								<td></td>
 							</tr>
 							{#each section.subsections as sub, i (sub.title ?? i)}
-								{#if sub.title}
-									<tr class="grp2">
-										<td colspan="5">{sub.title}</td>
-										<td class="n"><Amount value={sub.total} empty="" /></td>
-										<td></td>
-									</tr>
-								{/if}
 								{#each sub.accounts as a (a.id)}
 									<tr class={{ closed: a.closed_on }}>
 										<td class="ind">
@@ -129,6 +125,8 @@
 												>{/if}
 											{#if a.closed_on}<span class="muted"> closed {a.closed_on}</span>{/if}
 										</td>
+										{#if grouping === 'type_institution'}<td>{a.institution ?? ''}</td>{/if}
+										{#if grouping === 'institution_type'}<td>{a.type_name}</td>{/if}
 										<td>{grouping === 'group' ? a.type_name : (a.tax_treatment ?? '')}</td>
 										<td>{a.currency}</td>
 										<td class="n">{a.ownership_percent}%</td>

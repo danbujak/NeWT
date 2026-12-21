@@ -25,7 +25,7 @@ test('lists accounts by type then institution, with totals from the core', async
 			.join(' ')
 	);
 	expect(texts).toContain('Cash 1,000.00 CAD');
-	expect(texts).toContain('Example Bank');
+	expect(texts.filter((t) => t === 'Example Bank')).toEqual([]);
 	expect(texts).toContain('Mortgage -300,000.00 CAD');
 
 	const chequing = screen.getByRole('link', { name: 'Chequing' }).closest('tr')!;
@@ -40,7 +40,9 @@ test('lists accounts by type then institution, with totals from the core', async
 	expect(within(mortgage).getByText('50%')).toBeInTheDocument();
 	expect(within(mortgage).getByText('-600,000.00 CAD')).toBeInTheDocument();
 
-	// Grouped by type and institution, the institution is a subheading, not repeated.
+	// Grouped by type then institution, the institution is a column, not a separator row.
+	expect(screen.getByRole('columnheader', { name: 'Institution' })).toBeInTheDocument();
+	expect(within(chequing).getByText('Example Bank')).toBeInTheDocument();
 	expect(chequing).not.toHaveTextContent('· Example Bank');
 
 	const empty = screen.getByRole('link', { name: 'Second mortgage' }).closest('tr')!;
