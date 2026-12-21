@@ -13,7 +13,7 @@ By the end of phase 2, NeWT replaces the spreadsheet's Portfolio tab and the hol
 - An allocation tab shows allocation today and at every snapshot, and Set targets on it saves the targets as a dated set, so each date is compared with the targets in force then.
 - The dashboard gets the spreadsheet's remaining Summary charts plus allocation charts, and you choose which charts it shows.
 
-NeWT doesn't fetch security prices: holdings are typed in as values from statements. Reading a statement file with the built-in LLM comes in a later phase (3 or 4, chosen when those phases are planned).
+NeWT doesn't fetch security prices: holdings are entered as values from statements, typed in or pasted as JSON that the owner's own LLM made from a statement ([spec 020](specs/020-paste-holdings.md)). NeWT itself makes no LLM call; reading a statement file with the built-in LLM comes in a later phase (3 or 4, chosen when those phases are planned) and reuses the same JSON format.
 
 ## How phase 2 is run
 
@@ -26,11 +26,12 @@ Phase 2 is run one step at a time, unlike phase 1's milestones. The owner says g
 | 1. Plan and data model | This plan and the holdings data model: asset classes, securities, holdings on entries (values from statements), how holdings set an entry's parts, how every account's value is classified, dated targets, and folding a separate cash account into its main account. Docs only. | [017](specs/017-holdings-model.md) | Phase 1 | Read the plan and the model |
 | 2. Holdings core | The migration for spec 017's tables, the domain types and validation in `newt-core`, saving an entry with holdings (parts written from the holdings in the same write), allocation as of any date, merging one account into another with its history (used to fold a brokerage's separately kept cash account into its main account), and CLI commands to list securities, holdings and allocation. No screen changes. | [018](specs/018-holdings-core.md) (done) | 017 | Merge the separate cash account and see net worth unchanged at every snapshot; the holdings and allocation commands work on your database |
 | 3. Holdings screens (built) | Lists screens for asset classes and securities, an account's holdings on its account screen (add, edit, history), each account's asset class on the account form, and holdings rows on Update all, where each holding starts from its last value and the row's total is checked against the statement. | [019](specs/019-holdings-screens.md) | 018 | Enter the holdings of each brokerage account and update them in Update all |
-| 4. Allocation tab | An allocation tab: allocation by asset class today and at each snapshot, as percentages and amounts, at both levels. | 020 | 019 | See today's allocation and past snapshots' allocation |
-| 5. Set targets | Set targets on the allocation tab: the share of each asset class, saved as a dated set (a snapshot of your targets); setting them again adds a new set. The tab then compares each date with the targets in force on it, with the amount to move to reach each target, and lists past sets. Replaces the Portfolio tab's target column. | 021 | 020 | Set your targets and see allocation against them, today and at past snapshots |
-| 6. Charts | The spreadsheet's Summary charts not yet in NeWT (year-over-year growth over time, assets with appreciation stacked, the breakdown by asset class), allocation charts (share by asset class, allocation over time), and choosing which charts the dashboard shows ([BACKLOG.md](BACKLOG.md) #7). | 022 | 021 | Pick your dashboard charts and see allocation over time |
+| 4. Paste holdings | A **Paste holdings** box on the entry form and on Update all: paste the JSON your own LLM made from a statement (using a prompt NeWT supplies), review the lines, and save. Unknown securities are created after you pick a class once. NeWT makes no LLM call. | [020](specs/020-paste-holdings.md) | 019 | Update a brokerage account by pasting its statement |
+| 5. Allocation tab | An allocation tab: allocation by asset class today and at each snapshot, as percentages and amounts, at both levels. | 021 | 020 | See today's allocation and past snapshots' allocation |
+| 6. Set targets | Set targets on the allocation tab: the share of each asset class, saved as a dated set (a snapshot of your targets); setting them again adds a new set. The tab then compares each date with the targets in force on it, with the amount to move to reach each target, and lists past sets. Replaces the Portfolio tab's target column. | 022 | 021 | Set your targets and see allocation against them, today and at past snapshots |
+| 7. Charts | The spreadsheet's Summary charts not yet in NeWT (year-over-year growth over time, assets with appreciation stacked, the breakdown by asset class), allocation charts (share by asset class, allocation over time), and choosing which charts the dashboard shows ([BACKLOG.md](BACKLOG.md) #7). | 023 | 022 | Pick your dashboard charts and see allocation over time |
 
-Spec numbers for steps 2 to 6 are the expected next numbers; each is assigned when its spec is written. A step whose spec is large (likely 2, 3 and 5) also gets a build plan next to it, as in phase 1.
+Spec numbers for steps 2 to 7 are the expected next numbers; each is assigned when its spec is written. A step whose spec is large (likely 2, 3, 4 and 6) also gets a build plan next to it, as in phase 1.
 
 ## Build order
 
@@ -38,9 +39,10 @@ Spec numbers for steps 2 to 6 are the expected next numbers; each is assigned wh
 017 plan and data model (docs)
  └─ 018 holdings core
      └─ 019 holdings screens
-         └─ 020 allocation tab
-             └─ 021 set targets
-                 └─ 022 charts
+         └─ 020 paste holdings
+             └─ 021 allocation tab
+                 └─ 022 set targets
+                     └─ 023 charts
 ```
 
 Phase 2 is run one step at a time, in the order above, so the owner can check each step.
@@ -53,9 +55,10 @@ The kinds of tests are the same as phase 1's ([PHASE_1_PLAN.md](PHASE_1_PLAN.md)
 | --- | --- |
 | 2 | One test per rule in spec 017's "Rules the core enforces" showing a bad write is rejected and nothing is saved. Saving holdings writes the matching parts and their `changes` rows in one transaction. Every worked example in spec 017 as a test with its numbers. Net worth at every date is unchanged by merging two accounts. Allocation rows add up to net worth. CLI tests for the new commands. |
 | 3 | Component tests for each new screen and form, including errors from the core; a flow test updating a holdings account in Update all; core tests for any new screen reads. |
-| 4 | Allocation at past snapshots from made-up data, at both levels; accounts with no class show as Unclassified; allocation adds up to net worth. |
-| 5 | A set whose shares don't add up is refused; the set in force on a date is the latest one on or before it; deleting a set brings back the one before; allocation at a past snapshot uses the targets in force on its date; when every class with value has a target and nothing is Unclassified, the top-level amounts to move add up to zero. |
-| 6 | Each chart gets the right series from made-up data; the chosen charts are kept per computer. |
+| 4 | Reading a paste: the format's fields and every problem message, matching in its order (cash, symbol and exchange, name), new securities created in one write with the chosen class, nothing written by reading, the worked example end to end. Component tests for the panel and a flow test on the entry form and on an Update all row. |
+| 5 | Allocation at past snapshots from made-up data, at both levels; accounts with no class show as Unclassified; allocation adds up to net worth. |
+| 6 | A set whose shares don't add up is refused; the set in force on a date is the latest one on or before it; deleting a set brings back the one before; allocation at a past snapshot uses the targets in force on its date; when every class with value has a target and nothing is Unclassified, the top-level amounts to move add up to zero. |
+| 7 | Each chart gets the right series from made-up data; the chosen charts are kept per computer. |
 
 ## Lessons alongside
 
@@ -69,7 +72,7 @@ Kept with their answers so the reasoning stays with the plan.
 2. **What happens to an account that only held a brokerage's cash, kept separately from that brokerage's investments?** Answered by the owner: it is folded into the main account in phase 2, keeping its history as cash parts of the main account. Step 2 builds the merge.
 3. **Do parts stay?** Answered by the owner: yes. Parts stay the balance record for every entry, and where an entry has holdings, its parts are worked out from them.
 4. **Quantities and prices, or values?** Answered by the owner: values from statements. NeWT doesn't fetch prices or revalue holdings between updates.
-5. **Read statements with the built-in LLM in phase 2?** Answered by the owner: no. Holdings are typed in phase 2; reading statements with the LLM comes in phase 3 or 4.
+5. **Read statements with the built-in LLM in phase 2?** Answered by the owner: no, NeWT makes no LLM call in phase 2; reading statements with the built-in LLM comes in phase 3 or 4. But the owner wants to avoid retyping holdings at every buy or sell, so step 4 adds Paste holdings: he pastes a statement into an LLM he already uses with a prompt NeWT supplies, and pastes the JSON it returns into NeWT.
 6. **Does allocation cover the whole net worth?** Answered by the owner: yes, like the Portfolio tab (spec 017, open question 4).
 7. **How are targets set?** Answered by the owner: with Set targets on the allocation tab, saved as a dated set each time.
 8. **History before holdings?** Answered by the owner: no backfill now; past statements can be entered later.
