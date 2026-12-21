@@ -7,7 +7,7 @@ Last updated: 2026-12-21
 
 ## Goal
 
-Define what NeWT stores for phase 2 and the rules that keep it consistent: what a brokerage account holds and what each holding was worth, which asset class every account's value belongs to, and dated target allocations. Every phase 2 step (holdings core, screens, filling an update from a statement, allocation tab, targets, charts) is built against this model, so it has to cover what the spreadsheet's Portfolio tab does today without changing how net worth is computed.
+Define what NeWT stores for phase 2 and the rules that keep it consistent: what a brokerage account holds and what each holding was worth, which asset class every account's value belongs to, and dated target allocations. Every phase 2 step (holdings core, screens, allocation tab, targets, charts) is built against this model, so it has to cover what the spreadsheet's Portfolio tab does today without changing how net worth is computed.
 
 ## Background
 
@@ -37,10 +37,10 @@ In:
 Out (and where it goes instead):
 - Migrations, storage code and CLI commands: step 2 (spec 018).
 - Screens and Update all changes: step 3 (spec 019).
-- Filling an update's holdings from a statement file with the built-in LLM: step 4 (spec 020).
-- The allocation tab and setting targets on it: steps 5 and 6 (specs 021, 022).
+- The allocation tab and setting targets on it: steps 4 and 5 (specs 020, 021).
+- Reading a statement file with the built-in LLM to fill in holdings: a later phase, with the statement upload (phase 3 or 4).
 - Prices and fetching them: not planned. Holdings are entered as values read off statements; [BACKLOG.md](../BACKLOG.md) #32 keeps the idea.
-- Charts: step 7 (spec 023).
+- Charts: step 6 (spec 022).
 - Goal buckets for phase 3. They classify holdings their own way (a holding can count toward one goal bucket while being in a different asset class), so phase 3 adds its own mapping and doesn't reuse asset classes.
 - Cost basis and unrealized gains per holding: [BACKLOG.md](../BACKLOG.md) #29.
 - A fund that holds several asset classes split across them (for example a balanced fund counted 60% equity, 40% bonds): [BACKLOG.md](../BACKLOG.md) #30. Each security belongs to one class for now.
@@ -274,7 +274,7 @@ On every write, adding to spec 001's rules:
 
 ## Acceptance criteria
 
-This spec is a design. It is done when it is Ready (open questions answered) and merged; specs 018 to 023 build it and must meet these:
+This spec is a design. It is done when it is Ready (open questions answered) and merged; specs 018 to 022 build it and must meet these:
 
 - [ ] A numbered migration creates every new table and column above, with the starting asset classes and the type defaults, on an empty database and on a phase 1 database, leaving every phase 1 value unchanged.
 - [ ] The Rust types exist; `Share` and the security kinds can't hold invalid values.
@@ -295,7 +295,7 @@ All answered by the owner. Kept with their answers so the reasoning stays with t
 1. **Enter holdings as quantities and prices, or as values?**
    Answered: values. Each holding is entered as its value from the statement; units can be noted but nothing uses them.
 2. **Where do prices come from?**
-   Answered: nowhere; NeWT doesn't fetch prices. Values are read off the latest statement, and step 4 lets the built-in LLM read a statement file and fill in the update for you to check.
+   Answered: nowhere; NeWT doesn't fetch prices. Values are typed in from the latest statement. Reading a statement file with the built-in LLM comes in a later phase.
 3. **Should the dashboard revalue holdings at today's prices between updates?**
    Answered: no. A brokerage account shows what its last update recorded, like every other account.
 4. **Does allocation cover the whole net worth, in two levels, with liabilities counted against their class?** That is, real estate counts as property minus mortgage, cash accounts and credit cards count in Cash, and vehicles and their loans in Other, as on the Portfolio tab.

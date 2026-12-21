@@ -30,7 +30,6 @@ Phase numbers refer to the plan in the [README](../README.md).
 - **Should:** Assets such as property and vehicles keep both a book value and a market value, so appreciation is calculated instead of entered as its own row.
 - **Should (phase 2):** Holdings level tracking for brokerage accounts: each holding's value as on the statement (units optional). Prices are not fetched, and holdings are not revalued between updates. Cash is a holding too, one per currency, so an account's holdings add up to its whole balance, and the account's balance parts are worked out from its holdings. See [spec 017](specs/017-holdings-model.md) and [PHASE_2_PLAN.md](PHASE_2_PLAN.md).
 - **Should (phase 2):** Every account's value is placed in an asset class (a two-level list you can edit), so allocation covers the whole net worth, including real estate as equity, cash and other assets.
-- **Should (phase 2):** Fill a brokerage account's update from a statement file: the built-in LLM, with the user's own key, reads the holdings and values, and the user checks them before saving.
 - **Should (phase 2):** An allocation tab with Set targets, which saves the targets as a dated set.
 - **Should (phase 2):** An account can be merged into another with its history, so a brokerage's cash kept as its own account can be folded into the brokerage account.
 
@@ -68,7 +67,7 @@ Phase numbers refer to the plan in the [README](../README.md).
 - **Must:** Export everything to CSV or JSON at any time.
 - **Must:** Export all data to a single backup file, and import that file to restore it, on the same device or a new one. Export then import gives back exactly the same data: every account, entry, part, FX rate, note, check-in and ID. The backup file is a copy of the database; restoring replaces all current data, after saving a safety copy of it.
 - **Must:** A backup is written automatically once a day to a folder the user picks, and old daily backups are pruned.
-- **Should (phase 4):** Upload statement exports and CSVs, which an LLM parses and checks before you confirm the resulting entries.
+- **Should (phase 4):** Upload statement exports and CSVs, which an LLM parses and checks before you confirm the resulting entries, including a brokerage account's holdings and their values.
 - **Not planned:** Bank linking through an aggregator. Values come from manual entry or uploaded statements.
 
 ## Users, privacy and publishing
