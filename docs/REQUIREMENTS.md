@@ -1,6 +1,6 @@
 # Requirements
 
-Last updated: 20 Dec 2026 (data model, UI mockups, export and restore, separate snapshots). This is a living document. Change it as needs change, and record significant changes in [DECISIONS.md](DECISIONS.md).
+Last updated: 21 Dec 2026 (phase 2 holdings and allocation, phase 3 comparisons). This is a living document. Change it as needs change, and record significant changes in [DECISIONS.md](DECISIONS.md).
 
 Priorities:
 - **Must:** phase 1, a better version of the spreadsheet.
@@ -28,7 +28,9 @@ Phase numbers refer to the plan in the [README](../README.md).
 - **Must:** An "update all" screen lists every open account with its last balance and marks the ones not updated since the last snapshot. Each balance is saved on its own as you go. Using it is optional: any account can get an entry on any date.
 - **Must:** Record a snapshot (a check-in) for a chosen date, separately from updating balances. It uses each account's latest balance on that date, and warns before recording when some accounts haven't been updated since the last snapshot. History and growth figures are measured at snapshots.
 - **Should:** Assets such as property and vehicles keep both a book value and a market value, so appreciation is calculated instead of entered as its own row.
-- **Should (phase 2):** Holdings level tracking (tickers and quantities) for brokerage accounts, with prices pulled automatically. The data model must allow this from day one.
+- **Should (phase 2):** Holdings level tracking (tickers and quantities) for brokerage accounts, with prices pulled automatically. Cash is a holding too, one per currency, so an account's holdings add up to its whole balance, and the account's balance parts are worked out from its holdings. See [spec 017](specs/017-holdings-model.md) and [PHASE_2_PLAN.md](PHASE_2_PLAN.md).
+- **Should (phase 2):** Every account's value is placed in an asset class (a two-level list you can edit), so allocation covers the whole net worth, including real estate as equity, cash and other assets.
+- **Should (phase 2):** An account can be merged into another with its history, so a brokerage's cash kept as its own account can be folded into the brokerage account.
 
 ## Net worth and history
 
@@ -53,7 +55,9 @@ Phase numbers refer to the plan in the [README](../README.md).
 - **Should (phase 2):** Current allocation vs target allocation, calculated from holdings.
 - **Should (phase 2):** Each snapshot shows the asset allocation on its date against the targets in force on that date. It is computed from holdings and the date-versioned targets, not stored with the snapshot.
 - **Should (phase 2):** Target allocations keep their history. Each set of targets has an effective date, and a new set doesn't overwrite the old one. A past date's allocation is compared with the targets in force on that date, and the history of target changes can be viewed.
+- **Should (phase 2):** The spreadsheet's other Summary charts (year-over-year growth over time, assets with appreciation, breakdown by asset class), allocation charts, and choosing which charts the dashboard shows.
 - **Should (phase 3):** Goals by bucket and year, projections with a coast curve, and retirement levels with a safe withdrawal rate.
+- **Should (phase 3):** Compare your progress with other people you track (for example a friend's net worth or coast progress, entered by hand). Their names and numbers are only ever stored in your own database.
 - **Could (phase 4):** Tracking of income, tax and savings rate.
 - **Could:** A built-in LLM that answers questions about trends, using read-only queries over the user's data. Each user supplies their own API key.
 

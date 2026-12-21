@@ -3,7 +3,7 @@
 Status: Done (built by [004](004-core-storage.md), [005](005-calculations.md) and [006](006-spreadsheet-import.md); the phase 2 and later tables in "How later features attach" are built by their own specs)
 Phase: 1 (designed so phase 2 holdings and later sync fit without reshaping it)
 Depends on: [ARCHITECTURE.md](../ARCHITECTURE.md), [DECISIONS.md](../DECISIONS.md) (local-first, SQLite, exact decimals, UUIDv7, change log)
-Last updated: 2026-12-20
+Last updated: 2026-12-21
 
 ## Goal
 
@@ -369,6 +369,8 @@ The History tab's category totals map to rollups: Asset = sum of `book_value` on
 
 ### How later features attach
 
+Phase 2's model is specified in full in [spec 017](017-holdings-model.md), which refines what follows: asset classes form a two-level tree, cash is a holding too, holdings write the entry's parts, and account types and accounts gain an asset class column.
+
 **Holdings (phase 2).** New tables, no changes to the ones above:
 - `asset_classes`: an editable list (for example Canadian equity, US equity, bonds, cash).
 - `securities`: ticker, name, currency, asset class (a reference to `asset_classes`).
@@ -381,7 +383,7 @@ An entry's `invested` part then equals the value of its holdings. The core eithe
 - `allocation_targets`: one row per set of targets, with `effective_on` (a date, unique among live sets) and a note.
 - `allocation_target_lines`: target set, asset class (a reference to `asset_classes`), and target share, stored as a fraction like ownership (for example `"0.6"` for 60%). The live lines of one set add up to exactly `"1"`.
 
-Targets are versioned by date, not edited in place: changing them adds a new set with a new `effective_on`, so the targets in force on any date are those of the latest live set dated on or before it. Past allocation comparisons use the targets in force on their own date. A set entered by mistake is soft deleted, like any other row. The spreadsheet's Portfolio tab has half-yearly targets, which the phase 2 import can use to fill in the history. Whether targets can also be set per account or group, and not only for the whole portfolio, is for the phase 2 spec.
+Targets are versioned by date, not edited in place: changing them adds a new set with a new `effective_on`, so the targets in force on any date are those of the latest live set dated on or before it. Past allocation comparisons use the targets in force on their own date. A set entered by mistake is soft deleted, like any other row. The spreadsheet's Portfolio tab turned out to hold only one set of targets (its half-yearly columns are actual allocation), so there is no target history to import. Targets are for the whole net worth; per account or group targets are [BACKLOG.md](../BACKLOG.md) #31.
 
 **Beneficiaries and estate document (Could).** An `account_beneficiaries` table (account, beneficiary name, share as a fraction, designation such as primary or contingent, note), plus a free-text estate note on each account. Nothing above changes. The estate planning document (backlog item 11 in [BACKLOG.md](../BACKLOG.md)) reads these with each account's owners and latest value.
 
