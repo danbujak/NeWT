@@ -216,6 +216,7 @@ test('a debt offers no holdings mode', async () => {
 		onCancel: vi.fn()
 	});
 	await screen.findByRole('form', { name: 'New entry' });
+	expect(screen.queryByRole('button', { name: 'Paste holdings' })).toBeNull();
 	expect(screen.queryByRole('button', { name: 'Enter as holdings instead' })).toBeNull();
 });
 
@@ -230,4 +231,44 @@ test('switching to holdings and back puts the typed parts back', async () => {
 	const amounts = screen.getAllByLabelText('Amount');
 	expect(amounts).toHaveLength(2);
 	expect(amounts[0]).toHaveValue('5');
+});
+
+import { pasteApplied, pasteReview } from './testing.ts';
+
+test('pasting holdings replaces the lines and refreshes the balance, saving nothing', async () => {
+	const { calls, onSaved } = holdingsSetup(holdingsEntry, {
+		holdings_paste_prompt: 'P',
+		read_pasted_holdings: pasteReview,
+		apply_pasted_holdings: pasteApplied
+	});
+	await screen.findByRole('form', { name: 'New entry' });
+	await fireEvent.click(screen.getByRole('button', { name: 'Paste holdings' }));
+	await fireEvent.input(screen.getByLabelText('Pasted holdings'), { target: { value: '{}' } });
+	await fireEvent.click(screen.getByRole('button', { name: 'Read it' }));
+	await fireEvent.change(await screen.findByLabelText('Class for line 2'), {
+		target: { value: 'cls-cash' }
+	});
+	await fireEvent.click(screen.getByRole('button', { name: 'Fill the holdings' }));
+	await waitFor(() => expect(screen.getAllByLabelText(/^Value \d/)).toHaveLength(2));
+	expect((screen.getByLabelText('Value 1') as HTMLInputElement).value).toBe('5000');
+	expect(screen.getByLabelText('Security 2')).toHaveValue('sec-new');
+	expect(onSaved).not.toHaveBeenCalled();
+	expect(calls.some((c) => c.cmd === 'save_entry')).toBe(false);
+	await waitFor(() => {
+		const asked = calls.filter((c) => c.cmd === 'holdings_preview');
+		expect((asked.at(-1)!.args.holdings as unknown[]).length).toBe(2);
+	});
+});
+
+test('Paste holdings in parts mode asks first, then opens the panel in holdings mode', async () => {
+	holdingsSetup(newEntry);
+	await screen.findByRole('form');
+	await fireEvent.click(screen.getByRole('button', { name: 'Paste holdings' }));
+	expect(
+		screen.getByText('The balance will come from the holdings you enter. Change?')
+	).toBeInTheDocument();
+	expect(screen.queryByLabelText('Pasted holdings')).not.toBeInTheDocument();
+	await fireEvent.click(screen.getByRole('button', { name: 'Change' }));
+	expect(await screen.findByLabelText('Pasted holdings')).toBeInTheDocument();
+	expect(screen.getByText('Holdings')).toBeInTheDocument();
 });

@@ -11,10 +11,11 @@ use newt_core::fx::BankOfCanada;
 use newt_core::screens::{
     self, AccountChart, AccountDetail, AccountInput, AccountsOverview, ClassInput, DashboardScreen,
     DatabaseInfo, EntryForm, EntryInput, FormChoices, GroupInput, GroupRow, Grouping, HoldingInput,
-    HoldingsPreview, ListsScreen, MarkedUnchanged, RateBox, RateView, RestorePreview, RowCheck,
-    RowInput, RowSaved, RowUndo, RowUndone, ScreenError, ScreenResult, SecuritiesScreen,
-    SecurityChoice, SecurityInput, SettingsScreen, SnapshotCheck, SnapshotInput, SnapshotRecorded,
-    SnapshotsScreen, SuggestedPaths, TaxTreatmentInput, TypeInput, UpdateAllScreen,
+    HoldingsPreview, ListsScreen, MarkedUnchanged, PasteApplied, PasteApply, PasteReview, RateBox,
+    RateView, RestorePreview, RowCheck, RowInput, RowSaved, RowUndo, RowUndone, ScreenError,
+    ScreenResult, SecuritiesScreen, SecurityChoice, SecurityInput, SettingsScreen, SnapshotCheck,
+    SnapshotInput, SnapshotRecorded, SnapshotsScreen, SuggestedPaths, TaxTreatmentInput, TypeInput,
+    UpdateAllScreen,
 };
 use specta_typescript::Typescript;
 use tauri::{Manager, State};
@@ -579,6 +580,34 @@ fn holdings_preview(
     db.with(|db| screens::holdings_preview(db, &account_id, &holdings))
 }
 
+/// The prompt the owner pastes into their own LLM above a statement.
+#[tauri::command]
+fn holdings_paste_prompt() -> String {
+    screens::holdings_paste_prompt()
+}
+
+/// Reads a paste of holdings JSON. Writes nothing.
+#[tauri::command]
+fn read_pasted_holdings(
+    db: State<'_, Database>,
+    account_id: String,
+    text: String,
+    current: Vec<HoldingInput>,
+    date: String,
+) -> Result<PasteReview, ScreenError> {
+    db.with(|db| screens::read_pasted_holdings(db, &account_id, &text, &current, &date))
+}
+
+/// Creates the paste's new securities and returns the lines to fill in.
+#[tauri::command]
+fn apply_pasted_holdings(
+    db: State<'_, Database>,
+    account_id: String,
+    input: PasteApply,
+) -> Result<PasteApplied, ScreenError> {
+    db.with(|db| screens::apply_pasted_holdings(db, &account_id, &input))
+}
+
 /// Deletes an entry's holdings, leaving its parts.
 #[tauri::command]
 fn clear_entry_holdings(db: State<'_, Database>, id: String) -> Result<(), ScreenError> {
@@ -938,6 +967,9 @@ fn specta_builder() -> Builder<tauri::Wry> {
             delete_security,
             classification_note,
             holdings_preview,
+            holdings_paste_prompt,
+            read_pasted_holdings,
+            apply_pasted_holdings,
             security_choices,
             clear_entry_holdings,
             save_tax_treatment,

@@ -37,10 +37,10 @@ In:
 Out (and where it goes instead):
 - Migrations, storage code and CLI commands: step 2 (spec 018).
 - Screens and Update all changes: step 3 (spec 019).
-- The allocation tab and setting targets on it: steps 5 and 6 (specs 021, 022).
+- The allocation tab and setting targets on it: steps 5 and 6 (specs 022, 023).
 - Reading a statement file with the built-in LLM to fill in holdings: a later phase, with the statement upload (phase 3 or 4).
 - Prices and fetching them: not planned. Holdings are entered as values read off statements; [BACKLOG.md](../BACKLOG.md) #32 keeps the idea.
-- Charts: step 7 (spec 023).
+- Charts: step 7 (spec 024).
 - Goal buckets for phase 3. They classify holdings their own way (a holding can count toward one goal bucket while being in a different asset class), so phase 3 adds its own mapping and doesn't reuse asset classes.
 - Cost basis and unrealized gains per holding: [BACKLOG.md](../BACKLOG.md) #29.
 - A fund that holds several asset classes split across them (for example a balanced fund counted 60% equity, 40% bonds): [BACKLOG.md](../BACKLOG.md) #30. Each security belongs to one class for now.
@@ -274,7 +274,7 @@ On every write, adding to spec 001's rules:
 
 ## Acceptance criteria
 
-This spec is a design. It is done when it is Ready (open questions answered) and merged; specs 018 to 023 build it and must meet these:
+This spec is a design. It is done when it is Ready (open questions answered) and merged; specs 018 to 024 build it and must meet these:
 
 - [ ] A numbered migration creates every new table and column above, with the starting asset classes and the type defaults, on an empty database and on a phase 1 database, leaving every phase 1 value unchanged.
 - [ ] The Rust types exist; `Share` and the security kinds can't hold invalid values.

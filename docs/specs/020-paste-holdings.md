@@ -1,6 +1,6 @@
 # 020: Paste holdings
 
-Status: Ready
+Status: In progress (part A built: core, panel and entry form; part B: Update all)
 Phase: 2
 Depends on: [spec 017](017-holdings-model.md) (the model), [spec 018](018-holdings-core.md) (the core), [spec 019](019-holdings-screens.md) (the holdings screens this fills in), [spec 010](010-update-all.md) (Update all), [PHASE_2_PLAN.md](../PHASE_2_PLAN.md) (step 4)
 Last updated: 2026-12-21
@@ -228,7 +228,7 @@ NeWT has an account "Example Brokerage" whose last entry holds `EXA` (Example Ca
 | `EXMM`, `cash_like`, CAD, 1,200.00 | New. Class pre-selected as Cash (cash-like default). The owner presses Fill: `EXMM` is created |
 | cash USD, -150.00 | Matched to the USD cash security, created now if it doesn't exist |
 
-Not in the paste: `EXB` (3,000.00 CAD) and the CAD cash line, which are removed from the form. The form then shows three lines, and the live total reads "Balance: Invested 5,000.00 CAD, Cash 1,200.00 CAD and -150.00 USD". With `statement_total` 19,700.00 the Update all row reports the difference from it.
+Not in the paste: `EXB` (3,000.00 CAD) and the CAD cash line, which are removed from the form. The form then shows three lines, and the live total reads "Balance: Invested 5,000.00 CAD, Cash 1,200.00 CAD, Cash -150.00 USD". With `statement_total` 19,700.00 the Update all row reports the difference from it.
 
 ## Acceptance criteria
 

@@ -4,10 +4,12 @@
 		type HoldingCheck,
 		type HoldingInput,
 		type HoldingRow,
+		type PasteApplied,
 		type SecuritiesScreen,
 		type SecurityChoice
 	} from './bindings.ts';
 	import { fieldErrors } from './api.ts';
+	import PasteHoldings from './PasteHoldings.svelte';
 
 	// The table of holdings on the entry form (spec 019): one row per holding,
 	// with a security, a value and optional units. It holds no logic beyond
@@ -23,8 +25,13 @@
 		last = [],
 		checks = [],
 		disabled = false,
+		accountId = '',
+		date = '',
+		pasteOpen = $bindable(false),
+		pasteTotal = false,
 		onchange,
-		onsecuritycreated
+		onsecuritycreated,
+		onpaste
 	}: {
 		rows: (HoldingInput & { added?: boolean })[];
 		choices: SecurityChoice[];
@@ -37,6 +44,16 @@
 		disabled?: boolean;
 		/** Errors by field, such as `holdings.1.value`. */
 		errors?: Record<string, string>;
+		/** With `onpaste`, shows the Paste holdings button (spec 020). */
+		accountId?: string;
+		/** The date of the entry or screen being filled, for the paste's date check. */
+		date?: string;
+		/** Whether the Paste holdings panel is open. */
+		pasteOpen?: boolean;
+		/** Whether the paste fills a Statement total on this screen. */
+		pasteTotal?: boolean;
+		/** Called with the lines a paste produced, which replace `rows`. */
+		onpaste?: (applied: PasteApplied) => void;
 		/** Called after any edit, so the form can refresh its preview. */
 		onchange?: () => void;
 		/** Called after a security was added, so the form reloads its choices. */
@@ -127,6 +144,24 @@
 </script>
 
 <div class="holdings">
+	{#if onpaste && !disabled}
+		{#if pasteOpen}
+			<PasteHoldings
+				{accountId}
+				current={rows}
+				{date}
+				showTotal={pasteTotal}
+				onfilled={(applied) => {
+					pasteOpen = false;
+					creating = null;
+					onpaste(applied);
+				}}
+				oncancel={() => (pasteOpen = false)}
+			/>
+		{:else}
+			<button class="link" type="button" onclick={() => (pasteOpen = true)}>Paste holdings</button>
+		{/if}
+	{/if}
 	{#if mode === 'entry'}
 		<div class="head muted">Units are for reference only; nothing uses them.</div>
 	{/if}
