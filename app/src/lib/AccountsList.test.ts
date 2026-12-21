@@ -105,3 +105,16 @@ test('grouped by account group, each row shows its institution', async () => {
 	const chequing = screen.getByRole('link', { name: 'Chequing' }).closest('tr')!;
 	expect(chequing).toHaveTextContent('(1234) · Example Bank');
 });
+
+test('grouped by institution then type, the type is a column, not a separator row', async () => {
+	fakeCore({ accounts_overview: overview });
+	render(AccountsList);
+	await screen.findByText('Chequing');
+	await fireEvent.click(screen.getByRole('button', { name: 'Institution, then type' }));
+	expect(screen.getByRole('button', { name: 'Institution, then type' })).toHaveAttribute(
+		'aria-pressed',
+		'true'
+	);
+	expect(screen.getByRole('columnheader', { name: 'Type' })).toBeInTheDocument();
+	expect(screen.queryByRole('columnheader', { name: 'Institution' })).toBeNull();
+});
