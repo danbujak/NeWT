@@ -15,7 +15,7 @@ Goes with: [spec 015](../specs/015-account-names.md) (account names, institution
 Three small things a person sees:
 
 - **Names leave out the institution.** "TFSA" at "Example Broker", not "Example Broker TFSA". The institution has its own field, and the screens show it beside the name.
-- **The last 4 digits show where you pick an account.** Update all and Record snapshot show "TFSA ending 1234", and the account screen shows "Example Broker · ending 1234" under the title ([`AccountDetail.svelte`](../../app/src/lib/AccountDetail.svelte)).
+- **The last 4 digits show where you pick an account.** Update all and Record snapshot show "TFSA (1234)", and the account screen shows "Example Broker · (1234)" under the title ([`AccountDetail.svelte`](../../app/src/lib/AccountDetail.svelte)).
 - **The account form says so.** Under the name field: "Leave out the institution: it has its own field below."
 
 The interesting part is underneath. Once names leave out the institution, two accounts can share a name: a "TFSA" at two different banks. Until now the import found an existing account by its name alone. That no longer works, and fixing it is what this lesson is about.

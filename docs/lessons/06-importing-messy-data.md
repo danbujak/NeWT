@@ -7,7 +7,7 @@ Goes with: [spec 006](../specs/006-spreadsheet-import.md) (spreadsheet history i
 - How the importer finds structure in a spreadsheet laid out for people, not programs.
 - Why floating-point cells are turned into exact decimals, and how.
 - Why the account mapping is a file you edit rather than a guess the code makes.
-- How `serde` reads and writes that file, and how `clap` builds the `newt` command's subcommands.
+- How `serde` reads and writes that file, and how `clap` builds the `newt-cli` tool's subcommands.
 - How the whole import is one transaction, and why running it twice changes nothing.
 - How to test against a spreadsheet that can never be committed: a generated example workbook and a local-only golden test.
 
@@ -27,7 +27,7 @@ The code is in [`crates/newt-core/src/import/`](../../crates/newt-core/src/impor
 
 `import` is a **folder module**: `mod.rs` is the module itself, and its `mod workbook;` lines pull in the files next to it. The submodules are private (`mod`, not `pub mod`), and `mod.rs` re-exports only what callers need with `pub use`. The details stay hidden.
 
-The `newt` command exposes the same steps:
+The command-line tool, `newt-cli`, exposes the same steps (from the repository root, run each as `cargo run -p newt-cli -- import-map ...` and so on):
 
 ```
 newt-cli import-map <workbook.xlsx> --out <map.toml>
