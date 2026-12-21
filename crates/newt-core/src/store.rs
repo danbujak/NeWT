@@ -29,6 +29,7 @@ fn account_type_columns(t: &AccountType) -> Columns {
         ("category", Val::text(t.category)),
         ("default_part_kind", Val::text(t.default_part_kind)),
         ("sort_order", Val::Int(t.sort_order)),
+        ("default_asset_class_id", Val::opt(t.default_asset_class_id)),
     ]
 }
 
@@ -62,6 +63,11 @@ fn account_columns(a: &Account) -> Columns {
         ("closed_on", Val::opt(a.closed_on)),
         ("notes", Val::opt(a.notes.as_ref())),
         ("sort_order", Val::Int(a.sort_order)),
+        ("asset_class_id", Val::opt(a.asset_class_id)),
+        (
+            "classify_by_holdings",
+            Val::Int(i64::from(a.classify_by_holdings)),
+        ),
     ]
 }
 
@@ -161,6 +167,10 @@ fn check_parts(parts: &[EntryPart]) -> Result<()> {
     Ok(())
 }
 
+/// Why parts can't be written on their own for an entry with holdings.
+pub(crate) const FROM_HOLDINGS: &str =
+    "This entry's balance comes from its holdings; change the holdings instead.";
+
 // ---------------------------------------------------------------------------
 // Writes.
 
@@ -169,6 +179,7 @@ impl Writer<'_> {
 
     pub fn create_account_type(&mut self, t: &AccountType) -> Result<AccountTypeId> {
         required_name("name", &t.name)?;
+        self.check_type_class(t)?;
         self.unique_name("account_types", &t.name, None)?;
         self.insert_row(
             "account_types",
@@ -182,6 +193,7 @@ impl Writer<'_> {
     pub fn update_account_type(&mut self, t: &AccountType) -> Result<()> {
         let old = self.account_type(t.id)?;
         required_name("name", &t.name)?;
+        self.check_type_class(t)?;
         self.unique_name("account_types", &t.name, Some(&t.id.to_string()))?;
         if t.category == Category::Liability && old.category == Category::Asset {
             let with_book: i64 = self.conn().query_row(
@@ -195,6 +207,22 @@ impl Writer<'_> {
                 return Err(Error::invalid(
                     "category",
                     "entries of accounts of this type have a book value, which only assets can have",
+                ));
+            }
+        }
+        if t.category == Category::Liability && old.category == Category::Asset {
+            let with_holdings: i64 = self.conn().query_row(
+                "SELECT COUNT(*) FROM entry_holdings h
+                 JOIN entries e ON e.id = h.entry_id JOIN accounts a ON a.id = e.account_id
+                 WHERE a.type_id = ?1 AND a.deleted_at IS NULL
+                   AND e.deleted_at IS NULL AND h.deleted_at IS NULL",
+                [t.id.to_string()],
+                |row| row.get(0),
+            )?;
+            if with_holdings > 0 {
+                return Err(Error::invalid(
+                    "category",
+                    "entries of accounts of this type have holdings, which only assets can have",
                 ));
             }
         }
@@ -218,6 +246,15 @@ impl Writer<'_> {
             &account_type_columns(&old),
             &account_type_columns(t),
         )?;
+        Ok(())
+    }
+
+    fn check_type_class(&self, t: &AccountType) -> Result<()> {
+        if let Some(c) = t.default_asset_class_id {
+            self.asset_class(c).map_err(|_| {
+                Error::invalid("default_asset_class_id", "the asset class doesn't exist")
+            })?;
+        }
         Ok(())
     }
 
@@ -319,6 +356,18 @@ impl Writer<'_> {
                     "the account's entries have a book value, which only asset accounts can have",
                 ));
             }
+            let with_holdings: i64 = self.conn().query_row(
+                "SELECT COUNT(*) FROM entry_holdings h JOIN entries e ON e.id = h.entry_id
+                 WHERE e.account_id = ?1 AND e.deleted_at IS NULL AND h.deleted_at IS NULL",
+                [a.id.to_string()],
+                |row| row.get(0),
+            )?;
+            if with_holdings > 0 {
+                return Err(Error::invalid(
+                    "type_id",
+                    "the account's entries have holdings, which only asset accounts can have",
+                ));
+            }
         }
         if let Some(closed) = a.closed_on {
             let later: i64 = self.conn().query_row(
@@ -371,6 +420,10 @@ impl Writer<'_> {
         if let Some(g) = a.group_id {
             self.group(g)
                 .map_err(|_| Error::invalid("group_id", "the group doesn't exist"))?;
+        }
+        if let Some(c) = a.asset_class_id {
+            self.asset_class(c)
+                .map_err(|_| Error::invalid("asset_class_id", "the asset class doesn't exist"))?;
         }
         if a.credit_limit.is_some() && account_type.category != Category::Liability {
             return Err(Error::invalid(
@@ -431,6 +484,13 @@ impl Writer<'_> {
     /// keeps its ID and has its amount updated, a new kind and currency is
     /// inserted, and a stored part that is missing from `e.parts` is deleted.
     pub fn save_entry(&mut self, e: &Entry) -> Result<EntryId> {
+        let derived;
+        let e = if e.holdings.is_empty() {
+            e
+        } else {
+            derived = self.entry_with_holding_parts(e)?;
+            &derived
+        };
         let account = self
             .account(e.account_id)
             .map_err(|_| Error::invalid("account_id", "the account doesn't exist"))?;
@@ -479,6 +539,13 @@ impl Writer<'_> {
             Err(Error::NotFound { .. }) => same_day,
             Err(other) => return Err(other),
         };
+        if e.holdings.is_empty()
+            && existing
+                .as_ref()
+                .is_some_and(|old| !old.holdings.is_empty())
+        {
+            return Err(Error::invalid("holdings", FROM_HOLDINGS));
+        }
 
         match existing {
             None => {
@@ -491,6 +558,7 @@ impl Writer<'_> {
                         part_columns(e.id, part),
                     )?;
                 }
+                self.save_holdings(e.id, &[], &e.holdings)?;
                 Ok(e.id)
             }
             Some(old) => {
@@ -506,7 +574,8 @@ impl Writer<'_> {
                 )?;
                 let mut stored: HashMap<(PartKind, Currency), EntryPart> = old
                     .parts
-                    .into_iter()
+                    .iter()
+                    .cloned()
                     .map(|p| ((p.kind, p.value.currency), p))
                     .collect();
                 for part in &e.parts {
@@ -535,6 +604,7 @@ impl Writer<'_> {
                 for gone in leftover {
                     self.soft_delete_row("entry_parts", &gone.id.to_string())?;
                 }
+                self.save_holdings(id, &old.holdings, &e.holdings)?;
                 Ok(id)
             }
         }
@@ -543,6 +613,9 @@ impl Writer<'_> {
     /// Deletes an entry and its parts.
     pub fn delete_entry(&mut self, id: EntryId) -> Result<()> {
         let entry = self.entry(id)?;
+        for holding in &entry.holdings {
+            self.soft_delete_row("entry_holdings", &holding.id.to_string())?;
+        }
         for part in &entry.parts {
             self.soft_delete_row("entry_parts", &part.id.to_string())?;
         }
@@ -678,7 +751,12 @@ impl Writer<'_> {
 
     // --- helpers -----------------------------------------------------------
 
-    fn unique_name(&self, table: &'static str, name: &str, except_id: Option<&str>) -> Result<()> {
+    pub(crate) fn unique_name(
+        &self,
+        table: &'static str,
+        name: &str,
+        except_id: Option<&str>,
+    ) -> Result<()> {
         let clash: Option<String> = self
             .conn()
             .query_row(
@@ -696,7 +774,7 @@ impl Writer<'_> {
         }
     }
 
-    fn not_in_use(
+    pub(crate) fn not_in_use(
         &self,
         table: &'static str,
         column: &'static str,
@@ -729,8 +807,10 @@ pub trait Queries: sealed::Connected {
     fn account_types(&self) -> Result<Vec<AccountType>> {
         rows(
             self.connection(),
-            "SELECT id, name, category, default_part_kind, sort_order FROM account_types
-             WHERE deleted_at IS NULL ORDER BY sort_order, name",
+            &format!(
+                "SELECT {ACCOUNT_TYPE_COLUMNS} FROM account_types
+                 WHERE deleted_at IS NULL ORDER BY sort_order, name"
+            ),
             [],
         )?
         .iter()
@@ -742,8 +822,10 @@ pub trait Queries: sealed::Connected {
         one(
             rows(
                 self.connection(),
-                "SELECT id, name, category, default_part_kind, sort_order FROM account_types
-                 WHERE id = ?1 AND deleted_at IS NULL",
+                &format!(
+                    "SELECT {ACCOUNT_TYPE_COLUMNS} FROM account_types
+                     WHERE id = ?1 AND deleted_at IS NULL"
+                ),
                 [id.to_string()],
             )?,
             "account_types",
@@ -960,6 +1042,52 @@ pub trait Queries: sealed::Connected {
         .collect()
     }
 
+    /// Every live asset class, ordered by sort order, then name.
+    fn asset_classes(&self) -> Result<Vec<AssetClass>> {
+        crate::holdings::asset_classes(self.connection())
+    }
+
+    fn asset_class(&self, id: AssetClassId) -> Result<AssetClass> {
+        crate::holdings::asset_class(self.connection(), id)
+    }
+
+    /// Every live security, ordered by name.
+    fn securities(&self) -> Result<Vec<Security>> {
+        crate::holdings::securities(self.connection())
+    }
+
+    fn security(&self, id: SecurityId) -> Result<Security> {
+        crate::holdings::security(self.connection(), id)
+    }
+
+    /// The live `currency` security for `currency`, if there is one.
+    fn currency_security(&self, currency: Currency) -> Result<Option<Security>> {
+        crate::holdings::currency_security(self.connection(), currency)
+    }
+
+    /// Every live target set with its live lines, oldest first.
+    fn target_sets(&self) -> Result<Vec<TargetSet>> {
+        crate::holdings::target_sets(self.connection())
+    }
+
+    /// The latest live target set with `effective_on` on or before `date`.
+    fn target_set_in_force(&self, date: NaiveDate) -> Result<Option<TargetSet>> {
+        Ok(self
+            .target_sets()?
+            .into_iter()
+            .rfind(|t| t.effective_on <= date))
+    }
+
+    /// True when `entry_holdings` has any row, live or deleted.
+    fn has_any_holding_row(&self) -> Result<bool> {
+        crate::holdings::has_any_holding_row(self.connection())
+    }
+
+    /// True when `asset_classes` has ever had a row, live or deleted.
+    fn has_ever_had_asset_class(&self) -> Result<bool> {
+        crate::holdings::has_ever_had_asset_class(self.connection())
+    }
+
     fn setting(&self, key: &str) -> Result<Option<String>> {
         Ok(self
             .connection()
@@ -1061,17 +1189,21 @@ mod sealed {
 // Turning rows back into records.
 
 const ACCOUNT_COLUMNS: &str = "id, name, institution, type_id, tax_treatment_id, group_id, currency, \
-     default_ownership, credit_limit, number_hint, opened_on, closed_on, notes, sort_order";
+     default_ownership, credit_limit, number_hint, opened_on, closed_on, notes, sort_order, \
+     asset_class_id, classify_by_holdings";
+
+const ACCOUNT_TYPE_COLUMNS: &str =
+    "id, name, category, default_part_kind, sort_order, default_asset_class_id";
 
 /// One row as plain values, so parsing can return NeWT's own errors.
-struct Raw(Vec<Value>);
+pub(crate) struct Raw(pub(crate) Vec<Value>);
 
-fn corrupt(error: impl std::fmt::Display) -> Error {
+pub(crate) fn corrupt(error: impl std::fmt::Display) -> Error {
     Error::Corrupt(error.to_string())
 }
 
 impl Raw {
-    fn opt_text(&self, i: usize) -> Result<Option<String>> {
+    pub(crate) fn opt_text(&self, i: usize) -> Result<Option<String>> {
         match self.0.get(i) {
             Some(Value::Null) | None => Ok(None),
             Some(Value::Text(text)) => Ok(Some(text.clone())),
@@ -1079,19 +1211,19 @@ impl Raw {
         }
     }
 
-    fn text(&self, i: usize) -> Result<String> {
+    pub(crate) fn text(&self, i: usize) -> Result<String> {
         self.opt_text(i)?
             .ok_or_else(|| corrupt(format!("column {i} is empty")))
     }
 
-    fn int(&self, i: usize) -> Result<i64> {
+    pub(crate) fn int(&self, i: usize) -> Result<i64> {
         match self.0.get(i) {
             Some(Value::Integer(n)) => Ok(*n),
             other => Err(corrupt(format!("expected an integer, found {other:?}"))),
         }
     }
 
-    fn parse<T: FromStr>(&self, i: usize) -> Result<T>
+    pub(crate) fn parse<T: FromStr>(&self, i: usize) -> Result<T>
     where
         T::Err: std::fmt::Display,
     {
@@ -1100,7 +1232,7 @@ impl Raw {
             .map_err(|e| corrupt(format!("\"{text}\": {e}")))
     }
 
-    fn parse_opt<T: FromStr>(&self, i: usize) -> Result<Option<T>>
+    pub(crate) fn parse_opt<T: FromStr>(&self, i: usize) -> Result<Option<T>>
     where
         T::Err: std::fmt::Display,
     {
@@ -1113,12 +1245,12 @@ impl Raw {
         }
     }
 
-    fn decimal(&self, i: usize) -> Result<Decimal> {
+    pub(crate) fn decimal(&self, i: usize) -> Result<Decimal> {
         let text = self.text(i)?;
         parse_decimal("decimal", &text).map_err(corrupt)
     }
 
-    fn opt_decimal(&self, i: usize) -> Result<Option<Decimal>> {
+    pub(crate) fn opt_decimal(&self, i: usize) -> Result<Option<Decimal>> {
         match self.opt_text(i)? {
             None => Ok(None),
             Some(text) => parse_decimal("decimal", &text).map(Some).map_err(corrupt),
@@ -1126,7 +1258,7 @@ impl Raw {
     }
 }
 
-fn rows(conn: &Connection, sql: &str, params: impl Params) -> Result<Vec<Raw>> {
+pub(crate) fn rows(conn: &Connection, sql: &str, params: impl Params) -> Result<Vec<Raw>> {
     let mut stmt = conn.prepare(sql)?;
     let width = stmt.column_count();
     let found = stmt
@@ -1140,7 +1272,7 @@ fn rows(conn: &Connection, sql: &str, params: impl Params) -> Result<Vec<Raw>> {
     Ok(found)
 }
 
-fn one<T>(
+pub(crate) fn one<T>(
     mut found: Vec<Raw>,
     table: &'static str,
     id: impl ToString,
@@ -1159,6 +1291,7 @@ fn read_account_type(r: &Raw) -> Result<AccountType> {
         category: Category::parse(&r.text(2)?).map_err(corrupt)?,
         default_part_kind: PartKind::parse(&r.text(3)?).map_err(corrupt)?,
         sort_order: r.int(4)?,
+        default_asset_class_id: r.parse_opt(5)?,
     })
 }
 
@@ -1195,6 +1328,8 @@ fn read_account(r: &Raw) -> Result<Account> {
         closed_on: r.parse_opt(11)?,
         notes: r.opt_text(12)?,
         sort_order: r.int(13)?,
+        asset_class_id: r.parse_opt(14)?,
+        classify_by_holdings: r.int(15)? != 0,
     })
 }
 
@@ -1244,6 +1379,7 @@ fn load_entries(
             book_value: r.opt_decimal(5)?,
             parts: Vec::new(),
             notes: r.opt_text(6)?,
+            holdings: Vec::new(),
         })
     })
     .collect::<Result<_>>()?;
@@ -1257,7 +1393,7 @@ fn load_entries(
              WHERE p.deleted_at IS NULL AND e.deleted_at IS NULL {filter}
              ORDER BY p.kind, p.currency"
         ),
-        params,
+        params.clone(),
     )? {
         let entry_id: EntryId = r.parse(0)?;
         parts.entry(entry_id).or_default().push(EntryPart {
@@ -1266,8 +1402,10 @@ fn load_entries(
             value: Money::new(r.decimal(4)?, r.parse(3)?),
         });
     }
+    let mut holdings = crate::holdings::load_holdings(conn, filter, params)?;
     for entry in &mut entries {
         entry.parts = parts.remove(&entry.id).unwrap_or_default();
+        entry.holdings = holdings.remove(&entry.id).unwrap_or_default();
     }
     Ok(entries)
 }

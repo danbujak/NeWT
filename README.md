@@ -51,7 +51,7 @@ The [lessons](docs/lessons/) explain how each part is built, and the [specs](doc
 
 ## Command-line tool
 
-`newt-cli` is an optional command-line tool that uses the same database. It imports the spreadsheet history, renames accounts in bulk, and prints net worth, history, accounts and growth. You don't need it to use the app. Commands are listed in [AGENTS.md](AGENTS.md#build-and-run) and run with `cargo run -p newt-cli -- --help`.
+`newt-cli` is an optional command-line tool that uses the same database. It imports the spreadsheet history, renames accounts in bulk, prints net worth, history, accounts and growth, shows holdings and allocation, and merges one account into another. You don't need it to use the app. Commands are listed in [AGENTS.md](AGENTS.md#build-and-run) and run with `cargo run -p newt-cli -- --help`.
 
 ## Documents
 

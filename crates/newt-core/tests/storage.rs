@@ -126,7 +126,7 @@ fn a_new_database_has_the_schema_and_starting_lists() {
     );
     // The starting rows are written through the logged write path too.
     let changes = db.changes().unwrap();
-    assert_eq!(changes.len(), 14);
+    assert_eq!(changes.len(), 22);
     assert!(changes.iter().all(|c| c.op == ChangeOp::Insert));
     assert!(!db.device_id().is_empty());
 }
@@ -145,7 +145,7 @@ fn reopening_a_file_keeps_its_data_and_device_without_seeding_again() {
     assert_eq!(db.device_id(), device);
     assert_eq!(db.account(account_id).unwrap().name, "Example Savings");
     assert_eq!(db.account_types().unwrap().len(), 9);
-    assert_eq!(db.changes().unwrap().len(), 15);
+    assert_eq!(db.changes().unwrap().len(), 23);
 }
 
 #[test]
@@ -524,7 +524,7 @@ fn an_insert_logs_every_column_and_no_old_values() {
     assert_eq!(new["default_ownership"], json!("1"));
     assert_eq!(new["credit_limit"], Value::Null);
     assert_eq!(new["sort_order"], json!(0));
-    assert_eq!(new.as_object().unwrap().len(), 13);
+    assert_eq!(new.as_object().unwrap().len(), 15);
 }
 
 #[test]
@@ -715,6 +715,7 @@ fn names_are_required_and_list_names_are_unique() {
         category: Category::Asset,
         default_part_kind: PartKind::Cash,
         sort_order: 10,
+        default_asset_class_id: None,
     };
     assert_rejected(&mut db, "name", |w| w.create_account_type(&duplicate));
     let duplicate = TaxTreatment {
@@ -898,23 +899,23 @@ fn settings_are_logged_and_local_settings_are_not() {
 fn migration_2_deletes_a_stored_checkin_draft_and_keeps_other_settings() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("newt.db");
-    {
-        let mut db = Db::open(&path).unwrap();
-        db.write(|w| {
-            w.set_local_setting("checkin_draft", "{}")?;
-            w.set_local_setting("window", "wide")
-        })
-        .unwrap();
-    }
-    // Pretend the file was last opened by the first version.
+    // A file as the first version left it: only migration 1 applied.
     let conn = rusqlite::Connection::open(&path).unwrap();
-    conn.execute("DELETE FROM schema_migrations WHERE version = 2", [])
+    conn.execute_batch(include_str!("../migrations/0001_initial.sql"))
         .unwrap();
+    conn.execute_batch(
+        "CREATE TABLE schema_migrations (
+             version INTEGER PRIMARY KEY NOT NULL, applied_at TEXT NOT NULL
+         ) STRICT;
+         INSERT INTO schema_migrations VALUES (1, '2026-12-19T00:00:00.000Z');
+         INSERT INTO local_settings VALUES ('checkin_draft', '{}');
+         INSERT INTO local_settings VALUES ('window', 'wide');",
+    )
+    .unwrap();
     drop(conn);
 
     let db = Db::open(&path).unwrap();
-    assert_eq!(db.schema_version().unwrap(), 2);
-    assert_eq!(newt_core::db::SCHEMA_VERSION, 2);
+    assert_eq!(db.schema_version().unwrap(), newt_core::db::SCHEMA_VERSION);
     assert_eq!(db.local_setting("checkin_draft").unwrap(), None);
     assert_eq!(db.local_setting("window").unwrap().as_deref(), Some("wide"));
 }

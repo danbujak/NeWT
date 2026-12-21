@@ -97,6 +97,66 @@ enum Command {
         #[command(flatten)]
         db: DbArg,
     },
+    /// List the asset classes, with the classes below each.
+    AssetClasses {
+        #[command(flatten)]
+        db: DbArg,
+    },
+    /// List the securities (funds, stocks, cash) holdings can use.
+    Securities {
+        #[command(flatten)]
+        db: DbArg,
+    },
+    /// Show what an account held on its latest entry on or before a date.
+    Holdings {
+        /// The account's name.
+        #[arg(long)]
+        account: String,
+        /// Only the account with this institution.
+        #[arg(long)]
+        institution: Option<String>,
+        /// The date (YYYY-MM-DD). Defaults to today.
+        #[arg(long)]
+        as_of: Option<NaiveDate>,
+        #[command(flatten)]
+        db: DbArg,
+    },
+    /// Show net worth split by asset class.
+    Allocation {
+        /// The date (YYYY-MM-DD). Defaults to today.
+        #[arg(long)]
+        as_of: Option<NaiveDate>,
+        #[arg(long, default_value = "CAD")]
+        currency: String,
+        /// Also compare with the targets in force on the date.
+        #[arg(long)]
+        targets: bool,
+        #[command(flatten)]
+        db: DbArg,
+    },
+    /// List the sets of target shares.
+    Targets {
+        #[command(flatten)]
+        db: DbArg,
+    },
+    /// Fold one account into another, with its history (after a safety backup).
+    MergeAccounts {
+        /// The account to fold in (it is removed).
+        #[arg(long = "from")]
+        from: String,
+        /// The account it goes into.
+        #[arg(long = "into")]
+        into: String,
+        #[arg(long)]
+        from_institution: Option<String>,
+        #[arg(long)]
+        into_institution: Option<String>,
+        /// Show what would change without saving anything.
+        #[arg(long)]
+        dry_run: bool,
+        #[command(flatten)]
+        db: DbArg,
+    },
     /// Rename accounts from a file of `[[rename]]` entries (from, to, and
     /// optionally institution and number_hint), all or none.
     RenameAccounts {
@@ -263,6 +323,34 @@ fn main() -> ExitCode {
             currency,
             db,
         }) => growth(as_of, &currency, &db),
+        Some(Command::AssetClasses { db }) => asset_classes(&db),
+        Some(Command::Securities { db }) => securities(&db),
+        Some(Command::Holdings {
+            account,
+            institution,
+            as_of,
+            db,
+        }) => holdings(&account, institution.as_deref(), as_of, &db),
+        Some(Command::Allocation {
+            as_of,
+            currency,
+            targets,
+            db,
+        }) => allocation(as_of, &currency, targets, &db),
+        Some(Command::Targets { db }) => targets(&db),
+        Some(Command::MergeAccounts {
+            from,
+            into,
+            from_institution,
+            into_institution,
+            dry_run,
+            db,
+        }) => merge_accounts(
+            (&from, from_institution.as_deref()),
+            (&into, into_institution.as_deref()),
+            dry_run,
+            &db,
+        ),
         Some(Command::RenameAccounts { file, db }) => rename_accounts(&file, &db),
         Some(Command::Fx { action }) => fx(action),
         Some(Command::Backup { file, daily, db }) => backup(file.as_deref(), daily, &db),
@@ -309,27 +397,33 @@ fn import(workbook: &Path, map_path: &Path, db: &DbArg, check: bool) -> Result<(
         .map_err(|e| format!("can't read {}: {e}", map_path.display()))?;
     let map = ImportMap::parse(&text).map_err(|e| e.to_string())?;
     let mut db = db.open()?;
-    let report = db
-        .write(|w| import_workbook(w, &book, &map))
-        .map_err(|e| e.to_string())?;
-    println!(
-        "Imported {} snapshots: {} accounts created, {} check-ins created, {} entries and {} FX rates saved, {} notes added ({} changes written).",
-        report.snapshots,
-        report.accounts_created,
-        report.checkins_created,
-        report.entries_saved,
-        report.fx_rates_saved,
-        report.annotations_created,
-        report.changes_written
-    );
-    if report.entries_removed > 0 || report.accounts_removed > 0 {
+    if check && newt_core::import::import_is_blocked(&db).map_err(|e| e.to_string())? {
         println!(
-            "Removed {} entries and {} accounts that the map no longer produces.",
-            report.entries_removed, report.accounts_removed
+            "This database has holdings or merged accounts, so nothing is imported; comparing what is stored with the spreadsheet's history."
         );
-    }
-    for warning in &report.warnings {
-        println!("  warning: {warning}");
+    } else {
+        let report = db
+            .write(|w| import_workbook(w, &book, &map))
+            .map_err(|e| e.to_string())?;
+        println!(
+            "Imported {} snapshots: {} accounts created, {} check-ins created, {} entries and {} FX rates saved, {} notes added ({} changes written).",
+            report.snapshots,
+            report.accounts_created,
+            report.checkins_created,
+            report.entries_saved,
+            report.fx_rates_saved,
+            report.annotations_created,
+            report.changes_written
+        );
+        if report.entries_removed > 0 || report.accounts_removed > 0 {
+            println!(
+                "Removed {} entries and {} accounts that the map no longer produces.",
+                report.entries_removed, report.accounts_removed
+            );
+        }
+        for warning in &report.warnings {
+            println!("  warning: {warning}");
+        }
     }
     if check {
         let ledger = Ledger::load(&db).map_err(|e| e.to_string())?;
@@ -380,6 +474,310 @@ fn import(workbook: &Path, map_path: &Path, db: &DbArg, check: bool) -> Result<(
 
 fn today() -> NaiveDate {
     chrono::Local::now().date_naive()
+}
+
+fn asset_classes(db: &DbArg) -> Result<(), String> {
+    let db = db.open()?;
+    let classes = db.asset_classes().map_err(|e| e.to_string())?;
+    for top in classes.iter().filter(|c| c.parent_id.is_none()) {
+        println!("{}", top.name);
+        for child in classes.iter().filter(|c| c.parent_id == Some(top.id)) {
+            println!("  {}", child.name);
+        }
+    }
+    Ok(())
+}
+
+fn securities(db: &DbArg) -> Result<(), String> {
+    let db = db.open()?;
+    let classes = db.asset_classes().map_err(|e| e.to_string())?;
+    println!(
+        "{:<8} {:<9} {:<28} {:<10} {:<4} Class",
+        "Symbol", "Exchange", "Name", "Kind", "Cur."
+    );
+    for s in db.securities().map_err(|e| e.to_string())? {
+        let class = classes
+            .iter()
+            .find(|c| c.id == s.asset_class_id)
+            .map_or("?", |c| c.name.as_str());
+        println!(
+            "{:<8} {:<9} {:<28} {:<10} {:<4} {}",
+            s.symbol.as_deref().unwrap_or("-"),
+            s.exchange.as_deref().unwrap_or("-"),
+            s.name,
+            s.kind,
+            s.currency,
+            class
+        );
+    }
+    Ok(())
+}
+
+fn holdings(
+    account: &str,
+    institution: Option<&str>,
+    as_of: Option<NaiveDate>,
+    db: &DbArg,
+) -> Result<(), String> {
+    let db = db.open()?;
+    let date = as_of.unwrap_or_else(today);
+    let account = newt_core::merge::find_account(&db, account, institution, None)
+        .map_err(|e| e.to_string())?;
+    let ledger = Ledger::load(&db).map_err(|e| e.to_string())?;
+    let Some(entry) = ledger.latest_entry(account.id, date) else {
+        println!("{} has no entry on or before {date}.", account.name);
+        return Ok(());
+    };
+    println!("{}  {}", entry.date, account.name);
+    let parts = entry
+        .parts
+        .iter()
+        .map(|p| format!("{} {}", p.kind, money(p.value)))
+        .collect::<Vec<_>>()
+        .join(", ");
+    if entry.holdings.is_empty() {
+        println!("No holdings recorded. Parts: {parts}");
+        return Ok(());
+    }
+    let securities = db.securities().map_err(|e| e.to_string())?;
+    for h in &entry.holdings {
+        let s = securities.iter().find(|s| s.id == h.security_id);
+        println!(
+            "{:<6} {:<28} {:>14} {}{}",
+            s.and_then(|s| s.symbol.as_deref()).unwrap_or(""),
+            s.map_or("?", |s| s.name.as_str()),
+            money_text(h.value),
+            s.map_or(String::new(), |s| s.currency.to_string()),
+            h.quantity
+                .map_or(String::new(), |q| format!("   {} units", q.normalize()))
+        );
+    }
+    println!("Parts: {parts}");
+    Ok(())
+}
+
+fn money(m: Money) -> String {
+    format!("{} {}", money_text(m.amount), m.currency)
+}
+
+fn allocation(
+    as_of: Option<NaiveDate>,
+    code: &str,
+    with_targets: bool,
+    db: &DbArg,
+) -> Result<(), String> {
+    use newt_core::calc::{AllocationClass, ClassAmount, compare_with_targets};
+    let currency = currency(code)?;
+    let date = as_of.unwrap_or_else(today);
+    let db = db.open()?;
+    let ledger = Ledger::load(&db).map_err(|e| e.to_string())?;
+    let alloc = ledger
+        .allocation(date, currency)
+        .map_err(|e| e.to_string())?;
+    let set = if with_targets {
+        db.target_set_in_force(date).map_err(|e| e.to_string())?
+    } else {
+        None
+    };
+    let comparison = compare_with_targets(&alloc, set.as_ref());
+    let name = |c: AllocationClass| match c {
+        AllocationClass::Class(id) | AllocationClass::NotSplit(id) => {
+            let n = alloc
+                .classes
+                .iter()
+                .find(|x| x.id == id)
+                .map_or("?".to_string(), |x| x.name.clone());
+            if matches!(c, AllocationClass::NotSplit(_)) {
+                format!("{n} (not split)")
+            } else {
+                n
+            }
+        }
+        AllocationClass::Unclassified => "Unclassified".to_string(),
+    };
+    let share = |s: Option<Decimal>| s.map_or(String::new(), percent_text);
+    let line = |indent: &str, c: &ClassAmount| {
+        let target = match c.class {
+            AllocationClass::Class(id) => comparison.lines.iter().find(|l| l.class == id),
+            _ => None,
+        };
+        println!(
+            "{:<28} {:>16} {:>7} {:>7} {:>16}",
+            format!("{indent}{}", name(c.class)),
+            money_text(c.amount.amount),
+            share(c.share),
+            target.map_or(String::new(), |t| percent_text(t.target_share.value())),
+            target
+                .and_then(|t| t.to_move)
+                .map_or(String::new(), |m| signed_text(m.amount))
+        );
+    };
+    if with_targets && set.is_none() {
+        println!("No targets are in force on {date}.");
+    }
+    println!(
+        "{:<28} {:>16} {:>7} {:>7} {:>16}",
+        "Class", "Amount", "Share", "Target", "Move"
+    );
+    for row in &alloc.rows {
+        line("", &row.top);
+        for child in &row.children {
+            line("  ", child);
+        }
+    }
+    // Targets for classes that have no value yet.
+    for t in &comparison.lines {
+        let shown = alloc.rows.iter().any(|r| {
+            r.top.class == AllocationClass::Class(t.class)
+                || r.children
+                    .iter()
+                    .any(|c| c.class == AllocationClass::Class(t.class))
+        });
+        if !shown {
+            println!(
+                "{:<28} {:>16} {:>7} {:>7} {:>16}",
+                format!(
+                    "{}{}",
+                    if t.level == 2 { "  " } else { "" },
+                    alloc
+                        .classes
+                        .iter()
+                        .find(|c| c.id == t.class)
+                        .map_or("?", |c| c.name.as_str())
+                ),
+                money_text(t.actual_amount.amount),
+                "",
+                percent_text(t.target_share.value()),
+                t.to_move.map_or(String::new(), |m| signed_text(m.amount))
+            );
+        }
+    }
+    println!(
+        "{:<28} {:>16}",
+        "Net worth",
+        money_text(alloc.net_worth.amount)
+    );
+    Ok(())
+}
+
+/// An amount with an explicit sign: `+50,000.00`, `-35,000.00`.
+fn signed_text(amount: Decimal) -> String {
+    let text = money_text(amount);
+    if amount > Decimal::ZERO {
+        format!("+{text}")
+    } else {
+        text
+    }
+}
+
+fn targets(db: &DbArg) -> Result<(), String> {
+    let db = db.open()?;
+    let classes = db.asset_classes().map_err(|e| e.to_string())?;
+    let sets = db.target_sets().map_err(|e| e.to_string())?;
+    if sets.is_empty() {
+        println!("No targets are set.");
+        return Ok(());
+    }
+    let describe = |parent: Option<newt_core::ids::AssetClassId>,
+                    set: &newt_core::model::TargetSet| {
+        classes
+            .iter()
+            .filter(|c| c.parent_id == parent)
+            .filter_map(|c| {
+                set.lines
+                    .iter()
+                    .find(|l| l.asset_class_id == c.id)
+                    .map(|l| format!("{} {}", c.name, percent_text(l.share.value())))
+            })
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+    println!("{:<12} Lines", "Effective");
+    for set in &sets {
+        let mut text = describe(None, set);
+        let below: Vec<String> = classes
+            .iter()
+            .filter(|c| c.parent_id.is_none())
+            .filter_map(|top| {
+                let kids: Vec<String> = classes
+                    .iter()
+                    .filter(|c| c.parent_id == Some(top.id))
+                    .filter_map(|c| {
+                        set.lines
+                            .iter()
+                            .find(|l| l.asset_class_id == c.id)
+                            .map(|l| format!("{} {}", c.name, percent_text(l.share.value())))
+                    })
+                    .collect();
+                (!kids.is_empty()).then(|| format!("{}: {}", top.name, kids.join(", ")))
+            })
+            .collect();
+        if !below.is_empty() {
+            text.push_str(&format!(" ({})", below.join("; ")));
+        }
+        println!("{:<12} {text}", set.effective_on);
+    }
+    Ok(())
+}
+
+fn merge_accounts(
+    from: (&str, Option<&str>),
+    into: (&str, Option<&str>),
+    dry_run: bool,
+    db: &DbArg,
+) -> Result<(), String> {
+    use newt_core::merge::{find_account, merge_accounts};
+    let mut db = db.open()?;
+    let source = find_account(&db, from.0, from.1, None).map_err(|e| e.to_string())?;
+    let target = find_account(&db, into.0, into.1, None).map_err(|e| e.to_string())?;
+    let report = if dry_run {
+        newt_core::merge::preview_merge(&mut db, source.id, target.id).map_err(|e| e.to_string())?
+    } else {
+        let copy = newt_core::backup::write_safety_copy(
+            &db,
+            "before-merge",
+            newt_core::screens::now_local(),
+        )
+        .map_err(|e| e.to_string())?;
+        println!("Safety backup: {}", copy.display());
+        db.write(|w| merge_accounts(w, source.id, target.id))
+            .map_err(|e| e.to_string())?
+    };
+    println!(
+        "{}Merging \"{}\" into \"{}\":",
+        if dry_run { "Dry run. " } else { "" },
+        source.name,
+        target.name
+    );
+    let list = |parts: &[Money]| {
+        if parts.is_empty() {
+            "nothing".to_string()
+        } else {
+            parts
+                .iter()
+                .map(|m| money(*m))
+                .collect::<Vec<_>>()
+                .join(", ")
+        }
+    };
+    for d in &report.dates {
+        println!("  {}  {}  ->  {}", d.date, list(&d.before), list(&d.after));
+    }
+    println!(
+        "{} entries added, {} updated, {} removed with the old account.",
+        report.entries_added, report.entries_updated, report.entries_deleted
+    );
+    if report.target_has_book_value {
+        println!(
+            "Note: the account merged into has a book value, which was kept, so its appreciation goes up by the cash merged in."
+        );
+    }
+    if dry_run {
+        println!("Nothing was saved.");
+    } else {
+        println!("Net worth and the totals by kind are unchanged on every date.");
+    }
+    Ok(())
 }
 
 fn rename_accounts(file: &Path, db: &DbArg) -> Result<(), String> {

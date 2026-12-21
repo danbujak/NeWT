@@ -14,7 +14,7 @@ use crate::db::Db;
 use crate::error::{Error, Result};
 
 /// The tables exported, in order. `changes` and `local_settings` are left out.
-pub const TABLES: [&str; 10] = [
+pub const TABLES: [&str; 15] = [
     "account_types",
     "tax_treatments",
     "account_groups",
@@ -22,6 +22,11 @@ pub const TABLES: [&str; 10] = [
     "checkins",
     "entries",
     "entry_parts",
+    "asset_classes",
+    "securities",
+    "entry_holdings",
+    "allocation_targets",
+    "allocation_target_lines",
     "fx_rates",
     "annotations",
     "settings",

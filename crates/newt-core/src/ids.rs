@@ -77,6 +77,16 @@ id_type!(
     AnnotationId,
     /// Identifies a row in `changes`.
     ChangeId,
+    /// Identifies a row in `asset_classes`.
+    AssetClassId,
+    /// Identifies a row in `securities`.
+    SecurityId,
+    /// Identifies a row in `entry_holdings`.
+    HoldingId,
+    /// Identifies a row in `allocation_targets`.
+    TargetSetId,
+    /// Identifies a row in `allocation_target_lines`.
+    TargetLineId,
 );
 
 #[cfg(test)]

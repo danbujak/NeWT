@@ -1,6 +1,6 @@
 # 018: Holdings core
 
-Status: Ready
+Status: Done
 Phase: 2
 Depends on: [spec 017](017-holdings-model.md) (the model this builds), [spec 004](004-core-storage.md) (write path), [spec 005](005-calculations.md) (valuation), [spec 008](008-backup-and-export.md) (backups, export), [PHASE_2_PLAN.md](../PHASE_2_PLAN.md) (step 2)
 Last updated: 2026-12-21
@@ -111,6 +111,7 @@ pub struct Allocation {
     pub currency: Currency,
     pub net_worth: Money,
     pub rows: Vec<AllocationRow>,        // in class sort order, Unclassified last; classes with zero amount left out
+    pub classes: Vec<AssetClass>,        // the live classes, so a comparison can show targets for classes with no value
 }
 
 impl Ledger {
@@ -118,9 +119,9 @@ impl Ledger {
 }
 ```
 
-`Ledger` loads asset classes, securities and account classes in `Ledger::load`. `allocation` calls `net_worth(date, currency)` and splits each of its `Line`s by spec 017's "Classifying value" and "Allocation as of a date": a line from a part built from holdings is split into one piece per holding of that kind and currency (value × ownership × the line's rate, rounded to 10 places, signed like the line), and the rounding difference goes to the last piece. The test `allocation adds up to net worth` checks `sum(rows.top.amount) == net_worth` exactly for every date in the test ledgers. A missing FX rate returns the same `MissingFxRates` error as `net_worth`.
+The "(not split)" row is shown only for a top-level class that has classes below it. `Ledger` loads asset classes, securities and account classes in `Ledger::load`. `allocation` calls `net_worth(date, currency)` and splits each of its `Line`s by spec 017's "Classifying value" and "Allocation as of a date": a line from a part built from holdings is split into one piece per holding of that kind and currency (value × ownership × the line's rate, rounded to 10 places, signed like the line), and the rounding difference goes to the last piece. The test `allocation adds up to net worth` checks `sum(rows.top.amount) == net_worth` exactly for every date in the test ledgers. A missing FX rate returns the same `MissingFxRates` error as `net_worth`.
 
-**Against targets.** `pub fn compare_with_targets(allocation: &Allocation, set: Option<&TargetSet>) -> TargetComparison` gives, for each class with a target line, the target share, actual share, target amount and amount to move (spec 017, "Against targets"), at both levels; `None` for the set gives an empty comparison. Shares, target amounts and amounts to move are `None` when their base (net worth, or the parent's amount) is zero or negative. Amounts are rounded to cents only for display.
+**Against targets.** `pub fn compare_with_targets(allocation: &Allocation, set: Option<&TargetSet>) -> TargetComparison` gives, for each class with a target line (even one with no value yet), the target share, actual amount, actual share, target amount and amount to move (spec 017, "Against targets"), at both levels; `None` for the set gives an empty comparison. Shares, target amounts and amounts to move are `None` when their base (net worth, or the parent's amount) is zero or negative. Amounts are rounded to cents only for display.
 
 ### Merging accounts
 
@@ -133,7 +134,8 @@ impl Ledger {
 - **Notes.** The source's account notes are appended to the target's ("Merged from Coinbase Cash: …"). An entry's notes are kept on the target's entry for that date; when both have notes they are joined with " / ".
 - **Group.** If the source is in a group and the target isn't, the target joins it; if both are in different groups the target keeps its own.
 - **The marker.** The merge writes the synced setting `accounts_merged` = `true`; the import checks it (below).
-- **Check after.** Inside the same write, before it commits, the merge computes net worth and the totals by part kind at every merge date and check-in date, in the account's currency and in CAD, before and after, from `Ledger::load(w)`; if any differs, it returns an error and the write rolls back. A missing FX rate is skipped for that comparison (it would be missing in both), not an error.
+- **Check after.** Inside the same write, before it commits, the merge computes net worth and the totals by part kind at every merge date and check-in date, in the account's currency and in CAD, before and after, from `Ledger::load(w)`; if any differs, it returns an error and the write rolls back. A missing FX rate is skipped for that comparison (it would be missing in both), not an error. Two amounts count as the same when they differ by less than 0.000001, because each valuation line is rounded to 10 decimal places and adding two parts before converting can differ in the last digit.
+- **Extra merge dates.** The target's `closed_on` is a merge date too: if the source still counts then, the merge is refused (the source's value would vanish when the target closes). A date where the merged entry would have no non-zero part keeps the source's zero parts, so the entry still ends what the source held before. This includes a source that closed before the target's first entry: the closing date gets a target entry with zero parts, ending what earlier merged entries held. Changing an account's type, or a type's category, to a liability is refused while its entries have holdings.
 
 `MergeReport` lists each merge date with the target's parts before and after, and the count of entries added, updated and deleted.
 
@@ -143,7 +145,7 @@ For the owner's database, the merge to run is Coinbase Cash into Coinbase Crypto
 
 ### The import refuses after holdings or a merge
 
-`import_workbook` returns `Error::Import("This database has holdings or merged accounts, so the spreadsheet import can't write to it. Use --check, or import into a new database.")` when `entry_holdings` has any row (live or deleted) or the setting `accounts_merged` is set. `--check` doesn't call it, so it keeps working.
+`import_workbook` returns `Error::Import("This database has holdings or merged accounts, so the spreadsheet import can't write to it. Use --check, or import into a new database.")` when `entry_holdings` has any row (live or deleted) or the setting `accounts_merged` is set. `--check` still works: `newt-cli import --check` on such a database skips the import, says so, and compares what is stored with the spreadsheet's history.
 
 ### Export
 
@@ -195,18 +197,18 @@ $ newt-cli merge-accounts --from "Crypto cash" --into "Crypto" [--dry-run]
 
 ## Acceptance criteria
 
-- [ ] Migration 0003 runs on an empty database and on a phase 1 database (a test fixture made with migrations 0001 and 0002 and made-up rows); every phase 1 value is unchanged; the starting classes, type defaults and currency securities are written with `changes` rows; opening again writes nothing more.
-- [ ] Each of spec 017's rules 1 to 9, and each refusal in "Merging accounts", has a test showing the bad write is rejected and nothing is saved.
-- [ ] Saving an entry with holdings writes the matching parts and every `changes` row in one transaction; editing a holding updates only the rows that changed; `delete_holding` of the last holding keeps the parts.
-- [ ] Every worked example in spec 017 is a test with its numbers (holdings, money market, real estate, before holdings, against targets, merging a cash account).
-- [ ] `allocation` adds up exactly to net worth at every date of the test ledgers, including a part whose holdings cancel out and a three-way split with a rounding remainder; a missing FX rate is reported.
-- [ ] A merge leaves net worth and totals by part kind unchanged at every entry and check-in date and the source's `closed_on`; a target's book values are kept unchanged; the merge writes the `accounts_merged` setting; the import then refuses and `--check` still runs.
-- [ ] Balance unchanged and Mark the rest unchanged on an account whose latest entry has holdings copy the holdings, and the copy's allocation matches the original's.
-- [ ] The export includes the new tables.
-- [ ] CLI tests for `asset-classes`, `securities`, `holdings`, `allocation` (with and without `--targets`), `targets` and `merge-accounts` (dry run writes nothing; a real run writes a safety backup first).
-- [ ] No float for quantities, shares or amounts anywhere.
-- [ ] `cargo fmt`, `cargo clippy --workspace --all-targets -- -D warnings` and `cargo test --workspace` pass; `bindings.ts` unchanged or regenerated.
-- [ ] Docs updated: DECISIONS, ARCHITECTURE (new module `merge`, new tables), README CLI table and AGENTS.md command table, NEXT_STEPS, PHASE_2_PLAN, this spec's status and the specs index.
+- [x] Migration 0003 runs on an empty database and on a phase 1 database (a test fixture made with migrations 0001 and 0002 and made-up rows); every phase 1 value is unchanged; the starting classes, type defaults and currency securities are written with `changes` rows; opening again writes nothing more.
+- [x] Each of spec 017's rules 1 to 9, and each refusal in "Merging accounts", has a test showing the bad write is rejected and nothing is saved.
+- [x] Saving an entry with holdings writes the matching parts and every `changes` row in one transaction; editing a holding updates only the rows that changed; `delete_holding` of the last holding keeps the parts.
+- [x] Every worked example in spec 017 is a test with its numbers (holdings, money market, real estate, before holdings, against targets, merging a cash account).
+- [x] `allocation` adds up exactly to net worth at every date of the test ledgers, including a part whose holdings cancel out and a three-way split with a rounding remainder; a missing FX rate is reported.
+- [x] A merge leaves net worth and totals by part kind unchanged at every entry and check-in date and the source's `closed_on`; a target's book values are kept unchanged; the merge writes the `accounts_merged` setting; the import then refuses and `--check` still runs.
+- [x] Balance unchanged and Mark the rest unchanged on an account whose latest entry has holdings copy the holdings, and the copy's allocation matches the original's.
+- [x] The export includes the new tables.
+- [x] CLI tests for `asset-classes`, `securities`, `holdings`, `allocation` (with and without `--targets`), `targets` and `merge-accounts` (dry run writes nothing; a real run writes a safety backup first).
+- [x] No float for quantities, shares or amounts anywhere.
+- [x] `cargo fmt`, `cargo clippy --workspace --all-targets -- -D warnings` and `cargo test --workspace` pass; `bindings.ts` unchanged or regenerated.
+- [x] Docs updated: DECISIONS, ARCHITECTURE (new module `merge`, new tables), README CLI table and AGENTS.md command table, NEXT_STEPS, PHASE_2_PLAN, this spec's status and the specs index.
 
 ## Manual check (owner, end of step 2)
 

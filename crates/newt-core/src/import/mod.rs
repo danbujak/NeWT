@@ -11,7 +11,7 @@ mod apply;
 mod map;
 mod workbook;
 
-pub use apply::{ImportReport, import_workbook};
+pub use apply::{ImportReport, import_is_blocked, import_workbook};
 pub use map::{AcceptedDifference, Correction, DatedNote, ImportMap, MappedAccount, propose_map};
 pub use workbook::{HistoryLine, RowType, SheetRow, Snapshot, Workbook, read_workbook};
 

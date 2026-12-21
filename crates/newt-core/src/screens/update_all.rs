@@ -20,6 +20,8 @@ use crate::calc::Ledger;
 use crate::db::Db;
 use crate::error::Error;
 use crate::fx::{self, RateSource};
+use crate::ids::HoldingId;
+use crate::model::Holding;
 use crate::model::{Account, AccountType, Category, Entry, EntryPart, FxRate, FxSource, PartKind};
 use crate::store::Queries;
 
@@ -807,12 +809,25 @@ pub(super) fn row_write_error(e: Error) -> ScreenError {
 /// and no check-in. `None` when the account has no entry.
 pub(super) fn unchanged_copy(account: &RowAccount, date: NaiveDate) -> Option<Entry> {
     let latest = account.latest.as_ref()?;
-    let parts = latest
-        .parts
-        .iter()
-        .map(|p| EntryPart::new(p.kind, p.value))
-        .collect();
+    // With holdings, the core writes the parts from the copied holdings.
+    let parts = if latest.holdings.is_empty() {
+        latest
+            .parts
+            .iter()
+            .map(|p| EntryPart::new(p.kind, p.value))
+            .collect()
+    } else {
+        Vec::new()
+    };
     let mut entry = Entry::new(&account.account, date, parts);
+    entry.holdings = latest
+        .holdings
+        .iter()
+        .map(|h| Holding {
+            id: HoldingId::new(),
+            ..h.clone()
+        })
+        .collect();
     entry.ownership = latest.ownership;
     entry.book_value = latest.book_value;
     Some(entry)

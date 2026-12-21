@@ -12,6 +12,7 @@
 //!   metrics.
 //! - [`fx`]: USD to CAD rates fetched from the Bank of Canada.
 //! - [`import`]: the spreadsheet history import.
+//! - [`merge`]: folding one account into another (spec 018).
 //! - [`rename`]: renaming accounts in bulk from a file (spec 016).
 //! - [`store`]: create, read, update and delete for each record, with the
 //!   validation rules.
@@ -23,8 +24,10 @@ pub mod db;
 pub mod error;
 pub mod export;
 pub mod fx;
+mod holdings;
 pub mod ids;
 pub mod import;
+pub mod merge;
 pub mod model;
 pub mod money;
 pub mod rename;

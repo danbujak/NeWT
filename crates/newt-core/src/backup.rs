@@ -457,6 +457,20 @@ fn prepare_inner(backup: &Path, tmp: &Path, settings: &[(String, String)]) -> Re
     Ok(())
 }
 
+/// Writes a copy of the data to the backup folder before a risky bulk change
+/// (spec 018), named `newt-<what>-<timestamp>.sqlite`, and returns its path.
+pub fn write_safety_copy(db: &Db, what: &str, now: NaiveDateTime) -> Result<PathBuf> {
+    let (folder, is_default) = resolve_folder(db)?;
+    ensure_folder(&folder, is_default)?;
+    let path = free_name(
+        &folder,
+        &format!("newt-{what}-{}", now.format("%Y-%m-%d-%H%M%S")),
+        "sqlite",
+    );
+    write_backup(db, &path)?;
+    Ok(path)
+}
+
 /// Replaces all data in the open database with `backup`'s, after writing a
 /// safety copy of the current data to the backup folder. This device keeps its
 /// own `local_settings`. If anything fails, the current data is unchanged.

@@ -1,10 +1,10 @@
-﻿id,name,category,default_part_kind,sort_order
-id1,Cash,asset,cash,1
-id2,Investment,asset,invested,2
-id3,Property,asset,other,3
-id4,Vehicle,asset,other,4
-id5,Other asset,asset,other,5
-id6,Mortgage,liability,other,6
-id7,Loan,liability,other,7
-id8,Line of credit,liability,other,8
-id9,Credit card,liability,other,9
+﻿id,name,category,default_part_kind,sort_order,default_asset_class_id
+id1,Cash,asset,cash,1,id2
+id3,Investment,asset,invested,2,
+id4,Property,asset,other,3,id5
+id6,Vehicle,asset,other,4,id7
+id8,Other asset,asset,other,5,id7
+id9,Mortgage,liability,other,6,id5
+id10,Loan,liability,other,7,id7
+id11,Line of credit,liability,other,8,id2
+id12,Credit card,liability,other,9,id2

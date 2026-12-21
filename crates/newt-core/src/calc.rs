@@ -378,6 +378,153 @@ pub struct HistoryRow {
 }
 
 // ---------------------------------------------------------------------------
+// Allocation (spec 017, "Allocation as of a date").
+
+/// Where an amount of net worth is placed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum AllocationClass {
+    Class(AssetClassId),
+    /// Value placed on a top-level class itself rather than on one of its
+    /// children, shown at the second level as "<class> (not split)".
+    NotSplit(AssetClassId),
+    Unclassified,
+}
+
+/// One class's part of an allocation.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ClassAmount {
+    pub class: AllocationClass,
+    /// In the valuation currency, signed (liabilities count against it).
+    pub amount: Money,
+    /// Share of net worth (top level) or of the parent's amount (second
+    /// level). `None` when that base is zero or negative.
+    pub share: Option<Decimal>,
+}
+
+/// One top-level class (or Unclassified) with the classes below it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AllocationRow {
+    pub top: ClassAmount,
+    /// Second-level classes with value, then "(not split)" if any.
+    pub children: Vec<ClassAmount>,
+}
+
+/// Net worth on a date split by asset class.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Allocation {
+    pub date: NaiveDate,
+    pub currency: Currency,
+    pub net_worth: Money,
+    /// In class sort order, Unclassified last; classes with no value are left out.
+    pub rows: Vec<AllocationRow>,
+    /// The live asset classes, in sort order, for comparing with targets.
+    pub classes: Vec<AssetClass>,
+}
+
+/// One class's target set against what it is now.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TargetRow {
+    pub class: AssetClassId,
+    /// 1 for a top-level class, 2 below one.
+    pub level: u8,
+    pub target_share: Share,
+    pub actual_amount: Money,
+    pub actual_share: Option<Decimal>,
+    /// Target share times net worth (or times the parent's amount at the
+    /// second level). `None` when that base is zero or negative.
+    pub target_amount: Option<Money>,
+    /// Target amount minus actual amount: positive means buy.
+    pub to_move: Option<Money>,
+}
+
+/// The targets in force against an allocation.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct TargetComparison {
+    pub lines: Vec<TargetRow>,
+}
+
+/// Compares `allocation` with `set`. `None`, or a set with no lines, gives an
+/// empty comparison. Classes with a target but no value still appear.
+pub fn compare_with_targets(allocation: &Allocation, set: Option<&TargetSet>) -> TargetComparison {
+    let Some(set) = set else {
+        return TargetComparison::default();
+    };
+    let currency = allocation.currency;
+    let share_of = |id: AssetClassId| {
+        set.lines
+            .iter()
+            .find(|l| l.asset_class_id == id)
+            .map(|l| l.share)
+    };
+    let amount_of = |id: AssetClassId| {
+        allocation
+            .rows
+            .iter()
+            .find_map(|r| match r.top.class {
+                AllocationClass::Class(c) if c == id => Some(r.top.amount.amount),
+                _ => r
+                    .children
+                    .iter()
+                    .find(|ch| ch.class == AllocationClass::Class(id))
+                    .map(|ch| ch.amount.amount),
+            })
+            .unwrap_or(Decimal::ZERO)
+    };
+    let mut lines = Vec::new();
+    let positive = |base: Decimal| (base > Decimal::ZERO).then_some(base);
+    for top in allocation.classes.iter().filter(|c| c.parent_id.is_none()) {
+        let top_amount = amount_of(top.id);
+        if let Some(share) = share_of(top.id) {
+            lines.push(target_row(
+                top.id,
+                1,
+                share,
+                top_amount,
+                positive(allocation.net_worth.amount),
+                currency,
+            ));
+        }
+        for child in allocation
+            .classes
+            .iter()
+            .filter(|c| c.parent_id == Some(top.id))
+        {
+            if let Some(share) = share_of(child.id) {
+                lines.push(target_row(
+                    child.id,
+                    2,
+                    share,
+                    amount_of(child.id),
+                    positive(top_amount),
+                    currency,
+                ));
+            }
+        }
+    }
+    TargetComparison { lines }
+}
+
+fn target_row(
+    class: AssetClassId,
+    level: u8,
+    share: Share,
+    actual: Decimal,
+    base: Option<Decimal>,
+    currency: Currency,
+) -> TargetRow {
+    let target_amount = base.map(|b| share.value() * b);
+    TargetRow {
+        class,
+        level,
+        target_share: share,
+        actual_amount: Money::new(actual, currency),
+        actual_share: base.and_then(|b| actual.checked_div(b)),
+        target_amount: target_amount.map(|t| Money::new(t, currency)),
+        to_move: target_amount.map(|t| Money::new(t - actual, currency)),
+    }
+}
+
+// ---------------------------------------------------------------------------
 // The ledger.
 
 /// Everything the calculations need, read once from the database.
@@ -391,6 +538,11 @@ pub struct Ledger {
     /// The distinct check-in dates, oldest first.
     checkin_dates: Vec<NaiveDate>,
     fx: FxTable,
+    /// The live asset classes, in sort order.
+    classes: Vec<AssetClass>,
+    securities: HashMap<SecurityId, Security>,
+    /// The live cash security of each currency, by currency.
+    currency_securities: HashMap<Currency, Security>,
 }
 
 impl Ledger {
@@ -408,6 +560,12 @@ impl Ledger {
         }
         let checkin_dates: BTreeSet<NaiveDate> =
             q.checkins()?.into_iter().map(|c| c.date).collect();
+        let securities = q.securities()?;
+        let currency_securities = securities
+            .iter()
+            .filter(|s| s.kind == SecurityKind::Currency)
+            .map(|s| (s.currency, s.clone()))
+            .collect();
         Ok(Ledger {
             accounts,
             types,
@@ -415,6 +573,9 @@ impl Ledger {
             entries,
             checkin_dates: checkin_dates.into_iter().collect(),
             fx: FxTable::new(&q.fx_rates()?),
+            classes: q.asset_classes()?,
+            securities: securities.into_iter().map(|s| (s.id, s)).collect(),
+            currency_securities,
         })
     }
 
@@ -563,6 +724,147 @@ impl Ledger {
             lines,
             book_lines,
         })
+    }
+
+    /// Net worth on `date` in `currency` split by asset class (spec 017): each
+    /// valuation line is placed in the class of its holdings, or of its
+    /// account, or by its cash currency, so the classes add up to net worth
+    /// exactly. A missing FX rate is reported, as for [`Ledger::net_worth`].
+    pub fn allocation(&self, date: NaiveDate, currency: Currency) -> Result<Allocation> {
+        let valuation = self.net_worth(date, currency)?;
+        let mut placed: BTreeMap<Option<AssetClassId>, Decimal> = BTreeMap::new();
+        for line in &valuation.lines {
+            for (class, amount) in self.place_line(line, date)? {
+                *placed.entry(class).or_default() += amount;
+            }
+        }
+        let own = |id: AssetClassId| placed.get(&Some(id)).copied().unwrap_or(Decimal::ZERO);
+        let net_worth = valuation.net_worth.amount;
+        let share = |amount: Decimal, base: Decimal| {
+            if base > Decimal::ZERO {
+                amount.checked_div(base)
+            } else {
+                None
+            }
+        };
+        let mut rows = Vec::new();
+        for top in self.classes.iter().filter(|c| c.parent_id.is_none()) {
+            let kids: Vec<&AssetClass> = self
+                .classes
+                .iter()
+                .filter(|c| c.parent_id == Some(top.id))
+                .collect();
+            let top_own = own(top.id);
+            let total = top_own + kids.iter().map(|k| own(k.id)).sum::<Decimal>();
+            if total.is_zero() && top_own.is_zero() && kids.iter().all(|k| own(k.id).is_zero()) {
+                continue;
+            }
+            let mut children: Vec<ClassAmount> = kids
+                .iter()
+                .filter(|k| !own(k.id).is_zero())
+                .map(|k| ClassAmount {
+                    class: AllocationClass::Class(k.id),
+                    amount: Money::new(own(k.id), currency),
+                    share: share(own(k.id), total),
+                })
+                .collect();
+            if !top_own.is_zero() && !kids.is_empty() {
+                children.push(ClassAmount {
+                    class: AllocationClass::NotSplit(top.id),
+                    amount: Money::new(top_own, currency),
+                    share: share(top_own, total),
+                });
+            }
+            rows.push(AllocationRow {
+                top: ClassAmount {
+                    class: AllocationClass::Class(top.id),
+                    amount: Money::new(total, currency),
+                    share: share(total, net_worth),
+                },
+                children,
+            });
+        }
+        // Anything placed on a class that is not in the tree goes to
+        // Unclassified, so the rows always add up to net worth.
+        let in_rows: Decimal = rows.iter().map(|r| r.top.amount.amount).sum();
+        let unclassified = net_worth - in_rows;
+        if !unclassified.is_zero() {
+            rows.push(AllocationRow {
+                top: ClassAmount {
+                    class: AllocationClass::Unclassified,
+                    amount: Money::new(unclassified, currency),
+                    share: share(unclassified, net_worth),
+                },
+                children: Vec::new(),
+            });
+        }
+        Ok(Allocation {
+            date,
+            currency,
+            net_worth: valuation.net_worth,
+            rows,
+            classes: self.classes.clone(),
+        })
+    }
+
+    /// Where one valuation line goes: pieces that add up to `line.net`
+    /// exactly, each on a class (`None` is Unclassified).
+    fn place_line(
+        &self,
+        line: &Line,
+        date: NaiveDate,
+    ) -> Result<Vec<(Option<AssetClassId>, Decimal)>> {
+        let account = self
+            .accounts
+            .iter()
+            .find(|a| a.id == line.account_id)
+            .ok_or_else(|| Error::Corrupt(format!("account {} is missing", line.account_id)))?;
+        let account_class = account.asset_class_id.or_else(|| {
+            self.types
+                .get(&account.type_id)
+                .and_then(|t| t.default_asset_class_id)
+        });
+        let entry = self.latest_entry(line.account_id, date);
+        if account.classify_by_holdings
+            && let Some(entry) = entry.filter(|e| !e.holdings.is_empty())
+        {
+            let mut pieces: Vec<(Option<AssetClassId>, Decimal)> = Vec::new();
+            for h in &entry.holdings {
+                let Some(security) = self.securities.get(&h.security_id) else {
+                    continue;
+                };
+                if security.kind.part_kind() != line.kind
+                    || security.currency != line.amount.currency
+                {
+                    continue;
+                }
+                let rate = line.fx.rate;
+                let value = rounded(h.value * line.ownership * rate);
+                let signed = match line.category {
+                    Category::Asset => value,
+                    Category::Liability => -value,
+                };
+                pieces.push((Some(security.asset_class_id), signed));
+            }
+            if !pieces.is_empty() {
+                let sum: Decimal = pieces.iter().map(|(_, v)| *v).sum();
+                if let Some(last) = pieces.last_mut() {
+                    last.1 += line.net.amount - sum;
+                }
+                return Ok(pieces);
+            }
+        }
+        if let Some(class) = account_class {
+            return Ok(vec![(Some(class), line.net.amount)]);
+        }
+        let class = if line.kind == PartKind::Cash {
+            self.currency_securities
+                .get(&line.amount.currency)
+                .map(|s| s.asset_class_id)
+        } else {
+            None
+        };
+        Ok(vec![(class, line.net.amount)])
     }
 
     /// Net worth and growth metrics at every check-in date, oldest first.

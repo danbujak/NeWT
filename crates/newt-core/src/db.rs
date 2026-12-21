@@ -15,12 +15,14 @@ use rusqlite::{Connection, OptionalExtension, Transaction, params, params_from_i
 use crate::error::{Error, Result};
 use crate::ids::ChangeId;
 use crate::model::ChangeOp;
+use crate::store::Queries;
 
 /// The numbered migrations, in order. Never edit one that has shipped: add a
 /// new one at the end.
 const MIGRATIONS: &[(i64, &str)] = &[
     (1, include_str!("../migrations/0001_initial.sql")),
     (2, include_str!("../migrations/0002_drop_checkin_draft.sql")),
+    (3, include_str!("../migrations/0003_holdings.sql")),
 ];
 
 /// The newest schema version this code knows.
@@ -63,6 +65,9 @@ impl Db {
         };
         if is_empty(db.conn())? {
             db.write(crate::seed::seed_lists)?;
+        } else if !db.has_ever_had_asset_class()? {
+            // A database made before phase 2: add the starting classes once.
+            db.write(crate::seed::seed_holdings)?;
         }
         Ok(db)
     }
