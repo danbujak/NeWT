@@ -12,6 +12,7 @@
 //!   metrics.
 //! - [`fx`]: USD to CAD rates fetched from the Bank of Canada.
 //! - [`import`]: the spreadsheet history import.
+//! - [`rename`]: renaming accounts in bulk from a file (spec 016).
 //! - [`store`]: create, read, update and delete for each record, with the
 //!   validation rules.
 //! - [`screens`]: what the app's screens read and its forms send (spec 007).
@@ -26,6 +27,7 @@ pub mod ids;
 pub mod import;
 pub mod model;
 pub mod money;
+pub mod rename;
 pub mod screens;
 mod seed;
 pub mod store;
