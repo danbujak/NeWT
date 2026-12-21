@@ -12,7 +12,7 @@ Lessons are numbered in the order the plan expected them, and spec 009 merged be
 - How a trait hides the network, so the tests never touch the internet.
 - How to design for being offline: every failure has the same answer, and nothing half-saved.
 
-The code is in [`crates/newt-core/src/fx.rs`](../../crates/newt-core/src/fx.rs), the tests in [`crates/newt-core/tests/fx.rs`](../../crates/newt-core/tests/fx.rs), and the `newt fx` commands in [`crates/newt-cli/src/main.rs`](../../crates/newt-cli/src/main.rs).
+The code is in [`crates/newt-core/src/fx.rs`](../../crates/newt-core/src/fx.rs), the tests in [`crates/newt-core/tests/fx.rs`](../../crates/newt-core/tests/fx.rs), and the `newt-cli fx` commands in [`crates/newt-cli/src/main.rs`](../../crates/newt-cli/src/main.rs).
 
 ## 1. HTTP in five minutes
 
@@ -142,7 +142,7 @@ The real HTTP code is tested too, without the internet. `serve_once` starts a ti
 
 ## 6. Designing for offline
 
-Every way a fetch can fail, `Unreachable`, `Refused`, `Unreadable` or `NotPublished`, ends its message the same way: **"type the rate instead"**. To the person using the app, the cause doesn't change what to do next, and the screen can offer one fallback: a box to type the rate. `newt fx set --rate` is that fallback on the command line.
+Every way a fetch can fail, `Unreachable`, `Refused`, `Unreadable` or `NotPublished`, ends its message the same way: **"type the rate instead"**. To the person using the app, the cause doesn't change what to do next, and the screen can offer one fallback: a box to type the rate. `newt-cli fx set --rate` is that fallback on the command line.
 
 A failed fetch also **saves nothing**. `fetch_usd_cad` asks the Bank first, and only opens a `db.write` transaction once it has a good rate. The test `failed_fetches_save_nothing` checks it.
 

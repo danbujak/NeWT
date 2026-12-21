@@ -7,7 +7,7 @@ Last updated: 2026-12-20
 
 ## Goal
 
-Turn the desktop app from a version number into a real app: the sidebar layout from the mockups, the accounts list, each account's screen with its entry history, and the forms to add, edit, close and delete accounts, add, edit and delete single entries, and manage account groups. After this spec the owner can open NeWT on the database imported by `newt import` and look through and correct every account.
+Turn the desktop app from a version number into a real app: the sidebar layout from the mockups, the accounts list, each account's screen with its entry history, and the forms to add, edit, close and delete accounts, add, edit and delete single entries, and manage account groups. After this spec the owner can open NeWT on the database imported by `newt-cli import` and look through and correct every account.
 
 ## Background
 
@@ -179,7 +179,7 @@ Recorded here rather than in DECISIONS.md, because none changes an earlier decis
 - [x] A rule broken in any form shows the core's message beside the right field, and nothing is saved (core tests per rule the forms add; component tests for the display).
 - [x] No business logic or money arithmetic in Svelte or in Tauri commands; amounts cross as strings.
 - [x] `cargo fmt`, `cargo clippy -- -D warnings`, `cargo test`, `npm run check`, `npm run test` and `npm run test:e2e` pass, and the generated bindings are current.
-- [x] Manual check at the end of milestone M2 (accepted by the owner on 2026-12-20): open the app on the imported database, check that the accounts and their latest balances match `newt accounts`, open an account and check its entries against `newt history`, add a test account, give it an entry, edit and delete the entry, close and reopen the account, then delete it.
+- [x] Manual check at the end of milestone M2 (accepted by the owner on 2026-12-20): open the app on the imported database, check that the accounts and their latest balances match `newt-cli accounts`, open an account and check its entries against `newt-cli history`, add a test account, give it an entry, edit and delete the entry, close and reopen the account, then delete it.
 - [x] Docs updated (ARCHITECTURE, NEXT_STEPS, BACKLOG, specs index).
 
 ## Open questions

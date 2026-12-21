@@ -11,7 +11,7 @@ Fix many account names in the live database at once, without editing each accoun
 
 ## Design
 
-`newt rename-accounts <file> [--db <path>]` reads a TOML file and renames accounts in one write: all of them or none.
+`newt-cli rename-accounts <file> [--db <path>]` reads a TOML file and renames accounts in one write: all of them or none.
 
 ```toml
 [[rename]]
@@ -24,7 +24,7 @@ number_hint = "1234"              # optional: only the account with these last 4
 - `newt_core::rename::rename_accounts` does the work through the normal write path (`update_account`), so each rename is one logged change and the account keeps its ID, entries, notes and group.
 - Each rename must match exactly one live account by its current name, narrowed by `institution` and `number_hint` when given. No match is an error, unless an account matching the filters already has the new name (then it is counted as unchanged, so running the file twice is safe). More than one match is an error asking for the institution or last 4 digits.
 - Nothing else about the account changes. The rename file names real accounts, so it is kept outside the repository like the import map.
-- Back up first (`newt backup <file>` or Settings) and close the app while the command runs.
+- Back up first (`newt-cli backup <file>` or Settings) and close the app while the command runs.
 
 ## Acceptance criteria
 

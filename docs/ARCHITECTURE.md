@@ -156,7 +156,7 @@ Tauri's path API picks the app-data folder for each platform, so the code never 
 2. The screen fetches the USD to CAD rate for the date (`fetch_update_rate`). The Tauri command makes the request on a background thread, so the window keeps working, then the core stores the rate with spec 009's rules and returns it with its source and date.
 3. As you type in a row, the screen sends that row (`check_update_row`). The core answers with each field's difference from the latest balance and any errors. Nothing is saved and the UI does no arithmetic.
 4. Save on a row (`save_update_row`) writes that one entry, a typed rate if the row needs it, and their `changes` rows in one transaction, and returns the row as saved with an undo value. Undo (`undo_update_row`) deletes the entry or restores the one it replaced. Balance unchanged (`save_unchanged_row`) writes a copy of the account's latest entry dated the screen date, with no rate, and is undone the same way.
-5. Record snapshot (`snapshot_check`, then `record_snapshot`) lists the accounts not updated since the last snapshot, then records a check-in for the chosen date. Mark the rest unchanged (`mark_unchanged`, undone by `undo_mark_unchanged`) saves every stale account's last balance again in one write, skipping the rows the screen says hold unsaved typing. A check-in is only a date: `newt history` and the growth figures work out net worth at each one from the entries on or before it.
+5. Record snapshot (`snapshot_check`, then `record_snapshot`) lists the accounts not updated since the last snapshot, then records a check-in for the chosen date. Mark the rest unchanged (`mark_unchanged`, undone by `undo_mark_unchanged`) saves every stale account's last balance again in one write, skipping the rows the screen says hold unsaved typing. A check-in is only a date: `newt-cli history` and the growth figures work out net worth at each one from the entries on or before it.
 
 ## Repository layout
 
@@ -167,7 +167,7 @@ NeWT/
 │   ├── newt-core/          Library: types, math, storage, import, export
 │   │   ├── src/
 │   │   └── tests/          Integration tests, incl. the spreadsheet golden test
-│   └── newt-cli/           Command-line tool: `newt import-map`, `newt import`, `newt networth`, `newt history`, `newt accounts`, `newt growth`, `newt fx`
+│   └── newt-cli/           Command-line tool: `newt-cli import-map`, `newt-cli import`, `newt-cli networth`, `newt-cli history`, `newt-cli accounts`, `newt-cli growth`, `newt-cli fx`
 ├── app/
 │   ├── src/                SvelteKit UI: routes/ (one folder per screen), lib/ (components, *.test.ts component tests); lib/bindings.ts is generated
 │   ├── tests/              Playwright flow tests, with faked Tauri commands

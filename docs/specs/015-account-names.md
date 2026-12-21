@@ -18,9 +18,9 @@ Make every account easy to tell apart wherever it is listed, and make imported n
 ## Background
 
 - `accounts.number_hint` already holds the last 4 digits ([spec 001](001-data-model.md)); the account form edits it and the accounts list and account screen show "(1234)" ([spec 007](007-accounts-screens.md)). Update all's rows (`UpdateRow`) and Record snapshot's stale list (`StaleAccount`) don't carry it ([spec 010](010-update-all.md)).
-- The institution is its own field. Update all, Record snapshot's list, the accounts list (in its type-then-institution and institution-then-type groupings, as an Institution column or the section heading) and `newt accounts` already show it. The accounts list grouped by account group, and the account screen's title, don't.
+- The institution is its own field. Update all, Record snapshot's list, the accounts list (in its type-then-institution and institution-then-type groupings, as an Institution column or the section heading) and `newt-cli accounts` already show it. The accounts list grouped by account group, and the account screen's title, don't.
 - The import ([spec 006](006-spreadsheet-import.md)) finds an existing account by name alone. Renaming an account in the map therefore creates a new account, and the removal pass then deletes the old account's imported entries (and the old account, if nothing else is left on it). Entries saved in the app since the import stay on the old account, so the account is split in two. The map also requires names to be unique, so two "TFSA" accounts at two institutions can't both be called "TFSA".
-- `newt import-map` drafts names from the latest spreadsheet spelling. When two accounts clean up to the same name it adds " (2)", " (3)", which gives names like "Chequing (2)" that say nothing about the account.
+- `newt-cli import-map` drafts names from the latest spreadsheet spelling. When two accounts clean up to the same name it adds " (2)", " (3)", which gives names like "Chequing (2)" that say nothing about the account.
 - The owner's map is private and kept outside the repository, so the fixes to the owner's real account names are made in that file, not here (see "What the owner changes").
 
 ## Scope
@@ -30,8 +30,8 @@ In:
 - The institution shown beside the name where it is missing today: the accounts list grouped by account group, and the account screen's title.
 - A hint on the account form's Name field.
 - Import: accounts identified by name, institution and last 4 digits together; `previous_names` (and `loan_previous_names`) in the map to rename an account without losing it; the removal pass compares accounts by ID.
-- `newt import-map` drafts names without the institution, and only adds " (2)" when name, institution and last 4 digits all match.
-- `newt import --check` and `newt import` warn about each account whose name still contains its institution.
+- `newt-cli import-map` drafts names without the institution, and only adds " (2)" when name, institution and last 4 digits all match.
+- `newt-cli import --check` and `newt-cli import` warn about each account whose name still contains its institution.
 
 Out (and where it goes instead):
 - Renaming the owner's existing accounts: done by the owner in the private map, or on each account's Edit account form (see "What the owner changes").
@@ -94,14 +94,14 @@ The found account is updated with the map's name, institution, number hint, type
 
 **Groups.** An asset with a loan keeps its existing group (the asset account's `group_id`) when it has one. That group is renamed to the asset's new name only when its current name is the asset's old name (the import named it); a group the user named is left alone. With no group, a live group with the asset's name that no other asset in this import uses is reused, or a new one is created, so two assets with loans that share a name ("Car" at two banks) get two groups.
 
-### Drafting the map (`newt import-map`)
+### Drafting the map (`newt-cli import-map`)
 
 - The drafted name drops the institution when the cleaned spreadsheet name starts or ends with it, compared ignoring case and as whole words, together with a separator between them (space, "-", ":" or "·"). "Example Bank TFSA" at Example Bank becomes "TFSA"; "TFSA - Example Bank" becomes "TFSA". A name that is only the institution stays as it is.
 - Names are made unique by name, institution and number hint together; " (2)" is only added when all three match. Loan names follow, as today, and a loan account's key uses its asset's institution and number hint, so two assets that differ only by number hint get two loans with distinct keys.
 
 ### Warning about names
 
-`import_workbook` adds a warning for each account (and loan account) whose name contains its institution as whole words, ignoring case: `"Example Bank TFSA" includes its institution "Example Bank"; account names leave it out (spec 015)`. The import still runs. `newt import --check` prints these warnings with the others.
+`import_workbook` adds a warning for each account (and loan account) whose name contains its institution as whole words, ignoring case: `"Example Bank TFSA" includes its institution "Example Bank"; account names leave it out (spec 015)`. The import still runs. `newt-cli import --check` prints these warnings with the others.
 
 ### What the owner changes
 
@@ -109,10 +109,10 @@ These steps are for the owner's private map and database; they are not part of t
 
 1. Pull the build, then in the private map, for each account whose name includes its institution: remove the institution from `name` and put the old name in `previous_names`. Do the same for `loan_name` with `loan_previous_names`.
 2. For the account imported as a second chequing account that is really a savings account: set `name = "Savings"` (or the name the owner prefers), keep its institution and number hint, and add the old name to `previous_names`. Check its `type` while there, and the other accounts' types.
-3. Try it on a copy first: copy the database (or make a backup, spec 008) and run `newt import <workbook> -m <map> --check --db <copy>`. `--check` imports into the database it is given and then compares with the History tab; it is not a dry run. It should report no name warnings and no accounts created or removed.
+3. Try it on a copy first: copy the database (or make a backup, spec 008) and run `newt-cli import <workbook> -m <map> --check --db <copy>`. `--check` imports into the database it is given and then compares with the History tab; it is not a dry run. It should report no name warnings and no accounts created or removed.
 4. Run the same import on the real database. The accounts are renamed in place; nothing else changes.
 
-Don't replace the map with a freshly drafted one (`newt import-map`): the draft drops institutions from names, and without the old names in `previous_names` each renamed account would be created anew while its app-made entries stay on the old one. Edit the existing map instead.
+Don't replace the map with a freshly drafted one (`newt-cli import-map`): the draft drops institutions from names, and without the old names in `previous_names` each renamed account would be created anew while its app-made entries stay on the old one. Edit the existing map instead.
 
 An account renamed on its Edit account form instead needs the same new name in the map (with the old one in `previous_names`), or a later import would not find it by step 1 and could only find it by a previous name.
 
@@ -136,7 +136,7 @@ An account renamed on its Edit account form instead needs the same new name in t
 - [x] The import warns about a name that contains its institution and not about one that merely shares a letter run with it ("Bank" in "Embankment") (core test).
 - [x] Spec 006's map example and text describe `previous_names`, the matching order and the drafting changes; the golden test is skipped in CI and needs the owner's private workbook and map; the owner runs it locally at the M4 check (with the current map it still matches, since a name without `previous_names` behaves as before).
 - [x] `cargo fmt`, `cargo clippy -- -D warnings`, `cargo test`, `npm run check`, `npm run test` and `npm run test:e2e` pass, and the bindings are current.
-- [ ] Manual check (milestone M4): after the owner's map edits, `newt import --check` on a copy of the database reports no name warnings and nothing created or removed; the import renames the accounts in place; Update all shows last 4 digits on each row that has them; the savings account shows as such.
+- [ ] Manual check (milestone M4): after the owner's map edits, `newt-cli import --check` on a copy of the database reports no name warnings and nothing created or removed; the import renames the accounts in place; Update all shows last 4 digits on each row that has them; the savings account shows as such.
 - [x] Docs updated (DECISIONS, specs 006, 007 and 010, BACKLOG #16 to #18, specs index, NEXT_STEPS, PHASE_1_PLAN).
 
 ## Open questions

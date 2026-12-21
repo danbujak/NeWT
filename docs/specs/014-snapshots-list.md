@@ -32,7 +32,7 @@ Out (and where it goes instead):
 - Recording a snapshot: Record snapshot on Update all and the dashboard (spec 010, 011).
 - Editing balances: the account screen (spec 007) and Update all (spec 010).
 - Undoing a delete: a deleted snapshot is recorded again with Record snapshot on the same date. An imported one comes back by running the import again.
-- Growth figures per snapshot (year over year, monthly averages): `newt history` and the dashboard show them. Add a column later if wanted.
+- Growth figures per snapshot (year over year, monthly averages): `newt-cli history` and the dashboard show them. Add a column later if wanted.
 - Asset allocation at each snapshot: phase 2.
 
 ## Design

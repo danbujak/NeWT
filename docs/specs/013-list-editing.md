@@ -30,7 +30,7 @@ Out (and where it goes instead):
 - Merging two types, or moving every account of one type to another in one step: not needed for a handful of accounts; an account's type is changed on its Edit account form (spec 007). Add to the backlog if it comes up.
 - A colour per type. Chart and list colours are picked by the starting type names in the UI (`typeColor` in `app/src/lib/api.ts`), so a renamed or added type shows in the neutral colour. Backlog #23.
 - Editing the account groups list: already on its own screen (spec 007).
-- Editing the import map when a type or tax treatment is renamed or deleted: the map is the owner's private file (spec 006); this spec only warns about it on the screen. Making `newt import-map` draft from the live lists instead of the starting names: backlog #24.
+- Editing the import map when a type or tax treatment is renamed or deleted: the map is the owner's private file (spec 006); this spec only warns about it on the screen. Making `newt-cli import-map` draft from the live lists instead of the starting names: backlog #24.
 - Undoing a delete: a deleted item can be added again with the same name, since names are unique only among live rows.
 
 ## Design
@@ -105,7 +105,7 @@ One per core function, each a single call into `newt_core::screens` with the man
 ### Effects elsewhere
 
 - The account form, accounts list and dashboard read the lists afresh each time they load, so a change shows the next time those screens open. Nothing to change in them.
-- **Import map.** The spreadsheet import (spec 006) finds types and tax treatments by exact name, and `newt import-map` drafts a map using the starting names (Cash, Investment, Property, Vehicle, TFSA, RRSP). After renaming or deleting an item, a map that still uses the old name fails with an unknown type or tax treatment error until the map is edited. The Lists screen says so once, under its opening line: "Renaming or deleting an item? The spreadsheet import map refers to types and tax treatments by name, so update it too if you import again."
+- **Import map.** The spreadsheet import (spec 006) finds types and tax treatments by exact name, and `newt-cli import-map` drafts a map using the starting names (Cash, Investment, Property, Vehicle, TFSA, RRSP). After renaming or deleting an item, a map that still uses the old name fails with an unknown type or tax treatment error until the map is edited. The Lists screen says so once, under its opening line: "Renaming or deleting an item? The spreadsheet import map refers to types and tax treatments by name, so update it too if you import again."
 - **Colours.** A renamed or added type shows in the neutral colour on the accounts list and dashboard (see Out).
 - **Backups and exports** (spec 008) already include both tables; nothing to change.
 

@@ -1,4 +1,4 @@
-//! `newt`: NeWT's command-line tool.
+//! `newt-cli`: NeWT's command-line tool.
 //!
 //! It only parses arguments, calls `newt-core` and prints the result. No
 //! rules live here (see AGENTS.md).
@@ -22,7 +22,7 @@ const APP_ID: &str = "io.github.danbujak.newt";
 
 /// NeWT, the net worth tracker.
 #[derive(Parser)]
-#[command(name = "newt", version = newt_core::version(), about)]
+#[command(name = "newt-cli", version = newt_core::version(), about)]
 struct Cli {
     #[command(subcommand)]
     command: Option<Command>,
@@ -46,7 +46,7 @@ enum Command {
     Import {
         /// The spreadsheet (.xlsx).
         workbook: PathBuf,
-        /// The map file made by `newt import-map` and checked by you.
+        /// The map file made by `newt-cli import-map` and checked by you.
         #[arg(short, long)]
         map: PathBuf,
         #[command(flatten)]
@@ -230,7 +230,7 @@ fn main() -> ExitCode {
     let result = match cli.command {
         None => {
             println!(
-                "newt {}. Run `newt --help` for commands.",
+                "newt-cli {}. Run `newt-cli --help` for commands.",
                 newt_core::version()
             );
             Ok(())
@@ -272,7 +272,7 @@ fn main() -> ExitCode {
     match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(message) => {
-            eprintln!("newt: {message}");
+            eprintln!("newt-cli: {message}");
             ExitCode::FAILURE
         }
     }
@@ -410,7 +410,7 @@ fn fx(action: FxCommand) -> Result<(), String> {
                 valet_url.map_or_else(BankOfCanada::new, |url| BankOfCanada::with_base_url(&url));
             let fetched = fetch_usd_cad(&mut db, &source, date).map_err(|e| match e {
                 newt_core::Error::Fetch(_) => {
-                    format!("{e}, with `newt fx set --rate <rate>`")
+                    format!("{e}, with `newt-cli fx set --rate <rate>`")
                 }
                 other => other.to_string(),
             })?;
@@ -469,7 +469,7 @@ fn fx(action: FxCommand) -> Result<(), String> {
                     r.date
                 ),
                 None => println!(
-                    "No {from} to {to} rate on or before {date}. Fetch one with `newt fx fetch` or type one with `newt fx set`."
+                    "No {from} to {to} rate on or before {date}. Fetch one with `newt-cli fx fetch` or type one with `newt-cli fx set`."
                 ),
             }
             Ok(())

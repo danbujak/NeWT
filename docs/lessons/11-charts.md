@@ -257,7 +257,7 @@ expect(series.slice(0, 3).every((s) => s.stack === 'types')).toBe(true);
 expect(series[2].data[0]).toEqual(['2025-12-01', '-151000.00']);
 ```
 
-And the core's tests ([`tests/dashboard.rs`](../../crates/newt-core/tests/dashboard.rs)) check the parts that matter most: the exact list of chart dates, that each point's type values add up to its net worth, that a missing old rate leaves that date out with the right note, and that the headline figures equal what the `Ledger` gives for the same dates (the same code behind `newt growth` and `newt networth`).
+And the core's tests ([`tests/dashboard.rs`](../../crates/newt-core/tests/dashboard.rs)) check the parts that matter most: the exact list of chart dates, that each point's type values add up to its net worth, that a missing old rate leaves that date out with the right note, and that the headline figures equal what the `Ledger` gives for the same dates (the same code behind `newt-cli growth` and `newt-cli networth`).
 
 What none of these tests can tell you is whether the chart *looks* right. That's what the manual check at the end of the milestone is for.
 

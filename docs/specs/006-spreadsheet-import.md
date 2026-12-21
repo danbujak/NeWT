@@ -24,7 +24,7 @@ In:
 - Corrections in the map for rows that are wrong in the spreadsheet itself, and accepted differences from the History tab.
 - Importing in one transaction: accounts, loan accounts and groups, check-ins, entries and parts, one FX rate per snapshot, and History notes as annotations. Importing again changes nothing.
 - Comparing NeWT's totals with the History tab, and the golden test that does this on the real spreadsheet, locally only.
-- CLI commands `newt import-map`, `newt import`, `newt networth` and `newt history`.
+- CLI commands `newt-cli import-map`, `newt-cli import`, `newt-cli networth` and `newt-cli history`.
 
 Out (and where it goes instead):
 - Commands to list accounts with their balances and to summarize one date: spec 012.
@@ -91,11 +91,11 @@ note = "Copied from the month before"
 
 [[accepted]]                    # a checked difference from the History tab
 date = "2019-01-01"             # the History row
-difference = "-10.00"           # NeWT minus History, as `newt import --check` prints it
+difference = "-10.00"           # NeWT minus History, as `newt-cli import --check` prints it
 reason = "History was saved before a correction"
 ```
 
-`newt import-map` writes a first draft with `propose_map`:
+`newt-cli import-map` writes a first draft with `propose_map`:
 
 - Names that differ only in case, punctuation, spacing or a trailing street word (`St`, `Street`, `Rd`, `Road`, `Ave`, `Avenue`) are grouped into one account. Digits in brackets are kept apart, so "(1234)" and "(5678)" stay two accounts.
 - The account name is the latest spelling, with bracketed numbers removed and the institution left out when the name starts or ends with it as whole words (case ignored, with the separator between them: "Example Bank TFSA" and "TFSA - Example Bank" both become "TFSA"; a name that is only the institution stays). The last 4 digits of a bracketed number become `number_hint`. Accounts are unique by name, institution and number hint together, so " (2)", " (3)" and so on are added only when all three match (the later ones, in the order of their matching keys), and their loan names follow. ([Spec 015](015-account-names.md).)
@@ -145,10 +145,10 @@ Each snapshot becomes one check-in, dated as the snapshot, with the note "Import
 
 | Command | What it does |
 | --- | --- |
-| `newt import-map <workbook> -o <map.toml> [--force]` | Writes the proposed map. Refuses to replace an existing file without `--force`. |
-| `newt import <workbook> -m <map.toml> [--db <file>] [--check]` | Imports, prints the report, and with `--check` prints the History comparison and fails if any row neither matches nor is accepted. |
-| `newt networth [--as-of <date>] [--currency CAD] [--db <file>]` | Net worth as of a date (default today). |
-| `newt history [--currency CAD] [--db <file>]` | Net worth at each check-in, with spec 005's growth metrics: change since the last check-in, YoY change and %, and average monthly growth since the start, over two years and for the latest period. |
+| `newt-cli import-map <workbook> -o <map.toml> [--force]` | Writes the proposed map. Refuses to replace an existing file without `--force`. |
+| `newt-cli import <workbook> -m <map.toml> [--db <file>] [--check]` | Imports, prints the report, and with `--check` prints the History comparison and fails if any row neither matches nor is accepted. |
+| `newt-cli networth [--as-of <date>] [--currency CAD] [--db <file>]` | Net worth as of a date (default today). |
+| `newt-cli history [--currency CAD] [--db <file>]` | Net worth at each check-in, with spec 005's growth metrics: change since the last check-in, YoY change and %, and average monthly growth since the start, over two years and for the latest period. |
 
 Without `--db`, the database is `newt.db` in the app's data folder: the OS data directory followed by `io.github.danbujak.newt` (on macOS `~/Library/Application Support/io.github.danbujak.newt/newt.db`). Spec 007 opens the same file in the desktop app, so data imported from the command line shows up there.
 
