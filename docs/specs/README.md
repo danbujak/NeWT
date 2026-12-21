@@ -37,6 +37,6 @@ A spec describes one piece of work well enough that someone (a person or an AI a
 | 014 | [The snapshots list](014-snapshots-list.md) (list every snapshot with net worth and change, edit notes or date, delete; [build plan](014-snapshots-plan.md)) | 1 | Done (manual check at the milestone M4 check) |
 | 015 | [Account names, institutions and last 4 digits](015-account-names.md) (last 4 digits on Update all, institution beside the name not in it, import renames through `previous_names`; [build plan](015-account-names-plan.md)) | 1 | Done (manual check at the milestone M4 check) |
 | 016 | [Rename accounts in bulk](016-rename-accounts.md) (`newt-cli rename-accounts <file>`: fix many names in the live database in one logged write) | 1 | Done |
-| 017 | [Holdings and allocation data model](017-holdings-model.md) (asset classes, securities, prices, holdings that write an entry's parts, cash as a holding, classifying every account, dated targets, merging accounts) | 2 | Draft (open questions for the owner) |
+| 017 | [Holdings and allocation data model](017-holdings-model.md) (asset classes, securities, holdings entered as values that write an entry's parts, cash as a holding, classifying every account, dated targets, merging accounts) | 2 | Ready |
 
 Specs 003 to 016 are the phase 1 build. What each adds, the order they are built in and how each is tested are in [PHASE_1_PLAN.md](../PHASE_1_PLAN.md). Spec 017 starts phase 2; the steps and the specs that build it are in [PHASE_2_PLAN.md](../PHASE_2_PLAN.md).

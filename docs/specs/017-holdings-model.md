@@ -1,13 +1,13 @@
 # 017: Holdings and allocation data model
 
-Status: Draft (open questions for the owner)
+Status: Ready (open questions answered by the owner)
 Phase: 2
 Depends on: [spec 001](001-data-model.md) (data model, "How later features attach"), [spec 005](005-calculations.md) (net worth as of a date), [PHASE_2_PLAN.md](../PHASE_2_PLAN.md)
 Last updated: 2026-12-21
 
 ## Goal
 
-Define what NeWT stores for phase 2 and the rules that keep it consistent: what a brokerage account holds, the prices those holdings were valued at, which asset class every account's value belongs to, and dated target allocations. Every phase 2 step (holdings core, screens, prices, targets, allocation view, charts) is built against this model, so it has to cover what the spreadsheet's Portfolio tab does today without changing how net worth is computed.
+Define what NeWT stores for phase 2 and the rules that keep it consistent: what a brokerage account holds and what each holding was worth, which asset class every account's value belongs to, and dated target allocations. Every phase 2 step (holdings core, screens, filling an update from a statement, allocation tab, targets, charts) is built against this model, so it has to cover what the spreadsheet's Portfolio tab does today without changing how net worth is computed.
 
 ## Background
 
@@ -19,8 +19,7 @@ Define what NeWT stores for phase 2 and the rules that keep it consistent: what 
 A few terms used below:
 
 - **Security:** something you can hold a quantity of, such as a fund, a stock or a cryptocurrency, or a plain currency (CAD cash).
-- **Holding:** one security inside one entry: how much of it the account held on the entry's date and what it was worth.
-- **Price:** the value of one unit of a security on a date, in the security's currency.
+- **Holding:** one security inside one entry: what it was worth on the entry's date (and, optionally, how many units), as read off the statement.
 - **Asset class:** a category that value is allocated to, such as US equity or real estate. Classes form a tree of two levels.
 - **Allocation:** net worth on a date split by asset class.
 - **Target set:** the target share of each asset class, in force from its effective date until the next set.
@@ -38,8 +37,9 @@ In:
 Out (and where it goes instead):
 - Migrations, storage code and CLI commands: step 2 (spec 018).
 - Screens and Update all changes: step 3 (spec 019).
-- Which price provider and how fetching works: step 4 (spec 020). This spec only makes the model work with any source.
-- The targets screen and the allocation view: steps 5 and 6 (specs 021, 022).
+- Filling an update's holdings from a statement file with the built-in LLM: step 4 (spec 020).
+- The allocation tab and setting targets on it: steps 5 and 6 (specs 021, 022).
+- Prices and fetching them: not planned. Holdings are entered as values read off statements; [BACKLOG.md](../BACKLOG.md) #32 keeps the idea.
 - Charts: step 7 (spec 023).
 - Goal buckets for phase 3. They classify holdings their own way (a holding can count toward one goal bucket while being in a different asset class), so phase 3 adds its own mapping and doesn't reuse asset classes.
 - Cost basis and unrealized gains per holding: [BACKLOG.md](../BACKLOG.md) #29.
@@ -48,7 +48,7 @@ Out (and where it goes instead):
 
 ## Design
 
-The storage conventions of spec 001 apply to every new table: UUIDv7 text IDs, exact decimal strings for amounts, quantities, prices and fractions, `YYYY-MM-DD` dates, soft deletes, and every write through the core's write path with its `changes` row.
+The storage conventions of spec 001 apply to every new table: UUIDv7 text IDs, exact decimal strings for amounts, quantities and fractions, `YYYY-MM-DD` dates, soft deletes, and every write through the core's write path with its `changes` row.
 
 ### New tables
 
@@ -79,31 +79,16 @@ A class can't be deleted while a security, account, account type or live target 
 | Column | Type | Notes |
 | --- | --- | --- |
 | `id` | TEXT PK | |
-| `kind` | TEXT | `currency` (plain cash in one currency), `cash_like` (a money market fund or similar, priced like a fund but counted as cash) or `invested` (everything else) |
-| `symbol` | TEXT NULL | Ticker as the price provider knows it, for example "EXA". `NULL` for a currency and for things with no ticker, such as a private investment or a workplace plan fund |
+| `kind` | TEXT | `currency` (plain cash in one currency), `cash_like` (a money market fund or similar, held like a fund but counted as cash) or `invested` (everything else) |
+| `symbol` | TEXT NULL | Ticker as the statement shows it, for example "EXA". `NULL` for a currency and for things with no ticker, such as a private investment or a workplace plan fund |
 | `exchange` | TEXT NULL | Optional, to tell apart two listings with the same symbol, for example "TSX" |
 | `name` | TEXT | For example "Example US Equity ETF", or "USD cash" |
-| `currency` | TEXT | The currency it is priced and valued in |
+| `currency` | TEXT | The currency it is valued in |
 | `asset_class_id` | TEXT FK → `asset_classes` | |
 | `notes` | TEXT NULL | |
 | `deleted_at` | TEXT NULL | |
 
 Unique among live rows: (`symbol`, `exchange`) when `symbol` is set, comparing symbols ignoring case and treating a missing exchange as a value of its own (so two "EXA" rows with no exchange clash), and one `currency` security per currency. The migration creates a currency security ("CAD cash", class Cash) for every currency already used in parts, and the core creates one the first time any other currency is needed in a write, so cash never has to be set up by hand. Reads never create securities.
-
-#### `prices`
-
-| Column | Type | Notes |
-| --- | --- | --- |
-| `id` | TEXT PK | |
-| `security_id` | TEXT FK → `securities` | Not a `currency` security: its price is always 1 |
-| `date` | TEXT | The trading day the price is for |
-| `price` | TEXT | Decimal, one unit in the security's currency, greater than 0 |
-| `source` | TEXT | `manual` (typed on its own), `holding` (taken from a saved holding) or a provider's name (step 4) |
-| `deleted_at` | TEXT NULL | |
-
-Unique: one live price per (`security_id`, `date`). As with FX rates, a fetch never replaces a `manual` price for the same day.
-
-The `prices` table is where prices are looked up when holdings are entered. It is not what values a holding: each holding keeps the price it was saved with (below), so editing or fetching a price later never changes a past balance. When a holding is saved with a price and no live price exists for that security and date, the core adds one with source `holding`, so the price history fills in as you update.
 
 #### `entry_holdings`
 
@@ -112,18 +97,13 @@ The `prices` table is where prices are looked up when holdings are entered. It i
 | `id` | TEXT PK | |
 | `entry_id` | TEXT FK → `entries` | |
 | `security_id` | TEXT FK → `securities` | |
-| `quantity` | TEXT NULL | Units held, for example `"125.5"`. May be fractional |
-| `price` | TEXT NULL | Price per unit used for this entry, in the security's currency |
-| `value` | TEXT NULL | Total value, in the security's currency, for a holding entered as a value |
+| `value` | TEXT | Market value on the entry's date, in the security's currency, as on the statement |
+| `quantity` | TEXT NULL | Optional units held, for example `"125.5"`, kept for reference when the statement shows them. No calculation uses it |
 | `deleted_at` | TEXT NULL | |
 
 Unique: one live holding per (`entry_id`, `security_id`).
 
-A holding is entered one of two ways (see open question 1):
-- **Quantity and price:** `quantity` and `price` are set and `value` is `NULL`. Its value is `quantity × price`, exact, never rounded.
-- **Value only:** `value` is set, `quantity` and `price` are `NULL`. For things with no price to look up (a private investment, a workplace plan fund with no ticker) and for every `currency` holding, whose value is simply the amount of cash.
-
-No column holds the product, so nothing can fall out of step.
+A holding is entered as its value, read off the statement (open question 1). NeWT doesn't price securities: no prices are stored or fetched, and a holding's value is exactly what was entered, so nothing can fall out of step. A `currency` holding's value is the amount of cash, and it has no quantity.
 
 #### `allocation_targets` and `allocation_target_lines`
 
@@ -185,7 +165,7 @@ Parts stay the balance record for every entry, so net worth, rollups, history, t
 
 This is a deliberate exception to spec 001's "no derived columns" convention: the parts are derived from the holdings but stored, so that everything that reads balances (and a phase 1 backup) needs no change. The core is the only writer of both, in one transaction, and the rule "an entry's parts match its holdings" is checked on every write. The future sync spec must keep that rule when it merges changes from two devices (for example by writing the parts again from the merged holdings), since spec 001 listed "no derived columns" among the things that prepare for sync.
 
-**Copying an entry.** Balance unchanged and Mark the rest unchanged ([spec 010](010-update-all.md)) copy an account's latest entry to a new date. When that entry has holdings, the copy gets the same holdings with their saved prices and values, and the core writes its parts from them, so the copy is classified the same way as the entry it copies. Copying never fetches new prices.
+**Copying an entry.** Balance unchanged and Mark the rest unchanged ([spec 010](010-update-all.md)) copy an account's latest entry to a new date. When that entry has holdings, the copy gets the same holdings with the same values and quantities, and the core writes its parts from them, so the copy is classified the same way as the entry it copies.
 
 **The spreadsheet import.** The spreadsheet import ([spec 006](006-spreadsheet-import.md)) is for bringing history in; it writes plain parts and knows nothing of holdings or merges. Once a database has any holding or a merged account, `newt-cli import` refuses to write to it (a `--check` run still works), explaining why, so a second import can't undo a merge or write parts onto entries that have holdings.
 
@@ -234,10 +214,9 @@ The merge is refused when:
 A guide for the builder; spec 018 can refine them.
 
 ```rust
-pub struct AssetClassId(Uuid);           // and SecurityId, PriceId, HoldingId, TargetSetId, TargetLineId
+pub struct AssetClassId(Uuid);           // and SecurityId, HoldingId, TargetSetId, TargetLineId
 
 pub enum SecurityKind { Currency, CashLike, Invested }
-pub enum PriceSource { Manual, Holding, Provider(String) }
 
 pub struct AssetClass { pub id: AssetClassId, pub name: String, pub parent_id: Option<AssetClassId> }
 
@@ -251,12 +230,12 @@ pub struct Security {
     pub asset_class_id: AssetClassId,
 }
 
-pub enum HoldingAmount {
-    QuantityPrice { quantity: Decimal, price: Decimal },
-    Value(Decimal),
+pub struct Holding {
+    pub id: HoldingId,
+    pub security_id: SecurityId,
+    pub value: Decimal,                  // in the security's currency
+    pub quantity: Option<Decimal>,       // for reference only
 }
-
-pub struct Holding { pub id: HoldingId, pub security_id: SecurityId, pub amount: HoldingAmount }
 
 pub struct Share(Decimal);               // 0 <= value <= 1
 
@@ -270,8 +249,8 @@ pub struct TargetSet { pub id: TargetSetId, pub effective_on: NaiveDate, pub lin
 On every write, adding to spec 001's rules:
 
 1. An asset class's parent is a live top-level class; a class with children can't get a parent; names are unique ignoring case.
-2. A `currency` security has no symbol, and its holdings are value only. Symbols (with exchange) are unique among live securities.
-3. A holding has either quantity and price (price greater than 0) or a value, never both or neither. Quantity is not negative. Its security is live.
+2. A `currency` security has no symbol, and its holdings have no quantity. Symbols (with exchange) are unique among live securities.
+3. A holding has a value (which may be negative, for example a margin cash balance). Quantity, when given, is not negative. Its security is live.
 4. Holdings are only allowed on entries of asset accounts.
 5. An entry with holdings has parts that exactly match them (by kind, currency and sum), and its parts can't be written on their own.
 6. A target set's live top-level lines add up to exactly 1; where a set has lines for a class's children, it has a line for that class and the children add up to exactly 1. Shares are from 0 to 1. One live set per `effective_on`.
@@ -281,9 +260,9 @@ On every write, adding to spec 001's rules:
 
 ### Worked examples (made-up numbers)
 
-**A brokerage account with holdings.** "Brokerage TFSA" at Example Broker, CAD, ownership 1. Entry on 2027-03-31 with holdings: 100 EXC (an `invested` Canadian equity fund, CAD) at 40.00, 50 EXA (an `invested` US equity fund, USD) at 200.00, CAD cash 1,000.00 and USD cash 500.00 (value only). The core writes parts `invested CAD 4,000.00`, `invested USD 10,000.00`, `cash CAD 1,000.00`, `cash USD 500.00`. With USD→CAD at 1.4000 on 2027-03-31, the entry counts 4,000.00 + 14,000.00 + 1,000.00 + 700.00 = 19,700.00 CAD: Canadian equity 4,000.00, US equity 14,000.00, Cash 1,700.00.
+**A brokerage account with holdings.** "Brokerage TFSA" at Example Broker, CAD, ownership 1. Entry on 2027-03-31 with holdings: EXC (an `invested` Canadian equity fund, CAD) 4,000.00, EXA (an `invested` US equity fund, USD) 10,000.00, CAD cash 1,000.00 and USD cash 500.00. The core writes parts `invested CAD 4,000.00`, `invested USD 10,000.00`, `cash CAD 1,000.00`, `cash USD 500.00`. With USD→CAD at 1.4000 on 2027-03-31, the entry counts 4,000.00 + 14,000.00 + 1,000.00 + 700.00 = 19,700.00 CAD: Canadian equity 4,000.00, US equity 14,000.00, Cash 1,700.00.
 
-**A money market fund.** Same account, plus 2,000 EXMM (`cash_like`, CAD, class Cash) at 1.00. The `cash CAD` part becomes 3,000.00; Cash becomes 3,700.00.
+**A money market fund.** Same account, plus EXMM (`cash_like`, CAD, class Cash) 2,000.00. The `cash CAD` part becomes 3,000.00; Cash becomes 3,700.00.
 
 **Real estate as equity.** "12 Main St." (Property, value 800,000.00, ownership 0.5) and its mortgage (300,000.00 owed, ownership 0.5), both in Real estate by their types' defaults. Real estate counts 400,000.00 − 150,000.00 = 250,000.00.
 
@@ -298,36 +277,36 @@ On every write, adding to spec 001's rules:
 This spec is a design. It is done when it is Ready (open questions answered) and merged; specs 018 to 023 build it and must meet these:
 
 - [ ] A numbered migration creates every new table and column above, with the starting asset classes and the type defaults, on an empty database and on a phase 1 database, leaving every phase 1 value unchanged.
-- [ ] The Rust types exist; `Share`, `HoldingAmount` and the security kinds can't hold invalid values.
+- [ ] The Rust types exist; `Share` and the security kinds can't hold invalid values.
 - [ ] Each rule in "Rules the core enforces" has a test showing a bad write is rejected and nothing is saved.
 - [ ] Saving holdings writes the matching parts and every `changes` row in one transaction.
 - [ ] Each worked example is a test with the stated numbers.
 - [ ] Allocation as of any date adds up exactly to net worth on that date; a missing FX rate is reported.
 - [ ] A merge leaves net worth and the totals by part kind unchanged at every entry and check-in date and at the source's `closed_on`.
 - [ ] Balance unchanged on an account whose latest entry has holdings copies the holdings, and the copy's allocation matches the original's.
-- [ ] No float for quantities, prices, shares or amounts anywhere, including TypeScript.
+- [ ] No float for quantities, shares or amounts anywhere, including TypeScript.
 - [ ] `cargo fmt`, `cargo clippy -- -D warnings` and `cargo test` pass.
 - [ ] Docs updated (DECISIONS, REQUIREMENTS, ARCHITECTURE, NEXT_STEPS as needed).
 
 ## Open questions
 
-Each changes what the owner sees or what is stored, so the owner answers them before this spec is Ready. Each has a recommendation.
+All answered by the owner. Kept with their answers so the reasoning stays with the design.
 
-1. **Enter holdings as quantities or as values?** Statements show both.
-   Recommended: quantity and price for anything with a ticker, value only for things without a price (a private investment, a plan fund with no ticker) and for cash. Quantities change rarely, so Update all can carry them forward and only prices change; with automatic prices (step 4), updating a brokerage account becomes checking a total against the statement.
-2. **Where do prices come from?** Free price sources change often, and a typical mix here is US funds and ETFs, Canadian-listed ETFs, US mutual funds and cryptocurrency.
-   Recommended: choose the provider in step 4, after testing a few against those kinds of securities; accept one that needs a free personal API key, stored in the OS keychain like the LLM key. The model doesn't depend on the choice: each holding keeps the price it was saved with, and a typed price always works.
+1. **Enter holdings as quantities and prices, or as values?**
+   Answered: values. Each holding is entered as its value from the statement; units can be noted but nothing uses them.
+2. **Where do prices come from?**
+   Answered: nowhere; NeWT doesn't fetch prices. Values are read off the latest statement, and step 4 lets the built-in LLM read a statement file and fill in the update for you to check.
 3. **Should the dashboard revalue holdings at today's prices between updates?**
-   Recommended: no, not in phase 2. Net worth stays what your last update recorded, like every other account; prices are fetched when you update. A "value at today's prices" view can be added later ([BACKLOG.md](../BACKLOG.md) #32).
-4. **Allocation covers the whole net worth, in two levels, with liabilities counted against their class?** That is, real estate counts as equity (property minus mortgage), cash accounts and credit cards count in Cash, vehicles and their loans in Other, as on the Portfolio tab; every account type gets a default class, and any account can be given its own class or kept as one pot.
-   Recommended: yes, as designed above.
+   Answered: no. A brokerage account shows what its last update recorded, like every other account.
+4. **Does allocation cover the whole net worth, in two levels, with liabilities counted against their class?** That is, real estate counts as property minus mortgage, cash accounts and credit cards count in Cash, and vehicles and their loans in Other, as on the Portfolio tab.
+   Answered: yes, as designed above.
 5. **What about history before holdings were recorded?**
-   Recommended: don't backfill past holdings. Past snapshots get their allocation from account classes and cash parts (rule 4 above). Give each brokerage account a class such as Equities so past top-level allocation is complete; the second level shows "Equities (not split)" before holdings start.
-6. **How do the current targets get in?** The Portfolio tab has one column of targets (its half-yearly columns are actuals, which NeWT now computes), so there is no target history to import.
-   Recommended: type the current set in by hand in step 5, with an effective date of your choice (for example the start of the first half year the Portfolio tab covers, so past snapshots are compared with it), and add a new set whenever targets change. Targets are for the whole net worth only for now.
+   Answered: no backfill now. Past snapshots get their allocation from account classes and cash parts (rule 4 above). Past statements can be entered later, as dated entries with holdings, to fill in history.
+6. **How do targets get in?**
+   Answered: a Set targets action on the allocation tab saves the current targets as a dated set (a snapshot of the targets), and setting them again later adds a new set, so past dates keep being compared with the targets of their time. Typed by hand; there is no target history to import.
 7. **Do money market funds count as cash?**
-   Recommended: yes. A security can be marked as cash-like: it is priced like a fund but adds to the Cash total and the Cash class, as it does on the spreadsheet.
+   Answered: yes. A security can be marked as cash-like: it adds to the Cash total and the Cash class.
 
 ## Lesson
 
-A lesson in [LEARNING.md](../LEARNING.md) on modelling holdings: why parts stay the balance record and holdings write them (and when storing a derived value is the right trade), why each holding keeps the price it was saved with (the same reason FX rates are stored), trees of categories with a parent column, and how allocation splits each valuation line so totals stay exact.
+A lesson in [LEARNING.md](../LEARNING.md) on modelling holdings: why parts stay the balance record and holdings write them (and when storing a derived value is the right trade), why holdings store the statement's values instead of pricing securities, trees of categories with a parent column, and how allocation splits each valuation line so totals stay exact.

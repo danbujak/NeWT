@@ -28,8 +28,10 @@ Phase numbers refer to the plan in the [README](../README.md).
 - **Must:** An "update all" screen lists every open account with its last balance and marks the ones not updated since the last snapshot. Each balance is saved on its own as you go. Using it is optional: any account can get an entry on any date.
 - **Must:** Record a snapshot (a check-in) for a chosen date, separately from updating balances. It uses each account's latest balance on that date, and warns before recording when some accounts haven't been updated since the last snapshot. History and growth figures are measured at snapshots.
 - **Should:** Assets such as property and vehicles keep both a book value and a market value, so appreciation is calculated instead of entered as its own row.
-- **Should (phase 2):** Holdings level tracking (tickers and quantities) for brokerage accounts, with prices pulled automatically. Cash is a holding too, one per currency, so an account's holdings add up to its whole balance, and the account's balance parts are worked out from its holdings. See [spec 017](specs/017-holdings-model.md) and [PHASE_2_PLAN.md](PHASE_2_PLAN.md).
+- **Should (phase 2):** Holdings level tracking for brokerage accounts: each holding's value as on the statement (units optional). Prices are not fetched, and holdings are not revalued between updates. Cash is a holding too, one per currency, so an account's holdings add up to its whole balance, and the account's balance parts are worked out from its holdings. See [spec 017](specs/017-holdings-model.md) and [PHASE_2_PLAN.md](PHASE_2_PLAN.md).
 - **Should (phase 2):** Every account's value is placed in an asset class (a two-level list you can edit), so allocation covers the whole net worth, including real estate as equity, cash and other assets.
+- **Should (phase 2):** Fill a brokerage account's update from a statement file: the built-in LLM, with the user's own key, reads the holdings and values, and the user checks them before saving.
+- **Should (phase 2):** An allocation tab with Set targets, which saves the targets as a dated set.
 - **Should (phase 2):** An account can be merged into another with its history, so a brokerage's cash kept as its own account can be folded into the brokerage account.
 
 ## Net worth and history

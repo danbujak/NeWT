@@ -369,7 +369,7 @@ The History tab's category totals map to rollups: Asset = sum of `book_value` on
 
 ### How later features attach
 
-Phase 2's model is specified in full in [spec 017](017-holdings-model.md), which refines what follows: asset classes form a two-level tree, cash is a holding too, holdings write the entry's parts, and account types and accounts gain an asset class column.
+Phase 2's model is specified in full in [spec 017](017-holdings-model.md), which refines what follows (and drops the `prices` table: holdings store their value from the statement): asset classes form a two-level tree, cash is a holding too, holdings write the entry's parts, and account types and accounts gain an asset class column.
 
 **Holdings (phase 2).** New tables (spec 017 also adds asset class columns to `account_types` and `accounts`):
 - `asset_classes`: an editable list (for example Canadian equity, US equity, bonds, cash).
