@@ -9,7 +9,7 @@
 use std::collections::HashMap;
 
 use serde::{Deserialize, Serialize};
-use serde_json::{Map, Value};
+use serde_json::value::RawValue;
 
 use super::*;
 use crate::db::Db;
@@ -140,48 +140,61 @@ struct Unreadable {
 
 struct Pasted {
     as_of: Option<String>,
-    statement_total: Option<Value>,
+    statement_total: Option<String>,
     lines: Vec<Result<Parsed, Unreadable>>,
 }
 
+type Fields = std::collections::HashMap<String, Box<RawValue>>;
+
 /// Finds the JSON in whatever was pasted (fences and chat around it are
-/// ignored) and parses it.
-fn extract_json(text: &str) -> Result<Value, String> {
-    let start = text.find(['{', '[']);
-    let end = text.rfind(['}', ']']);
-    let (Some(start), Some(end)) = (start, end) else {
-        return Err(
-            "No JSON was found in the paste. Ask the LLM to return only the JSON.".to_string(),
-        );
+/// ignored) and returns it unparsed. A bare list is used only when it really
+/// is a list of objects; otherwise the object starts at the first `{`. What
+/// follows the JSON value is ignored.
+fn extract_json(text: &str) -> Result<Box<RawValue>, String> {
+    let none =
+        || "No JSON was found in the paste. Ask the LLM to return only the JSON.".to_string();
+    let object = text.find('{');
+    let list = text
+        .match_indices('[')
+        .map(|(i, _)| i)
+        .find(|&i| text[i + 1..].trim_start().starts_with('{'))
+        .filter(|&i| object.is_none_or(|o| i < o));
+    let Some(start) = list.or(object) else {
+        return Err(none());
     };
-    if end < start {
-        return Err(
-            "No JSON was found in the paste. Ask the LLM to return only the JSON.".to_string(),
-        );
+    let mut values =
+        serde_json::Deserializer::from_str(&text[start..]).into_iter::<Box<RawValue>>();
+    match values.next() {
+        Some(Ok(value)) => Ok(value),
+        Some(Err(e)) => Err(json_error(text, start, &e)),
+        None => Err(none()),
     }
-    serde_json::from_str::<Value>(&text[start..=end]).map_err(|e| {
-        let line = e.line() + text[..start].matches('\n').count();
-        let message = e.to_string();
-        let what = message
-            .rsplit_once(" at line ")
-            .map_or(message.as_str(), |(m, _)| m);
-        format!(
-            "The paste isn't valid JSON: {what} at line {line}, column {}. Ask the LLM to return only the JSON.",
-            e.column()
-        )
-    })
 }
 
-/// A field's text: a string trimmed, or a number as written. `None` when
-/// absent or empty.
-fn field_text(object: &Map<String, Value>, key: &str) -> Option<String> {
-    match object.get(key)? {
-        Value::String(s) => {
-            let t = s.trim();
-            (!t.is_empty()).then(|| t.to_string())
-        }
-        Value::Number(n) => Some(n.to_string()),
-        _ => None,
+fn json_error(text: &str, start: usize, e: &serde_json::Error) -> String {
+    let line = e.line() + text[..start].matches('\n').count();
+    let message = e.to_string();
+    let what = message
+        .rsplit_once(" at line ")
+        .map_or(message.as_str(), |(m, _)| m);
+    format!(
+        "The paste isn't valid JSON: {what} at line {line}, column {}. Ask the LLM to return only the JSON.",
+        e.column()
+    )
+}
+
+/// A field's text: a string trimmed, or a number exactly as written (never
+/// turned into a float). `None` when absent, empty or another kind of value.
+fn field_text(object: &Fields, key: &str) -> Option<String> {
+    let raw = object.get(key)?.get().trim();
+    if raw.starts_with('"') {
+        let t: String = serde_json::from_str(raw).ok()?;
+        let t = t.trim();
+        (!t.is_empty()).then(|| t.to_string())
+    } else if raw.starts_with(|c: char| c.is_ascii_digit() || c == '-') {
+        Some(raw.to_string())
+    } else {
+        None
     }
 }
 
@@ -197,31 +210,37 @@ fn read_amount(text: &str) -> Option<Decimal> {
 
 fn read_pasted_json(text: &str) -> Result<Pasted, String> {
     let root = extract_json(text)?;
-    let (as_of, statement_total, list) = match root {
-        Value::Array(list) => (None, None, list),
-        Value::Object(object) => {
-            match object.get("newt_holdings") {
-                Some(Value::Number(n)) if n.to_string() == "1" => {}
-                Some(Value::Number(n)) => {
-                    return Err(format!(
-                        "This paste is from a newer version of NeWT's format ({n}). Update NeWT, or ask the LLM for version 1."
-                    ));
-                }
-                _ => {
-                    return Err("The paste has no \"newt_holdings\": 1 at the top. Ask the LLM to follow the prompt.".to_string());
-                }
+    let json = root.get();
+    let bad = |e: serde_json::Error| format!("The paste isn't valid JSON: {e}.");
+    let (as_of, statement_total, list) = if json.starts_with('[') {
+        let list: Vec<Box<RawValue>> = serde_json::from_str(json).map_err(bad)?;
+        (None, None, list)
+    } else {
+        let object: Fields = serde_json::from_str(json).map_err(bad)?;
+        match field_text(&object, "newt_holdings").as_deref() {
+            Some("1") => {}
+            Some(other) => {
+                return Err(format!(
+                    "This paste is from a newer version of NeWT's format ({other}). Update NeWT, or ask the LLM for version 1."
+                ));
             }
-            let list = match object.get("holdings") {
-                Some(Value::Array(list)) => list.clone(),
-                _ => return Err("The paste has no \"holdings\" list.".to_string()),
-            };
-            (
-                field_text(&object, "as_of"),
-                object.get("statement_total").cloned(),
-                list,
-            )
+            None => {
+                return Err("The paste has no \"newt_holdings\": 1 at the top. Ask the LLM to follow the prompt.".to_string());
+            }
         }
-        _ => return Err("The paste isn't a JSON object.".to_string()),
+        let list: Vec<Box<RawValue>> = match object.get("holdings") {
+            Some(raw) if raw.get().trim_start().starts_with('[') => {
+                serde_json::from_str(raw.get()).map_err(bad)?
+            }
+            _ => return Err("The paste has no \"holdings\" list.".to_string()),
+        };
+        (
+            field_text(&object, "as_of"),
+            object
+                .get("statement_total")
+                .map(|_| field_text(&object, "statement_total").unwrap_or_default()),
+            list,
+        )
     };
     if list.is_empty() {
         return Err("No holdings were found in the paste.".to_string());
@@ -238,8 +257,8 @@ fn read_pasted_json(text: &str) -> Result<Pasted, String> {
     })
 }
 
-fn parse_line(position: u32, value: &Value) -> Result<Parsed, Unreadable> {
-    let Value::Object(o) = value else {
+fn parse_line(position: u32, value: &RawValue) -> Result<Parsed, Unreadable> {
+    let Ok(o) = serde_json::from_str::<Fields>(value.get()) else {
         return Err(Unreadable {
             position,
             message: "This line isn't a JSON object.".into(),
@@ -248,6 +267,7 @@ fn parse_line(position: u32, value: &Value) -> Result<Parsed, Unreadable> {
             currency: None,
         });
     };
+    let o = &o;
     let symbol = field_text(o, "symbol");
     let name = field_text(o, "name");
     let currency_text = field_text(o, "currency");
@@ -287,7 +307,7 @@ fn parse_line(position: u32, value: &Value) -> Result<Parsed, Unreadable> {
         Some(v) => read_amount(&v)
             .ok_or_else(|| fail(format!("The value \"{v}\" doesn't read as an amount.")))?,
     };
-    let units = match field_text(o, "units") {
+    let units = match field_text(o, "units").filter(|_| kind != SecurityKind::Currency) {
         None => None,
         Some(u) => match read_amount(&u) {
             Some(q) if q >= Decimal::ZERO => Some(q),
@@ -336,7 +356,8 @@ enum Found {
     Matched(Option<SecurityId>),
     New,
     Choose(Vec<SecurityId>),
-    Problem(String),
+    /// Why, and the security the line matched, when it matched one.
+    Problem(String, Option<SecurityId>),
 }
 
 fn norm(text: &str) -> String {
@@ -391,7 +412,17 @@ fn find_security(securities: &[Security], line: &Parsed) -> Found {
             None => match with_symbol.as_slice() {
                 [only] => return check_agrees(only, line),
                 [] => None,
-                many => return Found::Choose(many.iter().map(|s| s.id).collect()),
+                many => {
+                    let agreeing: Vec<&&Security> = many
+                        .iter()
+                        .filter(|s| s.currency == line.currency && s.kind == line.kind)
+                        .collect();
+                    return match agreeing.as_slice() {
+                        [] => check_agrees(many[0], line),
+                        [only] => check_agrees(only, line),
+                        several => Found::Choose(several.iter().map(|s| s.id).collect()),
+                    };
+                }
             },
         }
     } else {
@@ -418,9 +449,10 @@ fn check_agrees(s: &Security, line: &Parsed) -> Found {
         } else {
             format!("{label} is a different kind of holding in NeWT than the paste says.")
         };
-        return Found::Problem(format!(
-            "{what} Fix the paste, or edit the security on Settings."
-        ));
+        return Found::Problem(
+            format!("{what} Fix the paste, or edit the security on Settings."),
+            Some(s.id),
+        );
     }
     Found::Matched(Some(s.id))
 }
@@ -477,7 +509,7 @@ fn match_lines(securities: &[Security], pasted: &Pasted) -> (Vec<Merged>, Vec<Un
                     );
                     merged.push(Merged {
                         line: line.clone(),
-                        found: Found::Problem(message),
+                        found: Found::Problem(message, None),
                         combined: 1,
                     });
                     continue;
@@ -675,7 +707,7 @@ fn read(
                     })
                     .collect();
             }
-            Found::Problem(message) => {
+            Found::Problem(message, _) => {
                 line.status = "problem".into();
                 line.message = message.clone();
                 line.label = l
@@ -720,7 +752,14 @@ fn read(
     let lines: Vec<PasteLine> = lines.into_iter().map(|(_, l, _)| l).collect();
 
     // What the current lines have that the paste doesn't.
-    let in_paste: Vec<String> = lines.iter().filter_map(|l| l.security_id.clone()).collect();
+    let mut in_paste: Vec<String> = lines.iter().filter_map(|l| l.security_id.clone()).collect();
+    for m in &merged {
+        match &m.found {
+            Found::Choose(ids) => in_paste.extend(ids.iter().map(|id| id.to_string())),
+            Found::Problem(_, Some(id)) => in_paste.push(id.to_string()),
+            _ => {}
+        }
+    }
     let removed = current
         .iter()
         .filter(|h| !h.security_id.trim().is_empty() && !in_paste.contains(&h.security_id))
@@ -745,25 +784,18 @@ fn read(
         _ => String::new(),
     };
     let (statement_total, statement_total_note) = match &pasted.statement_total {
-        None | Some(Value::Null) => (None, String::new()),
-        Some(v) => {
-            let text = match v {
-                Value::String(s) => Some(s.trim().to_string()),
-                Value::Number(n) => Some(n.to_string()),
-                _ => None,
-            };
-            match text.as_deref().and_then(read_amount) {
-                Some(total) => (
-                    Some(Amount::new(Money::new(total, account.currency))),
-                    String::new(),
-                ),
-                None => (
-                    None,
-                    "The statement total in the paste couldn't be read, so it wasn't filled in."
-                        .to_string(),
-                ),
-            }
-        }
+        None => (None, String::new()),
+        Some(text) => match read_amount(text) {
+            Some(total) => (
+                Some(Amount::new(Money::new(total, account.currency))),
+                String::new(),
+            ),
+            None => (
+                None,
+                "The statement total in the paste couldn't be read, so it wasn't filled in."
+                    .to_string(),
+            ),
+        },
     };
     let can_fill = !lines.is_empty() && lines.iter().all(|l| l.status != "problem");
     Ok(Reading {
@@ -807,7 +839,6 @@ pub fn apply_pasted_holdings(
         return Err(ScreenError::general(problem.clone()));
     }
     let classes = db.asset_classes()?;
-    let securities = db.securities()?;
 
     // Where each line's security comes from.
     enum Source {
@@ -815,25 +846,28 @@ pub fn apply_pasted_holdings(
         Cash(Currency),
         Create(Box<Security>),
     }
-    let mut sources: Vec<(usize, Source)> = Vec::new();
+    // One row per security: lines the owner resolved to the same security
+    // are added together, as the reader does for lines it matched itself.
+    struct Row {
+        source: Source,
+        value: Decimal,
+        units: Option<Decimal>,
+        position: u32,
+    }
+    let mut rows: Vec<Row> = Vec::new();
     for (n, line) in reading.review.lines.iter().enumerate() {
         let field = |name: &str| format!("lines.{n}.{name}");
+        let at = |text: &str| format!("Line {}: {text}", line.position);
         let Some(m) = reading.index[n].map(|i| &reading.merged[i]) else {
-            return Err(ScreenError::field(
-                field("problem"),
-                format!("Line {}: {}", line.position, line.message),
-            ));
+            return Err(ScreenError::field(field("problem"), at(&line.message)));
         };
         let choice = input.choices.iter().find(|c| c.position == line.position);
-        match (&m.found, line.status.as_str()) {
+        let source = match (&m.found, line.status.as_str()) {
             (_, "problem") => {
-                return Err(ScreenError::field(
-                    field("problem"),
-                    format!("Line {}: {}", line.position, line.message),
-                ));
+                return Err(ScreenError::field(field("problem"), at(&line.message)));
             }
-            (Found::Matched(Some(id)), _) => sources.push((n, Source::Existing(*id))),
-            (Found::Matched(None), _) => sources.push((n, Source::Cash(m.line.currency))),
+            (Found::Matched(Some(id)), _) => Source::Existing(*id),
+            (Found::Matched(None), _) => Source::Cash(m.line.currency),
             (Found::Choose(ids), _) => {
                 let picked = choice
                     .and_then(|c| c.security_id.trim().parse::<SecurityId>().ok())
@@ -841,29 +875,17 @@ pub fn apply_pasted_holdings(
                 let Some(id) = picked else {
                     return Err(ScreenError::field(
                         field("security"),
-                        "Pick which security this is.",
+                        at("Pick which security this is."),
                     ));
                 };
-                let s = securities.iter().find(|s| s.id == id);
-                if let Some(s) = s
-                    && (s.currency != m.line.currency || s.kind != m.line.kind)
-                {
-                    return Err(ScreenError::field(
-                        field("security"),
-                        format!(
-                            "{} doesn't match the pasted currency or kind.",
-                            security_label(s)
-                        ),
-                    ));
-                }
-                sources.push((n, Source::Existing(id)));
+                Source::Existing(id)
             }
             (Found::New, _) => {
                 let class_id = choice
                     .and_then(|c| c.class_id.trim().parse::<AssetClassId>().ok())
                     .filter(|id| classes.iter().any(|c| c.id == *id));
                 let Some(class_id) = class_id else {
-                    return Err(ScreenError::field(field("class"), "Pick a class."));
+                    return Err(ScreenError::field(field("class"), at("Pick a class.")));
                 };
                 let l = &m.line;
                 let mut s = Security::new(
@@ -874,17 +896,34 @@ pub fn apply_pasted_holdings(
                     class_id,
                 );
                 s.exchange = l.exchange.clone();
-                sources.push((n, Source::Create(Box::new(s))));
+                Source::Create(Box::new(s))
             }
-            (Found::Problem(_), _) => unreachable!("problem lines return above"),
+            (Found::Problem(..), _) => unreachable!("problem lines return above"),
+        };
+        if let Source::Existing(id) = &source
+            && let Some(row) = rows
+                .iter_mut()
+                .find(|r| matches!(&r.source, Source::Existing(other) if other == id))
+        {
+            row.value += m.line.value;
+            row.units = row.units.zip(m.line.units).map(|(a, b)| a + b);
+            continue;
         }
+        rows.push(Row {
+            source,
+            value: m.line.value,
+            units: m.line.units,
+            position: line.position,
+        });
     }
 
+    let failed_at = std::cell::Cell::new(0usize);
     let ids: Vec<SecurityId> = db
         .write(|w| {
             let mut ids = Vec::new();
-            for (_, source) in &sources {
-                ids.push(match source {
+            for (i, row) in rows.iter().enumerate() {
+                failed_at.set(i);
+                ids.push(match &row.source {
                     Source::Existing(id) => *id,
                     Source::Cash(currency) => w.ensure_currency_security(*currency)?,
                     Source::Create(s) => w.create_security(s)?,
@@ -893,32 +932,32 @@ pub fn apply_pasted_holdings(
             Ok(ids)
         })
         .map_err(|e| {
-            let mut e = ScreenError::from(e);
-            e.field = None;
-            e
+            let e = ScreenError::from(e);
+            let position = rows[failed_at.get()].position;
+            let n = reading
+                .review
+                .lines
+                .iter()
+                .position(|l| l.position == position)
+                .unwrap_or(0);
+            ScreenError::field(
+                format!("lines.{n}.class"),
+                format!("Line {position}: {}", e.message),
+            )
         })?;
 
-    let mut seen = std::collections::HashSet::new();
-    let mut holdings = Vec::new();
-    for ((n, _), id) in sources.iter().zip(&ids) {
-        let line = &reading.review.lines[*n];
-        if !seen.insert(*id) {
-            return Err(ScreenError::general(format!(
-                "Line {} is the same security as an earlier line. Merge them in the paste.",
-                line.position
-            )));
-        }
-        let value = line
-            .value
-            .as_ref()
-            .map(|v| v.amount.clone())
-            .unwrap_or_default();
-        holdings.push(HoldingInput {
+    let holdings = rows
+        .iter()
+        .zip(&ids)
+        .map(|(row, id)| HoldingInput {
             security_id: id.to_string(),
-            value,
-            quantity: line.units.clone().unwrap_or_default(),
-        });
-    }
+            value: row.value.normalize().to_string(),
+            quantity: row
+                .units
+                .map(|u| u.normalize().to_string())
+                .unwrap_or_default(),
+        })
+        .collect();
     Ok(PasteApplied {
         holdings,
         security_choices: security_choices(db)?,

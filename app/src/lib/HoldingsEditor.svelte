@@ -28,6 +28,7 @@
 		accountId = '',
 		date = '',
 		pasteOpen = $bindable(false),
+		pasteTotal = false,
 		onchange,
 		onsecuritycreated,
 		onpaste
@@ -49,6 +50,8 @@
 		date?: string;
 		/** Whether the Paste holdings panel is open. */
 		pasteOpen?: boolean;
+		/** Whether the paste fills a Statement total on this screen. */
+		pasteTotal?: boolean;
 		/** Called with the lines a paste produced, which replace `rows`. */
 		onpaste?: (applied: PasteApplied) => void;
 		/** Called after any edit, so the form can refresh its preview. */
@@ -147,8 +150,10 @@
 				{accountId}
 				current={rows}
 				{date}
+				showTotal={pasteTotal}
 				onfilled={(applied) => {
 					pasteOpen = false;
+					creating = null;
 					onpaste(applied);
 				}}
 				oncancel={() => (pasteOpen = false)}

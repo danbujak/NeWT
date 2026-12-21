@@ -111,6 +111,9 @@
 	function pasted(applied: PasteApplied) {
 		if (!input) return;
 		input.holdings = applied.holdings;
+		errors = Object.fromEntries(
+			Object.entries(errors).filter(([field]) => !field.startsWith('holdings'))
+		);
 		securityChoices = applied.security_choices;
 		refreshPreview();
 	}

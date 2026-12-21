@@ -58,7 +58,7 @@ test('reading shows the review, and Fill waits for a class on each new security'
 	expect(screen.getByText('New')).toBeInTheDocument();
 	expect(screen.getByText(/Not in the paste: CAD cash \(50.00 CAD\) will be removed/)).toBeInTheDocument();
 	expect(screen.getByText(/The paste is dated 2026-12-15/)).toBeInTheDocument();
-	expect(screen.getByText(/Statement total 6,200.00/)).toBeInTheDocument();
+	expect(screen.queryByText(/Statement total/)).toBeNull(); // only Update all has one
 	const fill = screen.getByRole('button', { name: 'Fill the holdings' });
 	expect(fill).toBeDisabled();
 

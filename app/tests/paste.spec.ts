@@ -62,7 +62,7 @@ handlers.read_pasted_holdings = ({ text }) => {
 };
 handlers.apply_pasted_holdings = () => {
   securities.push({ id: 's-mm', label: 'EXMM · Example Money Market Fund (CAD)', currency: 'CAD', kind: 'cash_like', name: 'Example Money Market Fund', symbol: 'EXMM' });
-  return { holdings: [{ security_id: 's-exa', value: '14000', quantity: '' }, { security_id: 's-cad', value: '1000', quantity: '' }],
+  return { holdings: [{ security_id: 's-exa', value: '14000', quantity: '' }, { security_id: 's-mm', value: '1000', quantity: '' }],
     security_choices: securities.map(({ id, label, currency, kind }) => ({ id, label, currency, kind })), statement_total: null };
 };
 `;
@@ -87,9 +87,9 @@ test('paste holdings into a new entry, pick a class, fill and save', async ({ pa
 	await fill.click();
 
 	await expect(form.getByLabel('Value 1')).toHaveValue('14000');
-	await expect(form.getByLabel('Security 2')).toHaveValue('s-cad');
+	await expect(form.getByLabel('Security 2')).toHaveValue('s-mm');
 	await expect(form.getByTestId('holdings-preview')).toHaveText(
-		'Balance: Invested 14,000.00 USD, Cash 1,000.00 CAD'
+		'Balance: Invested 14,000.00 USD'
 	);
 	await form.getByRole('button', { name: 'Save entry' }).click();
 	await expect(form).toBeHidden();

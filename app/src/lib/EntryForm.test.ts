@@ -216,6 +216,7 @@ test('a debt offers no holdings mode', async () => {
 		onCancel: vi.fn()
 	});
 	await screen.findByRole('form', { name: 'New entry' });
+	expect(screen.queryByRole('button', { name: 'Paste holdings' })).toBeNull();
 	expect(screen.queryByRole('button', { name: 'Enter as holdings instead' })).toBeNull();
 });
 

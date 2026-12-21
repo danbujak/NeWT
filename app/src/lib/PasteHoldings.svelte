@@ -16,6 +16,7 @@
 		accountId,
 		current,
 		date,
+		showTotal = false,
 		onfilled,
 		oncancel
 	}: {
@@ -24,6 +25,8 @@
 		current: HoldingInput[];
 		/** The date of the entry or screen being filled. */
 		date: string;
+		/** Whether the screen has a Statement total the paste fills in (Update all). */
+		showTotal?: boolean;
 		onfilled: (applied: PasteApplied) => void;
 		oncancel: () => void;
 	} = $props();
@@ -197,20 +200,20 @@
 				{/each}
 			</tbody>
 		</table>
-		{#each review.removed as r (r.label)}
+		{#each review.removed as r, i (i)}
 			<p class="muted">
 				Not in the paste: {r.label}{r.value ? ` (${r.value.text} ${r.value.currency})` : ''} will be
 				removed
 			</p>
 		{/each}
 		{#if review.as_of_note}<p class="muted">{review.as_of_note}</p>{/if}
-		{#if review.statement_total}
+		{#if showTotal && review.statement_total}
 			<p class="muted">
 				Statement total {review.statement_total.text}
 				{review.statement_total.currency} will be filled in where the screen has one.
 			</p>
 		{/if}
-		{#if review.statement_total_note}<p class="muted">{review.statement_total_note}</p>{/if}
+		{#if showTotal && review.statement_total_note}<p class="muted">{review.statement_total_note}</p>{/if}
 		{#if review.lines.some((l) => l.status === 'new')}
 			<p class="muted">New securities are added to your list when you press Fill.</p>
 		{/if}

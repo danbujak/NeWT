@@ -568,3 +568,209 @@ fn a_pasted_total_that_cant_be_read_is_noted() {
     );
     assert!(r.can_fill);
 }
+
+#[test]
+fn units_on_cash_are_ignored_even_when_unreadable() {
+    let app = app();
+    let r = read(
+        &app,
+        &one(r#"{"kind":"cash","currency":"CAD","value":"-5","units":"N/A"}"#),
+    );
+    assert_eq!(r.lines[0].status, "matched");
+    assert_eq!(r.lines[0].units, None);
+    assert!(r.can_fill);
+}
+
+#[test]
+fn brackets_in_the_chat_around_the_json_are_ignored() {
+    let app = app();
+    let body = r#"{"newt_holdings":1,"holdings":[{"symbol":"Q","name":"Q","kind":"invested","currency":"CAD","value":"1"}]}"#;
+    let wrapped = format!("From your statement [1]: {body}\nSee [source](http://x) [2]");
+    assert_eq!(read(&app, &wrapped).lines.len(), 1);
+    let list = r#"[{"symbol":"Q","name":"Q","kind":"invested","currency":"CAD","value":"1"}]"#;
+    let wrapped = format!("Here you go [a]: {list} done [b]");
+    assert!(read(&app, &wrapped).problems.is_empty());
+}
+
+#[test]
+fn json_numbers_keep_every_digit() {
+    let app = app();
+    let r = read(
+        &app,
+        &one(
+            r#"{"symbol":"Q","name":"Q","kind":"invested","currency":"CAD","value":123456789012345678.123456789,"units":0.123456789012345678901}"#,
+        ),
+    );
+    assert_eq!(
+        r.lines[0].value.as_ref().unwrap().amount,
+        "123456789012345678.123456789"
+    );
+    assert_eq!(r.lines[0].units.as_deref(), Some("0.123456789012345678901"));
+}
+
+#[test]
+fn unknown_fields_are_ignored() {
+    let app = app();
+    let r = read(
+        &app,
+        r#"{"newt_holdings":1,"extra":{"a":[1]},"holdings":[{"symbol":"Q","name":"Q","kind":"invested","currency":"CAD","value":"1","note":"x"}]}"#,
+    );
+    assert!(r.can_fill);
+}
+
+#[test]
+fn a_kind_mismatch_is_a_problem() {
+    let mut app = app();
+    add(
+        &mut app.db,
+        SecurityKind::Invested,
+        "EXA",
+        None,
+        Currency::CAD,
+    );
+    let r = read(
+        &app,
+        &one(r#"{"symbol":"EXA","name":"x","kind":"cash_like","currency":"CAD","value":"1"}"#),
+    );
+    assert_eq!(r.lines[0].status, "problem");
+    assert!(r.lines[0].message.contains("different kind"));
+}
+
+#[test]
+fn choosing_the_same_listing_twice_combines_and_creates_nothing_on_refusal() {
+    let mut app = app();
+    let nyse = add(
+        &mut app.db,
+        SecurityKind::Invested,
+        "EXB",
+        Some("NYSE"),
+        Currency::CAD,
+    );
+    add(
+        &mut app.db,
+        SecurityKind::Invested,
+        "EXB",
+        Some("TSX"),
+        Currency::CAD,
+    );
+    let cls = class(&app.db, "Cash").id.to_string();
+    let text = r#"{"newt_holdings":1,"holdings":[
+      {"symbol":"NEW1","name":"n","kind":"invested","currency":"CAD","value":"10"},
+      {"symbol":"EXB","name":"b","kind":"invested","currency":"CAD","value":"20","units":"1"},
+      {"symbol":"EXB","name":"b","kind":"invested","currency":"CAD","value":"5","units":"2"}]}"#;
+    let pick = |p, id: &str| LineChoice {
+        position: p,
+        security_id: id.into(),
+        class_id: String::new(),
+    };
+    let before = (
+        app.db.securities().unwrap().len(),
+        app.db.changes().unwrap().len(),
+    );
+    // One Choose line unresolved: refused, nothing created, line named.
+    let err = apply_pasted_holdings(
+        &mut app.db,
+        &app.account,
+        &PasteApply {
+            text: text.into(),
+            choices: vec![
+                LineChoice {
+                    position: 1,
+                    security_id: String::new(),
+                    class_id: cls.clone(),
+                },
+                pick(2, &nyse.id.to_string()),
+            ],
+        },
+    )
+    .unwrap_err();
+    assert_eq!(err.message, "Line 3: Pick which security this is.");
+    assert_eq!(
+        before,
+        (
+            app.db.securities().unwrap().len(),
+            app.db.changes().unwrap().len()
+        )
+    );
+    // Same listing for both: combined into one holding.
+    let done = apply_pasted_holdings(
+        &mut app.db,
+        &app.account,
+        &PasteApply {
+            text: text.into(),
+            choices: vec![
+                LineChoice {
+                    position: 1,
+                    security_id: String::new(),
+                    class_id: cls,
+                },
+                pick(2, &nyse.id.to_string()),
+                pick(3, &nyse.id.to_string()),
+            ],
+        },
+    )
+    .unwrap();
+    assert_eq!(done.holdings.len(), 2);
+    assert_eq!(done.holdings[1].value, "25");
+    assert_eq!(done.holdings[1].quantity, "3");
+}
+
+#[test]
+fn a_held_security_that_may_still_be_chosen_is_not_listed_as_removed() {
+    let mut app = app();
+    let nyse = add(
+        &mut app.db,
+        SecurityKind::Invested,
+        "EXB",
+        Some("NYSE"),
+        Currency::CAD,
+    );
+    add(
+        &mut app.db,
+        SecurityKind::Invested,
+        "EXB",
+        Some("TSX"),
+        Currency::CAD,
+    );
+    let current = vec![HoldingInput {
+        security_id: nyse.id.to_string(),
+        value: "9".into(),
+        quantity: String::new(),
+    }];
+    let r = read_pasted_holdings(
+        &app.db,
+        &app.account,
+        &one(r#"{"symbol":"EXB","name":"b","kind":"invested","currency":"CAD","value":"20"}"#),
+        &current,
+        "",
+    )
+    .unwrap();
+    assert_eq!(r.lines[0].status, "choose");
+    assert!(r.removed.is_empty());
+}
+
+#[test]
+fn listings_that_disagree_on_currency_are_not_offered() {
+    let mut app = app();
+    add(
+        &mut app.db,
+        SecurityKind::Invested,
+        "EXB",
+        Some("NYSE"),
+        Currency::USD,
+    );
+    let tsx = add(
+        &mut app.db,
+        SecurityKind::Invested,
+        "EXB",
+        Some("TSX"),
+        Currency::CAD,
+    );
+    let r = read(
+        &app,
+        &one(r#"{"symbol":"EXB","name":"b","kind":"invested","currency":"CAD","value":"20"}"#),
+    );
+    // Only one listing agrees, so it simply matches.
+    assert_eq!(r.lines[0].status, "matched");
+    assert_eq!(r.lines[0].security_id, Some(tsx.id.to_string()));
+}
