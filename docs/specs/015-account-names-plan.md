@@ -50,7 +50,7 @@ Before starting, read [AGENTS.md](../../AGENTS.md), spec 015, and spec 006's "Th
 ## Step 4: finding existing accounts (core, `import/apply.rs`)
 
 - Replace `existing: HashMap<String, Account>` with `existing: Vec<Account>` and a `taken: HashSet<AccountId>`.
-- Matching is two passes over every map account and loan, before the target loop builds anything (spec 015, "Finding an existing account"). Build a list of wanted keys: for each map account `(name, institution, number_hint, previous_names)`, and for its loan `(loan_name, institution, number_hint, loan_previous_names)`. Pass 1: for each wanted key, the existing account with exactly that name, institution and hint, if not taken. Pass 2: for each still unmatched, in map order, the untaken existing accounts whose name equals the wanted name and whose institution equals it or either is `None`, plus those whose name is in its previous names whatever their institution; one → it, several → `Error::Import` listing them as `"TFSA" (Example Bank, ending 1234)`, none → new. Store the result per map account and per loan (for example `Vec<Option<Account>>` twice) and mark each found ID as taken.
+- Matching is two passes over every map account and loan, before the target loop builds anything (spec 015, "Finding an existing account"). Build a list of wanted keys: for each map account `(name, institution, number_hint, previous_names)`, and for its loan `(loan_name, institution, number_hint, loan_previous_names)`. Pass 1: for each wanted key, the existing account with exactly that name, institution and hint, if not taken. Pass 2: for each still unmatched, in map order, the untaken existing accounts whose name equals the wanted name and whose institution equals it or either is `None`, plus those whose name is in its previous names whatever their institution; one → it, several → `Error::Import` listing them as `"TFSA" (Example Bank, (1234))`, none → new. Store the result per map account and per loan (for example `Vec<Option<Account>>` twice) and mark each found ID as taken.
 - In the target loop, take the match found for the account and for its loan instead of looking them up by name. Then set the name explicitly (`account.name = mapped.name.clone()`, `loan.name = loan_name.clone()`), since a found account may have had a previous name.
 - Add `existed: bool` to `Target` (true when found), and in "Save the accounts" use `if target.existed { update_account } else { create_account }` in place of `existing.contains_key(&target.account.name)`.
 
@@ -84,15 +84,15 @@ Use the made-up workbook builder already there. One test each, with made-up name
 ## Step 9: the UI
 
 - Run the bindings regeneration; `UpdateRow` and `StaleAccount` gain `number_hint`, so add it to every fixture (`testing.ts`, `app/tests/update-all.spec.ts`'s `row()`, the dashboard and snapshot fakes). `npm run check` finds any missed.
-- `UpdateAll.svelte`: in the `.nm` div, after `{account.name}`, `{#if account.number_hint}<span class="muted"> ending {account.number_hint}</span>{/if}`, matching `AccountsList.svelte`.
+- `UpdateAll.svelte`: in the `.nm` div, after `{account.name}`, `{#if account.number_hint}<span class="muted"> ({account.number_hint})</span>{/if}`, matching `AccountsList.svelte`.
 - `RecordSnapshot.svelte`: the same after each stale account's name, before the institution.
-- `AccountsList.svelte`: when `grouping === 'group'`, after the "ending" span, `{#if a.institution}<span class="muted"> · {a.institution}</span>{/if}`. Check the list's row type carries `institution`; if not, add `institution: Option<String>` to the core's accounts-list row in `screens/accounts.rs` (it is already on the account) and regenerate the bindings.
-- `AccountDetail.svelte`: under `<h1>`, a `<p class="muted">` with `[detail.institution, detail.number_hint && `ending ${detail.number_hint}`].filter(Boolean).join(' · ')`, left out when empty. Keep the existing details list as it is.
+- `AccountsList.svelte`: when `grouping === 'group'`, after the number span, `{#if a.institution}<span class="muted"> · {a.institution}</span>{/if}`. Check the list's row type carries `institution`; if not, add `institution: Option<String>` to the core's accounts-list row in `screens/accounts.rs` (it is already on the account) and regenerate the bindings.
+- `AccountDetail.svelte`: under `<h1>`, a `<p class="muted">` with `[detail.institution, detail.number_hint && `(${detail.number_hint})`].filter(Boolean).join(' · ')`, left out when empty. Keep the existing details list as it is.
 - `AccountForm.svelte`: under the Name input, `<span class="hint muted">Leave out the institution: it has its own field below.</span>` (reuse an existing hint class if the form has one).
 
 ## Step 10: UI tests
 
-- `UpdateAll.test.ts`: a row with a hint shows "ending 1234"; one without shows no "ending".
+- `UpdateAll.test.ts`: a row with a hint shows "(1234)"; one without shows no number.
 - `RecordSnapshot.test.ts`: a stale account with a hint shows it.
 - `AccountsList.test.ts`: grouped by account group, a row shows its institution; grouped by type then institution, it doesn't repeat it in the row.
 - `AccountDetail.test.ts`: the line under the title, and no line when both are empty.
@@ -103,7 +103,7 @@ Use the made-up workbook builder already there. One test each, with made-up name
 - Spec 015: tick the acceptance criteria as they pass; Status "Done (manual check at the milestone M4 check)".
 - Spec 006: in "The map file", add `previous_names` and `loan_previous_names` to the example and a paragraph on the matching order and that accounts are unique by name, institution and number hint; in the drafting bullets, the institution rule and the new uniqueness key; under "Importing again changes nothing", that accounts are found as spec 015 describes; mention the naming warning. Add "Changed by spec 015" to its status line's history if it keeps one.
 - Spec 007: the accounts list grouped by account group shows the institution; the account screen's line under the title; the form hint.
-- Spec 010: `UpdateRow` and `StaleAccount` carry `number_hint`, shown as "ending 1234".
+- Spec 010: `UpdateRow` and `StaleAccount` carry `number_hint`, shown as "(1234)".
 - Spec 001: `accounts.name`'s example becomes "TFSA" and its note says names leave out the institution (spec 015).
 - `docs/BACKLOG.md`: #16, #17 and #18 status "Done" pointing to spec 015 (#17's data fix is the owner's map edit).
 - `docs/specs/README.md`, `docs/NEXT_STEPS.md`, `docs/PHASE_1_PLAN.md`: 015 built.

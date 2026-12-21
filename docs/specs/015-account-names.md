@@ -3,7 +3,7 @@
 Status: Done (manual check at the milestone M4 check)
 Phase: 1
 Depends on: [006 spreadsheet import](006-spreadsheet-import.md), [007 accounts screens](007-accounts-screens.md), [010 Update all and Record snapshot](010-update-all.md)
-Last updated: 2026-12-20
+Last updated: 2026-12-21
 
 Build plan: [015-account-names-plan.md](015-account-names-plan.md).
 
@@ -17,7 +17,7 @@ Make every account easy to tell apart wherever it is listed, and make imported n
 
 ## Background
 
-- `accounts.number_hint` already holds the last 4 digits ([spec 001](001-data-model.md)); the account form edits it and the accounts list and account screen show "ending 1234" ([spec 007](007-accounts-screens.md)). Update all's rows (`UpdateRow`) and Record snapshot's stale list (`StaleAccount`) don't carry it ([spec 010](010-update-all.md)).
+- `accounts.number_hint` already holds the last 4 digits ([spec 001](001-data-model.md)); the account form edits it and the accounts list and account screen show "(1234)" ([spec 007](007-accounts-screens.md)). Update all's rows (`UpdateRow`) and Record snapshot's stale list (`StaleAccount`) don't carry it ([spec 010](010-update-all.md)).
 - The institution is its own field. Update all, Record snapshot's list, the accounts list (in its type-then-institution and institution-then-type groupings, as subheadings) and `newt accounts` already show it. The accounts list grouped by account group, and the account screen's title, don't.
 - The import ([spec 006](006-spreadsheet-import.md)) finds an existing account by name alone. Renaming an account in the map therefore creates a new account, and the removal pass then deletes the old account's imported entries (and the old account, if nothing else is left on it). Entries saved in the app since the import stay on the old account, so the account is split in two. The map also requires names to be unique, so two "TFSA" accounts at two institutions can't both be called "TFSA".
 - `newt import-map` drafts names from the latest spreadsheet spelling. When two accounts clean up to the same name it adds " (2)", " (3)", which gives names like "Chequing (2)" that say nothing about the account.
@@ -40,6 +40,9 @@ Out (and where it goes instead):
 
 ## Design
 
+The last 4 digits show as "(1234)", not "ending 1234", everywhere (owner's preference, 2026-12-21).
+
+
 ### Naming rule
 
 An account's name describes the account without its institution: "TFSA", "Chequing", "Savings", "12 Main St.", "Visa Infinite". The institution is its own field and is shown beside the name wherever accounts are listed. Two accounts can share a name; the institution and last 4 digits tell them apart. Recorded in [DECISIONS.md](../DECISIONS.md).
@@ -47,13 +50,13 @@ An account's name describes the account without its institution: "TFSA", "Chequi
 ### Last 4 digits on Update all and Record snapshot
 
 - `UpdateRow` gets `number_hint: Option<String>`; `StaleAccount` gets `number_hint: Option<String>`.
-- Update all shows the row's name, then, muted, "ending 1234" when there is a hint, then the existing line with institution and tax treatment.
-- Record snapshot's list shows "Chequing ending 1234 · Example Bank".
+- Update all shows the row's name, then, muted, "(1234)" when there is a hint, then the existing line with institution and tax treatment.
+- Record snapshot's list shows "Chequing (1234) · Example Bank".
 
 ### Institution beside the name
 
-- Accounts list, grouped by account group: the name cell shows the institution, muted, after the name and its "ending 1234": "TFSA ending 1234 · Example Bank". In the other two groupings the institution is already the subheading and isn't repeated.
-- Account screen: under the title, a muted line "Example Bank · ending 1234" (either part left out when empty, the line left out when both are).
+- Accounts list, grouped by account group: the name cell shows the institution, muted, after the name and its "(1234)": "TFSA (1234) · Example Bank". In the other two groupings the institution is already the subheading and isn't repeated.
+- Account screen: under the title, a muted line "Example Bank · (1234)" (either part left out when empty, the line left out when both are).
 - Account form: under Name, the hint "Leave out the institution: it has its own field below."
 
 ### The import map
@@ -122,8 +125,8 @@ An account renamed on its Edit account form instead needs the same new name in t
 
 ## Acceptance criteria
 
-- [x] `update_all_screen` rows and `snapshot_check`'s stale accounts carry `number_hint`; Update all and Record snapshot show "ending 1234" (core and component tests).
-- [x] The accounts list grouped by account group shows each account's institution; the account screen shows "Example Bank · ending 1234" under its title; the account form shows the Name hint (component tests).
+- [x] `update_all_screen` rows and `snapshot_check`'s stale accounts carry `number_hint`; Update all and Record snapshot show "(1234)" (core and component tests).
+- [x] The accounts list grouped by account group shows each account's institution; the account screen shows "Example Bank · (1234)" under its title; the account form shows the Name hint (component tests).
 - [x] The map check refuses two accounts with the same key (name, institution and number hint; loans keyed by their asset's institution and hint) and accepts two with the same name at different institutions (core tests).
 - [x] Exact matches win over name fallbacks: a map account whose number hint changed doesn't take an account another map account matches exactly, and a new map account named like an existing account at another institution creates a new account (core tests).
 - [x] Importing a map, then importing again with one account renamed (old name in `previous_names`) keeps that account's ID, its imported entries and an entry saved after the first import, and writes only the rename; with the old name left out of `previous_names` it behaves as before, creating a new account (core tests).

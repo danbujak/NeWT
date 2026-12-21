@@ -454,17 +454,17 @@ test('a row shows the last 4 digits when the account has them', async () => {
 	setup();
 	render(UpdateAll);
 	const row = await screen.findByRole('group', { name: 'Chequing' });
-	expect(row).toHaveTextContent('Chequing ending 1234');
+	expect(row).toHaveTextContent('Chequing (1234)');
 	expect(row).toHaveTextContent('Example Bank');
 });
 
-test('a row without a number shows no ending', async () => {
+test('a row without a number shows no number', async () => {
 	const screenWithout = structuredClone(updateAllScreen);
 	screenWithout.sections[0].accounts[0].number_hint = null;
 	setup({ update_all_screen: screenWithout });
 	render(UpdateAll);
 	const row = await screen.findByRole('group', { name: 'Chequing' });
-	expect(row).not.toHaveTextContent('ending');
+	expect(row).not.toHaveTextContent('(');
 });
 
 test('Mark the rest unchanged skips a typed row, replaces the marked row and keeps the typed value', async () => {
