@@ -34,6 +34,10 @@ Each lesson has:
 
 A small interactive page or diagram can be added to a lesson when a concept is easier to see than to read, but the markdown file stays the lesson.
 
+## Running things in the exercises
+
+NeWT has two programs. The desktop app, **NeWT**, runs from `app/` with `npm run tauri dev`. The command-line tool, **`newt-cli`**, runs from the repository root with `cargo run -p newt-cli -- <command>` (for example `cargo run -p newt-cli -- history`). Exercises that show `newt-cli ...` mean that `cargo run` form.
+
 ## When lessons are written
 
 - A lesson goes with a spec. Each spec's **Lesson** section names it.

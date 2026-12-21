@@ -269,7 +269,7 @@ The window may show Open and Save dialogs, and nothing else from that plugin. Th
 
 ## Exercise: back up, break, restore
 
-This uses a practice database, so your real data isn't touched. Run it from the repository folder (lesson 2's exercise). `newt` below is `cargo run -q -p newt-cli --`.
+This uses a practice database, so your real data isn't touched. Run it from the repository folder (lesson 2's exercise). Each command below runs the command-line tool, `newt-cli`, through `cargo run -q -p newt-cli --` (`-q` hides Cargo's build messages).
 
 1. **Make some data and back it up.**
 

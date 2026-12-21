@@ -23,7 +23,7 @@ The repository holds three kinds of files: the **Rust** side (built by Cargo), t
 | `Cargo.lock` | The exact version of every dependency, down to the last sub-dependency, so every machine builds the same thing | No: Cargo writes it. It is committed. |
 | [`rust-toolchain.toml`](../../rust-toolchain.toml) | Tells `rustup` to use the stable Rust compiler, with the formatter (`rustfmt`) and linter (`clippy`) | Rarely |
 | [`crates/newt-core/`](../../crates/newt-core/) | The core library, where every rule will live. Today: one function, `version()` | Yes, most of all |
-| [`crates/newt-cli/`](../../crates/newt-cli/) | The `newt` command-line tool. Today: `newt-cli --version` | Yes |
+| [`crates/newt-cli/`](../../crates/newt-cli/) | The command-line tool, `newt-cli`. Today: `newt-cli --version` | Yes |
 | [`app/src-tauri/`](../../app/src-tauri/) | The Tauri shell: the Rust program that opens the window and answers the UI's commands | Yes |
 | `target/` | Everything Cargo compiles goes here | No: ignored by git, safe to delete |
 | **Web UI side** (all in `app/`) | | |
@@ -57,9 +57,11 @@ NeWT's workspace has three packages:
 
 ```
 newt-core   library   the rules            (crates/newt-core)
-newt-cli    binary    the `newt` command   (crates/newt-cli)    depends on newt-core
+newt-cli    binary    the `newt-cli` tool  (crates/newt-cli)    depends on newt-core
 newt-app    both      the desktop app      (app/src-tauri)      depends on newt-core
 ```
+
+So NeWT has two programs you can run. The **desktop app**, called NeWT, is the window with the screens: start it from `app/` with `npm run tauri dev`. The **command-line tool**, `newt-cli`, runs in Terminal and is used for the spreadsheet import and quick checks: from the repository root, `cargo run -p newt-cli -- <command>` builds and runs it (for example `cargo run -p newt-cli -- --help`). Both use the same core and, by default, the same database.
 
 Nothing depends on `newt-cli` or `newt-app`. That arrow direction is what keeps the core testable on its own.
 
@@ -105,7 +107,7 @@ version.workspace = true      # "use the workspace's value"
 ...
 
 [[bin]]
-name = "newt"                 # the program is called `newt`, not `newt-cli`
+name = "newt-cli"             # the program's name (here the same as the package)
 path = "src/main.rs"
 
 [dependencies]
@@ -182,18 +184,18 @@ fn main() {
 - `use clap::Parser;` brings the `Parser` trait from the `clap` crate into scope. (A **trait** is a set of functions a type can provide; lesson 5 covers them.)
 - `struct Cli {}` declares a struct, a type with named fields. It has none yet; later specs add subcommands like `import`.
 - `#[derive(Parser)]` asks clap's macro to write the code that turns command-line arguments into a `Cli`. That generated code handles `--help` and `--version` for free. `#[command(...)]` configures it: the version comes from `newt_core::version()`, and `about` uses the `///` comment above as the description.
-- `main` is where the program starts. `Cli::parse()` reads the arguments; for `--version` it prints `newt 0.1.0` and exits.
+- `main` is where the program starts. `Cli::parse()` reads the arguments; for `--version` it prints `newt-cli 0.1.0` and exits.
 
 `newt_core::version()` is how you call a function in another crate: crate name, `::`, function name. Cargo turns the `-` in `newt-core` into `_` because `-` isn't allowed in Rust names.
 
-[`crates/newt-cli/tests/cli.rs`](../../crates/newt-cli/tests/cli.rs) is an **integration test**. Files in a package's `tests/` folder are built as separate programs that use the crate from the outside, the way a user would. This one runs the real `newt` binary:
+[`crates/newt-cli/tests/cli.rs`](../../crates/newt-cli/tests/cli.rs) is an **integration test**. Files in a package's `tests/` folder are built as separate programs that use the crate from the outside, the way a user would. This one runs the real `newt-cli` program:
 
 ```rust
-let output = Command::cargo_bin("newt")
-    .expect("the newt binary is built")
+let output = Command::cargo_bin("newt-cli")
+    .expect("the newt-cli binary is built")
     .arg("--version")
     .output()
-    .expect("newt runs");
+    .expect("newt-cli runs");
 ```
 
 `.expect("...")` means "this should have worked; if it didn't, stop with this message". It is fine in tests. In app code NeWT handles errors properly instead (the "no `unwrap()` outside tests" rule in AGENTS.md; `unwrap` is `expect` without a message).
