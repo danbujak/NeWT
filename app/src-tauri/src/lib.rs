@@ -9,11 +9,12 @@ use std::sync::Mutex;
 use newt_core::Db;
 use newt_core::fx::BankOfCanada;
 use newt_core::screens::{
-    self, AccountChart, AccountDetail, AccountInput, AccountsOverview, DashboardScreen, EntryForm,
-    EntryInput, FormChoices, GroupInput, GroupRow, Grouping, ListsScreen, MarkedUnchanged, RateBox,
-    RateView, RestorePreview, RowCheck, RowInput, RowSaved, RowUndo, RowUndone, ScreenError,
-    ScreenResult, SettingsScreen, SnapshotCheck, SnapshotInput, SnapshotRecorded, SnapshotsScreen,
-    SuggestedPaths, TaxTreatmentInput, TypeInput, UpdateAllScreen,
+    self, AccountChart, AccountDetail, AccountInput, AccountsOverview, ClassInput, DashboardScreen,
+    EntryForm, EntryInput, FormChoices, GroupInput, GroupRow, Grouping, ListsScreen,
+    MarkedUnchanged, RateBox, RateView, RestorePreview, RowCheck, RowInput, RowSaved, RowUndo,
+    RowUndone, ScreenError, ScreenResult, SecuritiesScreen, SecurityInput, SettingsScreen,
+    SnapshotCheck, SnapshotInput, SnapshotRecorded, SnapshotsScreen, SuggestedPaths,
+    TaxTreatmentInput, TypeInput, UpdateAllScreen,
 };
 use specta_typescript::Typescript;
 use tauri::{Manager, State};
@@ -252,6 +253,50 @@ fn move_account_type(
     direction: String,
 ) -> Result<(), ScreenError> {
     db.with(|db| screens::move_account_type(db, &id, &direction))
+}
+
+/// The Securities and asset classes screen (spec 019).
+#[tauri::command]
+fn securities_screen(db: State<'_, Database>) -> Result<SecuritiesScreen, ScreenError> {
+    db.with(|db| screens::securities_screen(db))
+}
+
+#[tauri::command]
+fn save_asset_class(db: State<'_, Database>, input: ClassInput) -> Result<String, ScreenError> {
+    db.with(|db| screens::save_asset_class(db, &input))
+}
+
+#[tauri::command]
+fn delete_asset_class(db: State<'_, Database>, id: String) -> Result<(), ScreenError> {
+    db.with(|db| screens::delete_asset_class(db, &id))
+}
+
+#[tauri::command]
+fn move_asset_class(
+    db: State<'_, Database>,
+    id: String,
+    direction: String,
+) -> Result<(), ScreenError> {
+    db.with(|db| screens::move_asset_class(db, &id, &direction))
+}
+
+#[tauri::command]
+fn save_security(db: State<'_, Database>, input: SecurityInput) -> Result<String, ScreenError> {
+    db.with(|db| screens::save_security(db, &input))
+}
+
+#[tauri::command]
+fn delete_security(db: State<'_, Database>, id: String) -> Result<(), ScreenError> {
+    db.with(|db| screens::delete_security(db, &id))
+}
+
+/// The sentence saying how an account's value will be classified.
+#[tauri::command]
+fn classification_note(
+    db: State<'_, Database>,
+    input: AccountInput,
+) -> Result<String, ScreenError> {
+    db.with(|db| screens::classification_note(db, &input))
 }
 
 #[tauri::command]
@@ -556,6 +601,13 @@ fn specta_builder() -> Builder<tauri::Wry> {
             save_account_type,
             delete_account_type,
             move_account_type,
+            securities_screen,
+            save_asset_class,
+            delete_asset_class,
+            move_asset_class,
+            save_security,
+            delete_security,
+            classification_note,
             save_tax_treatment,
             delete_tax_treatment,
             move_tax_treatment,

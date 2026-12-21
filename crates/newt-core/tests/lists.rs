@@ -82,6 +82,7 @@ fn type_input(id: &str, name: &str) -> TypeInput {
         name: name.into(),
         category: "asset".into(),
         default_part_kind: "other".into(),
+        default_class_id: String::new(),
     }
 }
 

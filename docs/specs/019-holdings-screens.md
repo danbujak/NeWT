@@ -1,6 +1,6 @@
 # 019: Holdings screens
 
-Status: Ready
+Status: In progress (part A built: securities and classes screen, account class, types' default class)
 Phase: 2
 Depends on: [spec 017](017-holdings-model.md) (the model), [spec 018](018-holdings-core.md) (the core this puts screens on), [spec 007](007-accounts-screens.md) (account screens and forms), [spec 010](010-update-all.md) (Update all), [spec 013](013-list-editing.md) (the Lists screen), [PHASE_2_PLAN.md](../PHASE_2_PLAN.md) (step 3)
 Last updated: 2026-12-21
@@ -203,6 +203,12 @@ One per core function, each a single call into `newt_core::screens` with the man
 - `HoldingsEditor.svelte` takes the rows, the security choices, a way to create a security, and callbacks. It holds no logic beyond showing what the core returns and sending what was typed. Amounts stay strings end to end.
 - `testing.ts` gains made-up securities, classes and holdings (Example Broker, "EXA", "EXC", "EXMM") for component tests.
 
+### Part A notes
+
+- `classification_note` is its own command, called by the account form on load and whenever the type, class or switch changes; `account_form` does not carry the note, so the form's data stays one struct of typed fields.
+- The Lists screen's `ListCard` already served both lists, so the Default class column is one more field on it; the securities screen has its own component because its two tables have different columns.
+- Classes are written with the core's own rules (spec 018); the screen adds only the readable messages (counts in "Can't delete US equity: 1 security uses this class…") and renumbers siblings on a move.
+
 ### Decisions made in this spec
 
 Also recorded in [DECISIONS.md](../DECISIONS.md):
@@ -217,10 +223,10 @@ Also recorded in [DECISIONS.md](../DECISIONS.md):
 
 ## Acceptance criteria
 
-- [ ] `/settings/securities` lists classes as a tree and securities in order with their use counts; classes and securities can be added, edited, and deleted when unused; classes can be moved among their siblings. Each write is one logged write (core tests check the `changes` rows).
-- [ ] Every rule of spec 017 reachable from these forms is refused with the message beside the right field and nothing saved (core tests): empty or duplicate class name, a third class level, a class moved under a parent while a target set uses it, deleting a class in use or with children, a duplicate symbol and exchange, a second plain Cash security in a currency, a security with no class, a bad currency, changing kind or currency of a security a holding uses, deleting a security a holding uses.
-- [ ] The account form saves the asset class and the split-by-holdings switch; "use the type's default" saves none; a liability ignores both; the classification note reads correctly for each of spec 017's four classifying rules (core tests).
-- [ ] The Lists screen saves a type's default class and refuses a deleted class (core tests; component test).
+- [x] `/settings/securities` lists classes as a tree and securities in order with their use counts; classes and securities can be added, edited, and deleted when unused; classes can be moved among their siblings. Each write is one logged write (core tests check the `changes` rows).
+- [x] Every rule of spec 017 reachable from these forms is refused with the message beside the right field and nothing saved (core tests): empty or duplicate class name, a third class level, a class moved under a parent while a target set uses it, deleting a class in use or with children, a duplicate symbol and exchange, a second plain Cash security in a currency, a security with no class, a bad currency, changing kind or currency of a security a holding uses, deleting a security a holding uses.
+- [x] The account form saves the asset class and the split-by-holdings switch; "use the type's default" saves none; a liability ignores both; the classification note reads correctly for each of spec 017's four classifying rules (core tests).
+- [x] The Lists screen saves a type's default class and refuses a deleted class (core tests; component test).
 - [ ] The entry form saves an entry as holdings with the parts the core writes (spec 017's "brokerage account" and "money market" examples with their numbers); the preview shows those parts before saving; a new entry starts with the previous holdings and empty values; a plain entry can be switched to holdings and an entry's holdings can be turned off, keeping its parts (core tests and component tests).
 - [ ] The account screen shows each entry's holdings with their classes and units, the newest entry's open, and the Asset class line; deleting an entry deletes its holdings (core and component tests).
 - [ ] Update all shows a holdings row starting from the last values; a changed value is marked with its difference; a holding can be added and removed; the total follows the rate rules; the statement check shows matches, short, over and needs-rate with hand-worked numbers; Save writes an entry with holdings and no parts; Undo restores the same-day entry including when it had no holdings before; Balance unchanged and Mark the rest unchanged give holdings rows (core tests and component tests).

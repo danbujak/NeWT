@@ -66,7 +66,8 @@ test('adds a type, and shows a field error inside the add form', async () => {
 				id: '',
 				name: 'Boat',
 				category: 'asset',
-				default_part_kind: 'other'
+				default_part_kind: 'other',
+				default_class_id: ''
 			}
 		}
 	});
@@ -102,7 +103,8 @@ test('a type in use shows its category as text; an unused one has a choice', asy
 				id: 'ty-cash',
 				name: 'Everyday',
 				category: 'asset',
-				default_part_kind: 'cash'
+				default_part_kind: 'cash',
+				default_class_id: 'cl-cash'
 			}
 		}
 	});
@@ -230,4 +232,26 @@ test('a failed load shows its message', async () => {
 	});
 	render(ListsManager);
 	expect(await screen.findByRole('alert')).toHaveTextContent('the database is locked');
+});
+
+test("a type's default class shows in its row and is saved from the edit form", async () => {
+	const calls = fakeCore({ lists_screen: listsScreen, save_account_type: 'ty-inv' });
+	render(ListsManager);
+	await screen.findByText('Investment');
+	expect(rowOf('Cash')).toHaveTextContent('Cash');
+	expect(
+		screen.getByText(/counts in its type's default class, or as Unclassified/)
+	).toBeInTheDocument();
+	await fireEvent.click(screen.getByRole('button', { name: 'Edit Investment' }));
+	const form = screen.getByRole('form', { name: 'Edit type' });
+	await fireEvent.change(within(form).getByLabelText('Default class'), {
+		target: { value: 'cl-us' }
+	});
+	await fireEvent.click(within(form).getByRole('button', { name: 'Save' }));
+	await screen.findByText('Investment');
+	const saved = calls.find((c) => c.cmd === 'save_account_type')!.args.input as Record<
+		string,
+		string
+	>;
+	expect(saved.default_class_id).toBe('cl-us');
 });

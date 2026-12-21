@@ -14,6 +14,7 @@ import type {
 	ListsScreen,
 	RestorePreview,
 	RowCheck,
+	SecuritiesScreen,
 	SettingsScreen,
 	SuggestedPaths,
 	SnapshotCheck,
@@ -165,13 +166,18 @@ export const detail: AccountDetail = {
 
 export const choices: FormChoices = {
 	types: [
-		{ id: 'type-cash', name: 'Cash', category: 'asset' },
-		{ id: 'type-card', name: 'Credit card', category: 'liability' }
+		{ id: 'type-cash', name: 'Cash', category: 'asset', default_class_label: 'Cash' },
+		{ id: 'type-card', name: 'Credit card', category: 'liability', default_class_label: '' }
 	],
 	tax_treatments: [{ id: 'tax-tfsa', name: 'TFSA' }],
 	groups: [{ id: 'grp-home', name: 'Home' }],
 	currencies: ['CAD', 'USD'],
-	part_kinds: ['cash', 'invested', 'other']
+	part_kinds: ['cash', 'invested', 'other'],
+	classes: [
+		{ value: 'cl-eq', label: 'Equities' },
+		{ value: 'cl-us', label: 'Equities / US equity' },
+		{ value: 'cl-cash', label: 'Cash' }
+	]
 };
 
 export const blankAccount: AccountInput = {
@@ -186,7 +192,9 @@ export const blankAccount: AccountInput = {
 	credit_limit: '',
 	number_hint: '',
 	opened_on: '',
-	notes: ''
+	notes: '',
+	asset_class_id: '',
+	classify_by_holdings: true
 };
 
 export const newEntry: EntryForm = {
@@ -223,6 +231,8 @@ export const listsScreen: ListsScreen = {
 			name: 'Cash',
 			category: 'asset',
 			default_part_kind: 'cash',
+			default_class_id: 'cl-cash',
+			default_class_label: 'Cash',
 			account_count: 2,
 			first: true,
 			last: false
@@ -232,6 +242,8 @@ export const listsScreen: ListsScreen = {
 			name: 'Investment',
 			category: 'asset',
 			default_part_kind: 'invested',
+			default_class_id: '',
+			default_class_label: '',
 			account_count: 1,
 			first: false,
 			last: false
@@ -241,6 +253,8 @@ export const listsScreen: ListsScreen = {
 			name: 'Mortgage',
 			category: 'liability',
 			default_part_kind: 'other',
+			default_class_id: '',
+			default_class_label: '',
 			account_count: 0,
 			first: false,
 			last: true
@@ -277,6 +291,37 @@ export const listsScreen: ListsScreen = {
 		{ value: 'tax_free', label: 'Tax free' },
 		{ value: 'tax_deferred', label: 'Tax deferred' },
 		{ value: 'taxable', label: 'Taxable' }
+	],
+	class_choices: [
+		{ value: 'cl-eq', label: 'Equities' },
+		{ value: 'cl-us', label: 'Equities / US equity' },
+		{ value: 'cl-cash', label: 'Cash' }
+	]
+};
+
+export const securitiesScreen: SecuritiesScreen = {
+	classes: [
+		{ id: 'cl-eq', name: 'Equities', parent_id: '', depth: 0, used_by: 'Nothing', first: true, last: false, has_children: true },
+		{ id: 'cl-us', name: 'US equity', parent_id: 'cl-eq', depth: 1, used_by: '1 security, 1 account', first: true, last: true, has_children: false },
+		{ id: 'cl-cash', name: 'Cash', parent_id: '', depth: 0, used_by: '1 security', first: false, last: true, has_children: false }
+	],
+	securities: [
+		{ id: 'sec-exa', symbol: 'EXA', exchange: 'TSX', name: 'Example US Equity ETF', kind: 'invested', kind_label: 'Investment', currency: 'USD', class_id: 'cl-us', class_label: 'Equities / US equity', notes: '', holding_count: 4, locked: true },
+		{ id: 'sec-cad', symbol: '', exchange: '', name: 'CAD cash', kind: 'currency', kind_label: 'Cash', currency: 'CAD', class_id: 'cl-cash', class_label: 'Cash', notes: '', holding_count: 0, locked: false }
+	],
+	kinds: [
+		{ value: 'invested', label: 'Investment' },
+		{ value: 'cash_like', label: 'Cash-like (counts as cash)' },
+		{ value: 'currency', label: 'Cash' }
+	],
+	class_choices: [
+		{ value: 'cl-eq', label: 'Equities' },
+		{ value: 'cl-us', label: 'Equities / US equity' },
+		{ value: 'cl-cash', label: 'Cash' }
+	],
+	parent_choices: [
+		{ value: 'cl-eq', label: 'Equities' },
+		{ value: 'cl-cash', label: 'Cash' }
 	]
 };
 

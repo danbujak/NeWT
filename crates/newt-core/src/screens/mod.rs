@@ -1,4 +1,4 @@
-//! What the app's screens read and what its forms send (specs 007, 010, 013 and 014).
+//! What the app's screens read and what its forms send (specs 007, 010, 013, 014 and 019).
 //!
 //! The desktop app's Tauri commands are one-line calls into this module, so
 //! every rule stays in the core:
@@ -18,6 +18,7 @@ mod dashboard;
 mod entries;
 mod groups;
 mod lists;
+mod securities;
 mod settings;
 mod snapshot;
 mod snapshots;
@@ -28,6 +29,7 @@ pub use dashboard::*;
 pub use entries::*;
 pub use groups::*;
 pub use lists::*;
+pub use securities::*;
 pub use settings::*;
 pub use snapshot::*;
 pub use snapshots::*;
@@ -203,6 +205,37 @@ fn pair_texts(pairs: &[(Currency, Currency)]) -> Vec<String> {
 fn optional_text(text: &str) -> Option<String> {
     let trimmed = text.trim();
     (!trimmed.is_empty()).then(|| trimmed.to_string())
+}
+
+/// "Equities / US equity" for a second-level class, the name for a top-level
+/// one. Every screen labels classes this way.
+pub fn class_label(classes: &[crate::model::AssetClass], id: crate::ids::AssetClassId) -> String {
+    let Some(class) = classes.iter().find(|c| c.id == id) else {
+        return "Unknown class".to_string();
+    };
+    match class
+        .parent_id
+        .and_then(|p| classes.iter().find(|c| c.id == p))
+    {
+        Some(parent) => format!("{} / {}", parent.name, class.name),
+        None => class.name.clone(),
+    }
+}
+
+/// Every class as a choice, as a tree (a top-level class, then its children),
+/// labelled with [`class_label`].
+pub fn class_choices(classes: &[crate::model::AssetClass]) -> Vec<ListChoice> {
+    let mut out = Vec::new();
+    for top in classes.iter().filter(|c| c.parent_id.is_none()) {
+        out.push(top);
+        out.extend(classes.iter().filter(|c| c.parent_id == Some(top.id)));
+    }
+    out.into_iter()
+        .map(|c| ListChoice {
+            value: c.id.to_string(),
+            label: class_label(classes, c.id),
+        })
+        .collect()
 }
 
 /// A typed amount. Thousands separators and spaces are allowed (`12,500.00`).

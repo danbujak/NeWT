@@ -25,8 +25,8 @@ handlers.account_detail = () => ({ id: 'acc-1', name: 'Example Chequing', instit
   number_hint: null, opened_on: null, closed_on: null, notes: null, display_currency: 'CAD', today: '2026-12-20',
   missing_rates: [], entries: state.entries });
 handlers.account_chart = () => ({ currency: 'CAD', owed: false, has_book_value: false, points: [] });
-handlers.form_choices = () => ({ types: [{ id: 't-cash', name: 'Cash', category: 'asset' }], tax_treatments: [], groups: [],
-  currencies: ['CAD', 'USD'], part_kinds: ['cash', 'invested', 'other'] });
+handlers.form_choices = () => ({ types: [{ id: 't-cash', name: 'Cash', category: 'asset', default_class_label: '' }], tax_treatments: [], groups: [],
+  currencies: ['CAD', 'USD'], part_kinds: ['cash', 'invested', 'other'], classes: [] });
 handlers.entry_form = () => ({ input: { id: '', account_id: 'acc-1', date: '2026-12-20', ownership: '100', book_value: '',
   notes: '', parts: [{ kind: 'cash', currency: 'CAD', amount: '' }] }, book_value_allowed: true,
   account_name: 'Example Chequing', account_currency: 'CAD' });

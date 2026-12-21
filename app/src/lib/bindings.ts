@@ -40,6 +40,15 @@ export const commands = {
 	saveAccountType: (input: TypeInput, options?: InvokeOptions) => __TAURI_INVOKE<string>("save_account_type", { input }, options),
 	deleteAccountType: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("delete_account_type", { id }, options),
 	moveAccountType: (id: string, direction: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("move_account_type", { id, direction }, options),
+	/** The Securities and asset classes screen (spec 019). */
+	securitiesScreen: (options?: InvokeOptions) => __TAURI_INVOKE<SecuritiesScreen>("securities_screen", undefined, options),
+	saveAssetClass: (input: ClassInput, options?: InvokeOptions) => __TAURI_INVOKE<string>("save_asset_class", { input }, options),
+	deleteAssetClass: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("delete_asset_class", { id }, options),
+	moveAssetClass: (id: string, direction: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("move_asset_class", { id, direction }, options),
+	saveSecurity: (input: SecurityInput, options?: InvokeOptions) => __TAURI_INVOKE<string>("save_security", { input }, options),
+	deleteSecurity: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("delete_security", { id }, options),
+	/** The sentence saying how an account's value will be classified. */
+	classificationNote: (input: AccountInput, options?: InvokeOptions) => __TAURI_INVOKE<string>("classification_note", { input }, options),
 	saveTaxTreatment: (input: TaxTreatmentInput, options?: InvokeOptions) => __TAURI_INVOKE<string>("save_tax_treatment", { input }, options),
 	deleteTaxTreatment: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("delete_tax_treatment", { id }, options),
 	moveTaxTreatment: (id: string, direction: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("move_tax_treatment", { id, direction }, options),
@@ -204,6 +213,16 @@ export type AccountInput = {
 	number_hint: string,
 	opened_on: string,
 	notes: string,
+	/**
+	 *  The account's own asset class (spec 019). Empty means use the type's
+	 *  default. Ignored for a liability.
+	 */
+	asset_class_id: string,
+	/**
+	 *  Count each holding in its own class when an entry lists holdings.
+	 *  Ignored for a liability. True for a new account.
+	 */
+	classify_by_holdings: boolean,
 };
 
 /**  One account in the accounts list. */
@@ -308,6 +327,31 @@ export type ChartType = {
 export type Choice = {
 	id: string,
 	name: string,
+};
+
+/**  The class form's fields, as typed. */
+export type ClassInput = {
+	/**  Empty for a new class. */
+	id: string,
+	name: string,
+	/**  Empty for a top-level class. */
+	parent_id: string,
+};
+
+/**  One asset class on the screen. */
+export type ClassRow = {
+	id: string,
+	name: string,
+	/**  Empty for a top-level class. */
+	parent_id: string,
+	/**  0 for a top-level class, 1 for a child. */
+	depth: number,
+	/**  "2 securities, 1 account", or "Nothing". */
+	used_by: string,
+	/**  First and last among siblings, for the Up and Down buttons. */
+	first: boolean,
+	last: boolean,
+	has_children: boolean,
 };
 
 /**  What today's net worth is made of. */
@@ -415,6 +459,8 @@ export type FormChoices = {
 	currencies: string[],
 	/**  `cash`, `invested`, `other`. */
 	part_kinds: string[],
+	/**  Every live asset class, labelled "Equities / US equity" (spec 019). */
+	classes: ListChoice[],
 };
 
 /**  The group form's fields, as typed. */
@@ -468,6 +514,8 @@ export type ListsScreen = {
 	categories: ListChoice[],
 	part_kinds: ListChoice[],
 	tax_classes: ListChoice[],
+	/**  Every live asset class, for the type's default class (spec 019). */
+	class_choices: ListChoice[],
 };
 
 /**  What Mark the rest unchanged did. */
@@ -618,6 +666,50 @@ export type ScreenError = {
 	message: string,
 };
 
+/**  Everything the screen shows, with the choices its forms need. */
+export type SecuritiesScreen = {
+	/**  Live classes as a tree: each top-level class, then its children. */
+	classes: ClassRow[],
+	securities: SecurityRow[],
+	/**  The security kinds, in the order the form offers them. */
+	kinds: ListChoice[],
+	/**  Every live class, labelled "Equities / US equity". */
+	class_choices: ListChoice[],
+	/**  The top-level classes, for the **Under** choice. */
+	parent_choices: ListChoice[],
+};
+
+/**  The security form's fields, as typed. */
+export type SecurityInput = {
+	/**  Empty for a new security. */
+	id: string,
+	kind: string,
+	symbol: string,
+	exchange: string,
+	name: string,
+	currency: string,
+	class_id: string,
+	notes: string,
+};
+
+/**  One security on the screen. */
+export type SecurityRow = {
+	id: string,
+	symbol: string,
+	exchange: string,
+	name: string,
+	kind: string,
+	kind_label: string,
+	currency: string,
+	class_id: string,
+	class_label: string,
+	notes: string,
+	/**  Live holdings of live entries that use it. */
+	holding_count: number,
+	/**  True while a live holding uses it: kind and currency can't change. */
+	locked: boolean,
+};
+
 /**  What the Settings screen shows. */
 export type SettingsScreen = {
 	/**  The folder daily backups and safety copies go to. */
@@ -763,6 +855,11 @@ export type TypeChoice = {
 	name: string,
 	/**  `asset` or `liability`: only liabilities have a credit limit. */
 	category: string,
+	/**
+	 *  The type's default asset class as "Equities / US equity", or empty
+	 *  when it has none (spec 019).
+	 */
+	default_class_label: string,
 };
 
 /**  The type form's fields, as typed. */
@@ -772,6 +869,8 @@ export type TypeInput = {
 	name: string,
 	category: string,
 	default_part_kind: string,
+	/**  Empty for none. */
+	default_class_id: string,
 };
 
 /**  One account type on the Lists screen. */
@@ -780,6 +879,9 @@ export type TypeRow = {
 	name: string,
 	category: string,
 	default_part_kind: string,
+	/**  Empty when the type has no default class. */
+	default_class_id: string,
+	default_class_label: string,
 	/**  Live accounts (open or closed) with this type. */
 	account_count: number,
 	first: boolean,

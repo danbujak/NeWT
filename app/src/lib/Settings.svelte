@@ -237,6 +237,13 @@
 		<p>Account types and tax treatments to choose from when adding an account.</p>
 		<p><a href="/settings/lists">Edit lists</a></p>
 	</div>
+	<div class="card">
+		<h2>Securities and asset classes</h2>
+		<p>
+			The asset classes your net worth is split into, and the funds, stocks and cash accounts hold.
+		</p>
+		<p><a href="/settings/securities">Edit securities and classes</a></p>
+	</div>
 {/if}
 
 <style>

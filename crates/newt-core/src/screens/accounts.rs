@@ -579,6 +579,8 @@ pub struct FormChoices {
     pub currencies: Vec<String>,
     /// `cash`, `invested`, `other`.
     pub part_kinds: Vec<String>,
+    /// Every live asset class, labelled "Equities / US equity" (spec 019).
+    pub classes: Vec<ListChoice>,
 }
 
 /// An item of a list.
@@ -597,9 +599,13 @@ pub struct TypeChoice {
     pub name: String,
     /// `asset` or `liability`: only liabilities have a credit limit.
     pub category: String,
+    /// The type's default asset class as "Equities / US equity", or empty
+    /// when it has none (spec 019).
+    pub default_class_label: String,
 }
 
 pub fn form_choices(db: &Db) -> ScreenResult<FormChoices> {
+    let classes = db.asset_classes()?;
     Ok(FormChoices {
         types: db
             .account_types()?
@@ -608,6 +614,10 @@ pub fn form_choices(db: &Db) -> ScreenResult<FormChoices> {
                 id: t.id.to_string(),
                 name: t.name,
                 category: t.category.to_string(),
+                default_class_label: t
+                    .default_asset_class_id
+                    .map(|c| class_label(&classes, c))
+                    .unwrap_or_default(),
             })
             .collect(),
         tax_treatments: db
@@ -631,6 +641,7 @@ pub fn form_choices(db: &Db) -> ScreenResult<FormChoices> {
             .iter()
             .map(|k| k.to_string())
             .collect(),
+        classes: class_choices(&classes),
     })
 }
 
@@ -639,7 +650,7 @@ pub fn form_choices(db: &Db) -> ScreenResult<FormChoices> {
 
 /// The account form's fields, as typed. Empty text means "not set" (and an
 /// empty `id` means a new account).
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct AccountInput {
     /// Empty for a new account.
@@ -657,6 +668,85 @@ pub struct AccountInput {
     pub number_hint: String,
     pub opened_on: String,
     pub notes: String,
+    /// The account's own asset class (spec 019). Empty means use the type's
+    /// default. Ignored for a liability.
+    pub asset_class_id: String,
+    /// Count each holding in its own class when an entry lists holdings.
+    /// Ignored for a liability. True for a new account.
+    pub classify_by_holdings: bool,
+}
+
+impl Default for AccountInput {
+    fn default() -> Self {
+        AccountInput {
+            id: String::new(),
+            name: String::new(),
+            institution: String::new(),
+            type_id: String::new(),
+            tax_treatment_id: String::new(),
+            group_id: String::new(),
+            currency: String::new(),
+            default_ownership: String::new(),
+            credit_limit: String::new(),
+            number_hint: String::new(),
+            opened_on: String::new(),
+            notes: String::new(),
+            asset_class_id: String::new(),
+            classify_by_holdings: true,
+        }
+    }
+}
+
+/// One plain sentence on how an account's value is classified (spec 017,
+/// "Classifying value"), for the account form, with `input`'s type, class and
+/// switch. Spec 019 puts it on the account screen too.
+pub fn classification_note(db: &Db, input: &AccountInput) -> ScreenResult<String> {
+    let type_id: crate::ids::AccountTypeId = parse_id("type_id", &input.type_id)?;
+    let account_type = db.account_type(type_id)?;
+    let own: Option<crate::ids::AssetClassId> =
+        optional_id("asset_class_id", &input.asset_class_id)?;
+    Ok(note_text(
+        db,
+        account_type.category,
+        own,
+        account_type.default_asset_class_id,
+        input.classify_by_holdings,
+    )?)
+}
+
+fn note_text(
+    db: &Db,
+    category: Category,
+    own: Option<crate::ids::AssetClassId>,
+    type_default: Option<crate::ids::AssetClassId>,
+    split: bool,
+) -> Result<String, Error> {
+    let classes = db.asset_classes()?;
+    let name = |id| class_label(&classes, id);
+    if category == Category::Liability {
+        return Ok(match type_default {
+            Some(c) => format!("Counts in {}.", name(c)),
+            None => "Counts as Unclassified.".to_string(),
+        });
+    }
+    let class = own.or(type_default);
+    let inherited = if own.is_none() && type_default.is_some() {
+        " (its type's default class)"
+    } else {
+        ""
+    };
+    Ok(match (class, split) {
+        (Some(c), true) => format!(
+            "Entries with holdings are split by each holding's class. Entries without holdings count in {}{inherited}.",
+            name(c)
+        ),
+        (Some(c), false) => format!(
+            "The whole account counts in {}{inherited}, even for entries that list holdings.",
+            name(c)
+        ),
+        (None, true) => "No class: entries without holdings show as Unclassified, except their cash, which counts as Cash. Entries with holdings are split by each holding's class.".to_string(),
+        (None, false) => "No class: entries show as Unclassified, except their cash, which counts as Cash.".to_string(),
+    })
 }
 
 /// The account form, filled with account `id`, or with the defaults for a
@@ -672,6 +762,7 @@ pub fn account_form(db: &Db, id: Option<&str>) -> ScreenResult<AccountInput> {
             type_id: first.map(|t| t.id.to_string()).unwrap_or_default(),
             currency: Currency::CAD.to_string(),
             default_ownership: "100".to_string(),
+            classify_by_holdings: true,
             ..AccountInput::default()
         });
     };
@@ -692,6 +783,8 @@ pub fn account_form(db: &Db, id: Option<&str>) -> ScreenResult<AccountInput> {
         number_hint: a.number_hint.unwrap_or_default(),
         opened_on: a.opened_on.map(|d| d.to_string()).unwrap_or_default(),
         notes: a.notes.unwrap_or_default(),
+        asset_class_id: a.asset_class_id.map(|c| c.to_string()).unwrap_or_default(),
+        classify_by_holdings: a.classify_by_holdings,
     })
 }
 
@@ -722,6 +815,21 @@ pub fn save_account(db: &mut Db, input: &AccountInput) -> ScreenResult<String> {
         opened_on: optional_date("opened_on", &input.opened_on)?,
         notes: optional_text(&input.notes),
         ..base
+    };
+    // A liability's class always comes from its type.
+    let liability = db.account_type(type_id)?.category == Category::Liability;
+    let account = if liability {
+        Account {
+            asset_class_id: None,
+            classify_by_holdings: true,
+            ..account
+        }
+    } else {
+        Account {
+            asset_class_id: optional_id("asset_class_id", &input.asset_class_id)?,
+            classify_by_holdings: input.classify_by_holdings,
+            ..account
+        }
     };
     let is_new = existing.is_none();
     db.write(|w| {
