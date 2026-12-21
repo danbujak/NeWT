@@ -25,7 +25,7 @@ test('lists accounts by type then institution, with totals from the core', async
 			.join(' ')
 	);
 	expect(texts).toContain('Cash 1,000.00 CAD');
-	expect(texts).toContain('Example Bank');
+	expect(texts.filter((t) => t === 'Example Bank')).toEqual([]);
 	expect(texts).toContain('Mortgage -300,000.00 CAD');
 
 	const chequing = screen.getByRole('link', { name: 'Chequing' }).closest('tr')!;
@@ -40,7 +40,9 @@ test('lists accounts by type then institution, with totals from the core', async
 	expect(within(mortgage).getByText('50%')).toBeInTheDocument();
 	expect(within(mortgage).getByText('-600,000.00 CAD')).toBeInTheDocument();
 
-	// Grouped by type and institution, the institution is a subheading, not repeated.
+	// Grouped by type then institution, the institution is a column, not a separator row.
+	expect(screen.getByRole('columnheader', { name: 'Institution' })).toBeInTheDocument();
+	expect(within(chequing).getByText('Example Bank')).toBeInTheDocument();
 	expect(chequing).not.toHaveTextContent('· Example Bank');
 
 	const empty = screen.getByRole('link', { name: 'Second mortgage' }).closest('tr')!;
@@ -102,4 +104,17 @@ test('grouped by account group, each row shows its institution', async () => {
 	await screen.findByRole('columnheader', { name: 'Type' });
 	const chequing = screen.getByRole('link', { name: 'Chequing' }).closest('tr')!;
 	expect(chequing).toHaveTextContent('(1234) · Example Bank');
+});
+
+test('grouped by institution then type, the type is a column, not a separator row', async () => {
+	fakeCore({ accounts_overview: overview });
+	render(AccountsList);
+	await screen.findByText('Chequing');
+	await fireEvent.click(screen.getByRole('button', { name: 'Institution, then type' }));
+	expect(screen.getByRole('button', { name: 'Institution, then type' })).toHaveAttribute(
+		'aria-pressed',
+		'true'
+	);
+	expect(screen.getByRole('columnheader', { name: 'Type' })).toBeInTheDocument();
+	expect(screen.queryByRole('columnheader', { name: 'Institution' })).toBeNull();
 });

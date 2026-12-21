@@ -202,13 +202,6 @@ tr.grp td:first-child {
 	border-left: 5px solid var(--c, var(--line));
 }
 
-tr.grp2 td {
-	font-size: 13px;
-	color: var(--ink2);
-	font-weight: 600;
-	padding-left: 22px;
-}
-
 tr.closed td {
 	color: var(--ink2);
 }

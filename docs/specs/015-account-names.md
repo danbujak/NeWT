@@ -18,7 +18,7 @@ Make every account easy to tell apart wherever it is listed, and make imported n
 ## Background
 
 - `accounts.number_hint` already holds the last 4 digits ([spec 001](001-data-model.md)); the account form edits it and the accounts list and account screen show "(1234)" ([spec 007](007-accounts-screens.md)). Update all's rows (`UpdateRow`) and Record snapshot's stale list (`StaleAccount`) don't carry it ([spec 010](010-update-all.md)).
-- The institution is its own field. Update all, Record snapshot's list, the accounts list (in its type-then-institution and institution-then-type groupings, as subheadings) and `newt accounts` already show it. The accounts list grouped by account group, and the account screen's title, don't.
+- The institution is its own field. Update all, Record snapshot's list, the accounts list (in its type-then-institution and institution-then-type groupings, as an Institution column or the section heading) and `newt accounts` already show it. The accounts list grouped by account group, and the account screen's title, don't.
 - The import ([spec 006](006-spreadsheet-import.md)) finds an existing account by name alone. Renaming an account in the map therefore creates a new account, and the removal pass then deletes the old account's imported entries (and the old account, if nothing else is left on it). Entries saved in the app since the import stay on the old account, so the account is split in two. The map also requires names to be unique, so two "TFSA" accounts at two institutions can't both be called "TFSA".
 - `newt import-map` drafts names from the latest spreadsheet spelling. When two accounts clean up to the same name it adds " (2)", " (3)", which gives names like "Chequing (2)" that say nothing about the account.
 - The owner's map is private and kept outside the repository, so the fixes to the owner's real account names are made in that file, not here (see "What the owner changes").
@@ -55,7 +55,7 @@ An account's name describes the account without its institution: "TFSA", "Chequi
 
 ### Institution beside the name
 
-- Accounts list, grouped by account group: the name cell shows the institution, muted, after the name and its "(1234)": "TFSA (1234) · Example Bank". In the other two groupings the institution is already the subheading and isn't repeated.
+- Accounts list, grouped by account group: the name cell shows the institution, muted, after the name and its "(1234)": "TFSA (1234) · Example Bank". In the other two groupings the institution is already its own column (or the section heading) and isn't repeated in the name cell.
 - Account screen: under the title, a muted line "Example Bank · (1234)" (either part left out when empty, the line left out when both are).
 - Account form: under Name, the hint "Leave out the institution: it has its own field below."
 
