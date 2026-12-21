@@ -1,6 +1,6 @@
 # 020: Paste holdings
 
-Status: Ready
+Status: In progress (part A built: core, panel and entry form; part B: Update all)
 Phase: 2
 Depends on: [spec 017](017-holdings-model.md) (the model), [spec 018](018-holdings-core.md) (the core), [spec 019](019-holdings-screens.md) (the holdings screens this fills in), [spec 010](010-update-all.md) (Update all), [PHASE_2_PLAN.md](../PHASE_2_PLAN.md) (step 4)
 Last updated: 2026-12-21

@@ -844,3 +844,67 @@ export const securityChoices = [
 	{ id: 'sec-exa', label: 'EXA · Example US Equity ETF (USD)', currency: 'USD', kind: 'invested' },
 	{ id: 'sec-usd', label: 'USD cash', currency: 'USD', kind: 'currency' }
 ];
+
+// --- Paste holdings (spec 020) ----------------------------------------------
+
+import type { PasteApplied, PasteLine, PasteReview } from './bindings.ts';
+
+export function pasteLine(over: Partial<PasteLine> & { position: number }): PasteLine {
+	return {
+		status: 'matched',
+		security_id: 'sec-exa',
+		label: 'EXA · Example US Equity ETF (USD)',
+		candidates: [],
+		kind: 'invested',
+		symbol: 'EXA',
+		exchange: '',
+		name: 'Example US Equity ETF',
+		currency: 'USD',
+		value: amount('5,000.00'),
+		units: null,
+		class_id: 'cls-us',
+		class_label: 'Equities / US equity',
+		message: '',
+		combined: 1,
+		...over
+	};
+}
+
+export const pasteReview: PasteReview = {
+	lines: [
+		pasteLine({ position: 1 }),
+		pasteLine({
+			position: 2,
+			status: 'new',
+			security_id: null,
+			label: 'EXMM · Example Money Market Fund (USD)',
+			symbol: 'EXMM',
+			value: amount('1,200.00'),
+			class_id: null,
+			class_label: ''
+		})
+	],
+	as_of: '2026-12-15',
+	as_of_note: 'The paste is dated 2026-12-15; this entry is dated 2026-12-20.',
+	statement_total: amount('6,200.00'),
+	statement_total_note: '',
+	removed: [{ label: 'CAD cash', value: amount('50.00', 'CAD') }],
+	problems: [],
+	class_choices: [
+		{ value: 'cls-us', label: 'Equities / US equity' },
+		{ value: 'cls-cash', label: 'Cash' }
+	],
+	can_fill: true
+};
+
+export const pasteApplied: PasteApplied = {
+	holdings: [
+		{ security_id: 'sec-exa', value: '5000', quantity: '' },
+		{ security_id: 'sec-new', value: '1200', quantity: '' }
+	],
+	security_choices: [
+		...newEntry.security_choices,
+		{ id: 'sec-new', label: 'EXMM · Example Money Market Fund (USD)', currency: 'USD', kind: 'cash_like' }
+	],
+	statement_total: '6200'
+};

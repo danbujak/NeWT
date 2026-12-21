@@ -1,0 +1,39 @@
+I'm going to paste a statement from a brokerage or investment account. Read
+the list of holdings on it and reply with ONLY a JSON object, with no other
+text and no explanation. If you can't read the statement, say so in one
+sentence instead.
+
+Use this shape:
+
+{
+  "newt_holdings": 1,
+  "as_of": "YYYY-MM-DD",
+  "statement_total": "total market value of the account, as on the statement",
+  "holdings": [
+    {
+      "symbol": "ticker as printed, omit if there isn't one",
+      "exchange": "only if the statement names one, such as TSX or NYSE",
+      "name": "name of the fund or stock as printed",
+      "kind": "invested, cash_like or cash",
+      "currency": "CAD, USD or another 3-letter code",
+      "value": "market value in that currency, as a string",
+      "units": "units or shares held, as a string, omit if not shown",
+      "class": "your best guess: Canadian equity, US equity, International equity, Fixed income, Real estate, Cash or Other"
+    }
+  ]
+}
+
+Rules:
+- One entry per holding, using the market value on the statement date, not
+  the cost paid. Do not calculate anything; copy the numbers as printed.
+- Write every value and every number of units as a string, with no currency
+  symbols. Use a minus sign for negative amounts. Keep decimals as printed.
+- kind: "cash" for cash balances (one entry per currency, with no symbol and
+  no name); "cash_like" for money market funds and similar cash equivalents;
+  "invested" for everything else.
+- If the same security appears more than once (for example in several lots),
+  list it once with the combined value and units.
+- Skip totals, subtotals, accrued interest lines and pending trades. Put only
+  the statement's total market value in "statement_total".
+- Leave out any field you can't read instead of guessing it.
+- Do not include account numbers, names or addresses.

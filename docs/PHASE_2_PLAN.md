@@ -27,9 +27,9 @@ Phase 2 is run one step at a time, unlike phase 1's milestones. The owner says g
 | 2. Holdings core | The migration for spec 017's tables, the domain types and validation in `newt-core`, saving an entry with holdings (parts written from the holdings in the same write), allocation as of any date, merging one account into another with its history (used to fold a brokerage's separately kept cash account into its main account), and CLI commands to list securities, holdings and allocation. No screen changes. | [018](specs/018-holdings-core.md) (done) | 017 | Merge the separate cash account and see net worth unchanged at every snapshot; the holdings and allocation commands work on your database |
 | 3. Holdings screens (built) | Lists screens for asset classes and securities, an account's holdings on its account screen (add, edit, history), each account's asset class on the account form, and holdings rows on Update all, where each holding starts from its last value and the row's total is checked against the statement. | [019](specs/019-holdings-screens.md) | 018 | Enter the holdings of each brokerage account and update them in Update all |
 | 4. Paste holdings | A **Paste holdings** box on the entry form and on Update all: paste the JSON your own LLM made from a statement (using a prompt NeWT supplies), review the lines, and save. Unknown securities are created after you pick a class once. NeWT makes no LLM call. | [020](specs/020-paste-holdings.md) | 019 | Update a brokerage account by pasting its statement |
-| 5. Allocation tab | An allocation tab: allocation by asset class today and at each snapshot, as percentages and amounts, at both levels. | 021 | 020 | See today's allocation and past snapshots' allocation |
-| 6. Set targets | Set targets on the allocation tab: the share of each asset class, saved as a dated set (a snapshot of your targets); setting them again adds a new set. The tab then compares each date with the targets in force on it, with the amount to move to reach each target, and lists past sets. Replaces the Portfolio tab's target column. | 022 | 021 | Set your targets and see allocation against them, today and at past snapshots |
-| 7. Charts | The spreadsheet's Summary charts not yet in NeWT (year-over-year growth over time, assets with appreciation stacked, the breakdown by asset class), allocation charts (share by asset class, allocation over time), and choosing which charts the dashboard shows ([BACKLOG.md](BACKLOG.md) #7). | 023 | 022 | Pick your dashboard charts and see allocation over time |
+| 5. Allocation tab | An allocation tab: allocation by asset class today and at each snapshot, as percentages and amounts, at both levels. | 022 | 020 | See today's allocation and past snapshots' allocation |
+| 6. Set targets | Set targets on the allocation tab: the share of each asset class, saved as a dated set (a snapshot of your targets); setting them again adds a new set. The tab then compares each date with the targets in force on it, with the amount to move to reach each target, and lists past sets. Replaces the Portfolio tab's target column. | 023 | 022 | Set your targets and see allocation against them, today and at past snapshots |
+| 7. Charts | The spreadsheet's Summary charts not yet in NeWT (year-over-year growth over time, assets with appreciation stacked, the breakdown by asset class), allocation charts (share by asset class, allocation over time), and choosing which charts the dashboard shows ([BACKLOG.md](BACKLOG.md) #7). | 024 | 023 | Pick your dashboard charts and see allocation over time |
 
 Spec numbers for steps 2 to 7 are the expected next numbers; each is assigned when its spec is written. A step whose spec is large (likely 2, 3, 4 and 6) also gets a build plan next to it, as in phase 1.
 
@@ -40,9 +40,9 @@ Spec numbers for steps 2 to 7 are the expected next numbers; each is assigned wh
  └─ 018 holdings core
      └─ 019 holdings screens
          └─ 020 paste holdings
-             └─ 021 allocation tab
-                 └─ 022 set targets
-                     └─ 023 charts
+             └─ 022 allocation tab
+                 └─ 023 set targets
+                     └─ 024 charts
 ```
 
 Phase 2 is run one step at a time, in the order above, so the owner can check each step.

@@ -1,6 +1,6 @@
 # Lesson 15: Modelling what an account holds
 
-Goes with: [spec 017](../specs/017-holdings-model.md) (holdings and allocation data model) and [PHASE_2_PLAN.md](../PHASE_2_PLAN.md). Reading time: about 12 minutes. Before this: [lesson 5](05-net-worth-math.md) (net worth math) and [lesson 4](04-sqlite-and-the-change-log.md) (SQLite and the change log). Unlike most lessons, this one explains a design that is not built yet: specs 018 to 022 build it. There is no phase 2 code to link to, so the links go to the spec.
+Goes with: [spec 017](../specs/017-holdings-model.md) (holdings and allocation data model) and [PHASE_2_PLAN.md](../PHASE_2_PLAN.md). Reading time: about 12 minutes. Before this: [lesson 5](05-net-worth-math.md) (net worth math) and [lesson 4](04-sqlite-and-the-change-log.md) (SQLite and the change log). Unlike most lessons, this one explains a design that is not built yet: specs 018 to 024 build it. There is no phase 2 code to link to, so the links go to the spec.
 
 ## What you'll learn
 

@@ -5,6 +5,7 @@
 		type FormChoices,
 		type HoldingsPreview,
 		type PartInput,
+		type PasteApplied,
 		type SecurityChoice
 	} from './bindings.ts';
 	import HoldingsEditor from './HoldingsEditor.svelte';
@@ -38,7 +39,8 @@
 	let canUseHoldings = $state(false);
 	let securityChoices = $state<SecurityChoice[]>([]);
 	/** Which in-place question is open, if any. */
-	let asking = $state<'to-holdings' | 'stop-tracking' | null>(null);
+	let asking = $state<'to-holdings' | 'paste-to-holdings' | 'stop-tracking' | null>(null);
+	let pasteOpen = $state(false);
 	let hadHoldings = $state(false);
 	let defaultParts = $state<PartInput[]>([]);
 	/** The parts typed before switching to holdings, put back on switching back. */
@@ -95,18 +97,27 @@
 		securityChoices = (await commands.entryForm(accountId, entryId)).security_choices;
 	}
 
-	function switchToHoldings() {
+	function switchToHoldings(thenPaste = false) {
 		if (!input) return;
 		savedParts = $state.snapshot(input.parts);
 		input.parts = [];
 		input.holdings = [{ security_id: '', value: '', quantity: '' }];
 		mode = 'holdings';
 		asking = null;
+		pasteOpen = thenPaste;
+		refreshPreview();
+	}
+
+	function pasted(applied: PasteApplied) {
+		if (!input) return;
+		input.holdings = applied.holdings;
+		securityChoices = applied.security_choices;
 		refreshPreview();
 	}
 
 	function switchToParts() {
 		if (!input) return;
+		pasteOpen = false;
 		input.holdings = [];
 		input.parts = savedParts ?? $state.snapshot(defaultParts);
 		mode = 'parts';
@@ -206,6 +217,10 @@
 				<legend>Holdings</legend>
 				<HoldingsEditor
 					bind:rows={input.holdings}
+					bind:pasteOpen
+					{accountId}
+					date={input.date}
+					onpaste={pasted}
 					choices={securityChoices}
 					{errors}
 					onchange={refreshPreview}
@@ -277,15 +292,20 @@
 			<button class="link" type="button" onclick={addPart}>+ Add part</button>
 			{#if errors.parts}<p class="err" role="alert">{errors.parts}</p>{/if}
 			{#if canUseHoldings}
-				{#if asking === 'to-holdings'}
+				{#if asking === 'to-holdings' || asking === 'paste-to-holdings'}
 					<p class="confirm">
 						The balance will come from the holdings you enter. Change?
-						<button class="btn" type="button" onclick={switchToHoldings}>Change</button>
+						<button class="btn" type="button" onclick={() => switchToHoldings(asking === 'paste-to-holdings')}
+							>Change</button
+						>
 						<button class="btn" type="button" onclick={() => (asking = null)}>Cancel</button>
 					</p>
 				{:else}
 					<button class="link" type="button" onclick={() => (asking = 'to-holdings')}
 						>Enter as holdings instead</button
+					>
+					<button class="link" type="button" onclick={() => (asking = 'paste-to-holdings')}
+						>Paste holdings</button
 					>
 				{/if}
 			{/if}

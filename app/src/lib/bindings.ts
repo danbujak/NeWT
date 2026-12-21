@@ -51,6 +51,12 @@ export const commands = {
 	classificationNote: (input: AccountInput, options?: InvokeOptions) => __TAURI_INVOKE<string>("classification_note", { input }, options),
 	/** What an entry's parts will be from the holdings typed so far. */
 	holdingsPreview: (accountId: string, holdings: HoldingInput[], options?: InvokeOptions) => __TAURI_INVOKE<HoldingsPreview>("holdings_preview", { accountId, holdings }, options),
+	/** The prompt the owner pastes into their own LLM above a statement. */
+	holdingsPastePrompt: (options?: InvokeOptions) => __TAURI_INVOKE<string>("holdings_paste_prompt", undefined, options),
+	/** Reads a paste of holdings JSON. Writes nothing. */
+	readPastedHoldings: (accountId: string, text: string, current: HoldingInput[], date: string, options?: InvokeOptions) => __TAURI_INVOKE<PasteReview>("read_pasted_holdings", { accountId, text, current, date }, options),
+	/** Creates the paste's new securities and returns the lines to fill in. */
+	applyPastedHoldings: (accountId: string, input: PasteApply, options?: InvokeOptions) => __TAURI_INVOKE<PasteApplied>("apply_pasted_holdings", { accountId, input }, options),
 	/** Every live security as a choice for a holdings table. */
 	securityChoices: (options?: InvokeOptions) => __TAURI_INVOKE<SecurityChoice[]>("security_choices", undefined, options),
 	/** Deletes an entry's holdings, leaving its parts. */
@@ -608,6 +614,15 @@ export type HoldingsPreview = {
 	note: string,
 };
 
+/**  What the owner chose for one line. */
+export type LineChoice = {
+	position: number,
+	/**  Which security a `choose` line is; empty otherwise. */
+	security_id: string,
+	/**  The class of a `new` line; empty otherwise. */
+	class_id: string,
+};
+
 /**  One choice in a select: the stored text and what the user reads. */
 export type ListChoice = {
 	value: string,
@@ -669,6 +684,68 @@ export type PartRow = {
 	amount: Amount,
 };
 
+/**  The lines to put in the form. */
+export type PasteApplied = {
+	holdings: HoldingInput[],
+	/**  Refreshed, because new securities may have been made. */
+	security_choices: SecurityChoice[],
+	/**  The statement total as a decimal string, when the paste had a usable one. */
+	statement_total?: string | null,
+};
+
+/**  What the screen sends to fill the form. */
+export type PasteApply = {
+	text: string,
+	choices: LineChoice[],
+};
+
+/**  One line of the review. */
+export type PasteLine = {
+	/**  The line's place in the paste, from 1. */
+	position: number,
+	/**  `matched`, `new`, `choose` or `problem`. */
+	status: string,
+	/**  The matched security, when there is one. */
+	security_id?: string | null,
+	/**
+	 *  The matched security as the entry form labels it; for a new security,
+	 *  its name and ticker from the paste.
+	 */
+	label: string,
+	/**  The securities a `choose` line can be, labelled with their exchange. */
+	candidates: SecurityChoice[],
+	kind: string,
+	symbol: string,
+	exchange: string,
+	name: string,
+	currency: string,
+	value?: Amount | null,
+	units?: string | null,
+	/**  The class a matched security has, or a new one's suggested class. */
+	class_id?: string | null,
+	class_label: string,
+	/**  Why the line is a problem, or "Combined 2 lines", or empty. */
+	message: string,
+	combined: number,
+};
+
+/**  What a paste says, before anything is filled in. */
+export type PasteReview = {
+	lines: PasteLine[],
+	as_of?: string | null,
+	/**  A warning when `as_of` differs from the entry's date, else empty. */
+	as_of_note: string,
+	statement_total?: Amount | null,
+	statement_total_note: string,
+	removed: RemovedHolding[],
+	/**  Errors about the whole paste (not JSON, wrong version, no holdings). */
+	problems: string[],
+	/**  Every live class, labelled "Equities / US equity". */
+	class_choices: ListChoice[],
+	/**  False while any line is a problem or the paste couldn't be read. */
+	can_fill: boolean,
+};
+
 /**  The "1 USD in CAD" box as the screen holds it. */
 export type RateBox = {
 	/**  1 USD in CAD, as typed or fetched; empty for none. */
@@ -694,6 +771,12 @@ export type RateView = {
 	/**  The rate wasn't typed and the box has none for this date: fetch it. */
 	needs_fetch: boolean,
 	error?: ScreenError | null,
+};
+
+/**  A holding in the current lines that the paste doesn't list. */
+export type RemovedHolding = {
+	label: string,
+	value?: Amount | null,
 };
 
 /**  A picked backup next to the current data, shown before restoring. */
