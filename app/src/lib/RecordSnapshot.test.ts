@@ -41,8 +41,8 @@ test('lists accounts not updated since the last snapshot and offers Record anywa
 	await vi.waitFor(() =>
 		expect(panel).toHaveTextContent('Not updated since the last snapshot (2026-09-30)')
 	);
-	expect(panel).toHaveTextContent('Chequing ending 1234 · Example Bank');
-	expect(panel.textContent).not.toContain('Visa ending');
+	expect(panel).toHaveTextContent('Chequing (1234) · Example Bank');
+	expect(panel.textContent).not.toContain('Visa (');
 	expect(panel).toHaveTextContent('last entry 2026-09-30');
 	expect(panel).toHaveTextContent('Visa');
 	expect(panel).toHaveTextContent('no entries yet');

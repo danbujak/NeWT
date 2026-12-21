@@ -442,7 +442,7 @@
 						<div>
 							<div class="nm">
 								{account.name}
-								{#if account.number_hint}<span class="muted"> ending {account.number_hint}</span>{/if}
+								{#if account.number_hint}<span class="muted"> ({account.number_hint})</span>{/if}
 								{#if isSaved}<span class="state ok">Saved</span>{/if}
 							</div>
 							<div class="muted">

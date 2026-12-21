@@ -16,7 +16,7 @@ test("shows the account's details and its entries, newest first", async () => {
 		args: { id: 'acc-broker', displayCurrency: 'CAD' }
 	});
 	expect(screen.getByText('Tax treatment').parentElement).toHaveTextContent('TFSA');
-	expect(screen.getByText('Account number').parentElement).toHaveTextContent('ending 9876');
+	expect(screen.getByText('Account number').parentElement).toHaveTextContent('(9876)');
 
 	const rows = screen.getAllByRole('row').slice(1);
 	expect(rows[0]).toHaveTextContent('2026-12-01');
@@ -31,12 +31,12 @@ test("shows the account's details and its entries, newest first", async () => {
 test('shows the institution and last 4 digits under the title, leaving out what is empty', async () => {
 	fakeCore({ account_detail: detail });
 	const { unmount } = render(AccountDetail, { id: 'acc-broker' });
-	expect(await screen.findByTestId('subtitle')).toHaveTextContent('Example Broker · ending 9876');
+	expect(await screen.findByTestId('subtitle')).toHaveTextContent('Example Broker · (9876)');
 	unmount();
 
 	fakeCore({ account_detail: { ...detail, institution: null } });
 	const second = render(AccountDetail, { id: 'acc-broker' });
-	expect(await screen.findByTestId('subtitle')).toHaveTextContent(/^ending 9876$/);
+	expect(await screen.findByTestId('subtitle')).toHaveTextContent(/^\(9876\)$/);
 	second.unmount();
 
 	fakeCore({ account_detail: { ...detail, institution: null, number_hint: null } });

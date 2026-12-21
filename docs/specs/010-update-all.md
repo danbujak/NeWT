@@ -54,7 +54,7 @@ Out (and where it goes instead):
 
 - `date`, `today`, `display_currency`;
 - `sections`: the accounts open on the screen date (no closing date, or one after it), grouped by type in type list order, and within a type by institution (A to Z, none last), sort order, then name, exactly as the first version. Each row (`UpdateRow`) carries:
-  - id, name, number hint (last 4 digits, shown as "ending 1234" after the name; spec 015), institution, tax treatment, type name, category, main currency;
+  - id, name, number hint (last 4 digits, shown as "(1234)" after the name; spec 015), institution, tax treatment, type name, category, main currency;
   - `last_balance` and `last_on`: the latest entry on or before the screen date, its parts converted into the account's currency at its date, before ownership; or none ("No entries yet");
   - `stale` (see Terms);
   - `offer_unchanged`: the row can be saved with Balance unchanged, which is true when it is `stale` and has a latest entry (see "Balance unchanged");
@@ -150,7 +150,7 @@ The **Record snapshot** button sits in Update all's bottom bar and opens a panel
 `snapshot_check(db, date, today, display_currency)` refuses an empty date, a date that doesn't read, or a date after today (on `date`; unlike Update all, an empty date doesn't mean today), and otherwise returns `SnapshotCheck`:
 
 - `date`, and `existing`: whether a live check-in is already on that date;
-- `stale`: the stale accounts for that date, each with name, number hint (shown as "ending 1234", spec 015), institution and last entry date (or none), in screen order;
+- `stale`: the stale accounts for that date, each with name, number hint (shown as "(1234)", spec 015), institution and last entry date (or none), in screen order;
 - `net_worth` on that date from what is saved, or `missing_rates`;
 - `last_snapshot` and `change` since it.
 

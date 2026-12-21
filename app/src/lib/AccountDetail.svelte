@@ -79,10 +79,10 @@
 		chart ? `${chart.owed ? 'Amount owed over time' : 'Value over time'}, in ${chart.currency}` : ''
 	);
 
-	// Under the title: "Example Bank · ending 1234", leaving out what is empty.
+	// Under the title: "Example Bank · (1234)", leaving out what is empty.
 	const subtitle = $derived(
 		detail
-			? [detail.institution, detail.number_hint ? `ending ${detail.number_hint}` : null]
+			? [detail.institution, detail.number_hint ? `(${detail.number_hint})` : null]
 					.filter(Boolean)
 					.join(' · ')
 			: ''
@@ -99,7 +99,7 @@
 			['Default ownership', `${d.default_ownership_percent}%`]
 		];
 		if (d.group) list.push(['Group', d.group]);
-		if (d.number_hint) list.push(['Account number', `ending ${d.number_hint}`]);
+		if (d.number_hint) list.push(['Account number', `(${d.number_hint})`]);
 		if (d.credit_limit) list.push(['Credit limit', `${d.credit_limit.text} ${d.credit_limit.currency}`]);
 		if (d.opened_on) list.push(['Opened', d.opened_on]);
 		if (d.closed_on) list.push(['Closed', d.closed_on]);

@@ -29,7 +29,7 @@ test('lists accounts by type then institution, with totals from the core', async
 	expect(texts).toContain('Mortgage -300,000.00 CAD');
 
 	const chequing = screen.getByRole('link', { name: 'Chequing' }).closest('tr')!;
-	expect(chequing).toHaveTextContent('ending 1234');
+	expect(chequing).toHaveTextContent('(1234)');
 	expect(chequing).toHaveTextContent('2026-12-01');
 	expect(screen.getByRole('link', { name: 'Chequing' })).toHaveAttribute(
 		'href',
@@ -101,5 +101,5 @@ test('grouped by account group, each row shows its institution', async () => {
 	await fireEvent.click(screen.getByRole('button', { name: 'Account group' }));
 	await screen.findByRole('columnheader', { name: 'Type' });
 	const chequing = screen.getByRole('link', { name: 'Chequing' }).closest('tr')!;
-	expect(chequing).toHaveTextContent('ending 1234 · Example Bank');
+	expect(chequing).toHaveTextContent('(1234) · Example Bank');
 });

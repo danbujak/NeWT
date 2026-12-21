@@ -123,7 +123,7 @@
 									<tr class={{ closed: a.closed_on }}>
 										<td class="ind">
 											<a href="/accounts/{a.id}"><b>{a.name}</b></a>
-											{#if a.number_hint}<span class="muted"> ending {a.number_hint}</span>{/if}
+											{#if a.number_hint}<span class="muted"> ({a.number_hint})</span>{/if}
 											{#if grouping === 'group' && a.institution}<span class="muted">
 													· {a.institution}</span
 												>{/if}
