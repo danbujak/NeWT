@@ -17,6 +17,7 @@ import type {
 	SettingsScreen,
 	SuggestedPaths,
 	SnapshotCheck,
+	SnapshotsScreen,
 	UpdateAllScreen,
 	UpdateSummary
 } from './bindings.ts';
@@ -570,7 +571,60 @@ export const suggestedPaths: SuggestedPaths = {
 };
 
 export const restorePreview: RestorePreview = {
-	backup: { newest_change: '2026-11-30', accounts: 5, entries: 40, checkins: 8 },
-	current: { newest_change: '2026-12-20', accounts: 6, entries: 45, checkins: 9 },
+	backup: {
+		newest_change: '2026-11-30',
+		accounts: 5,
+		entries: 40,
+		checkins: 8
+	},
+	current: {
+		newest_change: '2026-12-20',
+		accounts: 6,
+		entries: 45,
+		checkins: 9
+	},
 	safety_folder: '/data/NeWT/backups'
+};
+
+// --- Snapshots list (spec 014) ---------------------------------------------
+
+export const snapshotsScreen: SnapshotsScreen = {
+	display_currency: 'CAD',
+	today: '2026-12-20',
+	missing_rates: ['USD to CAD'],
+	rows: [
+		{
+			id: 'ck3',
+			date: '2026-12-01',
+			notes: 'year end',
+			net_worth: amount('302,550.00'),
+			change: amount('+250.00'),
+			linked_balances: 0,
+			date_locked: false
+		},
+		{
+			id: 'ck2',
+			date: '2026-09-30',
+			notes: null,
+			net_worth: amount('302,300.00'),
+			change: null,
+			linked_balances: 2,
+			date_locked: true
+		},
+		{
+			id: 'ck1',
+			date: '2026-06-30',
+			notes: null,
+			net_worth: null,
+			change: null,
+			linked_balances: 0,
+			date_locked: false
+		}
+	]
+};
+
+export const noSnapshots: SnapshotsScreen = {
+	...snapshotsScreen,
+	rows: [],
+	missing_rates: []
 };

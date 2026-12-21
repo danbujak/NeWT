@@ -1,5 +1,7 @@
 # 014 build plan: the snapshots list
 
+Built as planned, except that the snapshot ID is parsed inline (an unreadable or unknown ID gives "this snapshot no longer exists") rather than with `parse_id`, and the future-date check runs only when the date changed.
+
 How to implement [spec 014](014-snapshots-list.md). The spec is the source of truth for behaviour; this plan says where each piece goes, in the order to build it. One branch, one PR against `main`, squash merged. Paste a short version of this plan into the PR description and link this file. If the build differs from this plan, say how in one line at the top of this file.
 
 Don't build this at the same time as spec 015 or spec 010's Mark the rest unchanged addition: all three regenerate `bindings.ts` and edit `testing.ts`. Whichever merges later rebases and regenerates the bindings.

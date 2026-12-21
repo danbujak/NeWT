@@ -9,6 +9,7 @@
 	const onDashboard = $derived(path.startsWith('/dashboard'));
 	const onAccounts = $derived(path.startsWith('/accounts') || path.startsWith('/groups'));
 	const onUpdateAll = $derived(path.startsWith('/update-all'));
+	const onSnapshots = $derived(path.startsWith('/snapshots'));
 	const onSettings = $derived(path.startsWith('/settings'));
 </script>
 
@@ -26,6 +27,11 @@
 		class={["item", { on: onUpdateAll }]}
 		href="/update-all"
 		aria-current={onUpdateAll ? 'page' : undefined}>Update all</a
+	>
+	<a
+		class={["item", { on: onSnapshots }]}
+		href="/snapshots"
+		aria-current={onSnapshots ? 'page' : undefined}>Snapshots</a
 	>
 	<a
 		class={["item", "settings", { on: onSettings }]}

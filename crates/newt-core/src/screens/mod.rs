@@ -1,4 +1,4 @@
-//! What the app's screens read and what its forms send (specs 007, 010 and 013).
+//! What the app's screens read and what its forms send (specs 007, 010, 013 and 014).
 //!
 //! The desktop app's Tauri commands are one-line calls into this module, so
 //! every rule stays in the core:
@@ -20,6 +20,7 @@ mod groups;
 mod lists;
 mod settings;
 mod snapshot;
+mod snapshots;
 mod update_all;
 
 pub use accounts::*;
@@ -29,6 +30,7 @@ pub use groups::*;
 pub use lists::*;
 pub use settings::*;
 pub use snapshot::*;
+pub use snapshots::*;
 pub use update_all::*;
 
 use std::str::FromStr;

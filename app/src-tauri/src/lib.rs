@@ -12,8 +12,8 @@ use newt_core::screens::{
     self, AccountChart, AccountDetail, AccountInput, AccountsOverview, DashboardScreen, EntryForm,
     EntryInput, FormChoices, GroupInput, GroupRow, Grouping, ListsScreen, MarkedUnchanged, RateBox,
     RateView, RestorePreview, RowCheck, RowInput, RowSaved, RowUndo, RowUndone, ScreenError,
-    ScreenResult, SettingsScreen, SnapshotCheck, SnapshotRecorded, SuggestedPaths,
-    TaxTreatmentInput, TypeInput, UpdateAllScreen,
+    ScreenResult, SettingsScreen, SnapshotCheck, SnapshotInput, SnapshotRecorded, SnapshotsScreen,
+    SuggestedPaths, TaxTreatmentInput, TypeInput, UpdateAllScreen,
 };
 use specta_typescript::Typescript;
 use tauri::{Manager, State};
@@ -451,6 +451,35 @@ fn undo_snapshot(db: State<'_, Database>, checkin_id: String) -> Result<(), Scre
     db.with(|db| screens::undo_snapshot(db, &checkin_id))
 }
 
+/// What the Snapshots screen shows (spec 014).
+#[tauri::command]
+fn snapshots_screen(
+    db: State<'_, Database>,
+    display_currency: String,
+) -> Result<SnapshotsScreen, ScreenError> {
+    db.with(|db| screens::snapshots_screen(db, screens::today(), &display_currency))
+}
+
+/// Changes a snapshot's notes or date.
+#[tauri::command]
+fn update_snapshot(
+    db: State<'_, Database>,
+    input: SnapshotInput,
+    display_currency: String,
+) -> Result<SnapshotsScreen, ScreenError> {
+    db.with(|db| screens::update_snapshot(db, &input, screens::today(), &display_currency))
+}
+
+/// Deletes a snapshot, keeping its balances.
+#[tauri::command]
+fn delete_snapshot(
+    db: State<'_, Database>,
+    id: String,
+    display_currency: String,
+) -> Result<SnapshotsScreen, ScreenError> {
+    db.with(|db| screens::delete_snapshot(db, &id, screens::today(), &display_currency))
+}
+
 /// What the Settings screen shows.
 #[tauri::command]
 fn settings_screen(db: State<'_, Database>) -> Result<SettingsScreen, ScreenError> {
@@ -546,6 +575,9 @@ fn specta_builder() -> Builder<tauri::Wry> {
             undo_snapshot,
             mark_unchanged,
             undo_mark_unchanged,
+            snapshots_screen,
+            update_snapshot,
+            delete_snapshot,
             settings_screen,
             set_backup_folder,
             suggested_paths,

@@ -30,6 +30,14 @@ test('highlights Update all on its screen', () => {
 	expect(screen.getByRole('link', { name: 'Accounts' })).not.toHaveAttribute('aria-current');
 });
 
+test('has a Snapshots link, highlighted on its screen', () => {
+	fakeCore({ app_version: '9.9.9' });
+	render(Sidebar, { path: '/snapshots' });
+	expect(screen.getByRole('link', { name: 'Snapshots' })).toHaveAttribute('href', '/snapshots');
+	expect(screen.getByRole('link', { name: 'Snapshots' })).toHaveAttribute('aria-current', 'page');
+	expect(screen.getByRole('link', { name: 'Update all' })).not.toHaveAttribute('aria-current');
+});
+
 test('says so when the core does not answer', async () => {
 	fakeCore({
 		app_version: () => {
