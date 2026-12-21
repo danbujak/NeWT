@@ -1,6 +1,6 @@
 # Lesson 13: Editing a list without breaking history
 
-Goes with: [spec 013](../specs/013-list-editing.md) (editing the account type and tax treatment lists). Reading time: about 13 minutes. Before this: [lesson 4](04-sqlite-and-the-change-log.md) (SQLite and the change log) and [lesson 8](08-svelte-screens.md) (Svelte screens).
+Goes with: [spec 013](../specs/013-list-editing.md) (editing the account type and tax treatment lists) and [spec 014](../specs/014-snapshots-list.md) (the Snapshots screen, section 7). Reading time: about 17 minutes. Before this: [lesson 4](04-sqlite-and-the-change-log.md) (SQLite and the change log) and [lesson 8](08-svelte-screens.md) (Svelte screens).
 
 ## What you'll learn
 
@@ -8,6 +8,7 @@ Goes with: [spec 013](../specs/013-list-editing.md) (editing the account type an
 - Why one harmless-looking edit (asset to liability) is locked while anything uses it.
 - How reordering a list works: swap, then renumber the whole list in one transaction.
 - How two layers can guard the same rule, and why that can hide a bug from a test.
+- What to do when deleting a row that other rows point at: refuse, cascade or unlink, and why deleting a snapshot unlinks.
 - How one Svelte component serves two different lists, and why the "which row is being edited" state lives in the parent.
 
 ## 1. What spec 013 adds
@@ -112,7 +113,38 @@ Delete is refused while an item is used ("2 accounts use this type (closed accou
 
 A delete is a **soft delete** (lesson 4): the row stays, with `deleted_at` set, so history and the change log still make sense. Names are unique only among live rows, so a deleted name can be added again; that's how a mistaken delete is undone.
 
-## 7. One component, two lists
+## 7. Deleting a row that others point at: refuse, cascade or unlink
+
+Spec 014 adds a **Snapshots** screen (`/snapshots`, in the sidebar under Update all) that lists every snapshot with its net worth and change, and lets you fix its notes or date, or delete it. Deleting a snapshot raises the same question as deleting a type, with a different answer.
+
+A snapshot (a row in `checkins`) can have entries pointing at it: the spreadsheet import sets each imported entry's `checkin_id`. When a parent row is deleted while child rows point at it, there are three classic choices:
+
+- **Refuse**: "this is still in use, deal with the children first". That's what deleting a type does (section 6), and what `delete_checkin` in [`store.rs`](../../crates/newt-core/src/store.rs) does on its own, through `not_in_use`.
+- **Cascade**: delete the children too. Deleting an imported snapshot would then delete its balances.
+- **Unlink**: keep the children and clear their pointer (`checkin_id` set to none).
+
+Which is right depends on what the link means. An account *needs* a type, so a type can't go while accounts use it: refuse. But an entry doesn't need a snapshot. A balance is a fact about an account on a date; the snapshot only marks a date where history is measured. Cascading would throw real balances away and change net worth on every later date. Refusing would make imported snapshots impossible to delete. So NeWT unlinks, which is what the owner chose. `delete_snapshot` in [`screens/snapshots.rs`](../../crates/newt-core/src/screens/snapshots.rs) does both steps in one write:
+
+```rust
+db.write(|w| {
+    for mut entry in w.entries_for_checkin(checkin.id)? {
+        entry.checkin_id = None;
+        w.save_entry(&entry)?;
+    }
+    w.delete_checkin(checkin.id)
+})?;
+```
+
+Unlinking first means `delete_checkin`'s own refuse rule finds nothing linked and lets the delete through, so the store's guard stays in place for everyone else. Each unlink goes through `save_entry`, so it's one logged `checkin_id` change per entry, with parts, notes and amounts untouched. Net worth on every date is the same afterwards; only that date drops out of the history and charts.
+
+**Why the database can't do this for you.** SQL has all three built in: a column declared `REFERENCES checkins (id)` can add `ON DELETE CASCADE` or `ON DELETE SET NULL`, and NeWT turns foreign keys on (`foreign_keys` in [`db.rs`](../../crates/newt-core/src/db.rs)). But those rules fire when a row is really removed. NeWT soft deletes: it only sets `deleted_at`, which to SQLite is an ordinary update. So the rule has to live in the core's code, and the refuse check, the unlink and the tests for them are all there.
+
+Two related rules on the same screen:
+
+- **An imported snapshot's date is locked.** Its balances were taken on that date; moving only the snapshot would measure history on a day those balances don't belong to, and the next import would add the original date back. The screen says so, and suggests deleting it and recording a new one.
+- **No Undo for a delete.** A snapshot is only a date, so recording it again on the same date restores it exactly, and running the import again brings back an imported one, re-linking its entries (the import finds snapshots by date and entries by account and date).
+
+## 8. One component, two lists
 
 The two cards behave the same way: a table with Up, Down, Edit and Delete, and an add form. They differ only in their fields (a type has Category and Default part; a tax treatment has Tax class). So there's one component, [`ListCard.svelte`](../../app/src/lib/ListCard.svelte), and [`ListsManager.svelte`](../../app/src/lib/ListsManager.svelte) uses it twice, describing each list's fields as data:
 
@@ -152,9 +184,10 @@ This is called **lifting state up**: when two components need to agree on someth
 - Moving swaps in memory, then renumbers `1..n` in one transaction, writing only changed rows and fixing gaps and ties.
 - The write path skips no-op updates, a second guard under the screen's own.
 - Delete is refused while in use; soft delete keeps history; a deleted name can come back.
+- Deleting a parent row: refuse when the children need it, unlink when they don't. Deleting a snapshot unlinks its balances, so no balance is lost. With soft deletes, SQL's `ON DELETE` rules never fire, so the core does this.
 - One `ListCard` serves both lists, configured with fields as data; the "which row is being edited" state is lifted to the parent.
 
-## Exercise: move, lock, and find the second guard
+## Exercise: move, lock, find the second guard, and delete a snapshot
 
 1. **Try it in the app.** Open NeWT, go to Settings and press **Edit lists**. Add a type called "Test type", rename it, and move it up twice. Open **Add account** and check it appears in the Type choice in that position. Try to delete Cash: the message gives how many accounts use it. Edit Cash and notice there's no Category choice, just text saying why. Then delete "Test type" (it's used by nothing, so Delete works).
 
@@ -170,3 +203,15 @@ This is called **lifting state up**: when two components need to agree on someth
 2. **Unlock the category.** In [`crates/newt-core/src/screens/lists.rs`](../../crates/newt-core/src/screens/lists.rs), in `save_account_type`, change `if users > 0 {` to `if users > 999 {`. Predict which test fails, then run `cargo test -p newt-core --test lists`. (`category_changes_only_while_no_account_uses_the_type`.) Put it back.
 
 3. **Find the second guard.** In `move_account_type`, change `if t.sort_order != n {` to `if true || t.sort_order != n {`, so every row is "written". Predict: does `moving_renumbers_ties_and_writes_only_changed_rows` fail? Run the same tests. They all pass. Work out why from section 5: open `update_row` in [`crates/newt-core/src/db.rs`](../../crates/newt-core/src/db.rs) and find the line that returns early when nothing changed. Put the code back.
+
+4. **Snapshots that others point at.** With NeWT open, count the balances linked to each of your oldest imported snapshots:
+
+   ```sh
+   sqlite3 -readonly "$HOME/Library/Application Support/io.github.danbujak.newt/newt.db" \
+     "SELECT c.date, count(e.id) FROM checkins c JOIN entries e ON e.checkin_id = c.id AND e.deleted_at IS NULL WHERE c.deleted_at IS NULL GROUP BY c.id ORDER BY c.date LIMIT 3;"
+   ```
+
+   Open **Snapshots** and find the same numbers in the "From the import · N balances" labels. Press **Delete** on one of those rows, read the message (balances kept, the import brings it back), and press **Cancel**. Then record a snapshot for today from Update all, delete it here (nothing points at it, so the message is shorter), and check the dashboard's history no longer has today.
+
+5. **Forget to unlink.** In [`crates/newt-core/src/screens/snapshots.rs`](../../crates/newt-core/src/screens/snapshots.rs), in `delete_snapshot`, comment out `entry.checkin_id = None;`. Predict what happens, then run `cargo test -p newt-core --test snapshots`. Two tests fail, both with "this check-in is still used by N entries": the store's refuse rule caught it, so nothing was deleted. Put it back.
+
