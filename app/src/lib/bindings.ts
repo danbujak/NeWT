@@ -80,6 +80,12 @@ export const commands = {
 	markUnchanged: (date: string, skip: string[], displayCurrency: string, options?: InvokeOptions) => __TAURI_INVOKE<MarkedUnchanged>("mark_unchanged", { date, skip, displayCurrency }, options),
 	/** Deletes the entries `mark_unchanged` saved. */
 	undoMarkUnchanged: (date: string, entryIds: string[], skip: string[], displayCurrency: string, options?: InvokeOptions) => __TAURI_INVOKE<SnapshotCheck>("undo_mark_unchanged", { date, entryIds, skip, displayCurrency }, options),
+	/** What the Snapshots screen shows (spec 014). */
+	snapshotsScreen: (displayCurrency: string, options?: InvokeOptions) => __TAURI_INVOKE<SnapshotsScreen>("snapshots_screen", { displayCurrency }, options),
+	/** Changes a snapshot's notes or date. */
+	updateSnapshot: (input: SnapshotInput, displayCurrency: string, options?: InvokeOptions) => __TAURI_INVOKE<SnapshotsScreen>("update_snapshot", { input, displayCurrency }, options),
+	/** Deletes a snapshot, keeping its balances. */
+	deleteSnapshot: (id: string, displayCurrency: string, options?: InvokeOptions) => __TAURI_INVOKE<SnapshotsScreen>("delete_snapshot", { id, displayCurrency }, options),
 	/** What the Settings screen shows. */
 	settingsScreen: (options?: InvokeOptions) => __TAURI_INVOKE<SettingsScreen>("settings_screen", undefined, options),
 	/** Chooses the backup folder, or `None` to go back to the default. */
@@ -641,6 +647,14 @@ export type SnapshotCheck = {
 	unchanged_count: number,
 };
 
+/**  The edit form's fields, as typed. */
+export type SnapshotInput = {
+	id: string,
+	date: string,
+	/**  Empty for none. */
+	notes: string,
+};
+
 /**  What recording did. */
 export type SnapshotRecorded = {
 	checkin_id: string,
@@ -648,6 +662,34 @@ export type SnapshotRecorded = {
 	/**  False when a snapshot was already there and nothing was written. */
 	created: boolean,
 	net_worth?: Amount | null,
+};
+
+/**  One snapshot. */
+export type SnapshotRow = {
+	id: string,
+	date: string,
+	notes?: string | null,
+	/**  `None` when an FX rate is missing on that date. */
+	net_worth?: Amount | null,
+	/**
+	 *  Net worth minus the next older row's; `None` for the oldest row or when
+	 *  either net worth is missing.
+	 */
+	change?: Amount | null,
+	/**  Live entries whose `checkin_id` is this snapshot. */
+	linked_balances: number,
+	/**  `linked_balances > 0`: the date can't change. */
+	date_locked: boolean,
+};
+
+/**  The Snapshots screen. */
+export type SnapshotsScreen = {
+	display_currency: string,
+	today: string,
+	/**  Newest first. */
+	rows: SnapshotRow[],
+	/**  Pairs missing for any row, each once. */
+	missing_rates: string[],
 };
 
 /**  An account that hasn't been updated since the last snapshot. */

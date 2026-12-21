@@ -1,6 +1,6 @@
 # 014: The snapshots list
 
-Status: Ready
+Status: Done (manual check at the milestone M4 check)
 Phase: 1
 Depends on: [001 data model](001-data-model.md), [004 core storage](004-core-storage.md), [005 calculations](005-calculations.md), [006 spreadsheet import](006-spreadsheet-import.md), [010 Update all and Record snapshot](010-update-all.md)
 Last updated: 2026-12-20
@@ -113,14 +113,14 @@ Each returning `Result<T, ScreenError>`: `snapshots_screen(display_currency)`, `
 
 ## Acceptance criteria
 
-- [ ] `snapshots_screen` lists live check-ins newest first with net worth, change since the next older row, notes, `linked_balances` and `date_locked`; a date missing a rate shows no net worth and names the pair once (core tests with hand-worked numbers).
-- [ ] `update_snapshot` changes notes on any snapshot, changes the date of a snapshot with no linked balances, and refuses a date after today, a date that doesn't read, a date already used by another live snapshot, and a date change on a snapshot with linked balances, writing nothing when refused (core tests).
-- [ ] `delete_snapshot` on a recorded snapshot soft deletes it with one logged change; on an imported one it unlinks every linked entry (one logged `checkin_id` change each, parts untouched) and deletes the check-in in the same write; net worth on every date is unchanged and `Ledger::history` no longer has the date; running the import again afterwards brings the snapshot back with its entries linked (core tests, the last with the import test workbook).
-- [ ] Component tests for `SnapshotsList`: rows and labels, edit with a locked date, field errors, delete confirm and cancel, the empty state.
-- [ ] A flow test: open Snapshots from the sidebar, edit a snapshot's notes, delete one, and see the list update.
-- [ ] `cargo fmt`, `cargo clippy -- -D warnings`, `cargo test`, `npm run check`, `npm run test` and `npm run test:e2e` pass, and the bindings are current.
+- [x] `snapshots_screen` lists live check-ins newest first with net worth, change since the next older row, notes, `linked_balances` and `date_locked`; a date missing a rate shows no net worth and names the pair once (core tests with hand-worked numbers).
+- [x] `update_snapshot` changes notes on any snapshot, changes the date of a snapshot with no linked balances, and refuses a date after today, a date that doesn't read, a date already used by another live snapshot, and a date change on a snapshot with linked balances, writing nothing when refused (core tests).
+- [x] `delete_snapshot` on a recorded snapshot soft deletes it with one logged change; on an imported one it unlinks every linked entry (one logged `checkin_id` change each, parts untouched) and deletes the check-in in the same write; net worth on every date is unchanged and `Ledger::history` no longer has the date; running the import again afterwards brings the snapshot back with its entries linked (core tests, the last with the import test workbook).
+- [x] Component tests for `SnapshotsList`: rows and labels, edit with a locked date, field errors, delete confirm and cancel, the empty state.
+- [x] A flow test: open Snapshots from the sidebar, edit a snapshot's notes, delete one, and see the list update.
+- [x] `cargo fmt`, `cargo clippy -- -D warnings`, `cargo test`, `npm run check`, `npm run test` and `npm run test:e2e` pass, and the bindings are current.
 - [ ] Manual check (milestone M4 check): on the imported database, open Snapshots, check the newest net worth matches the dashboard's last snapshot, add a note to one, record a snapshot from Update all and delete it here, and see the dashboard's history drop that date.
-- [ ] Docs updated (ARCHITECTURE, NEXT_STEPS, BACKLOG #15, specs index, PHASE_1_PLAN).
+- [x] Docs updated (ARCHITECTURE, NEXT_STEPS, BACKLOG #15, specs index, PHASE_1_PLAN).
 
 ## Open questions
 

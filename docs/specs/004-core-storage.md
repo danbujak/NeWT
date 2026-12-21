@@ -109,7 +109,7 @@ Every write first checks its rules and returns `Error::Invalid { field, message 
 | `create_account`, `update_account` | name not blank; type, tax treatment and group exist and are live; credit limit only on a liability type (rule 6); number hint is 1 to 4 digits; `closed_on` not before `opened_on`; on update, `closed_on` after the date of every live entry, and the type can't change to a non-asset type while any live entry has a book value |
 | `delete_account` | soft deletes the account, its live entries and their parts, and its annotations. Closing (setting `closed_on`) is the normal way to retire an account |
 | `create_checkin`, `update_checkin` | none beyond the types |
-| `delete_checkin` | no live entry belongs to it |
+| `delete_checkin` | no live entry belongs to it (the Snapshots screen, [spec 014](014-snapshots-list.md), unlinks an imported snapshot's entries first, in the same write) |
 | `save_entry` | an existing entry can't move to another account; account exists and is live, entry date before `closed_on` (rule 2); check-in exists if set; book value only on asset accounts; at least one part, no two with the same kind and currency (rule 1); ownership valid by type (rule 4); currencies valid by type (rule 5); amounts may be negative (rule 8); one live entry per account and date (rule 3, see below) |
 | `delete_entry` | soft deletes the entry and its parts |
 | `save_fx_rate` | rate more than 0, currencies differ (rule 7); one live rate per date and pair (see below) |
