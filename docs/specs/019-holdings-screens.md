@@ -29,11 +29,11 @@ In:
 - Screen-shaped reads, form parsing and Tauri commands for all of the above.
 
 Out (and where it goes instead):
-- The allocation tab, with allocation at today and past snapshots: step 4 (spec 020). This spec only shows how each account's value will be classified.
-- Setting and showing targets: step 5 (spec 021).
-- Charts of holdings: step 6 (spec 022). A per-security value over time chart on the account screen is added to [BACKLOG.md](../BACKLOG.md) (#34).
+- The allocation tab, with allocation at today and past snapshots: step 6 (spec 022). This spec only shows how each account's value will be classified.
+- Setting and showing targets: step 6 (spec 022).
+- Charts of holdings: step 7 (spec 023). A per-security value over time chart on the account screen is added to [BACKLOG.md](../BACKLOG.md) (#34).
 - Prices, fetching them, and revaluing holdings: not planned (spec 017).
-- Reading a statement file with the LLM to fill holdings in: phase 3 or 4 ([BACKLOG.md](../BACKLOG.md) #33).
+- Reading a statement file with the LLM to fill holdings in: phase 3 or 4 (pasting JSON the owner's own LLM made is [spec 020](020-paste-holdings.md)) ([BACKLOG.md](../BACKLOG.md) #33).
 - Merging accounts from a screen: it stays a command-line action (spec 018). The owner's Coinbase fold is done by the agent on his computer when he asks.
 - Editing a holding on its own, outside an entry: a holding belongs to an entry, so it is edited with that entry (entry form, or Update all for today's entry).
 - Cost basis, a fund split across classes, targets per account: backlog #29, #30, #31 (spec 017).
