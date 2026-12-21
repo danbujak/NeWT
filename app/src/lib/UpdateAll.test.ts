@@ -627,3 +627,37 @@ test("Paste holdings on a plain row switches it to holdings and opens the panel"
   ).toBeInTheDocument();
   expect(within(row).getByLabelText(/Statement total/)).toBeInTheDocument();
 });
+
+test('cancelling Paste holdings on a plain row puts the row back as it was', async () => {
+	const calls = setup(pasteAnswers);
+	render(UpdateAll);
+	const row = await screen.findByRole('group', { name: 'Chequing' });
+	const before = (within(row).getByLabelText('Cash CAD') as HTMLInputElement).value;
+	await fireEvent.click(within(row).getByRole('button', { name: 'Paste holdings' }));
+	await within(row).findByLabelText('Pasted holdings');
+	await fireEvent.click(within(row).getByRole('button', { name: 'Cancel' }));
+	expect(await within(row).findByLabelText('Cash CAD')).toHaveValue(before);
+	expect(within(row).queryByLabelText('Pasted holdings')).toBeNull();
+	expect(calls.some((c) => c.cmd === 'apply_pasted_holdings')).toBe(false);
+});
+
+test('a second paste with no statement total clears the total the first paste filled in', async () => {
+	const second = { ...pasteAnswers.apply_pasted_holdings, statement_total: null };
+	let n = 0;
+	setup({
+		update_all_screen: holdingsScreen,
+		...pasteAnswers,
+		apply_pasted_holdings: () => (n++ === 0 ? pasteAnswers.apply_pasted_holdings : second)
+	});
+	render(UpdateAll);
+	const row = await screen.findByRole('group', { name: 'Example Brokerage' });
+	for (let i = 0; i < 2; i++) {
+		await fireEvent.click(within(row).getByRole('button', { name: 'Paste holdings' }));
+		await fireEvent.input(within(row).getByLabelText('Pasted holdings'), { target: { value: '{}' } });
+		await fireEvent.click(within(row).getByRole('button', { name: 'Read it' }));
+		await fireEvent.click(await within(row).findByRole('button', { name: 'Fill the holdings' }));
+		await vi.waitFor(() => expect(within(row).queryByLabelText('Pasted holdings')).toBeNull());
+		if (i === 0) expect(within(row).getByLabelText(/Statement total USD/)).toHaveValue('6200');
+	}
+	expect(within(row).getByLabelText(/Statement total USD/)).toHaveValue('');
+});

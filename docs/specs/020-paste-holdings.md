@@ -137,11 +137,11 @@ Rules:
 - Do not include account numbers, names or addresses.
 ```
 
-The prompt has the format version in it; changing the format means changing the prompt and the version number together, and a test checks that the example JSON in the prompt's own shape reads cleanly. The prompt never includes the owner's data.
+The prompt has the format version in it; changing the format means changing the prompt and the version number together, and a test checks that the prompt carries the version and the three kinds and that its template is reported line by line. The prompt never includes the owner's data.
 
 ### Where the panel is
 
-A **Paste holdings** button sits at the top of the holdings table (`HoldingsEditor`, spec 019), so it is on the entry form in holdings mode and on every holdings row of Update all. It also appears as a link on an asset account's entry form in parts mode ("Paste holdings"), and on an Update all row that shows **Enter holdings**; using it there switches the form or row to holdings mode first (the same in-place confirmation as spec 019) and then opens the panel. A liability's form never shows it.
+A **Paste holdings** button sits at the top of the holdings table (`HoldingsEditor`, spec 019), so it is on the entry form in holdings mode and on every holdings row of Update all. It also appears as a link on an asset account's entry form in parts mode ("Paste holdings"), and on an Update all row that shows **Enter holdings**; using it there switches the form or row to holdings mode first (on the entry form with the same in-place confirmation as spec 019; Update all has none, as for Enter holdings) and then opens the panel. A liability's form never shows it.
 
 The panel opens in place under the button and has two steps.
 
@@ -241,7 +241,7 @@ Not in the paste: `EXB` (3,000.00 CAD) and the CAD cash line, which are removed 
 - [x] Reading a paste writes nothing. Filling creates only the new securities, in one logged write, each with the chosen class; a refusal creates none.
 - [x] Fill replaces the form's lines; securities missing from the paste are listed as removed in the review and are absent from the lines; nothing is saved until the owner saves the entry.
 - [x] On Update all, the paste fills the row's holdings and its Statement total, and the row's existing check shows changes and the match.
-- [x] A liability's form has no Paste holdings control; an asset account in parts mode and Update all's **Enter holdings** switch to holdings mode, with the existing confirmation, before the panel opens.
+- [x] A liability's form has no Paste holdings control; an asset account in parts mode and Update all's **Enter holdings** switch to holdings mode before the panel (on the entry form with the existing confirmation; Update all has none, as for Enter holdings) opens.
 - [x] `as_of` differing from the entry's date shows a warning and changes nothing.
 - [x] Component tests for the panel (read, review, class required for a new security, Fill disabled with a problem, Cancel changes nothing) and a Playwright flow that pastes a statement's JSON into an entry form, picks a class, fills, sees the live total and saves.
 - [x] `cargo fmt`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`, `npm run check`, `npm run test` and `npm run test:e2e` pass.
@@ -256,7 +256,9 @@ Not in the paste: `EXB` (3,000.00 CAD) and the CAD cash line, which are removed 
 - A `choose` line offers only the listings that agree with the line's currency and kind: if one agrees it simply matches, and if none agrees the line is a problem. Two lines resolved to the same security are added together on Fill.
 - The review's "Not in the paste" list leaves out a security the owner may still choose on a `choose` line, and one that a problem line matched.
 - The statement total line is shown only where the screen has a Statement total (Update all).
-- Update all's **Paste holdings** on a plain row switches it to holdings (as **Enter holdings** does, with no confirmation, as on that screen) and opens the panel.
+- Update all's **Paste holdings** on a plain row switches it to holdings (as **Enter holdings** does, with no confirmation, as on that screen) and opens the panel; Cancel without filling puts the row back as it was.
+- A paste with no usable statement total clears a total an earlier paste filled in, and leaves one the owner typed. Changing the date, saving or undoing closes the panel.
+- On Update all, a Fill that answers after the row was saved or its screen reloaded only refreshes the security list.
 
 ## Manual check (owner)
 
