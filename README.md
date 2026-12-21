@@ -2,6 +2,10 @@
 
 NeWT is a personal, local-first net worth tracker that replaces Dan's NetWorthTracker spreadsheet. You create your accounts, add dated balance entries for them, and NeWT turns that history into net worth totals, trends and charts.
 
+![The NeWT dashboard, showing sample data](docs/images/dashboard.png)
+
+*The dashboard, with made-up sample data.*
+
 ## Why build it
 
 - **A better version of the spreadsheet.** The spreadsheet has worked since 2012 and holds 50 snapshots of history, but it relies on workarounds. Columns change meaning by account type, one account can take two or three rows, rows are linked only by matching names, and planning numbers are typed in by hand. See [docs/SPREADSHEET.md](docs/SPREADSHEET.md).
