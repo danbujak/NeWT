@@ -72,7 +72,7 @@ The storage conventions of spec 001 apply to every new table: UUIDv7 text IDs, e
 | Cash | |
 | Other | |
 
-A class can't be deleted while a security, account, account type or live target line uses it, and a class with live children can't be deleted. A class can't be moved under another class while it has children.
+A class can't be deleted while a security, account, account type or live target line uses it, and a class with live children can't be deleted. A class can't be moved under another class while it has children, and a class can't be moved to a different parent while a live target line uses it, because a second-level share is a share of its parent and the move would change what past target sets mean.
 
 #### `securities`
 
@@ -88,7 +88,7 @@ A class can't be deleted while a security, account, account type or live target 
 | `notes` | TEXT NULL | |
 | `deleted_at` | TEXT NULL | |
 
-Unique among live rows: (`symbol`, `exchange`) when `symbol` is set, and one `currency` security per currency. The core creates a currency's cash security the first time it is needed ("CAD cash", class Cash), so cash never has to be set up by hand.
+Unique among live rows: (`symbol`, `exchange`) when `symbol` is set, comparing symbols ignoring case and treating a missing exchange as a value of its own (so two "EXA" rows with no exchange clash), and one `currency` security per currency. The migration creates a currency security ("CAD cash", class Cash) for every currency already used in parts, and the core creates one the first time any other currency is needed in a write, so cash never has to be set up by hand. Reads never create securities.
 
 #### `prices`
 
@@ -183,7 +183,11 @@ Parts stay the balance record for every entry, so net worth, rollups, history, t
 
   Existing parts are kept and updated where their kind and currency still occur, new ones are added and the rest are soft deleted, so the change log shows only what moved. Parts of an entry with holdings can't be written directly; the core refuses. Deleting an entry's last holding leaves its parts as they were, and the entry becomes a plain entry again.
 
-This is a deliberate exception to spec 001's "no derived columns" convention: the parts are derived from the holdings but stored, so that everything that reads balances (and a phase 1 backup) needs no change. The core is the only writer of both, in one transaction, and the rule "an entry's parts match its holdings" is checked on every write.
+This is a deliberate exception to spec 001's "no derived columns" convention: the parts are derived from the holdings but stored, so that everything that reads balances (and a phase 1 backup) needs no change. The core is the only writer of both, in one transaction, and the rule "an entry's parts match its holdings" is checked on every write. The future sync spec must keep that rule when it merges changes from two devices (for example by writing the parts again from the merged holdings), since spec 001 listed "no derived columns" among the things that prepare for sync.
+
+**Copying an entry.** Balance unchanged and Mark the rest unchanged ([spec 010](010-update-all.md)) copy an account's latest entry to a new date. When that entry has holdings, the copy gets the same holdings with their saved prices and values, and the core writes its parts from them, so the copy is classified the same way as the entry it copies. Copying never fetches new prices.
+
+**The spreadsheet import.** The spreadsheet import ([spec 006](006-spreadsheet-import.md)) is for bringing history in; it writes plain parts and knows nothing of holdings or merges. Once a database has any holding or a merged account, `newt-cli import` refuses to write to it (a `--check` run still works), explaining why, so a second import can't undo a merge or write parts onto entries that have holdings.
 
 ### Classifying value: which asset class each amount belongs to
 
@@ -192,7 +196,7 @@ For an account's latest entry on or before a date (the same entry net worth uses
 1. **The account's class**, `C`, is `accounts.asset_class_id`, or else its type's `default_asset_class_id`, or else none.
 2. If `classify_by_holdings` is `1` and the entry has holdings, each holding's value goes to its security's class.
 3. Otherwise, if the account has a class `C`, the whole entry goes to `C`.
-4. Otherwise (no holdings to split by and no class): the entry's `cash` parts go to the class of the cash security of their currency (Cash, unless changed), and its other parts go to **Unclassified**.
+4. Otherwise (no holdings to split by and no class): the entry's `cash` parts go to the class of the currency security of their currency (Cash, unless changed), or to **Unclassified** if there is no such security, and its other parts go to **Unclassified**.
 
 Rule 4 is what values an investment account on dates before its holdings were recorded: its cash parts count as cash, and the rest shows as Unclassified unless the account is given a class (for example Equities) for those years. Every dated value always lands somewhere, so allocation always adds up to net worth.
 
@@ -201,24 +205,29 @@ Rule 4 is what values an investment account on dates before its holdings were re
 For a date D and display currency C, allocation is net worth split by class:
 
 1. Take the same valuation lines as net worth on D (spec 005: each part of each counted entry, times ownership, converted at D's rate, signed by category, rounded to 10 decimal places).
-2. Split each line across classes by the rules above. A part made from several holdings is split in proportion to their values in the part's currency; the last class takes the remainder, so the pieces add up to the line exactly.
+2. Split each line across classes by the rules above. A part made from several holdings is split by valuing each holding the same way as the line (its value × ownership × the rate, signed, rounded to 10 decimal places); the rounding difference between those pieces and the line, if any, goes to the last piece, so the pieces add up to the line exactly. Nothing is divided, so a part whose holdings cancel out (negative cash beside a fund) splits correctly.
 3. Sum by class. Each top-level class's amount includes its children's amounts and any amount placed on the top-level class itself, which shows at the second level as "Equities (not split)".
 
 So allocation adds up to net worth exactly, and a missing FX rate is reported, never guessed, as for net worth.
 
-Shares: a top-level class's actual share is its amount divided by net worth; a second-level class's share is its amount divided by its parent's amount. When net worth (or the parent's amount) is zero or negative, shares aren't shown.
+Shares: a top-level class's actual share is its amount divided by net worth; a second-level class's share is its amount divided by its parent's amount. When net worth (or the parent's amount) is zero or negative, shares aren't shown, and neither are the target amounts and amounts to move that depend on it.
 
-**Against targets.** The targets in force on D are the latest live set with `effective_on` on or before D. For each class with a target line, the comparison gives the target share, the actual share, the target amount (target share × net worth, or × the parent's actual amount at the second level) and the amount to move to reach it (target amount − actual amount). Unclassified and classes without a line have no target. Before the first set, there are no targets. A past snapshot is compared with the set in force on its own date.
+**Against targets.** The targets in force on D are the latest live set with `effective_on` on or before D. For each class with a target line, the comparison gives the target share, the actual share, the target amount (target share × net worth, or × the parent's actual amount at the second level) and the amount to move to reach it (target amount − actual amount). Unclassified and classes without a line have no target. Before the first set, there are no targets. A past snapshot is compared with the set in force on its own date. The amounts to move add up to zero only when every class with value has a target line and nothing is Unclassified; at the second level, an amount shown as "(not split)" has no target of its own.
 
 ### Merging one account into another
 
 Folds a source account into a target account with its history, for example an account that only held a brokerage's cash into that brokerage's main account. Done once from the command line in step 2, after an automatic safety backup like restore's (spec 008):
 
-1. For each date that has a live entry in either account, the target's entry on that date becomes: the target's latest entry on or before that date (its parts and holdings, ownership and book value) plus the source's latest entry on or before that date (its parts and holdings), where a source dated on or after the source's `closed_on` adds nothing. Parts with the same kind and currency are added together. If the target already has an entry that day it is updated, otherwise one is added.
-2. The source account and its entries are soft deleted. Check-ins are untouched.
-3. All of it is one write with its `changes` rows.
+1. The merge dates are every date with a live entry in either account, plus the source's `closed_on` if it has one.
+2. On each merge date, the target's entry becomes the target's latest entry on or before that date (its parts, ownership and book value; nothing if the target has no entry yet, in which case ownership comes from the source) plus the source's latest entry on or before that date (its parts). For dates on or after the source's `closed_on`, the source adds nothing. Parts with the same kind and currency are added together. If the target already has an entry that day it is updated, otherwise one is added.
+3. The source account, its entries and their parts are soft deleted. The source's annotations move to the target, and its notes, if any, are added to the end of the target's notes. Its group membership goes with it. Check-ins are untouched.
+4. All of it is one write with its `changes` rows.
 
-The merge is refused when the two accounts aren't the same category, or when their entries' ownership differs on any date being merged (the sum would change net worth). Net worth at every date, and the totals by part kind, are the same before and after; totals by account, type, institution and tax treatment change, because the money now belongs to the target.
+The merge is refused when:
+- the two accounts aren't the same category;
+- their entries' ownership differs on any merge date where both count (the sum would change net worth);
+- either account has an entry with holdings or a `book_value` (the merge is meant to run before holdings are entered, and adding book values would change appreciation);
+- the target is closed on or before any merge date on which the source still counts. Net worth at every date, and the totals by part kind, are the same before and after; totals by account, type, institution and tax treatment change, because the money now belongs to the target.
 
 ### Rust types (in `newt-core`)
 
@@ -268,6 +277,7 @@ On every write, adding to spec 001's rules:
 6. A target set's live top-level lines add up to exactly 1; where a set has lines for a class's children, it has a line for that class and the children add up to exactly 1. Shares are from 0 to 1. One live set per `effective_on`.
 7. Something in use (a class used by a security, account, type or target line; a security used by a live holding) can't be deleted.
 8. A merge meets the conditions in "Merging one account into another".
+9. The spreadsheet import doesn't write to a database that has holdings or a merged account.
 
 ### Worked examples (made-up numbers)
 
@@ -279,7 +289,7 @@ On every write, adding to spec 001's rules:
 
 **Before holdings were recorded.** "Brokerage RRSP", Investment, no class set. Its entry on 2025-06-30 has parts `cash CAD 2,000.00` and `invested CAD 48,000.00` and no holdings. Cash gets 2,000.00 and Unclassified 48,000.00. If the account is given the class Equities, Equities gets 50,000.00 (rule 3: with no holdings, the whole entry goes to the account's class) and shows as "Equities (not split)" below Equities.
 
-**Against targets.** Net worth 1,000,000.00 on 2027-03-31: Equities 700,000.00 (of which US equity 420,000.00), Real estate 200,000.00, Cash 100,000.00. The set in force (effective 2027-01-01) has Equities 0.75, Real estate 0.15, Cash 0.10, and below Equities, US equity 0.65. Equities: actual 70%, target 75%, target amount 750,000.00, move +50,000.00. Real estate: 20% against 15%, move −50,000.00. Cash: on target. US equity: 60% of Equities against 65%, target amount 0.65 × 700,000.00 = 455,000.00, move +35,000.00.
+**Against targets.** Net worth 1,000,000.00 on 2027-03-31: Equities 700,000.00 (of which US equity 420,000.00, Canadian equity 175,000.00, International equity 105,000.00), Real estate 200,000.00, Cash 100,000.00. The set in force (effective 2027-01-01) has Equities 0.75, Real estate 0.15, Cash 0.10, and below Equities, US equity 0.65, Canadian equity 0.25 and International equity 0.10. Equities: actual 70%, target 75%, target amount 750,000.00, move +50,000.00. Real estate: 20% against 15%, move −50,000.00. Cash: on target. US equity: 60% of Equities against 65%, target amount 0.65 × 700,000.00 = 455,000.00, move +35,000.00. Canadian equity: 25%, on target. International equity: 15% against 10%, target amount 70,000.00, move −35,000.00.
 
 **Merging a cash account.** "Crypto" (USD) has entries on 2025-01-01 (`invested USD 10,000.00`) and 2025-07-01 (`invested USD 12,000.00`); "Crypto cash" (USD) has entries on 2025-01-01 (`cash USD 500.00`) and 2025-04-01 (`cash USD 800.00`). After the merge, "Crypto" has 2025-01-01: invested 10,000.00 and cash 500.00; 2025-04-01: invested 10,000.00 and cash 800.00; 2025-07-01: invested 12,000.00 and cash 800.00. Net worth on every date is unchanged.
 
@@ -293,7 +303,8 @@ This spec is a design. It is done when it is Ready (open questions answered) and
 - [ ] Saving holdings writes the matching parts and every `changes` row in one transaction.
 - [ ] Each worked example is a test with the stated numbers.
 - [ ] Allocation as of any date adds up exactly to net worth on that date; a missing FX rate is reported.
-- [ ] A merge leaves net worth and the totals by part kind unchanged at every entry and check-in date.
+- [ ] A merge leaves net worth and the totals by part kind unchanged at every entry and check-in date and at the source's `closed_on`.
+- [ ] Balance unchanged on an account whose latest entry has holdings copies the holdings, and the copy's allocation matches the original's.
 - [ ] No float for quantities, prices, shares or amounts anywhere, including TypeScript.
 - [ ] `cargo fmt`, `cargo clippy -- -D warnings` and `cargo test` pass.
 - [ ] Docs updated (DECISIONS, REQUIREMENTS, ARCHITECTURE, NEXT_STEPS as needed).
@@ -304,7 +315,7 @@ Each changes what the owner sees or what is stored, so the owner answers them be
 
 1. **Enter holdings as quantities or as values?** Statements show both.
    Recommended: quantity and price for anything with a ticker, value only for things without a price (a private investment, a plan fund with no ticker) and for cash. Quantities change rarely, so Update all can carry them forward and only prices change; with automatic prices (step 4), updating a brokerage account becomes checking a total against the statement.
-2. **Where do prices come from?** Free price sources change often, and the owner's holdings mix US funds and ETFs, Canadian-listed ETFs, US mutual funds and cryptocurrency.
+2. **Where do prices come from?** Free price sources change often, and a typical mix here is US funds and ETFs, Canadian-listed ETFs, US mutual funds and cryptocurrency.
    Recommended: choose the provider in step 4, after testing a few against those kinds of securities; accept one that needs a free personal API key, stored in the OS keychain like the LLM key. The model doesn't depend on the choice: each holding keeps the price it was saved with, and a typed price always works.
 3. **Should the dashboard revalue holdings at today's prices between updates?**
    Recommended: no, not in phase 2. Net worth stays what your last update recorded, like every other account; prices are fetched when you update. A "value at today's prices" view can be added later ([BACKLOG.md](../BACKLOG.md) #32).
