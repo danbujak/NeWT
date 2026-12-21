@@ -7,7 +7,9 @@ import {
 	amount,
 	choices,
 	fakeCore,
+	holdingsScreen,
 	rowCheck,
+	securityChoices,
 	snapshotCheck,
 	updateAllScreen,
 	updateSummary,
@@ -23,6 +25,7 @@ function setup(answers: Record<string, unknown> = {}) {
 	return fakeCore({
 		update_all_screen: updateAllScreen,
 		form_choices: choices,
+		security_choices: securityChoices,
 		rate_view: (args: Record<string, unknown>): RateView => ({
 			rate: args.rate as RateView['rate'],
 			tag: (args.rate as RateView['rate']).typed ? 'Typed by you' : null,
@@ -102,7 +105,9 @@ test('typing asks the core to check the row, and shows its difference', async ()
 	const args = lastArgs(calls, 'check_update_row');
 	expect((args.row as RowInput).parts[0].amount).toBe('1,250');
 	expect(args.date).toBe('2026-12-20');
-	await vi.waitFor(() => expect(within(chequing).getByRole('button', { name: 'Save' })).toBeEnabled());
+	await vi.waitFor(() =>
+		expect(within(chequing).getByRole('button', { name: 'Save' })).toBeEnabled()
+	);
 });
 
 test('an error from the check shows beside its field and turns Save off', async () => {
@@ -227,10 +232,16 @@ test('a rate typed while the fetch is on its way is kept, and row Save waits for
 	const calls = setup({
 		rate_view: (args: Record<string, unknown>): RateView => {
 			const rate = args.rate as RateView['rate'];
-			return { rate, tag: rate.typed ? 'Typed by you' : null, needs_fetch: !rate.typed && !rate.rate, error: null };
+			return {
+				rate,
+				tag: rate.typed ? 'Typed by you' : null,
+				needs_fetch: !rate.typed && !rate.rate,
+				error: null
+			};
 		},
 		check_update_row: changedRow,
-		fetch_update_rate: () => new Promise<RateView>((resolve) => (answer = () => resolve(fetchedView)))
+		fetch_update_rate: () =>
+			new Promise<RateView>((resolve) => (answer = () => resolve(fetchedView)))
 	});
 	render(UpdateAll);
 	await vi.waitFor(() => expect(calls.some((c) => c.cmd === 'fetch_update_rate')).toBe(true));
@@ -244,7 +255,9 @@ test('a rate typed while the fetch is on its way is kept, and row Save waits for
 	await vi.waitFor(() => expect(screen.getByTestId('fx-tag')).not.toHaveTextContent('Fetching'));
 	expect(screen.getByLabelText('1 USD in CAD')).toHaveValue('1.40');
 	expect(screen.getByTestId('fx-tag')).toHaveTextContent('Typed by you');
-	await vi.waitFor(() => expect(within(chequing).getByRole('button', { name: 'Save' })).toBeEnabled());
+	await vi.waitFor(() =>
+		expect(within(chequing).getByRole('button', { name: 'Save' })).toBeEnabled()
+	);
 });
 
 test('an added part has its own kind and currency and can be removed; an existing one cannot', async () => {
@@ -387,7 +400,9 @@ test('a Balance unchanged the core refuses shows its message and the row stays e
 	const chequing = await screen.findByRole('group', { name: 'Chequing' });
 	await fireEvent.click(unchangedButton(chequing)!);
 	await vi.waitFor(() =>
-		expect(within(chequing).getByText('already updated since the last snapshot')).toBeInTheDocument()
+		expect(
+			within(chequing).getByText('already updated since the last snapshot')
+		).toBeInTheDocument()
 	);
 	expect(chequing).not.toHaveTextContent('Saved');
 	expect(within(chequing).getByLabelText('Cash CAD')).toBeEnabled();
@@ -504,7 +519,48 @@ test('Mark the rest unchanged skips a typed row, replaces the marked row and kee
 	expect(lastArgs(calls, 'mark_unchanged').skip).toEqual(['acc-chequing']);
 	// Only the marked row was replaced; the typed value stays.
 	await vi.waitFor(() => expect(loaded).toBeGreaterThan(1));
-	await vi.waitFor(() => expect(screen.getByRole('group', { name: '12 Main St.' })).not.toHaveTextContent('Not updated since'));
+	await vi.waitFor(() =>
+		expect(screen.getByRole('group', { name: '12 Main St.' })).not.toHaveTextContent(
+			'Not updated since'
+		)
+	);
 	expect(screen.getByRole('group', { name: 'Chequing' })).toBe(chequing);
 	expect(within(chequing).getByLabelText('Cash CAD')).toHaveValue('1,250');
+});
+
+test('a holdings row shows its lines, with the last value and no part fields', async () => {
+	setup({ update_all_screen: holdingsScreen });
+	render(UpdateAll);
+	const row = await screen.findByRole('group', { name: 'Example Brokerage' });
+	expect(row).toHaveTextContent('EXA');
+	expect(row).toHaveTextContent('USD cash');
+	expect(within(row).queryByLabelText('Cash USD')).toBeNull();
+	expect(within(row).getByLabelText(/Statement total USD/)).toBeInTheDocument();
+});
+
+test('a holdings row shows the core total and statement message, and a bad total does not block Save', async () => {
+	const check = rowCheck({
+		changed: true,
+		total: {
+			in_account_currency: amount('1,050.00', 'USD'),
+			by_currency: [],
+			text: 'Total 1,050.00 USD'
+		},
+		statement: {
+			state: 'short',
+			difference: amount('-100.00', 'USD'),
+			message: 'Holdings are 100.00 USD short of the statement'
+		}
+	});
+	setup({ update_all_screen: holdingsScreen, check_update_row: check });
+	render(UpdateAll);
+	const row = await screen.findByRole('group', { name: 'Example Brokerage' });
+	await fireEvent.input(within(row).getByLabelText(/Statement total USD/), {
+		target: { value: '1150' }
+	});
+	await vi.waitFor(() =>
+		expect(screen.getByTestId('statement-acc-broker')).toHaveTextContent('100.00 USD short')
+	);
+	expect(screen.getByTestId('row-total-acc-broker')).toHaveTextContent('1,050.00 USD');
+	await vi.waitFor(() => expect(within(row).getByRole('button', { name: 'Save' })).toBeEnabled());
 });

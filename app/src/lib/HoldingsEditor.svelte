@@ -1,7 +1,9 @@
 <script lang="ts">
 	import {
 		commands,
+		type HoldingCheck,
 		type HoldingInput,
+		type HoldingRow,
 		type SecuritiesScreen,
 		type SecurityChoice
 	} from './bindings.ts';
@@ -17,11 +19,22 @@
 		rows = $bindable(),
 		choices,
 		errors = {},
+		mode = 'entry',
+		last = [],
+		checks = [],
+		disabled = false,
 		onchange,
 		onsecuritycreated
 	}: {
-		rows: HoldingInput[];
+		rows: (HoldingInput & { added?: boolean })[];
 		choices: SecurityChoice[];
+		/** `update` is Update all: lines show their last value and difference. */
+		mode?: 'entry' | 'update';
+		/** The last entry's holdings, for "Last: …" (update mode). */
+		last?: HoldingRow[];
+		/** The core's check of each line (update mode). */
+		checks?: HoldingCheck[];
+		disabled?: boolean;
 		/** Errors by field, such as `holdings.1.value`. */
 		errors?: Record<string, string>;
 		/** Called after any edit, so the form can refresh its preview. */
@@ -32,6 +45,7 @@
 
 	const NEW = '__new__';
 	const currencyOf = (id: string) => choices.find((c) => c.id === id)?.currency ?? '';
+	const lastOf = (id: string) => last.find((h) => h.security_id === id);
 	const isCash = (id: string) => choices.find((c) => c.id === id)?.kind === 'currency';
 
 	/** The row the New security form is open for, or null. */
@@ -50,7 +64,11 @@
 	let busy = $state(false);
 
 	function add() {
-		rows.push({ security_id: '', value: '', quantity: '' });
+		rows.push(
+			mode === 'update'
+				? { security_id: '', value: '', quantity: '', added: true }
+				: { security_id: '', value: '', quantity: '' }
+		);
 		onchange?.();
 	}
 
@@ -109,14 +127,23 @@
 </script>
 
 <div class="holdings">
-	<div class="head muted">Units are for reference only; nothing uses them.</div>
+	{#if mode === 'entry'}
+		<div class="head muted">Units are for reference only; nothing uses them.</div>
+	{/if}
 	{#each rows as row, i (i)}
 		<div class="hrow">
 			<div class="field">
+				{#if mode === 'update' && !row.added && row.security_id}
+					<span class="f"
+						>Security
+						<b>{choices.find((c) => c.id === row.security_id)?.label ?? row.security_id}</b></span
+					>
+				{:else}
 				<label class="f"
 					>Security
 					<select
 						aria-label="Security {i + 1}"
+						{disabled}
 						value={row.security_id}
 						aria-invalid={errors[`holdings.${i}.security`] ? 'true' : undefined}
 						onchange={(e) => pick(i, e.currentTarget.value)}
@@ -128,6 +155,7 @@
 						<option value={NEW}>New security…</option>
 					</select>
 				</label>
+				{/if}
 				{#if errors[`holdings.${i}.security`]}
 					<span class="err" role="alert">{errors[`holdings.${i}.security`]}</span>
 				{/if}
@@ -139,11 +167,21 @@
 						type="text"
 						inputmode="decimal"
 						aria-label="Value {i + 1}"
+						class={{ changed: checks[i]?.changed }}
+						{disabled}
 						bind:value={row.value}
 						oninput={() => onchange?.()}
 						aria-invalid={errors[`holdings.${i}.value`] ? 'true' : undefined}
 					/>
 				</label>
+				{#if mode === 'update'}
+					<span class="muted delta"
+						>{#if lastOf(row.security_id)}Last: {lastOf(row.security_id)?.value.text}{/if}
+						{checks[i]?.difference
+							? `${checks[i].difference.text} ${checks[i].difference.currency}`
+							: ''}</span
+					>
+				{/if}
 				{#if errors[`holdings.${i}.value`]}
 					<span class="err" role="alert">{errors[`holdings.${i}.value`]}</span>
 				{/if}
@@ -156,7 +194,9 @@
 							type="text"
 							inputmode="decimal"
 							aria-label="Units {i + 1}"
+							{disabled}
 							bind:value={row.quantity}
+							oninput={() => onchange?.()}
 							aria-invalid={errors[`holdings.${i}.quantity`] ? 'true' : undefined}
 						/>
 					</label>
@@ -168,7 +208,7 @@
 			<button
 				class="link"
 				type="button"
-				disabled={rows.length <= 1}
+				disabled={disabled || rows.length <= 1}
 				title={rows.length <= 1 ? 'An entry in holdings mode needs at least one holding.' : undefined}
 				aria-label="Remove holding {i + 1}"
 				onclick={() => remove(i)}>Remove</button
@@ -225,7 +265,9 @@
 			</form>
 		{/if}
 	{/each}
-	<button class="link" type="button" onclick={add}>+ Add holding</button>
+	{#if !disabled}
+		<button class="link" type="button" onclick={add}>+ Add holding</button>
+	{/if}
 	{#if errors.holdings}<p class="err" role="alert">{errors.holdings}</p>{/if}
 </div>
 
@@ -236,6 +278,14 @@
 		gap: 8px 12px;
 		align-items: flex-end;
 		margin-bottom: 8px;
+	}
+	.changed {
+		border-color: var(--accent);
+		background: color-mix(in srgb, var(--accent) 8%, white);
+	}
+	.delta {
+		font-size: 13px;
+		min-width: 90px;
 	}
 	.head {
 		font-size: 13px;

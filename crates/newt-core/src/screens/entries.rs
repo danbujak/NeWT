@@ -135,7 +135,7 @@ pub fn entry_input(e: &Entry) -> EntryInput {
 }
 
 /// Every live security as a choice, ordered by class then name.
-pub(super) fn security_choices(db: &Db) -> ScreenResult<Vec<SecurityChoice>> {
+pub fn security_choices(db: &Db) -> ScreenResult<Vec<SecurityChoice>> {
     let classes = db.asset_classes()?;
     let order: std::collections::HashMap<_, _> = class_choices(&classes)
         .into_iter()
@@ -270,6 +270,15 @@ pub fn entry_form(
 /// `save_entry`, a new entry on a date that already has one is refused
 /// rather than merged into it.
 pub fn save_entry(db: &mut Db, input: &EntryInput) -> ScreenResult<String> {
+    let entry = build_entry(db, input)?;
+    let id = db.write(|w| w.save_entry(&entry))?;
+    Ok(id.to_string())
+}
+
+/// Reads and checks an entry form into the core entry it saves, without
+/// writing. Update all uses it to put an entry back in the same write that
+/// clears holdings.
+pub(super) fn build_entry(db: &Db, input: &EntryInput) -> ScreenResult<Entry> {
     let account = db.account(parse_id::<AccountId>("account_id", &input.account_id)?)?;
     let date = parse_date("date", &input.date)?;
     let ownership = parse_percent("ownership", &input.ownership)?;
@@ -340,8 +349,7 @@ pub fn save_entry(db: &mut Db, input: &EntryInput) -> ScreenResult<String> {
         holdings,
         ..entry
     };
-    let id = db.write(|w| w.save_entry(&entry))?;
-    Ok(id.to_string())
+    Ok(entry)
 }
 
 /// Parses the holdings rows: a security on every row and none twice, a value
