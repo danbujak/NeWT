@@ -28,7 +28,7 @@ handlers.update_all_screen = () => {
   const sections = accounts.map((a) => ({ type_name: a.type, accounts: [row(a, s)] }));
   return { date: '2026-12-20', today: '2026-12-20', display_currency: 'CAD', sections, summary: summary(s) };
 };
-handlers.form_choices = () => ({ types: [], tax_treatments: [], groups: [], currencies: ['CAD', 'USD'], part_kinds: ['cash', 'invested', 'other'] });
+handlers.form_choices = () => ({ types: [], tax_treatments: [], groups: [], currencies: ['CAD', 'USD'], part_kinds: ['cash', 'invested', 'other'], classes: [] });
 const view = (rate) => ({ rate, tag: rate.rate ? (rate.typed ? 'Typed by you' : 'Bank of Canada, ' + rate.rate_date) : null,
   needs_fetch: !rate.typed && !rate.rate, error: null });
 handlers.rate_view = ({ rate }) => view(rate);

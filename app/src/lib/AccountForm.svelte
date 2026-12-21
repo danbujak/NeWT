@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { commands, type AccountInput, type FormChoices } from './bindings.ts';
+	import { untrack } from 'svelte';
 	import { fieldErrors } from './api.ts';
 
 	// The form to add an account or edit one (spec 007). The core fills it in,
@@ -42,10 +43,39 @@
 		}
 	}
 
+	const typeDefault = $derived(
+		choices?.types.find((t) => t.id === input?.type_id)?.default_class_label ?? ''
+	);
+
 	// Only debts have a credit limit; the field shows for those types.
 	const isLiability = $derived(
 		choices?.types.find((t) => t.id === input?.type_id)?.category === 'liability'
 	);
+
+	// The sentence on how the account will be classified, asked again whenever
+	// the type, the class or the switch changes. An answer that arrives after a
+	// newer question was sent is ignored.
+	let note = $state('');
+	let asked = 0;
+	$effect(() => {
+		if (!input || !choices) return;
+		const { type_id, asset_class_id, classify_by_holdings } = input;
+		const question = untrack(() => ({
+			...$state.snapshot(input!),
+			type_id,
+			asset_class_id,
+			classify_by_holdings
+		}));
+		const n = ++asked;
+		commands
+			.classificationNote(question)
+			.then((text) => {
+				if (n === asked) note = text;
+			})
+			.catch(() => {
+				if (n === asked) note = '';
+			});
+	});
 
 	async function save(event: SubmitEvent) {
 		event.preventDefault();
@@ -185,6 +215,31 @@
 			</label>
 			{#if errors.opened_on}<span class="err" role="alert">{errors.opened_on}</span>{/if}
 		</div>
+		{#if !isLiability}
+			<div class="field wide">
+				<label class="f"
+					>Asset class
+					<select bind:value={input.asset_class_id}>
+						<option value=""
+							>Use the type's default ({typeDefault ? typeDefault : 'none set'})</option
+						>
+						{#each choices.classes as c (c.value)}
+							<option value={c.value}>{c.label}</option>
+						{/each}
+					</select>
+				</label>
+				{#if errors.asset_class_id}<span class="err" role="alert">{errors.asset_class_id}</span>{/if}
+				<label class="check"
+					><input type="checkbox" bind:checked={input.classify_by_holdings} />
+					Split by holdings</label
+				>
+				<span class="muted"
+					>When an entry lists holdings, count each holding in its own asset class. Turn this off
+					to count the whole account in the class above, for an account kept as one pot.</span
+				>
+				{#if note}<p class="note" data-testid="classification-note">{note}</p>{/if}
+			</div>
+		{/if}
 		<label class="f wide"
 			>Notes
 			<textarea bind:value={input.notes}></textarea>
@@ -230,11 +285,15 @@
 		'default_ownership',
 		'credit_limit',
 		'number_hint',
-		'opened_on'
+		'opened_on',
+		'asset_class_id'
 	];
 </script>
 
 <style>
+	.note {
+		margin: 6px 0 0;
+	}
 	.danger-zone {
 		margin-top: 28px;
 	}

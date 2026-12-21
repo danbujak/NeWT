@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 
 use super::*;
 use crate::db::Db;
-use crate::error::Result;
+use crate::error::{Error, Result};
 use crate::ids::{AccountTypeId, TaxTreatmentId};
 use crate::model::{AccountType, Category, PartKind, TaxClass, TaxTreatment};
 use crate::store::Queries;
@@ -18,6 +18,8 @@ pub struct ListsScreen {
     pub categories: Vec<ListChoice>,
     pub part_kinds: Vec<ListChoice>,
     pub tax_classes: Vec<ListChoice>,
+    /// Every live asset class, for the type's default class (spec 019).
+    pub class_choices: Vec<ListChoice>,
 }
 
 /// One choice in a select: the stored text and what the user reads.
@@ -36,6 +38,9 @@ pub struct TypeRow {
     pub name: String,
     pub category: String,
     pub default_part_kind: String,
+    /// Empty when the type has no default class.
+    pub default_class_id: String,
+    pub default_class_label: String,
     /// Live accounts (open or closed) with this type.
     pub account_count: u32,
     pub first: bool,
@@ -63,6 +68,8 @@ pub struct TypeInput {
     pub name: String,
     pub category: String,
     pub default_part_kind: String,
+    /// Empty for none.
+    pub default_class_id: String,
 }
 
 /// The tax treatment form's fields, as typed.
@@ -103,6 +110,7 @@ pub fn lists_screen(db: &Db) -> ScreenResult<ListsScreen> {
     let types = db.account_types()?;
     let treatments = db.tax_treatments()?;
     let (n_types, n_treatments) = (types.len(), treatments.len());
+    let classes = db.asset_classes()?;
     Ok(ListsScreen {
         types: types
             .into_iter()
@@ -113,6 +121,14 @@ pub fn lists_screen(db: &Db) -> ScreenResult<ListsScreen> {
                 name: t.name,
                 category: t.category.as_str().into(),
                 default_part_kind: t.default_part_kind.as_str().into(),
+                default_class_id: t
+                    .default_asset_class_id
+                    .map(|c| c.to_string())
+                    .unwrap_or_default(),
+                default_class_label: t
+                    .default_asset_class_id
+                    .map(|c| class_label(&classes, c))
+                    .unwrap_or_default(),
                 first: i == 0,
                 last: i + 1 == n_types,
             })
@@ -135,6 +151,7 @@ pub fn lists_screen(db: &Db) -> ScreenResult<ListsScreen> {
         categories: Category::ALL.iter().map(|c| choice(c.as_str())).collect(),
         part_kinds: PartKind::ALL.iter().map(|c| choice(c.as_str())).collect(),
         tax_classes: TaxClass::ALL.iter().map(|c| choice(c.as_str())).collect(),
+        class_choices: class_choices(&classes),
     })
 }
 
@@ -180,6 +197,17 @@ fn swap_target(len: usize, index: usize, direction: &str) -> ScreenResult<usize>
     }
 }
 
+/// The core's refusal of a missing default class, shown beside that field.
+fn default_class_error(error: Error) -> ScreenError {
+    match ScreenError::from(error) {
+        ScreenError {
+            field: Some(f),
+            message,
+        } if f == "default_asset_class_id" => ScreenError::field("default_class_id", message),
+        other => other,
+    }
+}
+
 /// Adds or edits an account type and returns its ID.
 pub fn save_account_type(db: &mut Db, input: &TypeInput) -> ScreenResult<String> {
     let id: Option<AccountTypeId> = optional_id("id", &input.id)?;
@@ -190,6 +218,8 @@ pub fn save_account_type(db: &mut Db, input: &TypeInput) -> ScreenResult<String>
         &input.default_part_kind,
         PartKind::parse,
     )?;
+    let default_class: Option<crate::ids::AssetClassId> =
+        optional_id("default_class_id", &input.default_class_id)?;
     let existing = db.account_types()?;
     if existing
         .iter()
@@ -218,9 +248,10 @@ pub fn save_account_type(db: &mut Db, input: &TypeInput) -> ScreenResult<String>
                 category,
                 default_part_kind: kind,
                 sort_order: old.sort_order,
-                default_asset_class_id: old.default_asset_class_id,
+                default_asset_class_id: default_class,
             };
-            db.write(|w| w.update_account_type(&t))?;
+            db.write(|w| w.update_account_type(&t))
+                .map_err(default_class_error)?;
             Ok(id.to_string())
         }
         None => {
@@ -230,9 +261,10 @@ pub fn save_account_type(db: &mut Db, input: &TypeInput) -> ScreenResult<String>
                 category,
                 default_part_kind: kind,
                 sort_order: existing.iter().map(|t| t.sort_order).max().unwrap_or(0) + 1,
-                default_asset_class_id: None,
+                default_asset_class_id: default_class,
             };
-            db.write(|w| w.create_account_type(&t))?;
+            db.write(|w| w.create_account_type(&t))
+                .map_err(default_class_error)?;
             Ok(t.id.to_string())
         }
     }

@@ -3,6 +3,7 @@ import { clearMocks } from '@tauri-apps/api/mocks';
 import { afterEach, expect, test, vi } from 'vitest';
 import AccountForm from './AccountForm.svelte';
 import { blankAccount, choices, fakeCore } from './testing.ts';
+import { waitFor } from '@testing-library/svelte';
 
 afterEach(() => clearMocks());
 
@@ -77,4 +78,45 @@ test('editing offers Delete account, which asks first', async () => {
 	await fireEvent.click(screen.getByRole('button', { name: 'Delete account' }));
 	await vi.waitFor(() => expect(onDeleted).toHaveBeenCalled());
 	expect(calls).toContainEqual({ cmd: 'delete_account', args: { id: 'acc-1' } });
+});
+
+test('shows the asset class choice, the switch and the core\'s note, and sends them', async () => {
+	let n = 0;
+	const calls = fakeCore({
+		account_form: blankAccount,
+		form_choices: choices,
+		classification_note: () => `Note ${++n}`,
+		save_account: 'acc-new'
+	});
+	render(AccountForm, { onSaved: vi.fn(), onCancel: vi.fn() });
+	await screen.findByRole('form', { name: 'New account' });
+	expect(screen.getByRole('option', { name: "Use the type's default (Cash)" })).toBeInTheDocument();
+	expect(screen.getByLabelText('Split by holdings')).toBeChecked();
+	await waitFor(() => expect(screen.getByTestId('classification-note')).toHaveTextContent('Note 1'));
+
+	await fireEvent.change(screen.getByLabelText('Asset class'), { target: { value: 'cl-us' } });
+	await fireEvent.click(screen.getByLabelText('Split by holdings'));
+	await waitFor(() => expect(screen.getByTestId('classification-note')).toHaveTextContent('Note 3'));
+	const asked = calls.filter((c) => c.cmd === 'classification_note');
+	expect((asked.at(-1)!.args.input as typeof blankAccount).asset_class_id).toBe('cl-us');
+	expect((asked.at(-1)!.args.input as typeof blankAccount).classify_by_holdings).toBe(false);
+
+	await fireEvent.click(screen.getByRole('button', { name: 'Add account' }));
+	await waitFor(() => expect(calls.some((c) => c.cmd === 'save_account')).toBe(true));
+	const saved = calls.find((c) => c.cmd === 'save_account')!.args.input as typeof blankAccount;
+	expect(saved.asset_class_id).toBe('cl-us');
+	expect(saved.classify_by_holdings).toBe(false);
+});
+
+test('a debt type hides the asset class fields', async () => {
+	fakeCore({
+		account_form: blankAccount,
+		form_choices: choices,
+		classification_note: 'Counts as Unclassified.'
+	});
+	render(AccountForm, { onSaved: vi.fn(), onCancel: vi.fn() });
+	await screen.findByRole('form', { name: 'New account' });
+	await fireEvent.change(screen.getByLabelText('Type'), { target: { value: 'type-card' } });
+	expect(screen.queryByLabelText('Asset class')).toBeNull();
+	expect(screen.queryByLabelText('Split by holdings')).toBeNull();
 });

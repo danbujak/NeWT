@@ -26,7 +26,11 @@
 	const typeRows = $derived<ListRow[]>(
 		(screen?.types ?? []).map((t) => ({
 			...t,
-			values: { category: t.category, default_part_kind: t.default_part_kind }
+			values: {
+				category: t.category,
+				default_part_kind: t.default_part_kind,
+				default_class_id: t.default_class_id
+			}
 		}))
 	);
 	const taxRows = $derived<ListRow[]>(
@@ -45,6 +49,12 @@
 			label: 'Default part',
 			choices: screen?.part_kinds ?? [],
 			initial: 'other'
+		},
+		{
+			key: 'default_class_id',
+			label: 'Default class',
+			choices: [{ value: '', label: 'None' }, ...(screen?.class_choices ?? [])],
+			initial: ''
 		}
 	]);
 	const taxFields = $derived<ListField[]>([
@@ -91,13 +101,15 @@
 		fields={typeFields}
 		error={typeError}
 		{editing}
+		note="An account with no class of its own counts in its type's default class, or as Unclassified if there is none."
 		onedit={(id) => (editing = id)}
 		onsave={async (input) => {
 			await commands.saveAccountType({
 				id: input.id,
 				name: input.name,
 				category: input.category,
-				default_part_kind: input.default_part_kind
+				default_part_kind: input.default_part_kind,
+				default_class_id: input.default_class_id
 			});
 			typeError = null;
 			await load();
