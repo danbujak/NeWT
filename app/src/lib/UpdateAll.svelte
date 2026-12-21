@@ -1,6 +1,7 @@
 <script lang="ts">
 	import {
 		commands,
+		type PasteApplied,
 		type RateBox,
 		type RowSaved,
 		type RowCheck,
@@ -312,6 +313,23 @@
 		edited(id);
 	}
 
+	/** Which rows have the Paste holdings panel open. */
+	let pasteOpen = $state<Record<string, boolean>>({});
+
+	/** A paste replaces the row's holding lines and fills its statement total. */
+	function pasted(id: string, applied: PasteApplied) {
+		rows[id].holdings = applied.holdings.map((h) => ({ ...h, added: false }));
+		if (applied.statement_total) rows[id].statement_total = applied.statement_total;
+		securityChoices = applied.security_choices;
+		edited(id);
+	}
+
+	/** Paste holdings on a row that shows Enter holdings: switch it first. */
+	function pasteHoldings(id: string) {
+		enterHoldings(id);
+		pasteOpen[id] = true;
+	}
+
 	async function reloadSecurityChoices() {
 		securityChoices = await commands.securityChoices();
 	}
@@ -520,6 +538,11 @@
 									errors={errors}
 									onchange={() => edited(account.id)}
 									onsecuritycreated={reloadSecurityChoices}
+									accountId={account.id}
+									date={screen?.date ?? ''}
+									pasteTotal
+									bind:pasteOpen={() => pasteOpen[account.id] ?? false, (v) => (pasteOpen[account.id] = v)}
+									onpaste={(applied) => pasted(account.id, applied)}
 								/>
 								{#if check?.total.text}
 									<div class="total" data-testid="row-total-{account.id}">{check.total.text}</div>
@@ -627,6 +650,9 @@
 							{#if !locked && !row.use_holdings && account.can_enter_holdings}
 								<button class="link" type="button" onclick={() => enterHoldings(account.id)}
 									>Enter holdings</button
+								>
+								<button class="link" type="button" onclick={() => pasteHoldings(account.id)}
+									>Paste holdings</button
 								>
 							{/if}
 							{#if errors.parts}<p class="err wide" role="alert">{errors.parts}</p>{/if}

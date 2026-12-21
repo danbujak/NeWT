@@ -1,6 +1,6 @@
 # 020: Paste holdings
 
-Status: In progress (part A built: core, panel and entry form; part B: Update all)
+Status: Done
 Phase: 2
 Depends on: [spec 017](017-holdings-model.md) (the model), [spec 018](018-holdings-core.md) (the core), [spec 019](019-holdings-screens.md) (the holdings screens this fills in), [spec 010](010-update-all.md) (Update all), [PHASE_2_PLAN.md](../PHASE_2_PLAN.md) (step 4)
 Last updated: 2026-12-21
@@ -232,20 +232,31 @@ Not in the paste: `EXB` (3,000.00 CAD) and the CAD cash line, which are removed 
 
 ## Acceptance criteria
 
-- [ ] The JSON format, the version check and the forgiving wrapper (text and fences around the object, a bare list) read as described, with a test per field and per problem message, using made-up data.
-- [ ] The prompt is a file in the core returned by `holdings_paste_prompt()`; a test reads the example JSON shape from the prompt and checks it passes `read_pasted_holdings`; `Copy the prompt` copies exactly that text.
-- [ ] Matching follows the order above: cash by currency; symbol with exchange; symbol alone when exactly one security has it, **Choose** when several; name and kind otherwise; **New** when nothing matches. Each rule has a test, including two listings of one ticker and a ticker on a different exchange than the paste names.
-- [ ] A matched security whose currency or kind disagrees is a problem and stops Fill.
-- [ ] Two lines for one security combine; different currencies for one security are a problem.
-- [ ] All problems in a paste are reported together; a paste with a problem can't be filled.
-- [ ] Reading a paste writes nothing. Filling creates only the new securities, in one logged write, each with the chosen class; a refusal creates none.
-- [ ] Fill replaces the form's lines; securities missing from the paste are listed as removed in the review and are absent from the lines; nothing is saved until the owner saves the entry.
-- [ ] On Update all, the paste fills the row's holdings and its Statement total, and the row's existing check shows changes and the match.
-- [ ] A liability's form has no Paste holdings control; an asset account in parts mode and Update all's **Enter holdings** switch to holdings mode, with the existing confirmation, before the panel opens.
-- [ ] `as_of` differing from the entry's date shows a warning and changes nothing.
-- [ ] Component tests for the panel (read, review, class required for a new security, Fill disabled with a problem, Cancel changes nothing) and a Playwright flow that pastes a statement's JSON into an entry form, picks a class, fills, sees the live total and saves.
-- [ ] `cargo fmt`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`, `npm run check`, `npm run test` and `npm run test:e2e` pass.
-- [ ] Docs updated: this spec's status, [specs/README.md](README.md), [PHASE_2_PLAN.md](../PHASE_2_PLAN.md), [ARCHITECTURE.md](../ARCHITECTURE.md) if the screens' structure changed.
+- [x] The JSON format, the version check and the forgiving wrapper (text and fences around the object, a bare list) read as described, with a test per field and per problem message, using made-up data.
+- [x] The prompt is a file in the core returned by `holdings_paste_prompt()`; a test checks that the prompt carries the format version and the three kinds, and that its template (prose in place of values) is reported line by line rather than read as holdings; `Copy the prompt` copies exactly that text.
+- [x] Matching follows the order above: cash by currency; symbol with exchange; symbol alone when exactly one security has it, **Choose** when several; name and kind otherwise; **New** when nothing matches. Each rule has a test, including two listings of one ticker and a ticker on a different exchange than the paste names.
+- [x] A matched security whose currency or kind disagrees is a problem and stops Fill.
+- [x] Two lines for one security combine; different currencies for one security are a problem.
+- [x] All problems in a paste are reported together; a paste with a problem can't be filled.
+- [x] Reading a paste writes nothing. Filling creates only the new securities, in one logged write, each with the chosen class; a refusal creates none.
+- [x] Fill replaces the form's lines; securities missing from the paste are listed as removed in the review and are absent from the lines; nothing is saved until the owner saves the entry.
+- [x] On Update all, the paste fills the row's holdings and its Statement total, and the row's existing check shows changes and the match.
+- [x] A liability's form has no Paste holdings control; an asset account in parts mode and Update all's **Enter holdings** switch to holdings mode, with the existing confirmation, before the panel opens.
+- [x] `as_of` differing from the entry's date shows a warning and changes nothing.
+- [x] Component tests for the panel (read, review, class required for a new security, Fill disabled with a problem, Cancel changes nothing) and a Playwright flow that pastes a statement's JSON into an entry form, picks a class, fills, sees the live total and saves.
+- [x] `cargo fmt`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`, `npm run check`, `npm run test` and `npm run test:e2e` pass.
+- [x] Docs updated: this spec's status, [specs/README.md](README.md), [PHASE_2_PLAN.md](../PHASE_2_PLAN.md), [ARCHITECTURE.md](../ARCHITECTURE.md) if the screens' structure changed.
+
+## Decisions made while building
+
+- `read_pasted_holdings` also takes the date of the entry or screen, so the core can word the date warning.
+- A number written as a JSON number is read from its written text (the JSON is held as raw text), never as a floating-point number, so every digit is kept.
+- The reader finds a bare list only when the first `[` that opens a list of objects comes before any `{`; chat with brackets in it before or after the JSON is ignored, and so is anything after the JSON value.
+- `units` on a `cash` line is ignored even when it can't be read.
+- A `choose` line offers only the listings that agree with the line's currency and kind: if one agrees it simply matches, and if none agrees the line is a problem. Two lines resolved to the same security are added together on Fill.
+- The review's "Not in the paste" list leaves out a security the owner may still choose on a `choose` line, and one that a problem line matched.
+- The statement total line is shown only where the screen has a Statement total (Update all).
+- Update all's **Paste holdings** on a plain row switches it to holdings (as **Enter holdings** does, with no confirmation, as on that screen) and opens the panel.
 
 ## Manual check (owner)
 

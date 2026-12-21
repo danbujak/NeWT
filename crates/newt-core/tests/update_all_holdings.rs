@@ -438,3 +438,35 @@ fn a_row_cannot_leave_holdings_here_and_a_blocked_check_says_so() {
     bad.holdings[0].value = "x".into();
     assert!(check(&h, &bad, &no_rate()).blocked);
 }
+
+#[test]
+fn a_pasted_set_of_lines_runs_through_the_row_check_and_the_statement_matches() {
+    let mut h = app();
+    let account = h.f.broker.id.to_string();
+    let text = r#"{"newt_holdings":1,"statement_total":"1,000.00","holdings":[
+      {"symbol":"EXA","name":"Example EXA","kind":"invested","currency":"USD","value":"950.00"},
+      {"kind":"cash","currency":"USD","value":"50.00"}]}"#;
+    let applied = apply_pasted_holdings(
+        &mut h.f.db,
+        &account,
+        &PasteApply {
+            text: text.into(),
+            choices: vec![],
+        },
+    )
+    .unwrap();
+    let mut input = row(&h, TODAY, "Brokerage").start;
+    input.holdings = applied
+        .holdings
+        .iter()
+        .map(|x| line(&x.security_id, &x.value))
+        .collect();
+    input.statement_total = applied.statement_total.clone().unwrap();
+    let c = check(&h, &input, &no_rate());
+    assert_eq!(c.statement.state, "matches");
+    assert_eq!(c.holdings.len(), 2);
+    assert!(c.holdings.iter().all(|x| x.changed));
+    assert_eq!(c.holdings[0].difference.as_ref().unwrap().text, "+50.00");
+    assert_eq!(c.holdings[1].difference.as_ref().unwrap().text, "-50.00");
+    assert!(!c.blocked);
+}
