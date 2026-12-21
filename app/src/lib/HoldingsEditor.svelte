@@ -31,7 +31,8 @@
 		pasteTotal = false,
 		onchange,
 		onsecuritycreated,
-		onpaste
+		onpaste,
+		onpastecancel
 	}: {
 		rows: (HoldingInput & { added?: boolean })[];
 		choices: SecurityChoice[];
@@ -54,6 +55,8 @@
 		pasteTotal?: boolean;
 		/** Called with the lines a paste produced, which replace `rows`. */
 		onpaste?: (applied: PasteApplied) => void;
+		/** Called when the panel is closed without filling. */
+		onpastecancel?: () => void;
 		/** Called after any edit, so the form can refresh its preview. */
 		onchange?: () => void;
 		/** Called after a security was added, so the form reloads its choices. */
@@ -156,7 +159,10 @@
 					creating = null;
 					onpaste(applied);
 				}}
-				oncancel={() => (pasteOpen = false)}
+				oncancel={() => {
+					pasteOpen = false;
+					onpastecancel?.();
+				}}
 			/>
 		{:else}
 			<button class="link" type="button" onclick={() => (pasteOpen = true)}>Paste holdings</button>

@@ -1,6 +1,7 @@
 <script lang="ts">
 	import {
 		commands,
+		type PasteApplied,
 		type RateBox,
 		type RowSaved,
 		type RowCheck,
@@ -84,6 +85,9 @@
 			saved = {};
 			busy = {};
 			ownershipOpen = {};
+			pasteOpen = {};
+			pasteRestore = {};
+			pastedTotal = {};
 			loadError = null;
 			fetchError = null;
 			// A rate for another date is cleared by the core.
@@ -182,6 +186,8 @@
 			delete dirty[id];
 			delete checks[id];
 			delete rowError[id];
+			delete pasteOpen[id];
+			delete pasteRestore[id];
 			sent[id] = (sent[id] ?? 0) + 1;
 		} catch (e) {
 			rowError[id] = screenError(e);
@@ -310,6 +316,49 @@
 		rows[id].parts = [];
 		rows[id].holdings = [];
 		edited(id);
+	}
+
+	/** Which rows have the Paste holdings panel open. */
+	let pasteOpen = $state<Record<string, boolean>>({});
+
+	/** The row as it was before Paste holdings switched a plain row, to put back on Cancel. */
+	let pasteRestore = $state<Record<string, RowInput>>({});
+	/** The statement total a paste filled in, so a later paste without one can clear it. */
+	let pastedTotal: Record<string, string> = {};
+
+	/** A paste replaces the row's holding lines and fills its statement total. */
+	function pasted(id: string, applied: PasteApplied) {
+		// New securities exist whatever happens to the row.
+		securityChoices = applied.security_choices;
+		delete pasteRestore[id];
+		if (!rows[id]?.use_holdings || saved[id] || busy[id]) return;
+		rows[id].holdings = applied.holdings.map((h) => ({ ...h, added: false }));
+		if (applied.statement_total) {
+			rows[id].statement_total = applied.statement_total;
+			pastedTotal[id] = applied.statement_total;
+		} else if (pastedTotal[id] !== undefined && rows[id].statement_total === pastedTotal[id]) {
+			// The earlier paste's total doesn't belong to these lines; a typed one stays.
+			rows[id].statement_total = '';
+			delete pastedTotal[id];
+		}
+		edited(id);
+	}
+
+	/** Paste holdings on a row that shows Enter holdings: switch it first. */
+	function pasteHoldings(id: string) {
+		pasteRestore[id] = clone(rows[id]);
+		enterHoldings(id);
+		pasteOpen[id] = true;
+	}
+
+	/** Closing the panel without filling puts a plain row back as it was. */
+	function pasteCancelled(id: string) {
+		const before = pasteRestore[id];
+		delete pasteRestore[id];
+		if (before && rows[id]?.use_holdings && rows[id].holdings.length === 0) {
+			rows[id] = before;
+			edited(id);
+		}
 	}
 
 	async function reloadSecurityChoices() {
@@ -520,6 +569,12 @@
 									errors={errors}
 									onchange={() => edited(account.id)}
 									onsecuritycreated={reloadSecurityChoices}
+									accountId={account.id}
+									date={screen?.date ?? ''}
+									pasteTotal
+									bind:pasteOpen={() => pasteOpen[account.id] ?? false, (v) => (pasteOpen[account.id] = v)}
+									onpaste={(applied) => pasted(account.id, applied)}
+									onpastecancel={() => pasteCancelled(account.id)}
 								/>
 								{#if check?.total.text}
 									<div class="total" data-testid="row-total-{account.id}">{check.total.text}</div>
@@ -627,6 +682,9 @@
 							{#if !locked && !row.use_holdings && account.can_enter_holdings}
 								<button class="link" type="button" onclick={() => enterHoldings(account.id)}
 									>Enter holdings</button
+								>
+								<button class="link" type="button" onclick={() => pasteHoldings(account.id)}
+									>Paste holdings</button
 								>
 							{/if}
 							{#if errors.parts}<p class="err wide" role="alert">{errors.parts}</p>{/if}

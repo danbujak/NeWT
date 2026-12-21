@@ -8,6 +8,8 @@ import {
 	choices,
 	fakeCore,
 	holdingsScreen,
+	pasteLine,
+	pasteReview,
 	rowCheck,
 	securityChoices,
 	snapshotCheck,
@@ -563,4 +565,99 @@ test('a holdings row shows the core total and statement message, and a bad total
 	);
 	expect(screen.getByTestId('row-total-acc-broker')).toHaveTextContent('1,050.00 USD');
 	await vi.waitFor(() => expect(within(row).getByRole('button', { name: 'Save' })).toBeEnabled());
+});
+
+const pasteAnswers = {
+  holdings_paste_prompt: "P",
+  read_pasted_holdings: {
+    ...pasteReview,
+    lines: [
+      pasteLine({ position: 1 }),
+      pasteLine({ position: 2, security_id: "sec-usd", label: "USD cash" }),
+    ],
+    removed: [],
+  },
+  apply_pasted_holdings: {
+    holdings: [
+      { security_id: "sec-exa", value: "5000", quantity: "" },
+      { security_id: "sec-usd", value: "1200", quantity: "" },
+    ],
+    security_choices: securityChoices,
+    statement_total: "6200",
+  },
+};
+
+test("pasting into a holdings row fills its lines and statement total, and the row is checked", async () => {
+  const calls = setup({ update_all_screen: holdingsScreen, ...pasteAnswers });
+  render(UpdateAll);
+  const row = await screen.findByRole("group", { name: "Example Brokerage" });
+  await fireEvent.click(
+    within(row).getByRole("button", { name: "Paste holdings" }),
+  );
+  await fireEvent.input(within(row).getByLabelText("Pasted holdings"), {
+    target: { value: "{}" },
+  });
+  await fireEvent.click(within(row).getByRole("button", { name: "Read it" }));
+  await fireEvent.click(
+    await within(row).findByRole("button", { name: "Fill the holdings" }),
+  );
+  await vi.waitFor(() =>
+    expect(within(row).getByLabelText("Value 1")).toHaveValue("5000"),
+  );
+  expect(within(row).getByLabelText("Value 2")).toHaveValue("1200");
+  expect(within(row).getByLabelText(/Statement total USD/)).toHaveValue("6200");
+  await vi.waitFor(() => {
+    const asked = calls.filter((c) => c.cmd === "check_update_row").at(-1)!;
+    const input = asked.args.row as RowInput;
+    expect(input.holdings.map((h) => h.value)).toEqual(["5000", "1200"]);
+    expect(input.statement_total).toBe("6200");
+  });
+  expect(calls.some((c) => c.cmd === "save_update_row")).toBe(false);
+});
+
+test("Paste holdings on a plain row switches it to holdings and opens the panel", async () => {
+  setup(pasteAnswers);
+  render(UpdateAll);
+  const row = await screen.findByRole("group", { name: "Chequing" });
+  await fireEvent.click(
+    within(row).getByRole("button", { name: "Paste holdings" }),
+  );
+  expect(
+    await within(row).findByLabelText("Pasted holdings"),
+  ).toBeInTheDocument();
+  expect(within(row).getByLabelText(/Statement total/)).toBeInTheDocument();
+});
+
+test('cancelling Paste holdings on a plain row puts the row back as it was', async () => {
+	const calls = setup(pasteAnswers);
+	render(UpdateAll);
+	const row = await screen.findByRole('group', { name: 'Chequing' });
+	const before = (within(row).getByLabelText('Cash CAD') as HTMLInputElement).value;
+	await fireEvent.click(within(row).getByRole('button', { name: 'Paste holdings' }));
+	await within(row).findByLabelText('Pasted holdings');
+	await fireEvent.click(within(row).getByRole('button', { name: 'Cancel' }));
+	expect(await within(row).findByLabelText('Cash CAD')).toHaveValue(before);
+	expect(within(row).queryByLabelText('Pasted holdings')).toBeNull();
+	expect(calls.some((c) => c.cmd === 'apply_pasted_holdings')).toBe(false);
+});
+
+test('a second paste with no statement total clears the total the first paste filled in', async () => {
+	const second = { ...pasteAnswers.apply_pasted_holdings, statement_total: null };
+	let n = 0;
+	setup({
+		update_all_screen: holdingsScreen,
+		...pasteAnswers,
+		apply_pasted_holdings: () => (n++ === 0 ? pasteAnswers.apply_pasted_holdings : second)
+	});
+	render(UpdateAll);
+	const row = await screen.findByRole('group', { name: 'Example Brokerage' });
+	for (let i = 0; i < 2; i++) {
+		await fireEvent.click(within(row).getByRole('button', { name: 'Paste holdings' }));
+		await fireEvent.input(within(row).getByLabelText('Pasted holdings'), { target: { value: '{}' } });
+		await fireEvent.click(within(row).getByRole('button', { name: 'Read it' }));
+		await fireEvent.click(await within(row).findByRole('button', { name: 'Fill the holdings' }));
+		await vi.waitFor(() => expect(within(row).queryByLabelText('Pasted holdings')).toBeNull());
+		if (i === 0) expect(within(row).getByLabelText(/Statement total USD/)).toHaveValue('6200');
+	}
+	expect(within(row).getByLabelText(/Statement total USD/)).toHaveValue('');
 });
