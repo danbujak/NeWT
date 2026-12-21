@@ -299,16 +299,16 @@
 		}
 	}
 
-	/** The statement total is only a check: an error on it never blocks a save. */
+	/** Whether the core says this row's errors stop a save. */
 	function blocking(c: RowCheck): boolean {
-		return c.errors.some((e) => e.field !== 'statement_total');
+		return c.blocked;
 	}
 
 	/** Switches a plain asset row to holdings, for this visit (Enter holdings). */
 	function enterHoldings(id: string) {
 		rows[id].use_holdings = true;
 		rows[id].parts = [];
-		rows[id].holdings = [{ security_id: '', value: '', quantity: '', added: true }];
+		rows[id].holdings = [];
 		edited(id);
 	}
 
@@ -548,7 +548,6 @@
 								{#if errors.statement_total}<span class="err" role="alert"
 										>{errors.statement_total}</span
 									>{/if}
-								{#if errors.holdings}<p class="err wide" role="alert">{errors.holdings}</p>{/if}
 							{/if}
 							{#each row.use_holdings ? [] : row.parts as part, j (j)}
 								{const pf = `parts.${j}`}

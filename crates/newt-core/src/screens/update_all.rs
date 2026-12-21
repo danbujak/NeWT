@@ -185,6 +185,8 @@ pub struct RowCheck {
     /// `parts`, `parts.1.amount`, `holdings.1.value`, `rate`. An error on
     /// `statement_total` never stops a save.
     pub errors: Vec<ScreenError>,
+    /// Whether `errors` stops a save (any error but one on `statement_total`).
+    pub blocked: bool,
     /// Something differs from the row's starting values.
     pub changed: bool,
 }
@@ -926,10 +928,9 @@ fn holdings_total(
     if !row.statement_total.trim().is_empty() {
         match parse_amount("statement_total", &row.statement_total) {
             Err(e) => errors.push(e),
-            Ok(typed) => match (&total.in_account_currency, holdings.is_empty()) {
+            Ok(typed) => match (converted, holdings.is_empty()) {
                 (_, true) => {}
                 (Some(sum), false) => {
-                    let sum: Decimal = sum.amount.parse().unwrap_or_default();
                     let difference = typed - sum;
                     let shown = |d: Decimal| Amount::new(Money::new(d.abs(), currency));
                     statement = if difference.abs() < Decimal::new(1, 2) {
@@ -964,6 +965,12 @@ fn holdings_total(
                             state: "needs_rate".into(),
                             difference: None,
                             message: "Needs a USD to CAD rate to compare".to_string(),
+                        };
+                    } else if !pair {
+                        statement = StatementCheck {
+                            state: "cannot_compare".into(),
+                            difference: None,
+                            message: "Can't compare: the holdings are in a currency other than the account's".to_string(),
                         };
                     }
                 }
@@ -1079,6 +1086,16 @@ fn check(
     rate: &RateBox,
 ) -> ScreenResult<(RowCheck, Option<ReadRow>, bool)> {
     let account = context.account(&row.account_id)?;
+    if !row.use_holdings && account.holdings_mode() {
+        return Err(ScreenError::general(
+            "this account is split by holdings; change that on its account screen",
+        ));
+    }
+    if row.use_holdings && account.account_type.category != Category::Asset {
+        return Err(ScreenError::general(
+            "only an asset account can have holdings",
+        ));
+    }
     let (read, parts, holding_checks, mut errors) = if row.use_holdings {
         let (read, checks, errors) = read_holdings_row(context, account, row);
         (read, Vec::new(), checks, errors)
@@ -1112,12 +1129,16 @@ fn check(
     let changed = read.as_ref().is_some_and(|r| row_changed(account, r))
         || parts.iter().any(|p| p.changed)
         || holding_checks.iter().any(|h| h.changed);
+    let blocked = errors
+        .iter()
+        .any(|e| e.field.as_deref() != Some("statement_total"));
     Ok((
         RowCheck {
             parts,
             holdings: holding_checks,
             total,
             statement,
+            blocked,
             errors,
             changed,
         },
@@ -1144,6 +1165,7 @@ pub fn save_update_row(
         .errors
         .iter()
         .find(|e| e.field.as_deref() != Some("statement_total"))
+        .filter(|_| check.blocked)
     {
         return Err(first.clone());
     }

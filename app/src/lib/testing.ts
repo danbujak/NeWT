@@ -223,7 +223,12 @@ export const newEntry: EntryForm = {
 	can_use_holdings: true,
 	default_parts: [{ kind: 'cash', currency: 'USD', amount: '' }],
 	security_choices: [
-		{ id: 'sec-exa', label: 'EXA · Example US Equity ETF (USD)', currency: 'USD', kind: 'invested' },
+		{
+			id: 'sec-exa',
+			label: 'EXA · Example US Equity ETF (USD)',
+			currency: 'USD',
+			kind: 'invested'
+		},
 		{ id: 'sec-cad', label: 'CAD cash', currency: 'CAD', kind: 'currency' }
 	]
 };
@@ -333,13 +338,68 @@ export const listsScreen: ListsScreen = {
 
 export const securitiesScreen: SecuritiesScreen = {
 	classes: [
-		{ id: 'cl-eq', name: 'Equities', parent_id: '', depth: 0, used_by: 'Nothing', first: true, last: false, has_children: true },
-		{ id: 'cl-us', name: 'US equity', parent_id: 'cl-eq', depth: 1, used_by: '1 security, 1 account', first: true, last: true, has_children: false },
-		{ id: 'cl-cash', name: 'Cash', parent_id: '', depth: 0, used_by: '1 security', first: false, last: true, has_children: false }
+		{
+			id: 'cl-eq',
+			name: 'Equities',
+			parent_id: '',
+			depth: 0,
+			used_by: 'Nothing',
+			first: true,
+			last: false,
+			has_children: true
+		},
+		{
+			id: 'cl-us',
+			name: 'US equity',
+			parent_id: 'cl-eq',
+			depth: 1,
+			used_by: '1 security, 1 account',
+			first: true,
+			last: true,
+			has_children: false
+		},
+		{
+			id: 'cl-cash',
+			name: 'Cash',
+			parent_id: '',
+			depth: 0,
+			used_by: '1 security',
+			first: false,
+			last: true,
+			has_children: false
+		}
 	],
 	securities: [
-		{ id: 'sec-exa', symbol: 'EXA', exchange: 'TSX', name: 'Example US Equity ETF', kind: 'invested', kind_label: 'Investment', currency: 'USD', class_id: 'cl-us', class_label: 'Equities / US equity', notes: '', holding_count: 4, locked: true, locked_note: "Used by 4 holdings; kind and currency can't change." },
-		{ id: 'sec-cad', symbol: '', exchange: '', name: 'CAD cash', kind: 'currency', kind_label: 'Cash', currency: 'CAD', class_id: 'cl-cash', class_label: 'Cash', notes: '', holding_count: 0, locked: false, locked_note: '' }
+		{
+			id: 'sec-exa',
+			symbol: 'EXA',
+			exchange: 'TSX',
+			name: 'Example US Equity ETF',
+			kind: 'invested',
+			kind_label: 'Investment',
+			currency: 'USD',
+			class_id: 'cl-us',
+			class_label: 'Equities / US equity',
+			notes: '',
+			holding_count: 4,
+			locked: true,
+			locked_note: "Used by 4 holdings; kind and currency can't change."
+		},
+		{
+			id: 'sec-cad',
+			symbol: '',
+			exchange: '',
+			name: 'CAD cash',
+			kind: 'currency',
+			kind_label: 'Cash',
+			currency: 'CAD',
+			class_id: 'cl-cash',
+			class_label: 'Cash',
+			notes: '',
+			holding_count: 0,
+			locked: false,
+			locked_note: ''
+		}
 	],
 	kinds: [
 		{ value: 'invested', label: 'Investment' },
@@ -485,6 +545,7 @@ export function rowCheck(over: Partial<RowCheck> = {}): RowCheck {
 		total: { in_account_currency: null, by_currency: [], text: '' },
 		statement: { state: 'none', difference: null, message: '' },
 		errors: [],
+		blocked: (over.errors ?? []).some((e) => e.field !== 'statement_total'),
 		changed: false,
 		...over
 	};
@@ -776,10 +837,7 @@ export const holdingsRow: UpdateRow = {
 
 export const holdingsScreen: UpdateAllScreen = {
 	...updateAllScreen,
-	sections: [
-		{ type_name: 'Investment', accounts: [holdingsRow] },
-		...updateAllScreen.sections
-	]
+	sections: [{ type_name: 'Investment', accounts: [holdingsRow] }, ...updateAllScreen.sections]
 };
 
 export const securityChoices = [

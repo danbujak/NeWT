@@ -691,6 +691,8 @@ export type RowCheck = {
 	 *  `statement_total` never stops a save.
 	 */
 	errors: ScreenError[],
+	/**  Whether `errors` stops a save (any error but one on `statement_total`). */
+	blocked: boolean,
 	/**  Something differs from the row's starting values. */
 	changed: boolean,
 };

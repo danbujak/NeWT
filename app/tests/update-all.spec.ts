@@ -38,7 +38,7 @@ handlers.check_update_row = ({ row }) => {
   const a = accounts.find((x) => x.id === row.account_id);
   const now = row.parts[0].amount.replace(/,/g, '');
   const changed = now !== a.amount;
-  return { changed, errors: [], holdings: [], total: { in_account_currency: null, by_currency: [], text: '' }, statement: { state: 'none', difference: null, message: '' }, parts: row.parts.map(() => ({ changed,
+  return { changed, errors: [], blocked: false, holdings: [], total: { in_account_currency: null, by_currency: [], text: '' }, statement: { state: 'none', difference: null, message: '' }, parts: row.parts.map(() => ({ changed,
     difference: changed ? amount('+100.00', a.currency) : null })) };
 };
 handlers.save_update_row = ({ row }) => {

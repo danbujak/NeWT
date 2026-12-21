@@ -307,6 +307,8 @@ fn a_holdings_row_needs_a_holding_and_an_unreadable_statement_does_not_block_sav
     input = row(&h, TODAY, "Brokerage").start;
     input.holdings[0].value = "1".into();
     input.statement_total = "oops".into();
+    let c = check(&h, &input, &no_rate());
+    assert!(!c.blocked);
     assert!(save(&mut h, &input, &no_rate()).is_ok());
     // A repeated security or a missing one is refused with the row's field.
     let mut dup = row(&h, TODAY, "Brokerage").start;
@@ -423,3 +425,16 @@ fn net_worth_is_the_same_from_parts_or_from_the_same_holdings() {
 
 #[allow(dead_code)]
 fn unused(_: &Db) {}
+
+#[test]
+fn a_row_cannot_leave_holdings_here_and_a_blocked_check_says_so() {
+    let h = app();
+    let mut input = row(&h, TODAY, "Brokerage").start;
+    input.use_holdings = false;
+    input.holdings.clear();
+    let err = check_update_row(&h.f.db, TODAY, &input, &no_rate(), today_date(), CAD).unwrap_err();
+    assert!(err.message.contains("account screen"));
+    let mut bad = row(&h, TODAY, "Brokerage").start;
+    bad.holdings[0].value = "x".into();
+    assert!(check(&h, &bad, &no_rate()).blocked);
+}

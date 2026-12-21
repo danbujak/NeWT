@@ -143,6 +143,7 @@
 					>Security
 					<select
 						aria-label="Security {i + 1}"
+						{disabled}
 						value={row.security_id}
 						aria-invalid={errors[`holdings.${i}.security`] ? 'true' : undefined}
 						onchange={(e) => pick(i, e.currentTarget.value)}
