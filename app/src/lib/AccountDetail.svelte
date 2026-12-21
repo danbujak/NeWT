@@ -99,6 +99,7 @@
 			['Default ownership', `${d.default_ownership_percent}%`]
 		];
 		if (d.group) list.push(['Group', d.group]);
+		list.push(['Asset class', d.classification_note]);
 		if (d.number_hint) list.push(['Account number', `(${d.number_hint})`]);
 		if (d.credit_limit) list.push(['Credit limit', `${d.credit_limit.text} ${d.credit_limit.currency}`]);
 		if (d.opened_on) list.push(['Opened', d.opened_on]);
@@ -216,6 +217,7 @@
 											entryId={e.id}
 											onSaved={saved}
 											onCancel={() => (editing = null)}
+											onHoldingsCleared={() => load(id)}
 										/>
 									</td>
 								</tr>
@@ -228,6 +230,28 @@
 										{#each e.parts as p, i (i)}
 											<span class="chip">{kindLabel(p.kind)} {p.amount.text} {p.amount.currency}</span>
 										{/each}
+										{#if e.holdings.length > 0}
+											<details open={e.id === detail.entries[0].id} class="hold">
+												<summary>Holdings ({e.holdings.length})</summary>
+												<table class="inner">
+													<thead>
+														<tr>
+															<th>Security</th><th>Class</th><th class="n">Value</th><th class="n">Units</th>
+														</tr>
+													</thead>
+													<tbody>
+														{#each e.holdings as h (h.security_id)}
+															<tr>
+																<td>{h.symbol ? `${h.symbol} · ${h.name}` : h.name}</td>
+																<td>{h.class_label}</td>
+																<td class="n">{h.value.text} {h.value.currency}</td>
+																<td class="n">{h.quantity ?? ''}</td>
+															</tr>
+														{/each}
+													</tbody>
+												</table>
+											</details>
+										{/if}
 										{#if e.book_value}
 											<br /><span class="muted"
 												>Book value {e.book_value.text} {e.book_value.currency}{#if e.appreciation},
@@ -277,6 +301,14 @@
 {/if}
 
 <style>
+	.hold {
+		margin-top: 6px;
+	}
+	.hold summary {
+		cursor: pointer;
+		font-size: 13px;
+		color: var(--ink2);
+	}
 	.legend {
 		display: flex;
 		flex-wrap: wrap;

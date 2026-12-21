@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/svelte';
+import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import { clearMocks } from '@tauri-apps/api/mocks';
 import { afterEach, expect, test, vi } from 'vitest';
 import EntryForm from './EntryForm.svelte';
@@ -7,7 +7,11 @@ import { choices, fakeCore, newEntry } from './testing.ts';
 afterEach(() => clearMocks());
 
 function setup(saveEntry: unknown) {
-	const calls = fakeCore({ entry_form: newEntry, form_choices: choices, save_entry: saveEntry });
+	const calls = fakeCore({
+		entry_form: newEntry,
+		form_choices: choices,
+		save_entry: saveEntry
+	});
 	const onSaved = vi.fn();
 	const onCancel = vi.fn();
 	render(EntryForm, { accountId: 'acc-broker', onSaved, onCancel });
@@ -59,7 +63,11 @@ test('a debt has no book value field', async () => {
 		entry_form: { ...newEntry, book_value_allowed: false },
 		form_choices: choices
 	});
-	render(EntryForm, { accountId: 'acc-card', onSaved: vi.fn(), onCancel: vi.fn() });
+	render(EntryForm, {
+		accountId: 'acc-card',
+		onSaved: vi.fn(),
+		onCancel: vi.fn()
+	});
 	await screen.findByRole('form', { name: 'New entry' });
 	expect(screen.queryByLabelText('Book value (optional)')).toBeNull();
 });
@@ -71,4 +79,142 @@ test('an error for a field the form does not show still appears', async () => {
 	await screen.findByRole('form', { name: 'New entry' });
 	await fireEvent.click(screen.getByRole('button', { name: 'Save entry' }));
 	expect(await screen.findByRole('alert')).toHaveTextContent("the check-in doesn't exist");
+});
+
+import { holdingsEntry, holdingsPreview } from './testing.ts';
+import { waitFor } from '@testing-library/svelte';
+
+function holdingsSetup(form = holdingsEntry, extra: Record<string, unknown> = {}) {
+	const calls = fakeCore({
+		entry_form: form,
+		form_choices: choices,
+		holdings_preview: holdingsPreview,
+		save_entry: 'ent-new',
+		...extra
+	});
+	const onSaved = vi.fn();
+	render(EntryForm, {
+		accountId: 'acc-broker',
+		entryId: form === holdingsEntry ? null : 'ent-1',
+		onSaved,
+		onCancel: vi.fn()
+	});
+	return { calls, onSaved };
+}
+
+test('a form that opens in holdings mode shows the holdings table, the live balance, and sends no parts', async () => {
+	const { calls, onSaved } = holdingsSetup();
+	await screen.findByRole('heading', { name: /Holdings/ }).catch(() => {});
+	await screen.findByLabelText('Value 1');
+	expect(screen.queryByLabelText('Amount')).toBeNull();
+	await waitFor(() =>
+		expect(screen.getByTestId('holdings-preview')).toHaveTextContent(
+			'Balance: Invested 14,000.00 USD, Cash 1,000.00 CAD'
+		)
+	);
+	await fireEvent.input(screen.getByLabelText('Value 1'), {
+		target: { value: '14,000' }
+	});
+	await fireEvent.input(screen.getByLabelText('Value 2'), {
+		target: { value: '1000' }
+	});
+	await waitFor(() => {
+		const asked = calls.filter((c) => c.cmd === 'holdings_preview');
+		expect((asked.at(-1)!.args.holdings as { value: string }[]).map((h) => h.value)).toEqual([
+			'14,000',
+			'1000'
+		]);
+	});
+	await fireEvent.click(screen.getByRole('button', { name: 'Save entry' }));
+	await vi.waitFor(() => expect(onSaved).toHaveBeenCalledWith('ent-new'));
+	const saved = calls.find((c) => c.cmd === 'save_entry')!.args.input as typeof holdingsEntry.input;
+	expect(saved.parts).toEqual([]);
+	expect(saved.holdings.map((h) => h.security_id)).toEqual(['sec-exa', 'sec-cad']);
+});
+
+test('switching a parts entry to holdings asks first and drops the typed parts', async () => {
+	const { calls } = holdingsSetup(newEntry);
+	await screen.findByRole('form', { name: 'Edit entry' });
+	await fireEvent.input(screen.getAllByLabelText('Amount')[0], {
+		target: { value: '5' }
+	});
+	await fireEvent.click(screen.getByRole('button', { name: 'Enter as holdings instead' }));
+	expect(
+		screen.getByText('The balance will come from the holdings you enter. Change?')
+	).toBeInTheDocument();
+	await fireEvent.click(
+		within(screen.getByText(/The balance will come from/)).getByRole('button', { name: 'Cancel' })
+	);
+	expect(screen.getAllByLabelText('Amount')).toHaveLength(2);
+	await fireEvent.click(screen.getByRole('button', { name: 'Enter as holdings instead' }));
+	await fireEvent.click(screen.getByRole('button', { name: 'Change' }));
+	await screen.findByLabelText('Value 1');
+	expect(screen.queryByLabelText('Amount')).toBeNull();
+	await fireEvent.click(screen.getByRole('button', { name: 'Enter as parts instead' }));
+	expect(screen.getAllByLabelText('Amount')).toHaveLength(1);
+	expect(calls.some((c) => c.cmd === 'save_entry')).toBe(false);
+});
+
+test('Stop tracking holdings asks in place, calls the core, and reopens in parts mode', async () => {
+	let cleared = false;
+	const saved = {
+		...holdingsEntry,
+		input: { ...holdingsEntry.input, id: 'ent-1' }
+	};
+	const calls = fakeCore({
+		entry_form: () =>
+			cleared ? { ...newEntry, input: { ...newEntry.input, id: 'ent-1' } } : saved,
+		form_choices: choices,
+		holdings_preview: holdingsPreview,
+		clear_entry_holdings: () => {
+			cleared = true;
+		}
+	});
+	render(EntryForm, {
+		accountId: 'acc-broker',
+		entryId: 'ent-1',
+		onSaved: vi.fn(),
+		onCancel: vi.fn()
+	});
+	await screen.findByLabelText('Value 1');
+	await fireEvent.click(
+		screen.getByRole('button', {
+			name: 'Stop tracking holdings for this entry'
+		})
+	);
+	expect(
+		screen.getByText('The entry keeps its balance but no longer lists what it holds. Continue?')
+	).toBeInTheDocument();
+	await fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+	await waitFor(() => expect(screen.getAllByLabelText('Amount')).toHaveLength(2));
+	expect(calls).toContainEqual({
+		cmd: 'clear_entry_holdings',
+		args: { id: 'ent-1' }
+	});
+});
+
+test("shows the core's message beside the holding row it names", async () => {
+	holdingsSetup(holdingsEntry, {
+		save_entry: () => {
+			throw { field: 'holdings.1.value', message: 'enter an amount' };
+		}
+	});
+	await screen.findByLabelText('Value 1');
+	await fireEvent.click(screen.getByRole('button', { name: 'Save entry' }));
+	expect(await screen.findByRole('alert')).toHaveTextContent('enter an amount');
+	expect(screen.getByLabelText('Value 2')).toHaveAttribute('aria-invalid', 'true');
+});
+
+test('a debt offers no holdings mode', async () => {
+	fakeCore({
+		entry_form: { ...newEntry, can_use_holdings: false },
+		form_choices: choices
+	});
+	render(EntryForm, {
+		accountId: 'acc-broker',
+		onSaved: vi.fn(),
+		onCancel: vi.fn()
+	});
+	await screen.findByRole('form', { name: 'New entry' });
+	expect(screen.queryByRole('button', { name: 'Enter as holdings instead' })).toBeNull();
 });

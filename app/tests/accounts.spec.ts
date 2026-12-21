@@ -9,7 +9,7 @@ const core = `
 const amount = (text, c) => ({ amount: text.replace(/,/g, ''), currency: c, text });
 state.entries = [
   { id: 'ent-1', date: '2026-09-30', parts: [{ kind: 'cash', amount: amount('1,000.00', 'CAD') }],
-    total: amount('1,000.00', 'CAD'), ownership_percent: '100', share: amount('1,000.00', 'CAD'), book_value: null, appreciation: null, notes: null }
+    total: amount('1,000.00', 'CAD'), ownership_percent: '100', share: amount('1,000.00', 'CAD'), book_value: null, appreciation: null, notes: null, holdings: [] }
 ];
 const account = { id: 'acc-1', name: 'Example Chequing', number_hint: null, type_name: 'Cash', category: 'asset',
   institution: 'Example Bank', tax_treatment: null, group: null, currency: 'CAD', ownership_percent: '100',
@@ -23,19 +23,19 @@ handlers.accounts_overview = () => {
 handlers.account_detail = () => ({ id: 'acc-1', name: 'Example Chequing', institution: 'Example Bank', type_name: 'Cash',
   category: 'asset', tax_treatment: null, group: null, currency: 'CAD', default_ownership_percent: '100', credit_limit: null,
   number_hint: null, opened_on: null, closed_on: null, notes: null, display_currency: 'CAD', today: '2026-12-20',
-  missing_rates: [], entries: state.entries });
+  missing_rates: [], classification_note: 'Counts in Cash.', entries: state.entries });
 handlers.account_chart = () => ({ currency: 'CAD', owed: false, has_book_value: false, points: [] });
 handlers.form_choices = () => ({ types: [{ id: 't-cash', name: 'Cash', category: 'asset', default_class_label: '' }], tax_treatments: [], groups: [],
   currencies: ['CAD', 'USD'], part_kinds: ['cash', 'invested', 'other'], classes: [] });
 handlers.entry_form = () => ({ input: { id: '', account_id: 'acc-1', date: '2026-12-20', ownership: '100', book_value: '',
-  notes: '', parts: [{ kind: 'cash', currency: 'CAD', amount: '' }] }, book_value_allowed: true,
-  account_name: 'Example Chequing', account_currency: 'CAD' });
+  notes: '', parts: [{ kind: 'cash', currency: 'CAD', amount: '' }], holdings: [] }, book_value_allowed: true,
+  account_name: 'Example Chequing', account_currency: 'CAD', mode: 'parts', can_use_holdings: false, security_choices: [] });
 handlers.save_entry = ({ input }) => {
   if (input.parts.some((p) => p.amount.trim() === '')) throw { field: 'parts.0.amount', message: 'enter an amount' };
   const n = input.parts[0].amount.trim();
   state.entries.unshift({ id: 'ent-2', date: input.date, parts: [{ kind: 'cash', amount: amount(n, 'CAD') }],
     total: amount(n, 'CAD'), ownership_percent: '100', share: amount(n, 'CAD'), book_value: null, appreciation: null,
-    notes: input.notes || null });
+    notes: input.notes || null, holdings: [] });
   return 'ent-2';
 };
 `;

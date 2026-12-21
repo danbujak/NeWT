@@ -11,6 +11,7 @@ import type {
 	EntryForm,
 	FormChoices,
 	GroupRow,
+	HoldingsPreview,
 	ListsScreen,
 	RestorePreview,
 	RowCheck,
@@ -135,6 +136,7 @@ export const detail: AccountDetail = {
 	display_currency: 'CAD',
 	today: '2026-12-20',
 	missing_rates: [],
+	classification_note: 'Counts in Equities.',
 	entries: [
 		{
 			id: 'ent-2',
@@ -148,7 +150,8 @@ export const detail: AccountDetail = {
 			share: amount('1,400.00'),
 			book_value: null,
 			appreciation: null,
-			notes: 'Made-up entry'
+			notes: 'Made-up entry',
+			holdings: []
 		},
 		{
 			id: 'ent-1',
@@ -159,7 +162,8 @@ export const detail: AccountDetail = {
 			share: amount('1,100.00'),
 			book_value: null,
 			appreciation: null,
-			notes: null
+			notes: null,
+			holdings: []
 		}
 	]
 };
@@ -208,11 +212,37 @@ export const newEntry: EntryForm = {
 		parts: [
 			{ kind: 'cash', currency: 'USD', amount: '' },
 			{ kind: 'invested', currency: 'USD', amount: '' }
-		]
+		],
+		holdings: []
 	},
 	book_value_allowed: true,
 	account_name: 'Example Brokerage',
-	account_currency: 'USD'
+	account_currency: 'USD',
+	mode: 'parts',
+	can_use_holdings: true,
+	security_choices: [
+		{ id: 'sec-exa', label: 'EXA · Example US Equity ETF (USD)', currency: 'USD', kind: 'invested' },
+		{ id: 'sec-cad', label: 'CAD cash', currency: 'CAD', kind: 'currency' }
+	]
+};
+
+export const holdingsEntry: EntryForm = {
+	...newEntry,
+	mode: 'holdings',
+	input: {
+		...newEntry.input,
+		parts: [],
+		holdings: [
+			{ security_id: 'sec-exa', value: '', quantity: '' },
+			{ security_id: 'sec-cad', value: '', quantity: '' }
+		]
+	}
+};
+
+export const holdingsPreview: HoldingsPreview = {
+	parts: [],
+	summary: 'Balance: Invested 14,000.00 USD, Cash 1,000.00 CAD',
+	note: ''
 };
 
 export const groups: GroupRow[] = [

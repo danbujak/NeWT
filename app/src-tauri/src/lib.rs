@@ -10,11 +10,11 @@ use newt_core::Db;
 use newt_core::fx::BankOfCanada;
 use newt_core::screens::{
     self, AccountChart, AccountDetail, AccountInput, AccountsOverview, ClassInput, DashboardScreen,
-    EntryForm, EntryInput, FormChoices, GroupInput, GroupRow, Grouping, ListsScreen,
-    MarkedUnchanged, RateBox, RateView, RestorePreview, RowCheck, RowInput, RowSaved, RowUndo,
-    RowUndone, ScreenError, ScreenResult, SecuritiesScreen, SecurityInput, SettingsScreen,
-    SnapshotCheck, SnapshotInput, SnapshotRecorded, SnapshotsScreen, SuggestedPaths,
-    TaxTreatmentInput, TypeInput, UpdateAllScreen,
+    EntryForm, EntryInput, FormChoices, GroupInput, GroupRow, Grouping, HoldingInput,
+    HoldingsPreview, ListsScreen, MarkedUnchanged, RateBox, RateView, RestorePreview, RowCheck,
+    RowInput, RowSaved, RowUndo, RowUndone, ScreenError, ScreenResult, SecuritiesScreen,
+    SecurityInput, SettingsScreen, SnapshotCheck, SnapshotInput, SnapshotRecorded, SnapshotsScreen,
+    SuggestedPaths, TaxTreatmentInput, TypeInput, UpdateAllScreen,
 };
 use specta_typescript::Typescript;
 use tauri::{Manager, State};
@@ -297,6 +297,22 @@ fn classification_note(
     input: AccountInput,
 ) -> Result<String, ScreenError> {
     db.with(|db| screens::classification_note(db, &input))
+}
+
+/// What an entry's parts will be from the holdings typed so far.
+#[tauri::command]
+fn holdings_preview(
+    db: State<'_, Database>,
+    account_id: String,
+    holdings: Vec<HoldingInput>,
+) -> Result<HoldingsPreview, ScreenError> {
+    db.with(|db| screens::holdings_preview(db, &account_id, &holdings))
+}
+
+/// Deletes an entry's holdings, leaving its parts.
+#[tauri::command]
+fn clear_entry_holdings(db: State<'_, Database>, id: String) -> Result<(), ScreenError> {
+    db.with(|db| screens::clear_entry_holdings(db, &id))
 }
 
 #[tauri::command]
@@ -608,6 +624,8 @@ fn specta_builder() -> Builder<tauri::Wry> {
             save_security,
             delete_security,
             classification_note,
+            holdings_preview,
+            clear_entry_holdings,
             save_tax_treatment,
             delete_tax_treatment,
             move_tax_treatment,

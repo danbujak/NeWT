@@ -1,6 +1,6 @@
 # 019: Holdings screens
 
-Status: In progress (part A built: securities and classes screen, account class, types' default class)
+Status: In progress (parts A and B built: securities and classes screen, account class, holdings on the entry form and account screen)
 Phase: 2
 Depends on: [spec 017](017-holdings-model.md) (the model), [spec 018](018-holdings-core.md) (the core this puts screens on), [spec 007](007-accounts-screens.md) (account screens and forms), [spec 010](010-update-all.md) (Update all), [spec 013](013-list-editing.md) (the Lists screen), [PHASE_2_PLAN.md](../PHASE_2_PLAN.md) (step 3)
 Last updated: 2026-12-21
@@ -209,6 +209,12 @@ One per core function, each a single call into `newt_core::screens` with the man
 - The Lists screen's `ListCard` already served both lists, so the Default class column is one more field on it; the securities screen has its own component because its two tables have different columns.
 - Classes are written with the core's own rules (spec 018); the screen adds only the readable messages (counts in "Can't delete US equity: 1 security uses this class…") and renumbers siblings on a move.
 
+### Part B notes
+
+- `holdings_preview` returns the parts, a ready-made `summary` line ("Balance: Invested 14,000.00 USD, Cash 1,000.00 CAD") and a `note` counting incomplete rows; it uses the same grouping function as `save_entry`, so the two always agree. Rows with no value yet are skipped, not reported as errors, while typing.
+- `clear_entry_holdings` deletes each holding row directly rather than through the core's per-holding delete, which would rewrite the parts after every row.
+- The account screen reloads after **Stop tracking holdings** so the entry's Holdings list disappears at once.
+
 ### Decisions made in this spec
 
 Also recorded in [DECISIONS.md](../DECISIONS.md):
@@ -227,8 +233,8 @@ Also recorded in [DECISIONS.md](../DECISIONS.md):
 - [x] Every rule of spec 017 reachable from these forms is refused with the message beside the right field and nothing saved (core tests): empty or duplicate class name, a third class level, a class moved under a parent while a target set uses it, deleting a class in use or with children, a duplicate symbol and exchange, a second plain Cash security in a currency, a security with no class, a bad currency, changing kind or currency of a security a holding uses, deleting a security a holding uses.
 - [x] The account form saves the asset class and the split-by-holdings switch; "use the type's default" saves none; a liability ignores both; the classification note reads correctly for each of spec 017's four classifying rules (core tests).
 - [x] The Lists screen saves a type's default class and refuses a deleted class (core tests; component test).
-- [ ] The entry form saves an entry as holdings with the parts the core writes (spec 017's "brokerage account" and "money market" examples with their numbers); the preview shows those parts before saving; a new entry starts with the previous holdings and empty values; a plain entry can be switched to holdings and an entry's holdings can be turned off, keeping its parts (core tests and component tests).
-- [ ] The account screen shows each entry's holdings with their classes and units, the newest entry's open, and the Asset class line; deleting an entry deletes its holdings (core and component tests).
+- [x] The entry form saves an entry as holdings with the parts the core writes (spec 017's "brokerage account" and "money market" examples with their numbers); the preview shows those parts before saving; a new entry starts with the previous holdings and empty values; a plain entry can be switched to holdings and an entry's holdings can be turned off, keeping its parts (core tests and component tests).
+- [x] The account screen shows each entry's holdings with their classes and units, the newest entry's open, and the Asset class line; deleting an entry deletes its holdings (core and component tests).
 - [ ] Update all shows a holdings row starting from the last values; a changed value is marked with its difference; a holding can be added and removed; the total follows the rate rules; the statement check shows matches, short, over and needs-rate with hand-worked numbers; Save writes an entry with holdings and no parts; Undo restores the same-day entry including when it had no holdings before; Balance unchanged and Mark the rest unchanged give holdings rows (core tests and component tests).
 - [ ] Enter holdings turns a plain row into a holdings row and, after Save, the account opens as a holdings row (core and component tests).
 - [ ] A Playwright flow, with the fakes: add a class and a security, enter an account's holdings from the account screen, update them in Update all with a statement total that differs and then matches, and undo.

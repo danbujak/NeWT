@@ -8,6 +8,7 @@ use crate::db::Db;
 use crate::ids::AccountId;
 use crate::model::{Category, Entry, EntryPart, PartKind};
 use crate::store::Queries;
+use rust_decimal::Decimal;
 
 /// The entry form's fields, as typed.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -22,8 +23,54 @@ pub struct EntryInput {
     /// Asset accounts only; empty for none.
     pub book_value: String,
     pub notes: String,
-    /// At least one.
+    /// At least one, unless the entry is entered as holdings.
     pub parts: Vec<PartInput>,
+    /// What the account held, for an entry in holdings mode (spec 019). When
+    /// not empty, `parts` is ignored: the core writes the parts from these.
+    pub holdings: Vec<HoldingInput>,
+}
+
+/// One holding row of the entry form, as typed.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct HoldingInput {
+    pub security_id: String,
+    /// In the security's currency; may be negative (a margin cash balance).
+    pub value: String,
+    /// Optional units, for reference only. Empty for none.
+    pub quantity: String,
+}
+
+/// A security the holdings table can pick.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct SecurityChoice {
+    pub id: String,
+    /// "EXA · Example US Equity ETF (USD)", or "CAD cash".
+    pub label: String,
+    pub currency: String,
+    /// `invested`, `cash_like` or `currency`.
+    pub kind: String,
+}
+
+/// What an entry's parts will be, worked out from typed holdings.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct HoldingsPreview {
+    pub parts: Vec<HoldingsPartPreview>,
+    /// "Balance: Invested 14,000.00 USD, Cash 1,000.00 CAD", or empty when no
+    /// row is complete yet.
+    pub summary: String,
+    /// "2 holdings have no value yet", or empty.
+    pub note: String,
+}
+
+/// One part of the preview.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct HoldingsPartPreview {
+    pub kind_label: String,
+    pub amount: Amount,
 }
 
 /// One part row of the entry form.
@@ -45,6 +92,11 @@ pub struct EntryForm {
     pub book_value_allowed: bool,
     pub account_name: String,
     pub account_currency: String,
+    /// `parts` or `holdings`: how the form opens (spec 019).
+    pub mode: String,
+    /// True for asset accounts: a liability's entries never have holdings.
+    pub can_use_holdings: bool,
+    pub security_choices: Vec<SecurityChoice>,
 }
 
 /// An entry as the entry form's fields, for editing it or putting it back
@@ -66,7 +118,49 @@ pub fn entry_input(e: &Entry) -> EntryInput {
                 amount: p.value.amount.to_string(),
             })
             .collect(),
+        holdings: e
+            .holdings
+            .iter()
+            .map(|h| HoldingInput {
+                security_id: h.security_id.to_string(),
+                value: h.value.to_string(),
+                quantity: h.quantity.map(|q| q.to_string()).unwrap_or_default(),
+            })
+            .collect(),
     }
+}
+
+/// Every live security as a choice, ordered by class then name.
+pub(super) fn security_choices(db: &Db) -> ScreenResult<Vec<SecurityChoice>> {
+    let classes = db.asset_classes()?;
+    let order: std::collections::HashMap<_, _> = class_choices(&classes)
+        .into_iter()
+        .enumerate()
+        .map(|(i, c)| (c.value, i))
+        .collect();
+    let mut securities = db.securities()?;
+    securities.sort_by_cached_key(|s| {
+        (
+            order
+                .get(&s.asset_class_id.to_string())
+                .copied()
+                .unwrap_or(usize::MAX),
+            s.name.to_lowercase(),
+        )
+    });
+    Ok(securities
+        .into_iter()
+        .map(|s| SecurityChoice {
+            id: s.id.to_string(),
+            label: match (&s.symbol, s.kind) {
+                (_, crate::model::SecurityKind::Currency) => s.name.clone(),
+                (None, _) => format!("{} ({})", s.name, s.currency),
+                (Some(symbol), _) => format!("{symbol} · {} ({})", s.name, s.currency),
+            },
+            currency: s.currency.to_string(),
+            kind: s.kind.as_str().to_string(),
+        })
+        .collect())
 }
 
 /// The entry form for account `account_id`: filled with entry `entry_id`, or
@@ -96,7 +190,23 @@ pub fn entry_form(
                 .entries_for_account(account.id)?
                 .into_iter()
                 .max_by_key(|e| e.date);
+            // A new entry starts from the latest entry's holdings, with empty
+            // values, as parts start with empty amounts.
+            let holdings: Vec<HoldingInput> = latest
+                .as_ref()
+                .map(|e| {
+                    e.holdings
+                        .iter()
+                        .map(|h| HoldingInput {
+                            security_id: h.security_id.to_string(),
+                            value: String::new(),
+                            quantity: String::new(),
+                        })
+                        .collect()
+                })
+                .unwrap_or_default();
             let parts = match &latest {
+                _ if !holdings.is_empty() => Vec::new(),
                 Some(e) => e
                     .parts
                     .iter()
@@ -120,14 +230,28 @@ pub fn entry_form(
                 book_value: String::new(),
                 notes: String::new(),
                 parts,
+                holdings,
             }
         }
     };
+    let asset = account_type.category == Category::Asset;
     Ok(EntryForm {
+        mode: if input.holdings.is_empty() {
+            "parts"
+        } else {
+            "holdings"
+        }
+        .to_string(),
         input,
-        book_value_allowed: account_type.category == Category::Asset,
+        book_value_allowed: asset,
         account_name: account.name,
         account_currency: account.currency.to_string(),
+        can_use_holdings: asset,
+        security_choices: if asset {
+            security_choices(db)?
+        } else {
+            Vec::new()
+        },
     })
 }
 
@@ -140,14 +264,21 @@ pub fn save_entry(db: &mut Db, input: &EntryInput) -> ScreenResult<String> {
     let date = parse_date("date", &input.date)?;
     let ownership = parse_percent("ownership", &input.ownership)?;
     let book_value = optional_amount("book_value", &input.book_value)?;
-    if input.parts.is_empty() {
+    let holdings = parse_holdings(db, &input.holdings)?;
+    if input.parts.is_empty() && holdings.is_empty() {
         return Err(ScreenError::field(
             "parts",
             "an entry needs at least one part",
         ));
     }
     let mut parts = Vec::with_capacity(input.parts.len());
-    for (i, p) in input.parts.iter().enumerate() {
+    // In holdings mode the core writes the parts from the holdings.
+    let typed_parts = if holdings.is_empty() {
+        &input.parts[..]
+    } else {
+        &[]
+    };
+    for (i, p) in typed_parts.iter().enumerate() {
         let kind = PartKind::parse(p.kind.trim()).map_err(|_| {
             ScreenError::field(format!("parts.{i}.kind"), "choose cash, invested or other")
         })?;
@@ -196,10 +327,135 @@ pub fn save_entry(db: &mut Db, input: &EntryInput) -> ScreenResult<String> {
     let entry = Entry {
         book_value,
         notes: optional_text(&input.notes),
+        holdings,
         ..entry
     };
     let id = db.write(|w| w.save_entry(&entry))?;
     Ok(id.to_string())
+}
+
+/// Parses the holdings rows: a security on every row and none twice, a value
+/// in each, and units that are not negative and not on cash.
+fn parse_holdings(db: &Db, rows: &[HoldingInput]) -> ScreenResult<Vec<crate::model::Holding>> {
+    let mut seen = std::collections::HashSet::new();
+    let mut out = Vec::with_capacity(rows.len());
+    for (i, row) in rows.iter().enumerate() {
+        let field = |name: &str| format!("holdings.{i}.{name}");
+        if row.security_id.trim().is_empty() {
+            return Err(ScreenError::field(field("security"), "Choose a security."));
+        }
+        let id: crate::ids::SecurityId = parse_id(&field("security"), &row.security_id)?;
+        let security = db.security(id).map_err(|_| {
+            ScreenError::field(field("security"), "That security no longer exists.")
+        })?;
+        if !seen.insert(id) {
+            return Err(ScreenError::field(
+                field("security"),
+                format!("{} is listed twice: combine its holdings.", security.name),
+            ));
+        }
+        let value = parse_amount(&field("value"), &row.value)?;
+        let quantity = optional_amount(&field("quantity"), &row.quantity)?;
+        if let Some(q) = quantity {
+            if q < Decimal::ZERO {
+                return Err(ScreenError::field(
+                    field("quantity"),
+                    "Units can't be negative.",
+                ));
+            }
+            if security.kind == crate::model::SecurityKind::Currency {
+                return Err(ScreenError::field(field("quantity"), "Cash has no units."));
+            }
+        }
+        let mut holding = crate::model::Holding::new(id, value);
+        holding.quantity = quantity;
+        out.push(holding);
+    }
+    Ok(out)
+}
+
+/// What the entry's parts will be from the typed holdings, using the same
+/// grouping the core saves with. Rows with no readable value, or no security,
+/// are left out and counted in the note.
+pub fn holdings_preview(
+    db: &Db,
+    account_id: &str,
+    rows: &[HoldingInput],
+) -> ScreenResult<HoldingsPreview> {
+    let _account = db.account(parse_id::<AccountId>("account_id", account_id)?)?;
+    let mut complete = Vec::new();
+    let mut incomplete = 0;
+    for row in rows {
+        let usable = row
+            .security_id
+            .trim()
+            .parse::<crate::ids::SecurityId>()
+            .ok()
+            .filter(|id| db.security(*id).is_ok())
+            .zip(parse_amount("value", &row.value).ok());
+        match usable {
+            Some((id, value)) => complete.push(crate::model::Holding::new(id, value)),
+            None => incomplete += 1,
+        }
+    }
+    let parts = crate::holdings::parts_from_holdings(db, &complete)?;
+    let kind_label = |k: PartKind| match k {
+        PartKind::Cash => "Cash",
+        PartKind::Invested => "Invested",
+        PartKind::Other => "Other",
+    };
+    let mut ordered = parts;
+    ordered.sort_by_key(|p| {
+        (
+            match p.kind {
+                PartKind::Invested => 0,
+                PartKind::Cash => 1,
+                PartKind::Other => 2,
+            },
+            p.value.currency.to_string(),
+        )
+    });
+    let previews: Vec<HoldingsPartPreview> = ordered
+        .iter()
+        .map(|p| HoldingsPartPreview {
+            kind_label: kind_label(p.kind).to_string(),
+            amount: Amount::new(p.value),
+        })
+        .collect();
+    let summary = if previews.is_empty() {
+        String::new()
+    } else {
+        format!(
+            "Balance: {}",
+            previews
+                .iter()
+                .map(|p| format!("{} {} {}", p.kind_label, p.amount.text, p.amount.currency))
+                .collect::<Vec<_>>()
+                .join(", ")
+        )
+    };
+    Ok(HoldingsPreview {
+        parts: previews,
+        summary,
+        note: match incomplete {
+            0 => String::new(),
+            1 => "1 holding has no value yet".to_string(),
+            n => format!("{n} holdings have no value yet"),
+        },
+    })
+}
+
+/// Deletes every live holding of entry `id` in one write, leaving its parts
+/// as they are: the entry becomes a plain entry (spec 019).
+pub fn clear_entry_holdings(db: &mut Db, id: &str) -> ScreenResult<()> {
+    let entry = db.entry(super::accounts::entry_id(id)?)?;
+    db.write(|w| {
+        for h in &entry.holdings {
+            w.soft_delete_row("entry_holdings", &h.id.to_string())?;
+        }
+        Ok(())
+    })?;
+    Ok(())
 }
 
 /// Deletes entry `id` and its parts.
