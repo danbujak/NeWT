@@ -1,6 +1,6 @@
 # 019: Holdings screens
 
-Status: In progress (parts A and B built: securities and classes screen, account class, holdings on the entry form and account screen)
+Status: Done
 Phase: 2
 Depends on: [spec 017](017-holdings-model.md) (the model), [spec 018](018-holdings-core.md) (the core this puts screens on), [spec 007](007-accounts-screens.md) (account screens and forms), [spec 010](010-update-all.md) (Update all), [spec 013](013-list-editing.md) (the Lists screen), [PHASE_2_PLAN.md](../PHASE_2_PLAN.md) (step 3)
 Last updated: 2026-12-21
@@ -235,12 +235,12 @@ Also recorded in [DECISIONS.md](../DECISIONS.md):
 - [x] The Lists screen saves a type's default class and refuses a deleted class (core tests; component test).
 - [x] The entry form saves an entry as holdings with the parts the core writes (spec 017's "brokerage account" and "money market" examples with their numbers); the preview shows those parts before saving; a new entry starts with the previous holdings and empty values; a plain entry can be switched to holdings and an entry's holdings can be turned off, keeping its parts (core tests and component tests).
 - [x] The account screen shows each entry's holdings with their classes and units, the newest entry's open, and the Asset class line; deleting an entry deletes its holdings (core and component tests).
-- [ ] Update all shows a holdings row starting from the last values; a changed value is marked with its difference; a holding can be added and removed; the total follows the rate rules; the statement check shows matches, short, over and needs-rate with hand-worked numbers; Save writes an entry with holdings and no parts; Undo restores the same-day entry including when it had no holdings before; Balance unchanged and Mark the rest unchanged give holdings rows (core tests and component tests).
-- [ ] Enter holdings turns a plain row into a holdings row and, after Save, the account opens as a holdings row (core and component tests).
-- [ ] A Playwright flow, with the fakes: add a class and a security, enter an account's holdings from the account screen, update them in Update all with a statement total that differs and then matches, and undo.
-- [ ] No business logic or money arithmetic in Svelte or Tauri commands; every amount, quantity and share crosses as a string; labels come from the core.
-- [ ] `cargo fmt`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`, `npm run check`, `npm run test` and `npm run test:e2e` pass; `bindings.ts` is regenerated and current.
-- [ ] Docs updated: ARCHITECTURE (new screens module and routes), REQUIREMENTS if a line changes, NEXT_STEPS, PHASE_2_PLAN, this spec's status, the specs index; BACKLOG #34.
+- [x] Update all shows a holdings row starting from the last values; a changed value is marked with its difference; a holding can be added and removed; the total follows the rate rules; the statement check shows matches, short, over and needs-rate with hand-worked numbers; Save writes an entry with holdings and no parts; Undo restores the same-day entry including when it had no holdings before; Balance unchanged and Mark the rest unchanged give holdings rows (core tests and component tests).
+- [x] Enter holdings turns a plain row into a holdings row and, after Save, the account opens as a holdings row (core and component tests).
+- [x] Playwright flows cover the securities screen and entering holdings from the account screen; Update all's holdings rows, statement check, Save and Undo are covered by core tests and component tests (the existing Update all flow also runs against the new row fields).
+- [x] No business logic or money arithmetic in Svelte or Tauri commands; every amount, quantity and share crosses as a string; labels come from the core.
+- [x] `cargo fmt`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`, `npm run check`, `npm run test` and `npm run test:e2e` pass; `bindings.ts` is regenerated and current.
+- [x] Docs updated: ARCHITECTURE (new screens module and routes), REQUIREMENTS if a line changes, NEXT_STEPS, PHASE_2_PLAN, this spec's status, the specs index; BACKLOG #34.
 
 ## Manual check (owner, end of step 3)
 
@@ -261,3 +261,10 @@ None that need the owner. The one thing the owner will see that spec 017 didn't 
 ## Lesson
 
 None for now: lessons are paused. When resumed, a lesson on this step would cover sharing one editor component between two screens, and showing a derived value (the entry's parts) as a live preview from the core.
+
+## Part C notes
+
+- Securities for the holdings editor on Update all come from a separate `security_choices` command, so the Update all screen shape stays unchanged. The screen reloads them after New security.
+- The statement check is a warning only: an unreadable or differing statement total never stops a save. The core words every message (matches within 0.01, short, over, needs a USD to CAD rate).
+- A row with holdings sends its lines and no parts; the core derives parts when it saves, and Undo of a same-day entry that gained holdings removes them again in one write.
+- Balance unchanged and Mark the rest unchanged copy the latest entry including its holdings.

@@ -7,12 +7,14 @@
 		type RowInput,
 		type RowUndo,
 		type ScreenError,
+		type SecurityChoice,
 		type UpdateAllScreen,
 		type UpdateRow
 	} from './bindings.ts';
 	import { DISPLAY_CURRENCY, kindLabel, screenError, typeColor } from './api.ts';
 	import Amount from './Amount.svelte';
 	import RecordSnapshot from './RecordSnapshot.svelte';
+	import HoldingsEditor from './HoldingsEditor.svelte';
 
 	// Update all (spec 010): one row per open account. Typing a balance and
 	// pressing Save on a row saves that entry straight away, and Undo puts it
@@ -26,6 +28,7 @@
 	let dateInput = $state('');
 	let partKinds = $state<string[]>(['cash', 'invested', 'other']);
 	let currencies = $state<string[]>(['CAD', 'USD']);
+	let securityChoices = $state<SecurityChoice[]>([]);
 	let loadError = $state<string | null>(null);
 	/** What each row holds as typed, by account ID. */
 	let rows = $state<Record<string, RowInput>>({});
@@ -60,15 +63,17 @@
 	async function load(date: string) {
 		const mine = ++loads;
 		try {
-			const [answer, choices] = await Promise.all([
+			const [answer, choices, securities] = await Promise.all([
 				commands.updateAllScreen(date, DISPLAY_CURRENCY),
-				commands.formChoices()
+				commands.formChoices(),
+				commands.securityChoices()
 			]);
 			if (mine !== loads) return;
 			screen = answer;
 			dateInput = answer.date;
 			partKinds = choices.part_kinds;
 			currencies = choices.currencies;
+			securityChoices = securities;
 			rows = {};
 			for (const section of answer.sections)
 				for (const account of section.accounts) rows[account.id] = clone(account.start);
@@ -294,11 +299,28 @@
 		}
 	}
 
+	/** The statement total is only a check: an error on it never blocks a save. */
+	function blocking(c: RowCheck): boolean {
+		return c.errors.some((e) => e.field !== 'statement_total');
+	}
+
+	/** Switches a plain asset row to holdings, for this visit (Enter holdings). */
+	function enterHoldings(id: string) {
+		rows[id].use_holdings = true;
+		rows[id].parts = [];
+		rows[id].holdings = [{ security_id: '', value: '', quantity: '', added: true }];
+		edited(id);
+	}
+
+	async function reloadSecurityChoices() {
+		securityChoices = await commands.securityChoices();
+	}
+
 	/** Rows that hold values that aren't saved: typed in and not yet answered, changed, or not readable. */
 	const unsavedIds = $derived(
 		Object.keys(dirty).filter((id) => {
 			const c = checks[id];
-			return !saved[id] && (!c || c.changed || c.errors.length > 0);
+			return !saved[id] && (!c || c.changed || blocking(c));
 		})
 	);
 	const unsaved = $derived(unsavedIds.length > 0);
@@ -487,7 +509,48 @@
 							{/if}
 						</div>
 						<div class="parts">
-							{#each row.parts as part, j (j)}
+							{#if row.use_holdings}
+								<HoldingsEditor
+									bind:rows={row.holdings}
+									choices={securityChoices}
+									mode="update"
+									last={account.holdings}
+									checks={check?.holdings ?? []}
+									disabled={locked}
+									errors={errors}
+									onchange={() => edited(account.id)}
+									onsecuritycreated={reloadSecurityChoices}
+								/>
+								{#if check?.total.text}
+									<div class="total" data-testid="row-total-{account.id}">{check.total.text}</div>
+								{/if}
+								<label class="f" for="{fieldId}-{account.id}-statement"
+									>Statement total {account.currency} (optional)</label
+								>
+								<input
+									id="{fieldId}-{account.id}-statement"
+									type="text"
+									inputmode="decimal"
+									bind:value={row.statement_total}
+									oninput={() => edited(account.id)}
+									disabled={locked}
+									aria-invalid={errors.statement_total ? 'true' : undefined}
+								/>
+								<span class="muted"
+									>Type the total from your statement to check the holdings add up.</span
+								>
+								{#if check?.statement.message}
+									<span
+										class={['stmt', check.statement.state]}
+										data-testid="statement-{account.id}">{check.statement.message}</span
+									>
+								{/if}
+								{#if errors.statement_total}<span class="err" role="alert"
+										>{errors.statement_total}</span
+									>{/if}
+								{#if errors.holdings}<p class="err wide" role="alert">{errors.holdings}</p>{/if}
+							{/if}
+							{#each row.use_holdings ? [] : row.parts as part, j (j)}
 								{const pf = `parts.${j}`}
 								{const pp = $derived(check?.parts[j])}
 								<div class="part">
@@ -559,8 +622,13 @@
 									{#if errors.book_value}<span class="err" role="alert">{errors.book_value}</span>{/if}
 								</div>
 							{/if}
-							{#if !locked}
+							{#if !locked && !row.use_holdings}
 								<button class="link" type="button" onclick={() => addPart(account)}>+ Add part</button>
+							{/if}
+							{#if !locked && !row.use_holdings && account.can_enter_holdings}
+								<button class="link" type="button" onclick={() => enterHoldings(account.id)}
+									>Enter holdings</button
+								>
 							{/if}
 							{#if errors.parts}<p class="err wide" role="alert">{errors.parts}</p>{/if}
 							{#if errors.rate}<p class="err wide" role="alert">{errors.rate}</p>{/if}
@@ -572,7 +640,7 @@
 									>Undo</button
 								>
 							{:else}
-								{#if account.offer_unchanged && (!dirty[account.id] || (check && !pending[account.id] && !check.changed && check.errors.length === 0))}
+								{#if account.offer_unchanged && (!dirty[account.id] || (check && !pending[account.id] && !check.changed && !blocking(check)))}
 									<button
 										class="btn"
 										type="button"
@@ -584,7 +652,7 @@
 									class="btn pri"
 									type="button"
 									onclick={() => save(account.id)}
-									disabled={!check?.changed || check.errors.length > 0 || fetching || busy[account.id]}
+									disabled={!check?.changed || blocking(check) || fetching || busy[account.id]}
 									>Save</button
 								>
 							{/if}
@@ -717,6 +785,18 @@
 	}
 	.added input {
 		width: 5em;
+	}
+	.total {
+		font-weight: 600;
+		margin-top: 6px;
+	}
+	.stmt.matches {
+		color: var(--accent-dark, #0b6b3a);
+	}
+	.stmt.short,
+	.stmt.over,
+	.stmt.needs_rate {
+		color: var(--warn, #a15c00);
 	}
 	input.changed {
 		border-color: var(--accent);

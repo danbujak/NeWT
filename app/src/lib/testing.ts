@@ -21,6 +21,7 @@ import type {
 	SnapshotCheck,
 	SnapshotsScreen,
 	UpdateAllScreen,
+	UpdateRow,
 	UpdateSummary
 } from './bindings.ts';
 
@@ -420,11 +421,17 @@ export const updateAllScreen: UpdateAllScreen = {
 					offer_unchanged: true,
 					show_ownership: false,
 					show_book_value: false,
+					holdings_mode: false,
+					can_enter_holdings: true,
+					holdings: [],
 					start: {
 						account_id: 'acc-chequing',
 						ownership: '100',
 						book_value: '',
-						parts: [{ kind: 'cash', currency: 'CAD', amount: '1000', added: false }]
+						parts: [{ kind: 'cash', currency: 'CAD', amount: '1000', added: false }],
+						holdings: [],
+						statement_total: '',
+						use_holdings: false
 					}
 				}
 			]
@@ -446,6 +453,9 @@ export const updateAllScreen: UpdateAllScreen = {
 					offer_unchanged: false,
 					show_ownership: true,
 					show_book_value: true,
+					holdings_mode: false,
+					can_enter_holdings: true,
+					holdings: [],
 					start: {
 						account_id: 'acc-house',
 						ownership: '50',
@@ -457,7 +467,10 @@ export const updateAllScreen: UpdateAllScreen = {
 								amount: '600000',
 								added: false
 							}
-						]
+						],
+						holdings: [],
+						statement_total: '',
+						use_holdings: false
 					}
 				}
 			]
@@ -468,6 +481,9 @@ export const updateAllScreen: UpdateAllScreen = {
 export function rowCheck(over: Partial<RowCheck> = {}): RowCheck {
 	return {
 		parts: [{ changed: false, difference: null }],
+		holdings: [],
+		total: { in_account_currency: null, by_currency: [], text: '' },
+		statement: { state: 'none', difference: null, message: '' },
 		errors: [],
 		changed: false,
 		...over
@@ -705,3 +721,68 @@ export const noSnapshots: SnapshotsScreen = {
 	rows: [],
 	missing_rates: []
 };
+
+/** A brokerage row typed as holdings, with made-up values. */
+export const holdingsRow: UpdateRow = {
+	id: 'acc-broker',
+	name: 'Example Brokerage',
+	number_hint: null,
+	institution: 'Example Broker',
+	tax_treatment: null,
+	type_name: 'Investment',
+	category: 'asset',
+	currency: 'USD',
+	last_balance: amount('1,000.00', 'USD'),
+	last_on: '2026-09-30',
+	stale: true,
+	offer_unchanged: true,
+	show_ownership: false,
+	show_book_value: false,
+	holdings_mode: true,
+	can_enter_holdings: false,
+	holdings: [
+		{
+			security_id: 'sec-exa',
+			symbol: 'EXA',
+			name: 'Example US Equity ETF',
+			class_label: 'Equities / US equity',
+			kind_label: 'Investment',
+			value: amount('900.00', 'USD'),
+			quantity: null
+		},
+		{
+			security_id: 'sec-usd',
+			symbol: '',
+			name: 'USD cash',
+			class_label: 'Cash',
+			kind_label: 'Cash',
+			value: amount('100.00', 'USD'),
+			quantity: null
+		}
+	],
+	start: {
+		account_id: 'acc-broker',
+		ownership: '100',
+		book_value: '',
+		parts: [],
+		holdings: [
+			{ security_id: 'sec-exa', value: '900', quantity: '', added: false },
+			{ security_id: 'sec-usd', value: '100', quantity: '', added: false }
+		],
+		statement_total: '',
+		use_holdings: true
+	}
+};
+
+export const holdingsScreen: UpdateAllScreen = {
+	...updateAllScreen,
+	sections: [
+		{ type_name: 'Investment', accounts: [holdingsRow] },
+		...updateAllScreen.sections
+	]
+};
+
+export const securityChoices = [
+	{ id: 'sec-exa', label: 'EXA · Example US Equity ETF (USD)', currency: 'USD', kind: 'invested' },
+	{ id: 'sec-usd', label: 'USD cash', currency: 'USD', kind: 'currency' }
+];

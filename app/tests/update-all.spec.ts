@@ -17,8 +17,8 @@ const accounts = [
 const stale = (s, id) => !(id in s.entries);
 const row = (a, s) => ({ id: a.id, name: a.name, number_hint: null, institution: 'Example Bank', tax_treatment: null, type_name: a.type,
   category: 'asset', currency: a.currency, last_balance: amount('1,000.00', a.currency), last_on: '2026-09-30',
-  stale: stale(s, a.id), offer_unchanged: stale(s, a.id), show_ownership: false, show_book_value: false,
-  start: { account_id: a.id, ownership: '100', book_value: '',
+  stale: stale(s, a.id), offer_unchanged: stale(s, a.id), show_ownership: false, show_book_value: false, holdings_mode: false, can_enter_holdings: false, holdings: [],
+  start: { account_id: a.id, ownership: '100', book_value: '', holdings: [], statement_total: '', use_holdings: false,
     parts: [{ kind: a.type === 'Investment' ? 'invested' : 'cash', currency: a.currency, amount: s.entries[a.id] || a.amount, added: false }] } });
 const summary = (s) => ({ net_worth: amount('2,000.00', 'CAD'), missing_rates: [], last_snapshot: '2026-09-30',
   change: amount('+100.00', 'CAD'), updated: Object.keys(s.entries).length, total: accounts.length,
@@ -28,6 +28,7 @@ handlers.update_all_screen = () => {
   const sections = accounts.map((a) => ({ type_name: a.type, accounts: [row(a, s)] }));
   return { date: '2026-12-20', today: '2026-12-20', display_currency: 'CAD', sections, summary: summary(s) };
 };
+handlers.security_choices = () => [];
 handlers.form_choices = () => ({ types: [], tax_treatments: [], groups: [], currencies: ['CAD', 'USD'], part_kinds: ['cash', 'invested', 'other'], classes: [] });
 const view = (rate) => ({ rate, tag: rate.rate ? (rate.typed ? 'Typed by you' : 'Bank of Canada, ' + rate.rate_date) : null,
   needs_fetch: !rate.typed && !rate.rate, error: null });
@@ -37,7 +38,7 @@ handlers.check_update_row = ({ row }) => {
   const a = accounts.find((x) => x.id === row.account_id);
   const now = row.parts[0].amount.replace(/,/g, '');
   const changed = now !== a.amount;
-  return { changed, errors: [], parts: row.parts.map(() => ({ changed,
+  return { changed, errors: [], holdings: [], total: { in_account_currency: null, by_currency: [], text: '' }, statement: { state: 'none', difference: null, message: '' }, parts: row.parts.map(() => ({ changed,
     difference: changed ? amount('+100.00', a.currency) : null })) };
 };
 handlers.save_update_row = ({ row }) => {

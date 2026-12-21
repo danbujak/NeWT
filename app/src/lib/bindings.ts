@@ -51,6 +51,8 @@ export const commands = {
 	classificationNote: (input: AccountInput, options?: InvokeOptions) => __TAURI_INVOKE<string>("classification_note", { input }, options),
 	/** What an entry's parts will be from the holdings typed so far. */
 	holdingsPreview: (accountId: string, holdings: HoldingInput[], options?: InvokeOptions) => __TAURI_INVOKE<HoldingsPreview>("holdings_preview", { accountId, holdings }, options),
+	/** Every live security as a choice for a holdings table. */
+	securityChoices: (options?: InvokeOptions) => __TAURI_INVOKE<SecurityChoice[]>("security_choices", undefined, options),
 	/** Deletes an entry's holdings, leaving its parts. */
 	clearEntryHoldings: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("clear_entry_holdings", { id }, options),
 	saveTaxTreatment: (input: TaxTreatmentInput, options?: InvokeOptions) => __TAURI_INVOKE<string>("save_tax_treatment", { input }, options),
@@ -525,6 +527,17 @@ export type GrowthFigures = {
 	unavailable: boolean,
 };
 
+/**  One holding line's preview, as a part's. */
+export type HoldingCheck = {
+	/**
+	 *  The value differs from the latest entry's holding of that security
+	 *  (0 when it had none).
+	 */
+	changed: boolean,
+	/**  The difference in the security's currency, with a sign. */
+	difference?: Amount | null,
+};
+
 /**  One holding row of the entry form, as typed. */
 export type HoldingInput = {
 	security_id: string,
@@ -666,13 +679,31 @@ export type RestorePreview = {
 export type RowCheck = {
 	/**  One per part. */
 	parts: PartPreview[],
+	/**  One per holding line of a holdings row. */
+	holdings: HoldingCheck[],
+	/**  The holdings' total; empty for a plain row. */
+	total: RowTotal,
+	/**  The typed statement total against the holdings' total. */
+	statement: StatementCheck,
 	/**
 	 *  Each names its field relative to the row: `ownership`, `book_value`,
-	 *  `parts`, `parts.1.amount`, `rate`.
+	 *  `parts`, `parts.1.amount`, `holdings.1.value`, `rate`. An error on
+	 *  `statement_total` never stops a save.
 	 */
 	errors: ScreenError[],
 	/**  Something differs from the row's starting values. */
 	changed: boolean,
+};
+
+/**  One holding line of a holdings row. */
+export type RowHolding = {
+	security_id: string,
+	/**  In the security's currency. */
+	value: string,
+	/**  Units, for reference; empty for none. */
+	quantity: string,
+	/**  Added on this screen with "+ Add holding". */
+	added: boolean,
 };
 
 /**  One account's row as typed. */
@@ -683,6 +714,18 @@ export type RowInput = {
 	/**  Empty for none. */
 	book_value: string,
 	parts: RowPart[],
+	/**  The holdings of a holdings row (spec 019); a holdings row has no parts. */
+	holdings: RowHolding[],
+	/**
+	 *  The statement's total, typed to check the holdings against. Never
+	 *  stored.
+	 */
+	statement_total: string,
+	/**
+	 *  True for a holdings row, including a plain row switched with Enter
+	 *  holdings.
+	 */
+	use_holdings: boolean,
 };
 
 /**  One part field of a row. */
@@ -703,6 +746,22 @@ export type RowSaved = {
 	row: UpdateRow,
 	summary: UpdateSummary,
 	undo: RowUndo,
+};
+
+/**  The total of a holdings row. */
+export type RowTotal = {
+	/**
+	 *  Set when every holding can be shown in the account's currency with the
+	 *  rates in hand.
+	 */
+	in_account_currency?: Amount | null,
+	/**  Otherwise (and always for a mixed row), each currency's sum. */
+	by_currency: Amount[],
+	/**
+	 *  "Total 19,700.00 CAD", or "14,000.00 USD + 5,000.00 CAD"; empty with
+	 *  no holdings read.
+	 */
+	text: string,
 };
 
 /**  What it takes to put a saved row back. */
@@ -882,6 +941,19 @@ export type StaleAccount = {
 	has_balance: boolean,
 };
 
+/**  The statement check of a holdings row. */
+export type StatementCheck = {
+	/**  `none`, `matches`, `short`, `over` or `needs_rate`. */
+	state: string,
+	/**  How far apart, in the account's currency, for `short` and `over`. */
+	difference?: Amount | null,
+	/**
+	 *  What to show: "Matches the statement", "Holdings are 200.00 CAD short
+	 *  of the statement", and so on; empty for `none`.
+	 */
+	message: string,
+};
+
 /**  Where the save dialogs should start. */
 export type SuggestedPaths = {
 	/**  The backup folder joined with `NeWT backup 2026-12-20.sqlite`. */
@@ -1010,6 +1082,12 @@ export type UpdateRow = {
 	/**  Ownership shows only when it starts at something other than 100%. */
 	show_ownership: boolean,
 	show_book_value: boolean,
+	/**  The row is typed as holdings: its latest entry has holdings. */
+	holdings_mode: boolean,
+	/**  A plain asset row can be switched to holdings with Enter holdings. */
+	can_enter_holdings: boolean,
+	/**  The latest entry's holdings, to show "Last: …" beside each line. */
+	holdings: HoldingRow[],
 	start: RowInput,
 };
 
