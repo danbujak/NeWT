@@ -54,7 +54,7 @@ Spec 007 ("phase 1 screens") is split into three specs (007, 010, 011) so that e
 2. **After 004, two tracks can run in parallel** because they touch different files: the core track (005, then 006, then 012) and the UI track (007). 009 fits in either gap.
 3. **010 and 011** come once their dependencies are in. They both touch the app's layout, so they go one after the other.
 4. **008 last**, so that it exports the final shape of the data.
-5. **M4 polish:** 013 and 015 (built), then the 010 addition and 014, one at a time, because each regenerates the bindings and edits shared test fixtures.
+5. **M4 polish:** 013, 015, the 010 addition and 014 (all built, one at a time, because each regenerates the bindings and edits shared test fixtures).
 
 Each spec is one branch and one PR, as described in [AGENTS.md](../AGENTS.md).
 

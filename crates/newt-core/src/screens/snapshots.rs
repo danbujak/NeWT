@@ -122,7 +122,10 @@ pub fn update_snapshot(
     if input.date.trim().is_empty() {
         return Err(ScreenError::field("date", "enter a date"));
     }
-    let date = parse_screen_date(&input.date, today)?;
+    let date = match NaiveDate::parse_from_str(input.date.trim(), "%Y-%m-%d") {
+        Ok(d) if d == checkin.date => d,
+        _ => parse_screen_date(&input.date, today)?,
+    };
     if date != checkin.date {
         if !db.entries_for_checkin(checkin.id)?.is_empty() {
             return Err(ScreenError::field(

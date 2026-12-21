@@ -34,7 +34,7 @@ A spec describes one piece of work well enough that someone (a person or an AI a
 | 011 | [Dashboard and charts](011-dashboard.md) (net worth and growth, value by type, stacked history chart, trends, CAD / USD switch, account value chart; [build plan](011-dashboard-plan.md)) | 1 | Done |
 | 012 | [CLI query commands](012-cli-queries.md) (`newt accounts`, `newt growth`) | 1 | Done |
 | 013 | [Editing the type and tax treatment lists](013-list-editing.md) (Lists screen under Settings: add, edit, reorder, delete; category locked while in use; [build plan](013-list-editing-plan.md)) | 1 | Done (manual check at the next milestone check) |
-| 014 | [The snapshots list](014-snapshots-list.md) (list every snapshot with net worth and change, edit notes or date, delete; [build plan](014-snapshots-plan.md)) | 1 | Done (manual check at M4) |
+| 014 | [The snapshots list](014-snapshots-list.md) (list every snapshot with net worth and change, edit notes or date, delete; [build plan](014-snapshots-plan.md)) | 1 | Done (manual check at the milestone M4 check) |
 | 015 | [Account names, institutions and last 4 digits](015-account-names.md) (last 4 digits on Update all, institution beside the name not in it, import renames through `previous_names`; [build plan](015-account-names-plan.md)) | 1 | Done (manual check at the milestone M4 check) |
 
 Specs 003 to 015 are the phase 1 build. What each adds, the order they are built in and how each is tested are in [PHASE_1_PLAN.md](../PHASE_1_PLAN.md).

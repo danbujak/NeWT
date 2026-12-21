@@ -1,5 +1,5 @@
-import { expect, test } from "@playwright/test";
-import { fakeTauri } from "./fakes";
+import { expect, test } from '@playwright/test';
+import { fakeTauri } from './fakes';
 
 // Flow test for the Snapshots screen (spec 014): open it from the sidebar,
 // edit a snapshot's notes and delete another. The core is faked with a small
@@ -22,27 +22,23 @@ handlers.delete_snapshot = ({ id }) => {
 };
 `;
 
-test("open Snapshots, add a note, delete a snapshot", async ({ page }) => {
-  await fakeTauri(page, {}, core);
-  await page.goto("/");
-  await page.getByRole("link", { name: "Snapshots" }).click();
-  await expect(page.getByRole("heading", { name: "Snapshots" })).toBeVisible();
-  await expect(page.getByRole("row")).toHaveCount(3);
+test('open Snapshots, add a note, delete a snapshot', async ({ page }) => {
+	await fakeTauri(page, {}, core);
+	await page.goto('/');
+	await page.getByRole('link', { name: 'Snapshots' }).click();
+	await expect(page.getByRole('heading', { name: 'Snapshots' })).toBeVisible();
+	await expect(page.getByRole('row')).toHaveCount(3);
 
-  const newest = page.getByRole("row").filter({ hasText: "2026-12-01" });
-  await newest.getByRole("button", { name: "Edit" }).click();
-  await page.getByLabel("Notes").fill("year end");
-  await page.getByRole("button", { name: "Save" }).click();
-  await expect(
-    page.getByRole("row").filter({ hasText: "2026-12-01" }),
-  ).toContainText("year end");
+	const newest = page.getByRole('row').filter({ hasText: '2026-12-01' });
+	await newest.getByRole('button', { name: 'Edit' }).click();
+	await page.getByLabel('Notes').fill('year end');
+	await page.getByRole('button', { name: 'Save' }).click();
+	await expect(page.getByRole('row').filter({ hasText: '2026-12-01' })).toContainText('year end');
 
-  const oldest = page.getByRole("row").filter({ hasText: "2026-09-30" });
-  await oldest.getByRole("button", { name: "Delete" }).click();
-  await expect(oldest).toContainText(
-    "Running the import again brings it back.",
-  );
-  await oldest.getByRole("button", { name: "Delete" }).click();
-  await expect(page.getByRole("row")).toHaveCount(2);
-  await expect(page.getByText("2026-09-30")).toHaveCount(0);
+	const oldest = page.getByRole('row').filter({ hasText: '2026-09-30' });
+	await oldest.getByRole('button', { name: 'Delete' }).click();
+	await expect(oldest).toContainText('Running the import again brings it back.');
+	await oldest.getByRole('button', { name: 'Delete' }).click();
+	await expect(page.getByRole('row')).toHaveCount(2);
+	await expect(page.getByText('2026-09-30')).toHaveCount(0);
 });

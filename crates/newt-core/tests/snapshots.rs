@@ -3,6 +3,7 @@
 
 mod support;
 
+use newt_core::ids::CheckinId;
 use newt_core::import::{import_workbook, propose_map, read_workbook};
 use newt_core::model::*;
 use newt_core::screens::*;
@@ -52,8 +53,6 @@ fn input(id: &CheckinId, date: &str, notes: &str) -> SnapshotInput {
 fn update(f: &mut Fixture, i: &SnapshotInput) -> Result<SnapshotsScreen, ScreenError> {
     update_snapshot(&mut f.db, i, today_date(), CAD)
 }
-
-use newt_core::ids::CheckinId;
 
 #[test]
 fn rows_are_newest_first_with_net_worth_change_and_linked_balances() {

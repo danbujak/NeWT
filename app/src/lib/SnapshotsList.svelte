@@ -48,7 +48,10 @@
 			editing = null;
 			editErrors = {};
 		} catch (e) {
-			editErrors = fieldErrors(e);
+			const errors = fieldErrors(e);
+			// An error on a field this form doesn't have is still shown.
+			editErrors =
+				'date' in errors || '' in errors ? errors : { '': Object.values(errors)[0] ?? '' };
 		}
 	}
 
