@@ -97,6 +97,14 @@ enum Command {
         #[command(flatten)]
         db: DbArg,
     },
+    /// Rename accounts from a file of `[[rename]]` entries (from, to, and
+    /// optionally institution and number_hint), all or none.
+    RenameAccounts {
+        /// The rename file (TOML).
+        file: PathBuf,
+        #[command(flatten)]
+        db: DbArg,
+    },
     /// Fetch, type or show FX rates.
     Fx {
         #[command(subcommand)]
@@ -255,6 +263,7 @@ fn main() -> ExitCode {
             currency,
             db,
         }) => growth(as_of, &currency, &db),
+        Some(Command::RenameAccounts { file, db }) => rename_accounts(&file, &db),
         Some(Command::Fx { action }) => fx(action),
         Some(Command::Backup { file, daily, db }) => backup(file.as_deref(), daily, &db),
         Some(Command::Restore { file, yes, db }) => restore(&file, yes, &db),
@@ -371,6 +380,21 @@ fn import(workbook: &Path, map_path: &Path, db: &DbArg, check: bool) -> Result<(
 
 fn today() -> NaiveDate {
     chrono::Local::now().date_naive()
+}
+
+fn rename_accounts(file: &Path, db: &DbArg) -> Result<(), String> {
+    let text =
+        std::fs::read_to_string(file).map_err(|e| format!("can't read {}: {e}", file.display()))?;
+    let renames = newt_core::rename::RenameFile::parse(&text).map_err(|e| e.to_string())?;
+    let mut db = db.open()?;
+    let report = db
+        .write(|w| newt_core::rename::rename_accounts(w, &renames.renames))
+        .map_err(|e| e.to_string())?;
+    println!(
+        "Renamed {} accounts ({} already had their new name).",
+        report.renamed, report.unchanged
+    );
+    Ok(())
 }
 
 fn fx(action: FxCommand) -> Result<(), String> {
