@@ -83,7 +83,9 @@ impl Database {
         let source = self.source();
         match (&source.path, &self.path) {
             (Some(open), Some(own)) => newt_core::files::same_file(open, own),
-            _ => true,
+            (None, _) => true,
+            // A file is open but NeWT's own can't be found: not own data.
+            (Some(_), None) => false,
         }
     }
 
@@ -104,6 +106,28 @@ impl Database {
             .and_then(Path::parent)
             .map(|dir| dir.join("sample").join("newt-sample.db"))
             .ok_or_else(|| ScreenError::general("this computer's app-data folder can't be found"))
+    }
+
+    /// Whether `db` at `path` is treated as the sample. NeWT's own file never
+    /// is, even if a restored backup carried the sample marker into it, so
+    /// the sample's rules (and reset) can't be pointed at it.
+    fn counts_as_sample(&self, db: &Db, path: &Path) -> bool {
+        newt_core::sample::is_sample(db)
+            && !self
+                .path
+                .as_deref()
+                .is_some_and(|own| newt_core::files::same_file(own, path))
+    }
+
+    /// Refuses a backup or export target that is NeWT's own file (or one
+    /// beside it) while another file is open: the open file's own check only
+    /// covers the open file.
+    fn deny_own_file_target(&self, target: &str) -> ScreenResult<()> {
+        match self.path.as_deref() {
+            Some(own) => newt_core::backup::refuse_files_of(own, Path::new(target))
+                .map_err(|e| ScreenError::general(e.to_string())),
+            None => Ok(()),
+        }
     }
 
     /// Which file is open, for the banner and the Settings screen.
@@ -149,7 +173,7 @@ impl Database {
     fn switch(&self, opened: newt_core::Result<(Db, PathBuf)>) -> ScreenResult<()> {
         let mut guard = self.lock()?;
         let (db, path) = opened.map_err(|e| ScreenError::general(e.to_string()))?;
-        let sample = newt_core::sample::is_sample(&db);
+        let sample = self.counts_as_sample(&db, &path);
         *guard = Ok(db);
         *self.source() = Source {
             path: Some(path.clone()),
@@ -200,6 +224,10 @@ impl Database {
             .path
             .clone()
             .ok_or_else(|| ScreenError::general("no database file is open"))?;
+        // Only the sample file itself is ever rebuilt.
+        if !newt_core::files::same_file(&path, &self.sample_path()?) {
+            return Err(ScreenError::general("Only the sample data can be reset."));
+        }
         // The connection must go before the file can be replaced.
         *guard = Err("the sample is being rebuilt".to_string());
         match newt_core::sample::create_at(&path, screens::today()) {
@@ -252,7 +280,7 @@ impl Database {
         }
         match newt_core::files::open_existing(&remembered) {
             Ok(db) => {
-                let sample = newt_core::sample::is_sample(&db);
+                let sample = self.counts_as_sample(&db, &remembered);
                 if let Ok(mut guard) = self.db.lock() {
                     *guard = Ok(db);
                 }
@@ -806,6 +834,7 @@ fn suggested_paths(db: State<'_, Database>) -> Result<SuggestedPaths, ScreenErro
 fn back_up_now(db: State<'_, Database>, path: String) -> Result<String, ScreenError> {
     db.with(|d| {
         db.deny_in_sample()?;
+        db.deny_own_file_target(&path)?;
         screens::back_up_now(d, &path)
     })
 }
@@ -825,7 +854,10 @@ fn restore_backup(db: State<'_, Database>, path: String) -> Result<String, Scree
 /// Exports every record to a JSON file.
 #[tauri::command]
 fn export_json(db: State<'_, Database>, path: String) -> Result<String, ScreenError> {
-    db.with(|db| screens::export_json(db, &path))
+    db.with(|d| {
+        db.deny_own_file_target(&path)?;
+        screens::export_json(d, &path)
+    })
 }
 
 /// Exports every record as CSV files into a new folder inside `parent`.
@@ -1166,6 +1198,52 @@ mod tests {
         state.open_own().expect("back");
         assert_eq!(kind(&state), "own");
         assert_eq!(account_names(&state), vec!["Own account"]);
+    }
+
+    #[test]
+    fn another_open_file_cannot_back_up_or_export_over_the_own_file() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let state = own_state(dir.path());
+        let own = dir.path().join("newt.db");
+        let own_text = own.to_str().expect("UTF-8 path").to_string();
+        let other = dir.path().join("Other.db");
+        state
+            .new_file(other.to_str().expect("UTF-8 path"))
+            .expect("new");
+        let before = std::fs::read(&own).expect("read own");
+        assert!(state.deny_own_file_target(&own_text).is_err());
+        let wal = format!("{own_text}-wal");
+        assert!(state.deny_own_file_target(&wal).is_err());
+        assert!(
+            state
+                .deny_own_file_target(dir.path().join("fine.sqlite").to_str().expect("path"))
+                .is_ok()
+        );
+        assert_eq!(std::fs::read(&own).expect("read own"), before);
+    }
+
+    #[test]
+    fn a_sample_marker_inside_the_own_file_does_not_make_it_a_sample() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let state = own_state(dir.path());
+        state
+            .with(|db| {
+                db.write(|w| w.set_setting("sample_data", "true"))
+                    .expect("mark");
+                Ok(())
+            })
+            .expect("mark the own file");
+        state.open_sample().expect("sample");
+        state.open_own().expect("back");
+        let own = dir.path().join("newt.db");
+        state
+            .open_file(own.to_str().expect("UTF-8 path"))
+            .expect("open own");
+        assert_eq!(kind(&state), "own");
+        assert!(!state.in_sample());
+        assert!(state.reset_sample().is_err());
+        assert_eq!(account_names(&state), vec!["Own account"]);
+        assert!(own.exists());
     }
 
     #[test]

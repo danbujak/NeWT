@@ -30,17 +30,29 @@ pub fn is_sample(db: &Db) -> bool {
     matches!(db.setting(MARKER), Ok(Some(v)) if v == "true")
 }
 
+/// Whether the file at `path` is a sample database, read without changing it
+/// (no migration, no journal change).
+fn file_is_sample(path: &Path) -> bool {
+    let Ok(conn) =
+        rusqlite::Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
+    else {
+        return false;
+    };
+    conn.query_row(
+        "SELECT value FROM settings WHERE key = ?1",
+        [MARKER],
+        |row| row.get::<_, String>(0),
+    )
+    .is_ok_and(|v| v == "true")
+}
+
 /// Builds a fresh sample database at `path`, filled with the made-up data.
 /// A sample already there is replaced (that is how it is reset). Any other
 /// file is left alone and refused, so a real database can't be overwritten by
 /// mistake.
 pub fn create_at(path: &Path, today: NaiveDate) -> Result<Db> {
-    if path.exists() {
-        let existing = crate::files::open_existing(path).map_err(|_| refuse(path))?;
-        if !is_sample(&existing) {
-            return Err(refuse(path));
-        }
-        drop(existing);
+    if path.exists() && !file_is_sample(path) {
+        return Err(refuse(path));
     }
     for suffix in ["", "-wal", "-shm"] {
         let mut name = path.as_os_str().to_owned();
@@ -122,6 +134,9 @@ fn security(name: &str, symbol: &str, currency: Currency, class: AssetClassId) -
 /// Fills an empty database with the made-up data. Dates are relative to
 /// `today`, so the dashboard always shows recent months.
 pub fn fill(db: &mut Db, today: NaiveDate) -> Result<()> {
+    // Marked first, so a build that fails part way is still known as a sample
+    // and can be rebuilt.
+    db.write(|w| w.set_setting(MARKER, "true"))?;
     let classes = db.asset_classes()?;
     let type_id = |db: &Db, name: &str| {
         db.account_types()
@@ -222,7 +237,6 @@ pub fn fill(db: &mut Db, today: NaiveDate) -> Result<()> {
         Ok(())
     })?;
     let (cad_cash, usd_cash) = cash_ids.unwrap_or_default();
-    db.write(|w| w.set_setting(MARKER, "true"))?;
 
     db.write(|w| {
         for (i, date) in dates.iter().enumerate() {
@@ -346,7 +360,6 @@ pub fn fill(db: &mut Db, today: NaiveDate) -> Result<()> {
         Ok(())
     })?;
 
-    let share = |text: Decimal| Share::new(text).unwrap_or_else(|_| Share::new(dec("0")).unwrap());
     let lines = [
         ("Equities", dec("0.55")),
         ("Fixed income", dec("0.10")),
@@ -357,8 +370,8 @@ pub fn fill(db: &mut Db, today: NaiveDate) -> Result<()> {
         ("International equity", dec("0.20")),
     ]
     .into_iter()
-    .map(|(name, s)| TargetLine::new(class(&classes, name), share(s)))
-    .collect();
+    .map(|(name, s)| Ok(TargetLine::new(class(&classes, name), Share::new(s)?)))
+    .collect::<Result<Vec<_>>>()?;
     db.write(|w| w.save_target_set(&TargetSet::new(dates[0], lines)))?;
     Ok(())
 }

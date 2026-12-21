@@ -98,7 +98,10 @@ fn the_sample_is_marked_and_only_a_sample_is_ever_replaced() {
             .unwrap();
         assert!(!sample::is_sample(&db));
     }
+    let bytes = std::fs::read(&mine).unwrap();
     assert!(sample::create_at(&mine, today()).is_err());
+    // Refusing didn't touch it (no migration, no journal change).
+    assert_eq!(std::fs::read(&mine).unwrap(), bytes);
     assert_eq!(Db::open(&mine).unwrap().accounts().unwrap().len(), 1);
 
     // So is a file that isn't a database at all.

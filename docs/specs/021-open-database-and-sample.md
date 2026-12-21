@@ -53,7 +53,9 @@ The path of the last non-default file is written to `last-database.txt` beside `
 
 - While the sample is open: Back up now, Restore, and the automatic daily backup are off, and Settings hides the backup card. The backup folder is for real data.
 - The daily backup runs only while NeWT's own file is open. Another file can be backed up by hand with Back up now.
-- Opening or making a file never changes NeWT's own `newt.db`.
+- Opening or making a file never changes NeWT's own `newt.db`. While another file is open, Back up now and the exports refuse a target that is `newt.db` or a file beside it.
+- NeWT's own file is never treated as the sample, even if a restored backup carried the sample marker into it; Reset only ever rebuilds `sample/newt-sample.db`.
+- Opening a file brings an older NeWT file up to date in place, as it does for `newt.db`, so open a copy of a backup rather than the backup itself if it must stay untouched.
 
 ### Screens
 
