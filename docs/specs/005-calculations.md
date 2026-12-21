@@ -24,7 +24,7 @@ In:
 - `HistoryRow` and `Ledger::history` / `Ledger::growth`: net worth and growth metrics at each check-in date.
 
 Out (and where it goes instead):
-- `newt networth` on the command line: spec 006.
+- `newt-cli networth` on the command line: spec 006.
 - Screens and charts: specs 010 and 011, which call these functions through Tauri commands.
 - Fetching FX rates: spec 009. This spec only reads stored rates.
 - The spreadsheet's History category columns (Asset, Appreciation, Debt, Invest, Cash, Credit): spec 006's golden test builds them from rollups for its comparison report.

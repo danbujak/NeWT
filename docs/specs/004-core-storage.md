@@ -27,7 +27,7 @@ In:
 
 Out (and where it goes instead):
 - Net worth, rollups and growth metrics: spec 005.
-- `newt import` and the CLI's database commands: spec 006.
+- `newt-cli import` and the CLI's database commands: spec 006.
 - Tauri commands and screens: spec 007. The app doesn't open a database yet.
 - Where the app keeps `newt.db` on disk (Tauri's app-data folder): spec 007, which first opens it. `Db::open` takes any path.
 - Sync, merging changes from other devices, trimming the change log: the future sync spec.

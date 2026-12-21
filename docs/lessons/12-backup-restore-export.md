@@ -15,7 +15,7 @@ Goes with: [spec 008](../specs/008-backup-and-export.md) (export, daily backup a
 
 ## 1. Two kinds of file
 
-Spec 008 adds a Settings screen with five buttons, and the same features in the CLI (`newt backup`, `newt restore`, `newt export`). They make two different kinds of file:
+Spec 008 adds a Settings screen with five buttons, and the same features in the CLI (`newt-cli backup`, `newt-cli restore`, `newt-cli export`). They make two different kinds of file:
 
 | | Backup | Export |
 | --- | --- | --- |

@@ -1,28 +1,28 @@
-//! Runs the built `newt` binary and checks its output.
+//! Runs the built `newt-cli` binary and checks its output.
 
 use assert_cmd::Command;
 
 #[test]
 fn version_flag_prints_the_core_version() {
-    let output = Command::cargo_bin("newt")
-        .expect("the newt binary is built")
+    let output = Command::cargo_bin("newt-cli")
+        .expect("the newt-cli binary is built")
         .arg("--version")
         .output()
-        .expect("newt runs");
+        .expect("newt-cli runs");
     assert!(output.status.success());
     let stdout = String::from_utf8(output.stdout).expect("output is UTF-8");
-    assert_eq!(stdout.trim(), format!("newt {}", newt_core::version()));
+    assert_eq!(stdout.trim(), format!("newt-cli {}", newt_core::version()));
 }
 
 #[path = "../../newt-core/tests/support/example_workbook.rs"]
 mod example_workbook;
 
 fn newt(args: &[&std::ffi::OsStr]) -> (bool, String, String) {
-    let output = Command::cargo_bin("newt")
-        .expect("the newt binary is built")
+    let output = Command::cargo_bin("newt-cli")
+        .expect("the newt-cli binary is built")
         .args(args)
         .output()
-        .expect("newt runs");
+        .expect("newt-cli runs");
     (
         output.status.success(),
         String::from_utf8(output.stdout).expect("UTF-8"),
@@ -259,7 +259,7 @@ fn the_query_commands_report_a_missing_rate() {
 }
 
 // ---------------------------------------------------------------------------
-// `newt fx` (spec 009). No test uses the internet: `fetch` is pointed at a
+// `newt-cli fx` (spec 009). No test uses the internet: `fetch` is pointed at a
 // server on this machine, or at a port where nothing listens.
 
 /// The core's saved Valet sample (made-up rates for 2026-12-17 to 2026-12-31).
@@ -353,12 +353,12 @@ fn fx_fetch_offline_says_to_type_the_rate() {
     let (ok, _, err) = fx(&["fetch", "--date", "2026-12-20", "--valet-url", &url], &db);
     assert!(!ok);
     assert!(
-        err.starts_with("newt: couldn't reach the Bank of Canada"),
+        err.starts_with("newt-cli: couldn't reach the Bank of Canada"),
         "{err}"
     );
     assert!(
         err.trim_end()
-            .ends_with("type the rate instead, with `newt fx set --rate <rate>`"),
+            .ends_with("type the rate instead, with `newt-cli fx set --rate <rate>`"),
         "{err}"
     );
     // Then the rate is typed by hand.

@@ -58,7 +58,7 @@ w.create_checkin(&Checkin::new(day))
 
 an ID and a date, nothing more. Copying the balances into the snapshot would store the same numbers twice, and the copies would go wrong the moment you corrected an older entry. Computing from one source of truth means a correction shows up everywhere.
 
-What the snapshot date *does* give you is a point that `newt history`, the growth figures and the charts are measured at, and a way to ask "what hasn't been updated since?". Spec 010 defines **stale** carefully:
+What the snapshot date *does* give you is a point that `newt-cli history`, the growth figures and the charts are measured at, and a way to ask "what hasn't been updated since?". Spec 010 defines **stale** carefully:
 
 - The **last snapshot** for a date D is the latest check-in *before* D. One *on* D doesn't count, so recording today's snapshot doesn't instantly make every account look out of date.
 - An account is **updated since the last snapshot** if it has an entry after that snapshot and on or before D.

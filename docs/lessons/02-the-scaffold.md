@@ -23,7 +23,7 @@ The repository holds three kinds of files: the **Rust** side (built by Cargo), t
 | `Cargo.lock` | The exact version of every dependency, down to the last sub-dependency, so every machine builds the same thing | No: Cargo writes it. It is committed. |
 | [`rust-toolchain.toml`](../../rust-toolchain.toml) | Tells `rustup` to use the stable Rust compiler, with the formatter (`rustfmt`) and linter (`clippy`) | Rarely |
 | [`crates/newt-core/`](../../crates/newt-core/) | The core library, where every rule will live. Today: one function, `version()` | Yes, most of all |
-| [`crates/newt-cli/`](../../crates/newt-cli/) | The `newt` command-line tool. Today: `newt --version` | Yes |
+| [`crates/newt-cli/`](../../crates/newt-cli/) | The `newt` command-line tool. Today: `newt-cli --version` | Yes |
 | [`app/src-tauri/`](../../app/src-tauri/) | The Tauri shell: the Rust program that opens the window and answers the UI's commands | Yes |
 | `target/` | Everything Cargo compiles goes here | No: ignored by git, safe to delete |
 | **Web UI side** (all in `app/`) | | |

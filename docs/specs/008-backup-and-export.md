@@ -28,7 +28,7 @@ In:
 - **Export to JSON:** one file with every live record.
 - **Export to CSV:** a folder with one CSV per table plus a `balances.csv` that is easy to use in a spreadsheet.
 - **Settings screen** in the app holding all of the above, and a Settings item in the sidebar.
-- **CLI commands:** `newt backup`, `newt restore`, `newt export json` and `newt export csv`.
+- **CLI commands:** `newt-cli backup`, `newt-cli restore`, `newt-cli export json` and `newt-cli export csv`.
 
 Out (and where it goes instead):
 - Merging a backup into existing data. Restore replaces; combining data from two places is what sync will do later.
@@ -164,10 +164,10 @@ A new module `newt_core::backup` (files: `backup.rs`, `export.rs`) and a `screen
 
 All take `--db <path>` like the other commands:
 
-- `newt backup <file>`: writes a backup to `<file>`.
-- `newt restore <file>`: prints the summary, asks "Replace all data in <db> with this backup? [y/N]" (or `--yes` to skip the question), then restores, printing where the safety copy went.
-- `newt export json <file>`, `newt export csv <folder>`: as the app does.
-- `newt backup --daily`: runs the daily backup once (writes today's if missing, prunes), for testing and for scheduling outside the app.
+- `newt-cli backup <file>`: writes a backup to `<file>`.
+- `newt-cli restore <file>`: prints the summary, asks "Replace all data in <db> with this backup? [y/N]" (or `--yes` to skip the question), then restores, printing where the safety copy went.
+- `newt-cli export json <file>`, `newt-cli export csv <folder>`: as the app does.
+- `newt-cli backup --daily`: runs the daily backup once (writes today's if missing, prunes), for testing and for scheduling outside the app.
 
 ### Shell
 

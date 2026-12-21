@@ -58,7 +58,7 @@ pub struct Correction {
 pub struct AcceptedDifference {
     /// The History row's date, YYYY-MM-DD.
     pub date: String,
-    /// NeWT minus History, exactly as `newt import --check` prints it.
+    /// NeWT minus History, exactly as `newt-cli import --check` prints it.
     /// Left out, it accepts a History row that no snapshot matches.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub difference: Option<String>,

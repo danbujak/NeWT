@@ -23,7 +23,7 @@ In:
 - The rule that a fetch never replaces a rate typed by hand or imported for the same day.
 - `Queries::fx_rate_in_force`: the stored rate a date would use, with its source and date, for the tag that screens show.
 - Errors that tell a screen to fall back to typing the rate.
-- `newt fx fetch`, `newt fx set` and `newt fx show` in the CLI.
+- `newt-cli fx fetch`, `newt-cli fx set` and `newt-cli fx show` in the CLI.
 
 Out (and where it goes instead):
 - The rate on the "update all" screen, with its tag, the Fetch button and the manual field: spec 010.
@@ -108,31 +108,31 @@ A rate typed by hand is saved with `Writer::save_fx_rate` and source `manual`, u
 ### CLI
 
 ```
-newt fx fetch [--date <YYYY-MM-DD>] [--db <file>]
-newt fx set --rate <rate> [--date <YYYY-MM-DD>] [--db <file>]
-newt fx show [--date <YYYY-MM-DD>] [--db <file>]
+newt-cli fx fetch [--date <YYYY-MM-DD>] [--db <file>]
+newt-cli fx set --rate <rate> [--date <YYYY-MM-DD>] [--db <file>]
+newt-cli fx show [--date <YYYY-MM-DD>] [--db <file>]
 ```
 
 `--date` defaults to today. All three work on USD to CAD only, the pair NeWT fetches and tags; a CAD to USD rate typed elsewhere would be used by calculations (spec 005 takes the inverse of the opposite pair) without showing in the tag. Examples (made-up numbers):
 
 ```
-$ newt fx fetch --date 2026-12-20
+$ newt-cli fx fetch --date 2026-12-20
 USD to CAD for 2026-12-20: 1.3750 (Bank of Canada, 2026-12-18). Saved.
 
-$ newt fx fetch --date 2026-12-20      # with a rate typed by hand on 2026-12-18
+$ newt-cli fx fetch --date 2026-12-20      # with a rate typed by hand on 2026-12-18
 USD to CAD for 2026-12-20: 1.38 (typed by hand, 2026-12-18). Kept: the Bank of Canada's 1.3750 wasn't saved over it.
 
-$ newt fx fetch --date 2026-12-20      # with a rate typed by hand on 2026-12-20
+$ newt-cli fx fetch --date 2026-12-20      # with a rate typed by hand on 2026-12-20
 USD to CAD for 2026-12-20: 1.3750 (Bank of Canada, 2026-12-18). Saved.
 2026-12-20 uses a later rate: 1.40 (typed by hand, 2026-12-20).
 
-$ newt fx fetch                        # offline
-newt: couldn't reach the Bank of Canada (…): type the rate instead, with `newt fx set --rate <rate>`
+$ newt-cli fx fetch                        # offline
+newt-cli: couldn't reach the Bank of Canada (…): type the rate instead, with `newt-cli fx set --rate <rate>`
 
-$ newt fx set --date 2026-12-20 --rate 1.38
+$ newt-cli fx set --date 2026-12-20 --rate 1.38
 Saved USD to CAD 1.38 for 2026-12-20 (typed by hand).
 
-$ newt fx show --date 2026-12-20
+$ newt-cli fx show --date 2026-12-20
 USD to CAD as of 2026-12-20: 1.38 (typed by hand, 2026-12-20)
 ```
 
@@ -147,7 +147,7 @@ A hidden `--valet-url` option on `fetch` points it at another server, for tests 
 | `crates/newt-core/src/error.rs` | `Error::Fetch` |
 | `crates/newt-core/tests/data/valet-fxusdcad.json` | Saved sample response (made-up rates) |
 | `crates/newt-core/tests/fx.rs` | Integration tests, including one through a local HTTP server |
-| `crates/newt-cli/src/main.rs`, `crates/newt-cli/tests/cli.rs` | `newt fx` and its tests |
+| `crates/newt-cli/src/main.rs`, `crates/newt-cli/tests/cli.rs` | `newt-cli fx` and its tests |
 
 ## Acceptance criteria
 
@@ -157,15 +157,15 @@ A hidden `--valet-url` option on `fetch` points it at another server, for tests 
 - [ ] An unreachable server, an error status and unreadable JSON each fail with their error, and nothing is saved.
 - [ ] Fetching the same rate twice writes one `fx_rates` row and one `changes` row; a revised Bank rate updates the row and keeps its ID.
 - [ ] A manual or imported rate on the observation's day is kept by a fetch (`KeptExisting`).
-- [ ] When a later manual or imported rate wins for the date asked for, the fetch reports it as `in_force`, and `newt fx fetch` says so.
+- [ ] When a later manual or imported rate wins for the date asked for, the fetch reports it as `in_force`, and `newt-cli fx fetch` says so.
 - [ ] An observation dated after the date asked for is never used.
 - [ ] A manual rate is stored with source `manual`, and `fx_rate_in_force` returns it with its date and source; net worth for that date uses it.
 - [ ] The real HTTP client fetches from a local test server and reports a refused connection as `Unreachable`.
-- [ ] `newt fx fetch`, `set` and `show` work as shown above (tested against a local server and with no server).
+- [ ] `newt-cli fx fetch`, `set` and `show` work as shown above (tested against a local server and with no server).
 - [ ] `cargo fmt`, `cargo clippy -- -D warnings` and `cargo test` pass
 - [ ] Docs updated (DECISIONS, ARCHITECTURE, BACKLOG, NEXT_STEPS, specs index)
 
-Manual check at the M2 milestone (accepted by the owner on 2026-12-20): on a computer with internet, run `newt fx fetch` and compare the rate with the Bank of Canada's [daily exchange rates](https://www.bankofcanada.ca/rates/exchange/daily-exchange-rates/) page for the same day.
+Manual check at the M2 milestone (accepted by the owner on 2026-12-20): on a computer with internet, run `newt-cli fx fetch` and compare the rate with the Bank of Canada's [daily exchange rates](https://www.bankofcanada.ca/rates/exchange/daily-exchange-rates/) page for the same day.
 
 ## Open questions
 

@@ -30,10 +30,10 @@ The code is in [`crates/newt-core/src/import/`](../../crates/newt-core/src/impor
 The `newt` command exposes the same steps:
 
 ```
-newt import-map <workbook.xlsx> --out <map.toml>
-newt import <workbook.xlsx> --map <map.toml> [--db <file>] [--check]
-newt networth [--as-of YYYY-MM-DD] [--currency CAD] [--db <file>]
-newt history [--currency CAD] [--db <file>]
+newt-cli import-map <workbook.xlsx> --out <map.toml>
+newt-cli import <workbook.xlsx> --map <map.toml> [--db <file>] [--check]
+newt-cli networth [--as-of YYYY-MM-DD] [--currency CAD] [--db <file>]
+newt-cli history [--currency CAD] [--db <file>]
 ```
 
 ## 2. Reading a sheet laid out for people
@@ -160,7 +160,7 @@ enum Command {
 }
 ```
 
-Each variant is a subcommand (`Import` becomes `newt import`), each field is an argument, and the `///` comments become the `--help` text. A plain field is a required positional argument, `#[arg(long)]` makes `--check`, and `#[arg(short, long)]` allows both `-m` and `--map`. `#[command(flatten)]` reuses the `--db` option, defined once in `DbArg`, in several subcommands.
+Each variant is a subcommand (`Import` becomes `newt-cli import`), each field is an argument, and the `///` comments become the `--help` text. A plain field is a required positional argument, `#[arg(long)]` makes `--check`, and `#[arg(short, long)]` allows both `-m` and `--map`. `#[command(flatten)]` reuses the `--db` option, defined once in `DbArg`, in several subcommands.
 
 `main` then `match`es on the command and calls one function per subcommand. Each returns `Result<(), String>`, and `main` turns an error into a message on standard error and a failing **exit code** (`ExitCode::FAILURE`), so scripts and CI can tell the command failed. As the comment at the top says, no rules live here: each function parses, calls the core and prints.
 

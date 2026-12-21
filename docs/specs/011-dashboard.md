@@ -189,7 +189,7 @@ None changes an earlier decision; the ones someone might question are also in [D
 ## Acceptance criteria
 
 - [x] `/` opens the dashboard, and the sidebar's Dashboard item is a link that is highlighted there.
-- [x] Net worth today, the change since the last snapshot and the four growth figures match `newt growth` and `newt networth --as-of` for the same dates on the same database (core tests on made-up data; manual check on real data).
+- [x] Net worth today, the change since the last snapshot and the four growth figures match `newt-cli growth` and `newt-cli networth --as-of` for the same dates on the same database (core tests on made-up data; manual check on real data).
 - [x] The composition rows add up to net worth, the ring shows only positive asset types, and shares are whole percentages of total assets (core test).
 - [x] The chart's points are exactly the entry dates, check-in dates, today and the range start described above, and each point's type values add up to its net worth (core test).
 - [x] 1Y, 3Y, 5Y and All change the points of the large chart, the table and the trends (core test and component test).
@@ -201,7 +201,7 @@ None changes an earlier decision; the ones someone might question are also in [D
 - [x] Each chart gets the right series from made-up data (component tests on the option builders), and every amount shown comes from the core.
 - [x] Empty database, accounts with no entries, and a failed command each show their message (component tests).
 - [x] `cargo fmt`, `cargo clippy -- -D warnings`, `cargo test`, `npm run check`, `npm run test` and `npm run test:e2e` pass, and the generated bindings are current.
-- [ ] Manual check with milestone M3: open the app on the imported database; compare net worth today and at the last snapshot with `newt networth --as-of` and `newt growth`; compare a few points of the large chart (hover, or Show as a table) with `newt history`; switch to USD and back, and quit and reopen to see the choice kept; try each range; scroll the trends with the buttons and the keyboard; record a snapshot from the dashboard and undo it; open a property account and see value and book value over time.
+- [ ] Manual check with milestone M3: open the app on the imported database; compare net worth today and at the last snapshot with `newt-cli networth --as-of` and `newt-cli growth`; compare a few points of the large chart (hover, or Show as a table) with `newt-cli history`; switch to USD and back, and quit and reopen to see the choice kept; try each range; scroll the trends with the buttons and the keyboard; record a snapshot from the dashboard and undo it; open a property account and see value and book value over time.
 - [x] Docs updated (ARCHITECTURE, NEXT_STEPS, specs index, spec 007's sidebar note and display currency line, spec 001's list of `local_settings` keys).
 
 ## Open questions

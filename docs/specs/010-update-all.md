@@ -12,7 +12,7 @@ Two separate jobs that the first version of this spec bundled into one form:
 1. **Update balances.** The Update all screen is a review list of every open account with its latest balance. Typing a new balance and pressing **Save** on a row saves that entry straight away. An account whose balance didn't change since the last snapshot (a fixed-rate GIC, say) is marked updated with **Balance unchanged** instead. You can stop at any time: whatever was saved is kept.
 2. **Record a snapshot.** A separate **Record snapshot** button records a check-in for a chosen date, using every account's latest balance on that date. It warns, and asks before recording, when some accounts haven't been updated since the last snapshot.
 
-Snapshots (check-ins) stay the points that `newt history`, the growth figures and the charts are measured at. Balances can be updated as often as you like between them.
+Snapshots (check-ins) stay the points that `newt-cli history`, the growth figures and the charts are measured at. Balances can be updated as often as you like between them.
 
 ## Background
 
@@ -244,7 +244,7 @@ The sidebar link and the accounts list's Update all button stay.
 - [x] A debug launch doesn't rewrite `bindings.ts` when nothing changed (unit test).
 - [x] Component tests for `UpdateAll` (including the date-change prompt) and `RecordSnapshot`, and a flow test: save two rows, undo one, record a snapshot with one stale account listed and Record anyway, and only the saved row's entry and the snapshot are sent.
 - [x] `cargo fmt`, `cargo clippy -- -D warnings`, `cargo test`, `npm run check`, `npm run test` and `npm run test:e2e` pass, and the bindings are current.
-- [ ] Manual check (with milestone M3): on the imported database, open Update all, check the rate and its tag, change one balance and Save it, Undo it, Save it again, leave and come back to see it saved and not stale, mark one stale account Balance unchanged and see it counted as updated, open Record snapshot to see the other accounts listed as not updated and that one not listed, Record anyway, then check `newt history` shows the new snapshot and its net worth.
+- [ ] Manual check (with milestone M3): on the imported database, open Update all, check the rate and its tag, change one balance and Save it, Undo it, Save it again, leave and come back to see it saved and not stale, mark one stale account Balance unchanged and see it counted as updated, open Record snapshot to see the other accounts listed as not updated and that one not listed, Record anyway, then check `newt-cli history` shows the new snapshot and its net worth.
 - [x] Docs updated (ARCHITECTURE, NEXT_STEPS, BACKLOG, PHASE_1_PLAN, specs index).
 
 The first version's manual check at the end of milestone M2 was waived by the owner on 2026-12-20, because the screen was being reworked.
