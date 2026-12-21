@@ -103,6 +103,9 @@ pub struct AccountType {
     /// The part kind used when an entry isn't split.
     pub default_part_kind: PartKind,
     pub sort_order: i64,
+    /// The asset class an account of this type is in when it names none
+    /// (spec 017).
+    pub default_asset_class_id: Option<AssetClassId>,
 }
 
 /// A row of the editable `tax_treatments` list, for example "TFSA".
@@ -146,6 +149,11 @@ pub struct Account {
     pub closed_on: Option<NaiveDate>,
     pub notes: Option<String>,
     pub sort_order: i64,
+    /// Overrides the type's default asset class for this account.
+    pub asset_class_id: Option<AssetClassId>,
+    /// `true`: an entry with holdings is split by its holdings' classes.
+    /// `false`: the whole account counts in its class (spec 017).
+    pub classify_by_holdings: bool,
 }
 
 impl Account {
@@ -167,6 +175,8 @@ impl Account {
             closed_on: None,
             notes: None,
             sort_order: 0,
+            asset_class_id: None,
+            classify_by_holdings: true,
         }
     }
 }
@@ -204,6 +214,9 @@ pub struct Entry {
     /// At least one, and no two with the same kind and currency.
     pub parts: Vec<EntryPart>,
     pub notes: Option<String>,
+    /// What the account held on `date`, from its statement. When not empty,
+    /// the core writes `parts` from it (spec 017).
+    pub holdings: Vec<Holding>,
 }
 
 impl Entry {
@@ -219,6 +232,7 @@ impl Entry {
             book_value: None,
             parts,
             notes: None,
+            holdings: Vec::new(),
         }
     }
 }
@@ -237,6 +251,176 @@ impl EntryPart {
             id: EntryPartId::new(),
             kind,
             value,
+        }
+    }
+}
+
+text_enum!(
+    /// What kind of thing a security is (spec 017).
+    SecurityKind {
+        /// Plain cash in one currency.
+        Currency = "currency",
+        /// A money market fund or similar: held like a fund, counted as cash.
+        CashLike = "cash_like",
+        /// Everything else.
+        Invested = "invested",
+    }
+);
+
+impl SecurityKind {
+    /// The kind of entry part a holding of this kind adds to.
+    pub fn part_kind(&self) -> PartKind {
+        match self {
+            SecurityKind::Currency | SecurityKind::CashLike => PartKind::Cash,
+            SecurityKind::Invested => PartKind::Invested,
+        }
+    }
+}
+
+/// A category that value is allocated to, such as "US equity". Classes form a
+/// tree of two levels.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AssetClass {
+    pub id: AssetClassId,
+    pub name: String,
+    /// `None` for a top-level class.
+    pub parent_id: Option<AssetClassId>,
+    pub sort_order: i64,
+}
+
+impl AssetClass {
+    pub fn new(name: impl Into<String>, parent_id: Option<AssetClassId>, sort_order: i64) -> Self {
+        AssetClass {
+            id: AssetClassId::new(),
+            name: name.into(),
+            parent_id,
+            sort_order,
+        }
+    }
+}
+
+/// Something you can hold: a fund, a stock, a cryptocurrency, or a currency.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Security {
+    pub id: SecurityId,
+    pub kind: SecurityKind,
+    /// The ticker as the statement shows it. `None` for a currency.
+    pub symbol: Option<String>,
+    pub exchange: Option<String>,
+    pub name: String,
+    /// The currency it is valued in.
+    pub currency: Currency,
+    pub asset_class_id: AssetClassId,
+    pub notes: Option<String>,
+}
+
+impl Security {
+    /// A new security with no exchange or notes.
+    pub fn new(
+        kind: SecurityKind,
+        symbol: Option<&str>,
+        name: impl Into<String>,
+        currency: Currency,
+        asset_class_id: AssetClassId,
+    ) -> Self {
+        Security {
+            id: SecurityId::new(),
+            kind,
+            symbol: symbol.map(str::to_string),
+            exchange: None,
+            name: name.into(),
+            currency,
+            asset_class_id,
+            notes: None,
+        }
+    }
+}
+
+/// One security inside one entry: what it was worth on the entry's date.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Holding {
+    pub id: HoldingId,
+    pub security_id: SecurityId,
+    /// In the security's currency, as on the statement.
+    pub value: Decimal,
+    /// Units held, for reference only: no calculation uses it.
+    pub quantity: Option<Decimal>,
+}
+
+impl Holding {
+    pub fn new(security_id: SecurityId, value: Decimal) -> Self {
+        Holding {
+            id: HoldingId::new(),
+            security_id,
+            value,
+            quantity: None,
+        }
+    }
+}
+
+/// A fraction from 0 to 1.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Share(Decimal);
+
+impl Share {
+    pub fn new(value: Decimal) -> Result<Share> {
+        if value < Decimal::ZERO || value > Decimal::ONE {
+            Err(Error::invalid(
+                "share",
+                format!("{value} is not a share between 0 and 1"),
+            ))
+        } else {
+            Ok(Share(value))
+        }
+    }
+
+    pub fn value(&self) -> Decimal {
+        self.0
+    }
+}
+
+impl std::fmt::Display for Share {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}", self.0)
+    }
+}
+
+/// The target share of one asset class.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TargetLine {
+    pub id: TargetLineId,
+    pub asset_class_id: AssetClassId,
+    /// A top-level class's share is of net worth; a second-level class's is
+    /// of its parent.
+    pub share: Share,
+}
+
+impl TargetLine {
+    pub fn new(asset_class_id: AssetClassId, share: Share) -> Self {
+        TargetLine {
+            id: TargetLineId::new(),
+            asset_class_id,
+            share,
+        }
+    }
+}
+
+/// Target shares in force from `effective_on` until the next set.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TargetSet {
+    pub id: TargetSetId,
+    pub effective_on: NaiveDate,
+    pub notes: Option<String>,
+    pub lines: Vec<TargetLine>,
+}
+
+impl TargetSet {
+    pub fn new(effective_on: NaiveDate, lines: Vec<TargetLine>) -> Self {
+        TargetSet {
+            id: TargetSetId::new(),
+            effective_on,
+            notes: None,
+            lines,
         }
     }
 }
@@ -338,5 +522,19 @@ mod tests {
             assert_eq!(TaxClass::parse(t.as_str()).unwrap(), *t);
         }
         assert!(PartKind::parse("Cash").is_err());
+        for k in SecurityKind::ALL {
+            assert_eq!(SecurityKind::parse(k.as_str()).unwrap(), *k);
+        }
+        assert_eq!(SecurityKind::CashLike.part_kind(), PartKind::Cash);
+        assert_eq!(SecurityKind::Invested.part_kind(), PartKind::Invested);
+    }
+
+    #[test]
+    fn a_share_is_between_zero_and_one() {
+        use rust_decimal::dec;
+        assert!(Share::new(dec!(-0.01)).is_err());
+        assert!(Share::new(dec!(1.01)).is_err());
+        assert!(Share::new(dec!(0)).is_ok());
+        assert!(Share::new(dec!(1)).is_ok());
     }
 }

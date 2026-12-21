@@ -218,6 +218,7 @@ pub fn save_account_type(db: &mut Db, input: &TypeInput) -> ScreenResult<String>
                 category,
                 default_part_kind: kind,
                 sort_order: old.sort_order,
+                default_asset_class_id: old.default_asset_class_id,
             };
             db.write(|w| w.update_account_type(&t))?;
             Ok(id.to_string())
@@ -229,6 +230,7 @@ pub fn save_account_type(db: &mut Db, input: &TypeInput) -> ScreenResult<String>
                 category,
                 default_part_kind: kind,
                 sort_order: existing.iter().map(|t| t.sort_order).max().unwrap_or(0) + 1,
+                default_asset_class_id: None,
             };
             db.write(|w| w.create_account_type(&t))?;
             Ok(t.id.to_string())

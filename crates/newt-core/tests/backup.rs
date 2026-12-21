@@ -292,12 +292,50 @@ fn restore_keeps_this_devices_settings() {
     assert_eq!(db.device_id(), own_id);
 }
 
-/// A copy of the database as the first version wrote it.
+/// A copy of the database as the first version wrote it: a file made only
+/// from the first migration, filled with the live data's version 1 columns.
 fn version_one_file(from: &Db, to: &Path) {
-    backup::write_backup(from, to).unwrap();
+    let copy = to.with_extension("current");
+    backup::write_backup(from, &copy).unwrap();
     let conn = Connection::open(to).unwrap();
-    conn.execute("DELETE FROM schema_migrations WHERE version = 2", [])
+    conn.execute_batch(include_str!("../migrations/0001_initial.sql"))
         .unwrap();
+    conn.execute_batch(
+        "CREATE TABLE schema_migrations (
+             version INTEGER PRIMARY KEY NOT NULL, applied_at TEXT NOT NULL
+         ) STRICT;
+         INSERT INTO schema_migrations VALUES (1, '2026-12-19T00:00:00.000Z');",
+    )
+    .unwrap();
+    conn.execute("ATTACH DATABASE ?1 AS src", [copy.to_str().unwrap()])
+        .unwrap();
+    let tables: Vec<String> = conn
+        .prepare("SELECT name FROM main.sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name != 'schema_migrations'")
+        .unwrap()
+        .query_map([], |row| row.get(0))
+        .unwrap()
+        .collect::<Result<_, _>>()
+        .unwrap();
+    for table in tables {
+        let columns: Vec<String> = conn
+            .prepare(&format!(
+                "SELECT name FROM pragma_table_info('{table}', 'main')"
+            ))
+            .unwrap()
+            .query_map([], |row| row.get(0))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap();
+        let list = columns.join(", ");
+        conn.execute(
+            &format!("INSERT INTO main.{table} ({list}) SELECT {list} FROM src.{table}"),
+            [],
+        )
+        .unwrap();
+    }
+    conn.execute("DETACH DATABASE src", []).unwrap();
+    drop(conn);
+    fs::remove_file(copy).unwrap();
 }
 
 #[test]

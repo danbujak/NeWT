@@ -1057,3 +1057,42 @@ fn a_new_asset_with_a_shared_name_gets_its_own_group() {
     db.write(|w| import_workbook(w, &book, &map)).unwrap();
     assert_eq!(db.groups().unwrap().len(), 2);
 }
+
+#[test]
+fn the_import_refuses_once_there_are_holdings_or_a_merge() {
+    let (mut db, book) = imported();
+    let map = propose_map(&book);
+    // Re-importing a database without holdings still works.
+    db.write(|w| import_workbook(w, &book, &map)).unwrap();
+    assert!(!newt_core::import::import_is_blocked(&db).unwrap());
+    let n = db.changes().unwrap().len();
+
+    // A merge marks the database.
+    db.write(|w| w.set_setting("accounts_merged", "true"))
+        .unwrap();
+    let n = n + 1;
+    let err = db.write(|w| import_workbook(w, &book, &map)).unwrap_err();
+    assert!(
+        matches!(&err, Error::Import(m) if m.contains("holdings or merged accounts")),
+        "{err:?}"
+    );
+    assert_eq!(db.changes().unwrap().len(), n, "nothing was written");
+
+    // So does any holding row.
+    let (mut db, book) = imported();
+    let account = db.accounts().unwrap().remove(0);
+    let class = db.asset_classes().unwrap().remove(0);
+    let security = Security::new(
+        SecurityKind::Invested,
+        Some("EXA"),
+        "Example fund",
+        Currency::CAD,
+        class.id,
+    );
+    db.write(|w| w.create_security(&security)).unwrap();
+    let mut e = Entry::new(&account, d("2030-01-31"), Vec::new());
+    e.holdings = vec![Holding::new(security.id, dec!(10))];
+    db.write(|w| w.save_entry(&e)).unwrap();
+    assert!(newt_core::import::import_is_blocked(&db).unwrap());
+    assert!(db.write(|w| import_workbook(w, &book, &map)).is_err());
+}

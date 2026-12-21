@@ -1,0 +1,9 @@
+﻿id,name,parent_id,sort_order
+id1,Equities,,1
+id2,Canadian equity,id1,1
+id3,US equity,id1,2
+id4,International equity,id1,3
+id5,Fixed income,,2
+id6,Real estate,,3
+id7,Cash,,4
+id8,Other,,5

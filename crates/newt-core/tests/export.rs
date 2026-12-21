@@ -100,3 +100,16 @@ fn a_failed_csv_export_leaves_no_folder_behind() {
     export::write_csv(&db, &parent, d("2026-12-20")).unwrap();
     assert_eq!(fs::read_dir(&parent).unwrap().count(), 1);
 }
+
+#[test]
+fn the_holdings_tables_are_exported() {
+    for table in [
+        "asset_classes",
+        "securities",
+        "entry_holdings",
+        "allocation_targets",
+        "allocation_target_lines",
+    ] {
+        assert!(export::TABLES.contains(&table), "{table}");
+    }
+}

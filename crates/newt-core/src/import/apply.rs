@@ -72,6 +72,12 @@ impl PendingEntry {
     }
 }
 
+/// True when the database has holdings or a merged account: the import then
+/// refuses to write (spec 018), though `--check` can still compare.
+pub fn import_is_blocked(q: &impl Queries) -> Result<bool> {
+    Ok(q.has_any_holding_row()? || q.setting("accounts_merged")?.is_some())
+}
+
 /// Imports `workbook` into the database through `w`, following `map`.
 pub fn import_workbook(
     w: &mut Writer<'_>,
@@ -79,6 +85,12 @@ pub fn import_workbook(
     map: &ImportMap,
 ) -> Result<ImportReport> {
     map.check()?;
+    if import_is_blocked(&*w)? {
+        return Err(Error::Import(
+            "This database has holdings or merged accounts, so the spreadsheet import can't write to it. Use --check, or import into a new database."
+                .to_string(),
+        ));
+    }
     let mut corrected = workbook.clone();
     map.apply_corrections(&mut corrected)?;
     let workbook = &corrected;
