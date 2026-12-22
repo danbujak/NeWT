@@ -22,9 +22,9 @@ env:
 jobs:
   # Decides whether the app checks are needed. A PR whose every changed file is
   # a Markdown file in docs/ or at the top level (README.md, AGENTS.md, ...)
-  # can't change the app, so the heavy jobs below are skipped. Anything else,
-  # and every push to main, runs everything. Nothing in docs/ is read by the
-  # code or the tests; if that ever changes, narrow the pattern below.
+  # can't change the app, so the heavy jobs below are skipped, on a PR or on
+  # main. Anything else runs. Nothing in docs/ is read by the code or the
+  # tests; if that ever changes, narrow the pattern below.
   changes:
     name: Changed files
     runs-on: ubuntu-latest
@@ -38,12 +38,18 @@ jobs:
         shell: bash
         env:
           EVENT: ${{ github.event_name }}
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+          PUSH_AFTER: ${{ github.sha }}
         run: |
           docs_only=false
           if [ "$EVENT" = "pull_request" ]; then
-            files=$(git diff --name-only "$BASE_SHA...$HEAD_SHA")
+            range="$PR_BASE...$PR_HEAD"
+          else
+            range="$PUSH_BEFORE..$PUSH_AFTER"
+          fi
+          if files=$(git diff --name-only "$range" 2>/dev/null); then
             echo "$files"
             if [ -n "$files" ] && ! echo "$files" | grep -vqE '^(docs/.*|[A-Za-z_]+)\.md$'; then
               docs_only=true
@@ -58,7 +64,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, windows-latest]
+        # A PR runs on Windows only; macOS runners queue for many minutes, so
+        # macOS runs after the merge, on pushes to main.
+        os: ${{ fromJSON(github.event_name == 'pull_request' && '["windows-latest"]' || '["macos-latest","windows-latest"]') }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
@@ -109,7 +117,9 @@ jobs:
   app:
     name: App build (${{ matrix.os }})
     needs: changes
-    if: needs.changes.outputs.docs_only != 'true'
+    # Only after the merge: the desktop build is slow and macOS queues. A PR's
+    # Rust job already compiles the Tauri crate.
+    if: github.event_name == 'push' && needs.changes.outputs.docs_only != 'true'
     strategy:
       fail-fast: false
       matrix:
