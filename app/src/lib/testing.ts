@@ -62,7 +62,10 @@ export const overview: AccountsOverview = {
 							updated_on: '2026-12-01',
 							closed_on: null,
 							has_entries: true,
-							first_entry_on: null
+							first_entry_on: null,
+							updated_today: false,
+							inline_editable: true,
+							edit_amount: '1000'
 						}
 					]
 				}
@@ -93,7 +96,10 @@ export const overview: AccountsOverview = {
 							updated_on: '2026-12-01',
 							closed_on: null,
 							has_entries: true,
-							first_entry_on: null
+							first_entry_on: null,
+							updated_today: false,
+							inline_editable: true,
+							edit_amount: '600000'
 						},
 						{
 							id: 'acc-new',
@@ -111,7 +117,10 @@ export const overview: AccountsOverview = {
 							updated_on: null,
 							closed_on: null,
 							has_entries: false,
-							first_entry_on: null
+							first_entry_on: null,
+							updated_today: false,
+							inline_editable: true,
+							edit_amount: null
 						}
 					]
 				}

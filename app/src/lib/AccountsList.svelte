@@ -1,7 +1,10 @@
 <script lang="ts">
-	import { commands, type AccountsOverview, type Grouping } from './bindings.ts';
+	import { commands, type AccountRow, type AccountsOverview, type Grouping, type RowUndo } from './bindings.ts';
 	import { DISPLAY_CURRENCY, screenError, typeColor } from './api.ts';
 	import Amount from './Amount.svelte';
+	import InlineBalance from './InlineBalance.svelte';
+	import RecordSnapshot from './RecordSnapshot.svelte';
+	import { goto } from '$app/navigation';
 
 	// The accounts list (spec 007): every account grouped by type, institution
 	// or account group, with section subtotals. The second level (institution
@@ -36,6 +39,73 @@
 		}
 	}
 
+	// The Update button's boxes (spec 026), by account ID.
+	type Box = { value: string; error: string | null };
+	let boxes = $state<Record<string, Box>>({});
+	/** What "Saved · Undo" puts back, by account ID. */
+	let undos = $state<Record<string, RowUndo>>({});
+	let rowBusy = $state<string | null>(null);
+
+	function openBox(a: AccountRow) {
+		if (!a.inline_editable) {
+			entryForm(a);
+			return;
+		}
+		boxes[a.id] = { value: a.edit_amount ?? '', error: null };
+	}
+
+	function closeBox(id: string) {
+		delete boxes[id];
+	}
+
+	/** The account's entry form for today, with a typed amount carried in. */
+	function entryForm(a: AccountRow) {
+		const typed = boxes[a.id]?.value.trim();
+		const amount = typed && a.inline_editable ? `&amount=${encodeURIComponent(typed)}` : '';
+		closeBox(a.id);
+		goto(`/accounts/${a.id}?entry=new&from=update${amount}`);
+	}
+
+	async function accept(a: AccountRow) {
+		const box = boxes[a.id];
+		if (!box || rowBusy) return;
+		rowBusy = a.id;
+		try {
+			const saved = await commands.saveInlineBalance(a.id, box.value, DISPLAY_CURRENCY);
+			if (saved.saved && saved.undo) undos[a.id] = saved.undo;
+			closeBox(a.id);
+			await load(grouping, showClosed);
+		} catch (e) {
+			box.error = screenError(e).message;
+		} finally {
+			rowBusy = null;
+		}
+	}
+
+	async function undo(a: AccountRow) {
+		const u = undos[a.id];
+		if (!u || rowBusy) return;
+		rowBusy = a.id;
+		try {
+			await commands.undoInlineBalance($state.snapshot(u), DISPLAY_CURRENCY);
+			delete undos[a.id];
+			await load(grouping, showClosed);
+		} catch (e) {
+			error = screenError(e).message;
+		} finally {
+			rowBusy = null;
+		}
+	}
+
+	/** Rows with a box open and a typed value that differs from the stored one. */
+	const skip = $derived(
+		(overview?.sections ?? [])
+			.flatMap((s) => s.subsections)
+			.flatMap((s) => s.accounts)
+			.filter((a) => boxes[a.id] && boxes[a.id].value.trim() !== (a.edit_amount ?? ''))
+			.map((a) => a.id)
+	);
+
 	const isEmpty = $derived(overview !== null && overview.sections.length === 0);
 </script>
 
@@ -56,6 +126,10 @@
 		<a class="btn pri" href="/update-all">Update all</a>
 	</div>
 </div>
+
+{#if overview && overview.open_count > 0}
+	<RecordSnapshot date={overview.as_of} {skip} onchange={() => load(grouping, showClosed)} />
+{/if}
 
 {#if error}
 	<p class="alert" role="alert">{error}</p>
@@ -105,6 +179,7 @@
 							<th class="n">Balance</th>
 							<th class="n">Your share ({overview.display_currency})</th>
 							<th class="nowrap">Updated</th>
+							<th></th>
 						</tr>
 					</thead>
 					<tbody>
@@ -112,6 +187,7 @@
 							<tr class="grp" style:--c={typeColor(section.type_name)}>
 								<td colspan={grouping === 'group' ? 5 : 6}>{section.title}</td>
 								<td class="n"><Amount value={section.total} empty="" /></td>
+								<td></td>
 								<td></td>
 							</tr>
 							{#each section.subsections as sub, i (sub.title ?? i)}
@@ -133,18 +209,74 @@
 										<td class="n">
 											{#if a.closed_on}
 												&nbsp;
+											{:else if boxes[a.id]}
+												<InlineBalance
+													bind:value={boxes[a.id].value}
+													name={a.name}
+													owed={a.category === 'liability'}
+													error={boxes[a.id].error}
+													onaccept={() => accept(a)}
+													oncancel={() => closeBox(a.id)}
+												/>
 											{:else if !a.has_entries}
 												<span class="muted"
 													>{a.first_entry_on ? `First entry ${a.first_entry_on}` : 'No entries yet'}</span
 												>
 											{:else}
 												<Amount value={a.balance} />
+												{#if undos[a.id]}
+													<span class="saved"
+														>Saved · <button
+															type="button"
+															class="link"
+															aria-label="Undo the update of {a.name}"
+															disabled={rowBusy === a.id}
+															onclick={() => undo(a)}>Undo</button
+														></span
+													>
+												{/if}
 											{/if}
 										</td>
 										<td class="n">
 											{#if !a.closed_on && a.has_entries}<Amount value={a.share} />{/if}
 										</td>
-										<td class="muted nowrap">{a.updated_on ?? ''}</td>
+										<td class={['nowrap', a.updated_today ? 'today' : 'muted']}
+											>{a.updated_on ?? ''}{a.updated_today ? ' today' : ''}</td
+										>
+										<td class="nowrap">
+											{#if !a.closed_on}
+												{#if boxes[a.id]}
+													<span class="mini" role="group" aria-label="Update {a.name}">
+														<button
+															type="button"
+															class="ok"
+															aria-label="Accept and record the balance of {a.name}"
+															disabled={rowBusy === a.id}
+															onclick={() => accept(a)}>✓</button
+														>
+														<button
+															type="button"
+															class="no"
+															aria-label="Cancel the update of {a.name}"
+															onclick={() => closeBox(a.id)}>✕</button
+														>
+														<button
+															type="button"
+															class="pen"
+															aria-label="Open the entry form for {a.name}"
+															onclick={() => entryForm(a)}>✎</button
+														>
+													</span>
+												{:else}
+													<button
+														type="button"
+														class="btn small"
+														aria-label="Update {a.name}"
+														onclick={() => openBox(a)}>Update</button
+													>
+												{/if}
+											{/if}
+										</td>
 									</tr>
 								{/each}
 							{/each}
@@ -161,3 +293,50 @@
 {:else if !error}
 	<p class="muted">Loading…</p>
 {/if}
+
+<style>
+	.today {
+		color: var(--up);
+		background: var(--ok-bg);
+		font-weight: 600;
+	}
+	.saved {
+		font-size: 13px;
+		color: var(--ink2);
+		margin-left: 6px;
+	}
+	.mini {
+		display: inline-flex;
+		gap: 4px;
+	}
+	.mini button {
+		width: 28px;
+		height: 28px;
+		border: 1px solid var(--line);
+		border-radius: 6px;
+		background: var(--bg);
+		cursor: pointer;
+		font-size: 15px;
+		line-height: 1;
+	}
+	.mini .ok {
+		color: #fff;
+		background: #1e9e5a;
+		border-color: #1e9e5a;
+	}
+	.mini .no {
+		color: #fff;
+		background: #d03a3a;
+		border-color: #d03a3a;
+	}
+	.mini .pen {
+		background: #f2c230;
+		border-color: #f2c230;
+		color: #3a2c00;
+	}
+	.btn.small {
+		min-height: 30px;
+		padding: 3px 10px;
+		font-size: 14px;
+	}
+</style>

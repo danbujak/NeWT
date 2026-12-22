@@ -305,7 +305,7 @@ pub struct FetchedRate {
 /// An open account with what its row needs.
 pub(super) struct RowAccount {
     pub(super) account: Account,
-    account_type: AccountType,
+    pub(super) account_type: AccountType,
     treatment: Option<String>,
     /// The latest entry on or before the screen date.
     pub(super) latest: Option<Entry>,
@@ -637,13 +637,13 @@ impl Context {
         sections
     }
 
-    fn account(&self, account_id: &str) -> ScreenResult<&RowAccount> {
+    pub(super) fn account(&self, account_id: &str) -> ScreenResult<&RowAccount> {
         self.accounts
             .iter()
             .find(|a| a.account.id.to_string() == account_id)
             .ok_or_else(|| {
                 ScreenError::general(format!(
-                    "this account isn't open on {}: reload Update all",
+                    "this account isn't open on {}: reload the page",
                     self.date
                 ))
             })

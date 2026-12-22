@@ -63,6 +63,8 @@ The display currency for "your share" is passed by the UI to each read. The acco
 - sections, each with a title, a total and subsections, each subsection with a title, a total (only when it holds more than one account, as in the mockups) and its account rows;
 - the FX pairs that had no stored rate, if any.
 
+Each account row also says `updated_today` (the latest entry is dated today), `inline_editable` (the account is open and its latest entry has at most one part and no holdings) and `edit_amount` (that single part's amount as stored). The list's **Updated** column turns green and adds "today" when `updated_today`, and a last column holds each open account's **Update** button: it turns the Balance cell into a text box with a green check, a red x and a yellow pencil, or goes straight to the account's new-entry form when the account isn't `inline_editable`. A **Record snapshot** button sits above the list. See [spec 026](026-inline-balance-update.md).
+
 Grouping is one of:
 
 | Grouping | Sections | Subsections | Sort |

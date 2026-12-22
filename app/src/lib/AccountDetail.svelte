@@ -10,13 +10,17 @@
 	// and the actions on it. Every change goes through a core command, then
 	// the screen reloads what the core says is stored.
 
-	let { id }: { id: string } = $props();
+	let { id, openNew = false }: { id: string; openNew?: boolean } = $props();
 
 	let detail = $state<AccountDetail | null>(null);
 	let chart = $state<AccountChart | null>(null);
 	let error = $state<string | null>(null);
 	/** The entry being edited, 'new' for a new one, or null. */
 	let editing = $state<string | null>(null);
+	// The Update pencil on the Accounts list opens the new entry form at once.
+	$effect(() => {
+		if (openNew) editing = 'new';
+	});
 	/** The entry whose Delete is waiting for confirmation. */
 	let confirmingDelete = $state<string | null>(null);
 	let closing = $state(false);
