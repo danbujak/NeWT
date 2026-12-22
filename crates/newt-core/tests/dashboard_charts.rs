@@ -138,10 +138,7 @@ fn assets_and_appreciation_split_book_value_from_gain() {
     // The car is now worth 15,000: appreciation 50,000 - 15,000.
     assert_eq!(last.appreciation.amount, "35000");
     assert_eq!(last.total.amount, "265000");
-    assert_eq!(
-        card.summary,
-        "Worth 265,000.00 CAD now: 230,000.00 book value and 35,000.00 appreciation."
-    );
+    assert_eq!(card.summary, "Worth 265,000.00 CAD now.");
 }
 
 #[test]
@@ -374,7 +371,7 @@ fn allocation_over_time_columns_add_up_and_use_each_dates_classes() {
     }
     assert!(
         card.summary
-            .starts_with("At the last snapshot, 2026-06-01: ")
+            .starts_with("Largest at the last snapshot, 2026-06-01: ")
     );
     // Unclassified, when present, is the last class and grey.
     if let Some(i) = card.classes.iter().position(|c| c.label == "Unclassified") {

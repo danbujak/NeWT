@@ -230,7 +230,7 @@ Key and value pairs that should be the same on every device, for example `displa
 
 #### `local_settings` (never synced)
 
-Values that belong to this device only, starting with `device_id` (a UUIDv7 generated on first run), the window size and `dashboard_currency` (`CAD` or `USD`, the dashboard's display currency, spec 011). Writes here don't go to the change log.
+Values that belong to this device only, starting with `device_id` (a UUIDv7 generated on first run), the window size and `dashboard_currency` (`CAD` or `USD`, the dashboard's display currency, spec 011) and `dashboard_hidden_charts` (a JSON list of the Trends card keys the owner has hidden, spec 024). Writes here don't go to the change log.
 
 The first version of Update all kept an unsaved draft here under the key `checkin_draft`. Update all now saves each row as you go, so there is no draft, and migration 0002 deletes any stored one ([spec 010](010-update-all.md)).
 
