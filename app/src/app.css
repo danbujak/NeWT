@@ -16,20 +16,20 @@
 	--down: light-dark(#c62b3a, #ff7b86);
 	--ok-bg: light-dark(#e3f5ea, #12301f);
 	--bad-bg: light-dark(#fde8ea, #3a1418);
-	/* The account type colours, the same on every screen. The core gives each
+	/* The account type colours, the same wherever a type is named. The core gives each
 	   type its number (the nine starting types are 1 to 9). */
 	--s-type-1: light-dark(#00b894, #00a888);
 	--s-type-2: light-dark(#257de0, #338ced);
-	--s-type-3: light-dark(#f47230, #e76624);
-	--s-type-4: light-dark(#921f3c, #a33149);
+	--s-type-3: light-dark(#f47230, #dc7702);
+	--s-type-4: light-dark(#921f3c, #ab3954);
 	--s-type-5: light-dark(#98a5f0, #8c98e2);
-	--s-type-6: light-dark(#ec4647, #eb6263);
+	--s-type-6: light-dark(#ec4647, #e93954);
 	--s-type-7: light-dark(#6a55c6, #7561d4);
-	--s-type-8: light-dark(#8d5403, #8d5403);
-	--s-type-9: light-dark(#ee7fac, #e24d8b);
-	--s-type-10: light-dark(#6e328d, #7c419d);
+	--s-type-8: light-dark(#8d5403, #8e5606);
+	--s-type-9: light-dark(#c82b8d, #c33e93);
+	--s-type-10: light-dark(#6e328d, #795487);
 	--s-type-11: light-dark(#b077b5, #b077b5);
-	--s-type-12: light-dark(#1f48ae, #2c58bf);
+	--s-type-12: light-dark(#1f48ae, #1b69ad);
 	/* Chart series that aren't account types. */
 	--s-inv: var(--s-type-2);
 	--s-oth: var(--s-type-3);

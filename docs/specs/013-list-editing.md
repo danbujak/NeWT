@@ -111,10 +111,10 @@ One per core function, each a single call into `newt_core::screens` with the man
 
 ### Colours
 
-Each account type has one colour, the same on the accounts list, the dashboard and its charts, and shown beside its name on the Lists screen.
+Each account type has one colour, the same on the accounts list, the dashboard and its charts, and shown beside its name on the Lists screen. The chart of a single account keeps its two colours, one for assets and one for debts.
 
-- There are twelve colours, each with a light and a dark mode shade (`--s-type-1` to `--s-type-12` in `app/src/app.css`), chosen to stay apart for colour-blind readers. Every chart and list also names the type, so colour is never the only cue.
-- `newt_core::screens::type_colours` gives each live type a colour by its place in the order the types were created (their IDs are UUIDv7), counting deleted types. Renaming, moving or deleting a type therefore changes no colour. Nothing is stored.
+- There are twelve colours, each with a light and a dark mode shade (`--s-type-1` to `--s-type-12` in `app/src/app.css`), chosen to be as easy to tell apart as twelve allow. Some pairs are still close for colour-blind readers, so every chart and list also names the type and colour is never the only cue.
+- `newt_core::screens::type_colours` gives each live type a colour by its place in the order the types were created (their IDs are UUIDv7), counting deleted types. Renaming, moving or deleting a type therefore changes no colour. Nothing is stored. A type added while the computer's clock is set back can sort earlier and shift the colours of types added after that time.
 - The starting types take the first nine: Cash teal, Investment blue, Property orange, Vehicle wine, Other asset periwinkle, Mortgage red, Loan violet, Line of credit brown, Credit card pink. A thirteenth type starts again at the first colour.
 - The UI reads the colours on each page change (the `type_colours` command).
 

@@ -39,7 +39,7 @@ export function setTypeColours(colours: { name: string; colour: number }[]) {
 	typeColours = new Map(colours.map((c) => [c.name, c.colour]));
 }
 
-/** The colour of an account type (a CSS variable), the same on every screen. */
+/** The colour of an account type (a CSS variable), the same wherever the type is named. */
 export function typeColor(typeName: string | null | undefined): string {
 	const colour = typeColours.get(typeName ?? '');
 	return colour === undefined ? 'var(--line)' : `var(--s-type-${colour + 1})`;

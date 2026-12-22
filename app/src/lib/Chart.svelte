@@ -3,8 +3,8 @@
 
 	// Every chart in the app is one of these: a div that ECharts draws into.
 	// `option` is built by a function in charts.ts from the core's data. It
-	// receives `resolve`, which turns a CSS variable such as '--s-cash' (or
-	// 'var(--s-cash)') into the colour it has right now, because ECharts can't
+	// receives `resolve`, which turns a CSS variable such as '--s-inv' (or
+	// 'var(--s-inv)') into the colour it has right now, because ECharts can't
 	// read the light-dark() colours the variables hold.
 
 	type Props = {
