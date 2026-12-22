@@ -8,7 +8,7 @@ This is the map of phase 3 (planning). It has four features, designed and built 
 
 | Step | Feature | Replaces in the spreadsheet | Status |
 | --- | --- | --- | --- |
-| 1 | **Goals:** targets per bucket and year, against the actual | Goals tab | Outline below |
+| 1 | **Goals:** targets per bucket and year, against the actual | Goals tab | [Spec 029](specs/029-goals.md), ready to build |
 | 2 | **Projections:** net worth carried forward, with a coast curve (no further savings) | Target tab | Not designed |
 | 3 | **Retirement levels:** which yearly incomes your money covers, at a safe withdrawal rate | Retirement tab | Not designed |
 | 4 | **Comparisons:** other people you track, from numbers entered by hand | Target tab's comparison column | Not designed |
@@ -37,13 +37,9 @@ A Goals screen:
 - The spreadsheet's past targets and actuals are brought over once. NeWT can't work out old bucket values itself, because it has no holdings from then, so those actuals are stored as typed.
 - The yearly net worth targets are what step 2 plots on its projection chart, and step 3 reuses the same buckets, so both build on this data.
 
-### For the spec to settle
+### Spec and build
 
-The tables and migration; how the past targets and actuals are brought in (no real numbers in the repository); how a mortgage follows its property; whether changing an item's bucket changes past years that are computed from snapshots.
-
-### How it is tested
-
-Core tests for the bucket sums (every bucket plus "Not in a bucket yet" equals net worth), gaps, frozen years and reading the pasted answer; component tests for the two screens; then the owner checks against the spreadsheet's Goals tab.
+[Spec 029](specs/029-goals.md) settles the details, including the tables, how past figures come in and how re-sorting affects past years. Its [build plan](specs/029-goals-plan.md) splits the work into five small PRs.
 
 ## Later phases
 
