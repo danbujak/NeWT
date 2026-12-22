@@ -140,7 +140,7 @@ Runs on every pull request, every push to `main`, once a night (08:17 UTC) and o
 
 - A newer push to a PR cancels that PR's older run. Every other run has its own concurrency group, so no run on `main` is cancelled by a later merge.
 - A PR or push whose changed files are all Markdown (`docs/**/*.md` or top-level `*.md`) skips `rust`, `ui` and `app`.
-- The nightly run skips when nothing, or only such Markdown, has changed since the last nightly or on-demand run that passed. A failed or dropped run is therefore tried again the next night. An on-demand run never skips.
+- The nightly run skips when nothing, or only such Markdown, has changed since the last nightly or on-demand run that passed. A failed or dropped run is therefore tried again the next night. An on-demand run never skips. GitHub turns off schedules in a public repository after 60 days without activity; turn it back on from the Actions tab.
 - A final `CI result` job always runs and passes only if every job passed or was skipped; a job that never got a runner fails it. It is the one check to require on `main`.
 - **A failure on `main` is fixed before new work**, nightly runs included. GitHub emails a failed scheduled run to the person who last changed the schedule, and whoever starts the next piece of work checks the latest nightly run first. A run whose only problem is that no macOS runner was assigned is started again on demand.
 

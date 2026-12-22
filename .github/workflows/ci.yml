@@ -67,12 +67,12 @@ jobs:
               --jq '[.workflow_runs[] | select(.event == "schedule" or .event == "workflow_dispatch")][0].head_sha // empty') || last=""
             if [ -n "$last" ]; then range="$last..$PUSH_AFTER"; fi
           fi
-          if [ -n "$range" ] && files=$(git diff --name-only "$range" 2>/dev/null); then
+          if [ -n "$range" ] && files=$(git diff --name-only --no-renames "$range" 2>/dev/null); then
             echo "$files"
             # No files at all only counts as "nothing to check" at night.
             if [ -z "$files" ]; then
               if [ "$EVENT" = "schedule" ]; then docs_only=true; fi
-            elif ! echo "$files" | grep -vqE '^(docs/.*|[A-Za-z_]+)\.md$'; then
+            elif ! grep -vqE '^(docs/.*|[A-Za-z_]+)\.md$' <<< "$files"; then
               docs_only=true
             fi
           fi
