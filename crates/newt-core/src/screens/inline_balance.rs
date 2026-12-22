@@ -45,7 +45,7 @@ pub fn save_inline_balance(
                 .any(|p| p.value.currency != account.account.currency)
     }) {
         return Err(ScreenError::general(
-            "this account has several parts or holdings: use its page",
+            "this account has several balances or holdings: use its page",
         ));
     }
     let value = parse_amount("amount", amount)?;

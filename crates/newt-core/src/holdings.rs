@@ -977,7 +977,7 @@ impl Writer<'_> {
                 k
             };
             if key(&e.parts) != key(&derived) {
-                return Err(Error::invalid("parts", FROM_HOLDINGS));
+                return Err(Error::invalid("balances", FROM_HOLDINGS));
             }
         }
         let mut out = e.clone();

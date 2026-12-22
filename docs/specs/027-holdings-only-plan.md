@@ -14,18 +14,23 @@ Spec: [027](027-holdings-only-balances.md). Build after spec 026 part B (it chan
 8. **Tests for old backups:** a checked-in tiny made-up phase 1 backup fixture restored through `restore` and converted.
 9. **Docs.** Spec 027 status In progress; DECISIONS row; ARCHITECTURE; specs 001, 017, 018 and 008 where they describe parts.
 
-## PR B: screens use balances, not parts
+## PR B: screens use balances, not parts (built)
 
-1. Core screens: replace `PartInput` and the parts half of `EntryForm`/`EntryInput` in `screens/entries.rs` with a balance list (kind, currency, amount, general security name) and a mode (`balance` or `holdings`); `save_entry` handles the replace-on-switch; `accounts.rs`, `inline_balance.rs`, `snapshot.rs`, `dashboard.rs` and `update_all.rs` (if still present) read balances through `lines()`. Remove the temporary `Entry::parts()`.
-2. Tauri commands follow; regenerate `app/src/lib/bindings.ts` (`cargo test -p newt-app -- --ignored write_bindings`).
-3. Securities screen hides general securities.
-4. Core tests: every worked example from 017 again through the new path; switching a balance entry to holdings and back; liability accepts only a balance.
+PR A differs from steps 2 to 4 above, and this PR follows the code as built. `Entry.parts` is still a field, worked out on load from whichever holdings the entry has; there is no `Entry::lines()`, no temporary `Entry::parts()` and no `Security.general` (general securities are left out of every securities read). The core's in-memory `Entry.parts` and `EntryPart` keep their names: renaming them would touch calculations, merge, import and export without changing anything they do. What changed is the contract between the core and the screens:
+
+1. `EntryInput.parts` is `balances: Vec<BalanceInput>` (kind, currency, amount; no name, since the form labels a balance from its kind and currency). `EntryForm.default_parts` is `default_balances`, `mode` is `balance` or `holdings`, `HoldingsPreview.parts` is `balances`, and `EntryRow.parts` is `balances: Vec<BalanceRow>`. Errors name `balances` and `balances.N.amount`.
+2. `save_entry` (screens) replaces one kind with the other in one write, so balances can be saved over an entry that had holdings. The core's `Writer::save_entry` still refuses that on its own.
+3. `accounts.rs`, `history.rs`, `snapshot.rs` and `inline_balance.rs` read the derived `Entry.parts`, so they needed no change in what they work out.
+4. The entry form and account screen look and behave as before. PR C changes them.
 
 ## PR C: the entry form
 
-1. `EntryForm.svelte`: radio for **One balance** and **Holdings** (liabilities: One balance only); a legacy entry with several general holdings opens as an editable list with no add button, and choosing Holdings replaces it with a notice. Remove "Add part" and the old parts wording on `AccountDetail.svelte`.
-2. `EntryForm.test.ts` and a Playwright flow: enter one balance, switch to holdings (with the replace notice), edit a legacy two-balance entry, liability form.
-3. Docs: spec 019 (entry form), 007, 026 (form text), REQUIREMENTS line about parts, spec 027 Done, README index.
+The design is in [spec 027, "The entry form"](027-holdings-only-balances.md#the-entry-form). Build it from there.
+
+1. **Core.** `statement_check` returns `total: Option<Amount>` (the holdings' total in the account's currency, also when no statement total is typed; `None` when a rate is missing or a currency can't be converted) and `totals_by_currency: Vec<Amount>` for that case. When any holding is in a currency other than the account's, a difference of up to 0.5% of the statement total is `matches`, with `difference` set and the message naming it; otherwise the difference must be under 0.01, as now. Tests for both sides of each limit. Add to `EntryForm` nothing else: `entry_form_from_update` already gives the last holdings with their values, `save_entry` already switches either way, and Paste holdings already asks only about new and ambiguous lines and returns the statement total.
+2. **`EntryForm.svelte`.** A new entry on an account whose latest entry has holdings (from Add entry, or the pencil or Update on the Accounts list) starts with **Manual input** and **JSON input**. Manual input loads `entry_form_from_update`. JSON input shows `PasteHoldings` (with the last holdings as `current`), then the same form filled. Holdings total and Statement total sit side by side with the explanation and the three colours; the check runs on every change, including an empty statement total. One balance shows one amount field and a small link **Use holdings instead** (assets only). An entry with several balances lists them, editable and removable, with no way to add one. Remove "Add part", the Kind and Currency inputs for a single balance, and the word "parts" on this form and on `AccountDetail.svelte`.
+3. **Tests.** `EntryForm.test.ts` and the Playwright flows (`holdings.spec.ts`, `paste.spec.ts`): the two choices, manual and JSON input, each statement colour, one balance, switching each way, an older entry with two balances, a liability.
+4. **Docs.** Specs 019, 020, 026 and 007 rewritten where they describe the old form, the REQUIREMENTS line about parts, spec 027 Done, README index.
 
 ## Before PR A runs on the owner's real database
 

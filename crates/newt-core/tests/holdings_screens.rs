@@ -113,7 +113,7 @@ impl App {
 
 fn parts(entry: &EntryRow) -> Vec<(String, String, String)> {
     let mut p: Vec<_> = entry
-        .parts
+        .balances
         .iter()
         .map(|p| {
             (
@@ -159,8 +159,8 @@ fn spec_017_brokerage_example_saves_with_the_stated_parts_and_total() {
     );
     assert_eq!(e.total.as_ref().unwrap().text, "19,700.00");
     // The preview names the same parts the save wrote.
-    for p in &preview.parts {
-        assert!(e.parts.iter().any(|x| x.amount == p.amount));
+    for p in &preview.balances {
+        assert!(e.balances.iter().any(|x| x.amount == p.amount));
     }
     // Holdings, with classes and the kind, by security name.
     let names: Vec<&str> = e.holdings.iter().map(|h| h.name.as_str()).collect();
@@ -210,7 +210,7 @@ fn spec_017_money_market_example_counts_as_cash() {
 fn the_form_opens_in_the_mode_the_entry_has_and_starts_from_the_last_holdings() {
     let mut a = app();
     let first = entry_form(&a.db, &a.account, None, d(TODAY)).unwrap();
-    assert_eq!(first.mode, "parts");
+    assert_eq!(first.mode, "balance");
     assert!(first.can_use_holdings);
     assert!(first.input.holdings.is_empty());
     // Choices: ordered by class then name, with labels.
@@ -225,7 +225,7 @@ fn the_form_opens_in_the_mode_the_entry_has_and_starts_from_the_last_holdings() 
     let id = a.save("2027-03-31", a.broker_rows());
     let new = entry_form(&a.db, &a.account, None, d(TODAY)).unwrap();
     assert_eq!(new.mode, "holdings");
-    assert!(new.input.parts.is_empty());
+    assert!(new.input.balances.is_empty());
     assert_eq!(new.input.holdings.len(), 4);
     assert!(
         new.input
@@ -284,17 +284,17 @@ fn removing_a_row_deletes_that_holding() {
     let e = &a.detail().entries[0];
     assert_eq!(e.holdings.len(), 3);
     assert!(
-        e.parts
+        e.balances
             .iter()
             .all(|p| !(p.kind == "cash" && p.amount.currency == "USD"))
     );
 }
 
 #[test]
-fn a_plain_entry_can_be_switched_to_holdings_and_back_off_keeping_its_parts() {
+fn a_plain_entry_can_be_switched_to_holdings_and_back_off_keeping_its_balances() {
     let mut a = app();
     let plain = EntryInput {
-        parts: vec![PartInput {
+        balances: vec![BalanceInput {
             kind: "cash".into(),
             currency: "CAD".into(),
             amount: "50".into(),
@@ -306,7 +306,7 @@ fn a_plain_entry_can_be_switched_to_holdings_and_back_off_keeping_its_parts() {
         .unwrap()
         .input;
     assert!(input.holdings.is_empty());
-    input.parts.clear();
+    input.balances.clear();
     input.holdings = vec![row(&a.exc, "300"), row(&a.cad, "20")];
     save_entry(&mut a.db, &input).unwrap();
     expect_parts(
@@ -325,10 +325,10 @@ fn a_plain_entry_can_be_switched_to_holdings_and_back_off_keeping_its_parts() {
     // Two holdings deleted, the balance written as two general holdings, and
     // the general security for invested CAD made for the first time.
     assert_eq!(a.db.changes().unwrap().len(), n + 5);
-    // The form then opens in parts mode, so the parts can be edited.
+    // The form then opens in balance mode, so the balances can be edited.
     let form = entry_form(&a.db, &a.account, Some(&id), d(TODAY)).unwrap();
-    assert_eq!(form.mode, "parts");
-    assert_eq!(form.input.parts.len(), 2);
+    assert_eq!(form.mode, "balance");
+    assert_eq!(form.input.balances.len(), 2);
 }
 
 #[test]
@@ -453,7 +453,7 @@ fn the_account_screen_says_how_the_account_is_classified() {
 }
 
 #[test]
-fn holdings_mode_keeps_the_date_rules_and_offers_default_parts() {
+fn holdings_mode_keeps_the_date_rules_and_offers_default_balances() {
     let mut a = app();
     a.save("2027-03-31", a.broker_rows());
     let later = a.save("2027-04-30", a.broker_rows());
@@ -468,8 +468,8 @@ fn holdings_mode_keeps_the_date_rules_and_offers_default_parts() {
     assert_eq!(e.field.as_deref(), Some("date"));
     // Default parts for going back to parts mode: the account's currency.
     let form = entry_form(&a.db, &a.account, None, d(TODAY)).unwrap();
-    assert_eq!(form.default_parts.len(), 4);
-    assert!(form.default_parts.iter().all(|p| p.amount.is_empty()));
+    assert_eq!(form.default_balances.len(), 4);
+    assert!(form.default_balances.iter().all(|p| p.amount.is_empty()));
 }
 
 // ---------------------------------------------------------------------------
@@ -480,11 +480,11 @@ fn update_starts_the_form_from_the_latest_entry_dated_today() {
     let mut a = app();
     // No entry yet: the empty new-entry form.
     let none = entry_form_from_update(&a.db, &a.account, Some("5"), d(TODAY)).unwrap();
-    assert_eq!(none.mode, "parts");
+    assert_eq!(none.mode, "balance");
     assert_eq!(none.input.date, TODAY);
-    assert_eq!(none.input.parts.len(), 1);
+    assert_eq!(none.input.balances.len(), 1);
     // A typed amount lands in the single part.
-    assert_eq!(none.input.parts[0].amount, "5");
+    assert_eq!(none.input.balances[0].amount, "5");
 
     let mut input = a.input("2026-09-30", a.broker_rows());
     input.book_value = "15,000".into();
@@ -524,7 +524,7 @@ fn update_keeps_the_notes_of_a_same_day_entry_and_ignores_the_amount_on_several_
     input.id = String::new();
     input.date = TODAY.into();
     input.notes = "kept".into();
-    input.parts.push(PartInput {
+    input.balances.push(BalanceInput {
         kind: "invested".into(),
         currency: "CAD".into(),
         amount: "10".into(),
@@ -533,8 +533,8 @@ fn update_keeps_the_notes_of_a_same_day_entry_and_ignores_the_amount_on_several_
     let form = entry_form_from_update(&f.db, &chequing, Some("1,250"), d(TODAY)).unwrap();
     assert_eq!(form.input.id, id);
     assert_eq!(form.input.notes, "kept");
-    assert_eq!(form.input.parts.len(), 2);
-    assert_ne!(form.input.parts[0].amount, "1,250");
+    assert_eq!(form.input.balances.len(), 2);
+    assert_ne!(form.input.balances[0].amount, "1,250");
 }
 
 fn check(a: &App, date: &str, total: &str) -> Result<StatementCheck, ScreenError> {
@@ -599,4 +599,72 @@ fn update_ignores_entries_dated_after_today() {
     assert_eq!(form.input.id, "");
     assert_eq!(form.input.date, TODAY);
     assert!(form.input.holdings.iter().all(|h| h.value.is_empty()));
+}
+
+fn balance(kind: &str, currency: &str, amount: &str) -> BalanceInput {
+    BalanceInput {
+        kind: kind.into(),
+        currency: currency.into(),
+        amount: amount.into(),
+    }
+}
+
+#[test]
+fn saving_one_balance_over_holdings_replaces_them_and_back_again() {
+    let mut a = app();
+    let id = a.save("2027-03-31", a.broker_rows());
+    let mut input = entry_form(&a.db, &a.account, Some(&id), d(TODAY))
+        .unwrap()
+        .input;
+    input.holdings.clear();
+    input.balances = vec![balance("invested", "CAD", "1234.50")];
+    assert_eq!(save_entry(&mut a.db, &input).unwrap(), id);
+    let detail = a.detail();
+    assert!(detail.entries[0].holdings.is_empty());
+    expect_parts(&detail.entries[0], &[("invested", "CAD", "1234.5")]);
+
+    input.balances.clear();
+    input.holdings = vec![row(&a.cad, "20")];
+    assert_eq!(save_entry(&mut a.db, &input).unwrap(), id);
+    let detail = a.detail();
+    assert_eq!(detail.entries[0].holdings.len(), 1);
+    expect_parts(&detail.entries[0], &[("cash", "CAD", "20")]);
+}
+
+#[test]
+fn a_refused_switch_to_one_balance_keeps_the_holdings() {
+    let mut a = app();
+    let id = a.save("2027-03-31", a.broker_rows());
+    let before = a.db.changes().unwrap().len();
+    let mut input = entry_form(&a.db, &a.account, Some(&id), d(TODAY))
+        .unwrap()
+        .input;
+    input.holdings.clear();
+    // Two balances of one kind and currency are refused by the store.
+    input.balances = vec![balance("cash", "CAD", "1"), balance("cash", "CAD", "2")];
+    let e = save_entry(&mut a.db, &input).unwrap_err();
+    assert_eq!(e.field.as_deref(), Some("balances"));
+    assert_eq!(a.detail().entries[0].holdings.len(), 4);
+    assert_eq!(a.db.changes().unwrap().len(), before);
+}
+
+#[test]
+fn an_older_entry_with_several_balances_can_be_edited_and_shortened() {
+    let mut a = app();
+    let two = EntryInput {
+        balances: vec![
+            balance("cash", "CAD", "10"),
+            balance("invested", "CAD", "90"),
+        ],
+        ..a.input("2027-03-31", Vec::new())
+    };
+    let id = save_entry(&mut a.db, &two).unwrap();
+    let mut input = entry_form(&a.db, &a.account, Some(&id), d(TODAY))
+        .unwrap()
+        .input;
+    assert_eq!(input.balances.len(), 2);
+    input.balances.retain(|b| b.kind == "invested");
+    input.balances[0].amount = "95".into();
+    save_entry(&mut a.db, &input).unwrap();
+    expect_parts(&a.detail().entries[0], &[("invested", "CAD", "95")]);
 }

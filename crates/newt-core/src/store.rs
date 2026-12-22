@@ -141,15 +141,15 @@ fn check_number_hint(hint: &Option<String>) -> Result<()> {
 
 fn check_parts(parts: &[EntryPart]) -> Result<()> {
     if parts.is_empty() {
-        return Err(Error::invalid("parts", "an entry needs at least one part"));
+        return Err(Error::invalid("balances", "an entry needs a balance"));
     }
     let mut seen = HashSet::new();
     for part in parts {
         if !seen.insert((part.kind, part.value.currency)) {
             return Err(Error::invalid(
-                "parts",
+                "balances",
                 format!(
-                    "two parts are both {} in {}: combine them into one",
+                    "two balances are both {} in {}: combine them into one",
                     part.kind, part.value.currency
                 ),
             ));

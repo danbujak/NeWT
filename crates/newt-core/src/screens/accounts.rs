@@ -488,8 +488,8 @@ pub struct AccountDetail {
 pub struct EntryRow {
     pub id: String,
     pub date: String,
-    pub parts: Vec<PartRow>,
-    /// All parts in the account's currency at the entry's date, before
+    pub balances: Vec<BalanceRow>,
+    /// All balances in the account's currency at the entry's date, before
     /// ownership. `None` when an FX rate is missing.
     pub total: Option<Amount>,
     pub ownership_percent: String,
@@ -540,10 +540,10 @@ pub(super) fn holding_rows(db: &Db, entry: &Entry) -> ScreenResult<Vec<HoldingRo
     Ok(rows)
 }
 
-/// One part of an entry, in its own currency.
+/// One kind of value in an entry, in its own currency.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
-pub struct PartRow {
+pub struct BalanceRow {
     /// `cash`, `invested` or `other`.
     pub kind: String,
     pub amount: Amount,
@@ -592,10 +592,10 @@ pub fn account_detail(
             Ok(EntryRow {
                 id: e.id.to_string(),
                 date: e.date.to_string(),
-                parts: e
+                balances: e
                     .parts
                     .iter()
-                    .map(|p| PartRow {
+                    .map(|p| BalanceRow {
                         kind: p.kind.to_string(),
                         amount: Amount::new(p.value),
                     })

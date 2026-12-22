@@ -85,9 +85,9 @@ impl App {
             ownership: "100".into(),
             book_value: String::new(),
             notes: String::new(),
-            parts: parts
+            balances: parts
                 .iter()
-                .map(|(kind, currency, amount)| PartInput {
+                .map(|(kind, currency, amount)| BalanceInput {
                     kind: (*kind).into(),
                     currency: (*currency).into(),
                     amount: (*amount).into(),
@@ -348,7 +348,7 @@ fn account_detail_lists_entries_newest_first() {
         ownership: "50".into(),
         book_value: "400,000".into(),
         notes: "Appraised".into(),
-        parts: vec![PartInput {
+        balances: vec![BalanceInput {
             kind: "other".into(),
             currency: "CAD".into(),
             amount: "500000".into(),
@@ -364,7 +364,7 @@ fn account_detail_lists_entries_newest_first() {
     let dates: Vec<_> = detail.entries.iter().map(|e| e.date.as_str()).collect();
     assert_eq!(dates, ["2026-07-01", "2026-02-01"]);
     let latest = &detail.entries[0];
-    assert_eq!(latest.parts.len(), 2);
+    assert_eq!(latest.balances.len(), 2);
     // 100 USD + 150 CAD / 1.50 = 200 USD in the account's currency.
     assert_eq!(text(&latest.total), Some("200.00"));
     // 100 USD * 1.50 + 150 CAD = 300 CAD.
@@ -386,7 +386,7 @@ fn account_detail_lists_entries_newest_first() {
     input.account_id = card.clone();
     input.book_value = String::new();
     input.ownership = "100".into();
-    input.parts[0].amount = "250".into();
+    input.balances[0].amount = "250".into();
     save_entry(&mut app.db, &input).unwrap();
     let card = account_detail(&app.db, &card, "CAD", d(TODAY)).unwrap();
     assert_eq!(text(&card.entries[0].total), Some("250.00"));
@@ -418,7 +418,7 @@ fn editing_an_entry_from_the_form_keeps_its_checkin() {
     let mut form = entry_form(&app.db, &bank, Some(&entry.id.to_string()), d(TODAY))
         .unwrap()
         .input;
-    form.parts[0].amount = "20".into();
+    form.balances[0].amount = "20".into();
     save_entry(&mut app.db, &form).unwrap();
     let saved = app.db.entry(entry.id).unwrap();
     assert_eq!(saved.checkin_id, Some(checkin.id));
@@ -534,7 +534,7 @@ fn closing_before_a_later_entry_is_refused() {
             account_id: bank.clone(),
             date: "2026-08-01".into(),
             ownership: "100".into(),
-            parts: vec![PartInput {
+            balances: vec![BalanceInput {
                 kind: "cash".into(),
                 currency: "CAD".into(),
                 amount: "5".into(),
@@ -566,8 +566,8 @@ fn a_new_entry_form_copies_parts_but_not_amounts() {
     assert_eq!(empty.input.ownership, "100");
     assert!(empty.book_value_allowed);
     assert_eq!(
-        empty.input.parts,
-        [PartInput {
+        empty.input.balances,
+        [BalanceInput {
             kind: "invested".into(),
             currency: "USD".into(),
             amount: String::new()
@@ -582,7 +582,7 @@ fn a_new_entry_form_copies_parts_but_not_amounts() {
     let next = entry_form(&app.db, &broker, None, d(TODAY)).unwrap();
     let parts: Vec<_> = next
         .input
-        .parts
+        .balances
         .iter()
         .map(|p| (p.kind.as_str(), p.currency.as_str(), p.amount.as_str()))
         .collect();
@@ -609,13 +609,13 @@ fn entry_form_errors_name_their_field_and_save_nothing() {
         ownership: "100".into(),
         book_value: String::new(),
         notes: String::new(),
-        parts: vec![
-            PartInput {
+        balances: vec![
+            BalanceInput {
                 kind: "cash".into(),
                 currency: "CAD".into(),
                 amount: "10".into(),
             },
-            PartInput {
+            BalanceInput {
                 kind: "invested".into(),
                 currency: "CAD".into(),
                 amount: "20".into(),
@@ -629,23 +629,23 @@ fn entry_form_errors_name_their_field_and_save_nothing() {
         ("date", Box::new(|i| i.date = "2026-06-30".into())),
         ("ownership", Box::new(|i| i.ownership = "0".into())),
         (
-            "parts.1.amount",
-            Box::new(|i| i.parts[1].amount = String::new()),
+            "balances.1.amount",
+            Box::new(|i| i.balances[1].amount = String::new()),
         ),
         (
-            "parts.1.amount",
-            Box::new(|i| i.parts[1].amount = "ten".into()),
+            "balances.1.amount",
+            Box::new(|i| i.balances[1].amount = "ten".into()),
         ),
         (
-            "parts.0.kind",
-            Box::new(|i| i.parts[0].kind = "stock".into()),
+            "balances.0.kind",
+            Box::new(|i| i.balances[0].kind = "stock".into()),
         ),
         (
-            "parts.0.currency",
-            Box::new(|i| i.parts[0].currency = "XX".into()),
+            "balances.0.currency",
+            Box::new(|i| i.balances[0].currency = "XX".into()),
         ),
-        ("parts", Box::new(|i| i.parts.clear())),
-        ("parts", Box::new(|i| i.parts[1].kind = "cash".into())),
+        ("balances", Box::new(|i| i.balances.clear())),
+        ("balances", Box::new(|i| i.balances[1].kind = "cash".into())),
         ("book_value", Box::new(|i| i.book_value = "abc".into())),
     ];
     let before = app.change_count();
@@ -679,7 +679,7 @@ fn editing_an_entry_can_move_it_but_not_onto_another() {
         .unwrap()
         .input;
     assert_eq!(form.date, "2026-06-30");
-    assert_eq!(form.parts[0].amount, "10");
+    assert_eq!(form.balances[0].amount, "10");
     form.date = "2026-07-31".into();
     let err = save_entry(&mut app.db, &form).unwrap_err();
     assert_eq!(err.field.as_deref(), Some("date"));

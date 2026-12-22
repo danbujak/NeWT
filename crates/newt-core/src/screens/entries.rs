@@ -23,10 +23,13 @@ pub struct EntryInput {
     /// Asset accounts only; empty for none.
     pub book_value: String,
     pub notes: String,
-    /// At least one, unless the entry is entered as holdings.
-    pub parts: Vec<PartInput>,
+    /// The entry as plain balances (spec 027): one for "one balance", several
+    /// only for an older entry that has, say, cash and invested. At least one
+    /// unless `holdings` is used.
+    pub balances: Vec<BalanceInput>,
     /// What the account held, for an entry in holdings mode (spec 019). When
-    /// not empty, `parts` is ignored: the core writes the parts from these.
+    /// not empty, `balances` is ignored: the holdings are the balance. Saving
+    /// holdings over balances, or balances over holdings, replaces them.
     pub holdings: Vec<HoldingInput>,
 }
 
@@ -53,11 +56,11 @@ pub struct SecurityChoice {
     pub kind: String,
 }
 
-/// What an entry's parts will be, worked out from typed holdings.
+/// What an entry's balance will be, worked out from typed holdings.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct HoldingsPreview {
-    pub parts: Vec<HoldingsPartPreview>,
+    pub balances: Vec<HoldingsBalancePreview>,
     /// "Balance: Invested 14,000.00 USD, Cash 1,000.00 CAD", or empty when no
     /// row is complete yet.
     pub summary: String,
@@ -65,18 +68,18 @@ pub struct HoldingsPreview {
     pub note: String,
 }
 
-/// One part of the preview.
+/// One kind of value in the preview.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
-pub struct HoldingsPartPreview {
+pub struct HoldingsBalancePreview {
     pub kind_label: String,
     pub amount: Amount,
 }
 
-/// One part row of the entry form.
+/// One plain balance of the entry form.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
-pub struct PartInput {
+pub struct BalanceInput {
     /// `cash`, `invested` or `other`.
     pub kind: String,
     pub currency: String,
@@ -92,15 +95,15 @@ pub struct EntryForm {
     pub book_value_allowed: bool,
     pub account_name: String,
     pub account_currency: String,
-    /// `parts` or `holdings`: how the form opens (spec 019).
+    /// `balance` or `holdings`: how the form opens (specs 019 and 027).
     pub mode: String,
     /// True for asset accounts: a liability's entries never have holdings.
     pub can_use_holdings: bool,
     pub security_choices: Vec<SecurityChoice>,
-    /// Empty part rows (the latest entry's kinds and currencies, or the
+    /// Empty balances (the latest entry's kinds and currencies, or the
     /// type's default kind in the account's currency), for switching an
-    /// entry from holdings back to parts.
-    pub default_parts: Vec<PartInput>,
+    /// entry from holdings back to balances.
+    pub default_balances: Vec<BalanceInput>,
 }
 
 /// An entry as the entry form's fields, for editing it or putting it back
@@ -113,10 +116,10 @@ pub fn entry_input(e: &Entry) -> EntryInput {
         ownership: percent_text(e.ownership.value()),
         book_value: e.book_value.map(|b| b.to_string()).unwrap_or_default(),
         notes: e.notes.clone().unwrap_or_default(),
-        parts: e
+        balances: e
             .parts
             .iter()
-            .map(|p| PartInput {
+            .map(|p| BalanceInput {
                 kind: p.kind.to_string(),
                 currency: p.value.currency.to_string(),
                 amount: p.value.amount.to_string(),
@@ -183,17 +186,17 @@ pub fn entry_form(
         .entries_for_account(account.id)?
         .into_iter()
         .max_by_key(|e| e.date);
-    let default_parts: Vec<PartInput> = match &latest_entry {
+    let default_balances: Vec<BalanceInput> = match &latest_entry {
         Some(e) if !e.parts.is_empty() => e
             .parts
             .iter()
-            .map(|p| PartInput {
+            .map(|p| BalanceInput {
                 kind: p.kind.to_string(),
                 currency: p.value.currency.to_string(),
                 amount: String::new(),
             })
             .collect(),
-        _ => vec![PartInput {
+        _ => vec![BalanceInput {
             kind: account_type.default_part_kind.to_string(),
             currency: account.currency.to_string(),
             amount: String::new(),
@@ -212,7 +215,7 @@ pub fn entry_form(
         None => {
             let latest = latest_entry;
             // A new entry starts from the latest entry's holdings, with empty
-            // values, as parts start with empty amounts.
+            // values, as balances start with empty amounts.
             let holdings: Vec<HoldingInput> = latest
                 .as_ref()
                 .map(|e| {
@@ -226,8 +229,8 @@ pub fn entry_form(
                         .collect()
                 })
                 .unwrap_or_default();
-            let parts = if holdings.is_empty() {
-                default_parts.clone()
+            let balances = if holdings.is_empty() {
+                default_balances.clone()
             } else {
                 Vec::new()
             };
@@ -238,7 +241,7 @@ pub fn entry_form(
                 ownership: percent_text(account.default_ownership.value()),
                 book_value: String::new(),
                 notes: String::new(),
-                parts,
+                balances,
                 holdings,
             }
         }
@@ -246,7 +249,7 @@ pub fn entry_form(
     let asset = account_type.category == Category::Asset;
     Ok(EntryForm {
         mode: if input.holdings.is_empty() {
-            "parts"
+            "balance"
         } else {
             "holdings"
         }
@@ -256,7 +259,7 @@ pub fn entry_form(
         account_name: account.name,
         account_currency: account.currency.to_string(),
         can_use_holdings: asset,
-        default_parts,
+        default_balances,
         security_choices: if asset {
             security_choices(db)?
         } else {
@@ -266,11 +269,11 @@ pub fn entry_form(
 }
 
 /// The entry form opened by Update (spec 026): dated `today` and started from
-/// the account's latest entry (its parts, holdings, ownership and book value),
+/// the account's latest entry (its balances, holdings, ownership and book value),
 /// because the owner pressed Update on purpose. When that entry is itself
 /// dated `today` the form edits it (its ID and notes are kept), since a second
 /// entry on one date is refused. `amount`, from the pencil, replaces a single
-/// part's amount. An account with no entry gets the empty new-entry form.
+/// balance's amount. An account with no entry gets the empty new-entry form.
 pub fn entry_form_from_update(
     db: &Db,
     account_id: &str,
@@ -291,17 +294,17 @@ pub fn entry_form_from_update(
             input.notes = String::new();
         }
         form.mode = if input.holdings.is_empty() {
-            "parts"
+            "balance"
         } else {
             "holdings"
         }
         .to_string();
         form.input = input;
     }
-    if let (Some(typed), [part]) = (amount, form.input.parts.as_mut_slice())
+    if let (Some(typed), [balance]) = (amount, form.input.balances.as_mut_slice())
         && !typed.trim().is_empty()
     {
-        part.amount = typed.trim().to_string();
+        balance.amount = typed.trim().to_string();
     }
     Ok(form)
 }
@@ -438,40 +441,50 @@ pub fn statement_check(
 /// check-in; an edited one keeps its check-in and ID. Unlike the core's
 /// `save_entry`, a new entry on a date that already has one is refused
 /// rather than merged into it.
+///
+/// Saving balances over an entry that had holdings removes the holdings in the
+/// same write (spec 027), so the form can switch an entry either way.
 pub fn save_entry(db: &mut Db, input: &EntryInput) -> ScreenResult<String> {
     let entry = build_entry(db, input)?;
-    let id = db.write(|w| w.save_entry(&entry))?;
+    let drops_holdings = entry.holdings.is_empty()
+        && !input.id.trim().is_empty()
+        && !db.entry(entry.id)?.holdings.is_empty();
+    let id = db.write(|w| {
+        if drops_holdings {
+            w.clear_holdings(entry.id)?;
+        }
+        w.save_entry(&entry)
+    })?;
     Ok(id.to_string())
 }
 
 /// Reads and checks an entry form into the core entry it saves, without
-/// writing. Update all uses it to put an entry back in the same write that
-/// clears holdings.
-pub(super) fn build_entry(db: &Db, input: &EntryInput) -> ScreenResult<Entry> {
+/// writing.
+fn build_entry(db: &Db, input: &EntryInput) -> ScreenResult<Entry> {
     let account = db.account(parse_id::<AccountId>("account_id", &input.account_id)?)?;
     let date = parse_date("date", &input.date)?;
     let ownership = parse_percent("ownership", &input.ownership)?;
     let book_value = optional_amount("book_value", &input.book_value)?;
     let holdings = parse_holdings(db, &input.holdings)?;
-    if input.parts.is_empty() && holdings.is_empty() {
-        return Err(ScreenError::field(
-            "parts",
-            "an entry needs at least one part",
-        ));
+    if input.balances.is_empty() && holdings.is_empty() {
+        return Err(ScreenError::field("balances", "enter a balance"));
     }
-    let mut parts = Vec::with_capacity(input.parts.len());
-    // In holdings mode the core writes the parts from the holdings.
-    let typed_parts = if holdings.is_empty() {
-        &input.parts[..]
+    let mut parts = Vec::with_capacity(input.balances.len());
+    // With holdings, they are the balance.
+    let typed = if holdings.is_empty() {
+        &input.balances[..]
     } else {
         &[]
     };
-    for (i, p) in typed_parts.iter().enumerate() {
+    for (i, p) in typed.iter().enumerate() {
         let kind = PartKind::parse(p.kind.trim()).map_err(|_| {
-            ScreenError::field(format!("parts.{i}.kind"), "choose cash, invested or other")
+            ScreenError::field(
+                format!("balances.{i}.kind"),
+                "choose cash, invested or other",
+            )
         })?;
-        let currency = parse_currency(&format!("parts.{i}.currency"), &p.currency)?;
-        let amount = parse_amount(&format!("parts.{i}.amount"), &p.amount)?;
+        let currency = parse_currency(&format!("balances.{i}.currency"), &p.currency)?;
+        let amount = parse_amount(&format!("balances.{i}.amount"), &p.amount)?;
         parts.push(EntryPart::new(kind, Money::new(amount, currency)));
     }
 
@@ -561,7 +574,7 @@ fn parse_holdings(db: &Db, rows: &[HoldingInput]) -> ScreenResult<Vec<crate::mod
     Ok(out)
 }
 
-/// What the entry's parts will be from the typed holdings, using the same
+/// What the entry's balance will be from the typed holdings, using the same
 /// grouping the core saves with. Rows with no readable value, or no security,
 /// are left out and counted in the note.
 pub fn holdings_preview(
@@ -602,9 +615,9 @@ pub fn holdings_preview(
             p.value.currency.to_string(),
         )
     });
-    let previews: Vec<HoldingsPartPreview> = ordered
+    let previews: Vec<HoldingsBalancePreview> = ordered
         .iter()
-        .map(|p| HoldingsPartPreview {
+        .map(|p| HoldingsBalancePreview {
             kind_label: kind_label(p.kind).to_string(),
             amount: Amount::new(p.value),
         })
@@ -622,7 +635,7 @@ pub fn holdings_preview(
         )
     };
     Ok(HoldingsPreview {
-        parts: previews,
+        balances: previews,
         summary,
         note: match incomplete {
             0 => String::new(),

@@ -264,7 +264,7 @@ pub(super) fn typed_rate(rate: &RateBox, date: NaiveDate) -> Option<Decimal> {
 pub(super) fn row_write_error(e: Error) -> ScreenError {
     match e {
         Error::Invalid { field, message }
-            if matches!(field, "parts" | "book_value" | "ownership" | "holdings") =>
+            if matches!(field, "balances" | "book_value" | "ownership" | "holdings") =>
         {
             ScreenError::field(field, message)
         }
@@ -339,19 +339,7 @@ pub fn save_unchanged_row(
 pub fn undo_update_row(db: &mut Db, undo: &RowUndo) -> ScreenResult<()> {
     match &undo.previous {
         Some(previous) => {
-            // A same-day entry that had no holdings before this visit but has
-            // some now: delete them and put the parts back in one write.
-            let now = db.entry(super::accounts::entry_id(&undo.entry_id)?)?;
-            if previous.holdings.is_empty() && !now.holdings.is_empty() {
-                let entry = super::entries::build_entry(db, previous)?;
-                db.write(|w| {
-                    w.clear_holdings(now.id)?;
-                    w.save_entry(&entry)
-                })
-                .map_err(row_write_error)?;
-            } else {
-                super::entries::save_entry(db, previous)?;
-            }
+            super::entries::save_entry(db, previous)?;
         }
         None => super::entries::delete_entry(db, &undo.entry_id)?,
     }

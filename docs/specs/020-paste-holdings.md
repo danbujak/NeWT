@@ -141,6 +141,8 @@ The prompt has the format version in it; changing the format means changing the 
 
 ### Where the panel is
 
+[Spec 027](027-holdings-only-balances.md#the-entry-form) changes this: on a new entry the panel is reached by choosing **JSON input**, before the form. Matching, creating securities and the review stay as below. What follows about buttons and links is the form until that is built.
+
 A **Paste holdings** button sits at the top of the holdings table (`HoldingsEditor`, spec 019), so it is on the entry form in holdings mode. It also appears as a link on an asset account's entry form in parts mode ("Paste holdings"); using it there switches the form to holdings mode first (with the same in-place confirmation as spec 019) and then opens the panel. (The Update all rows that also had it were removed by [spec 026](026-inline-balance-update.md).) A liability's form never shows it.
 
 The panel opens in place under the button and has two steps.

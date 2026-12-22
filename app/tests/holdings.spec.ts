@@ -12,7 +12,7 @@ const securities = [
   { id: 's-cad', label: 'CAD cash', currency: 'CAD', kind: 'currency', name: 'CAD cash', symbol: '' }
 ];
 state.entries = [];
-const rowFor = (e) => ({ id: e.id, date: e.date, parts: e.parts, total: amount('0.00', 'CAD'), ownership_percent: '100',
+const rowFor = (e) => ({ id: e.id, date: e.date, balances: e.balances, total: amount('0.00', 'CAD'), ownership_percent: '100',
   share: amount('0.00', 'CAD'), book_value: null, appreciation: null, notes: null,
   holdings: e.holdings.map((h) => { const s = securities.find((x) => x.id === h.security_id);
     return { security_id: s.id, symbol: s.symbol, name: s.name, class_label: 'Equities / US equity', kind_label: 'Investment',
@@ -25,11 +25,11 @@ handlers.account_chart = () => ({ currency: 'CAD', owed: false, has_book_value: 
 handlers.form_choices = () => ({ types: [], tax_treatments: [], groups: [], currencies: ['CAD', 'USD'], part_kinds: ['cash', 'invested', 'other'], classes: [] });
 handlers.entry_form = ({ entryId }) => {
   const old = state.entries.find((e) => e.id === entryId);
-  const base = { book_value_allowed: true, account_name: 'Example Brokerage', account_currency: 'CAD', can_use_holdings: true, default_parts: [{ kind: 'cash', currency: 'CAD', amount: '' }],
+  const base = { book_value_allowed: true, account_name: 'Example Brokerage', account_currency: 'CAD', can_use_holdings: true, default_balances: [{ kind: 'cash', currency: 'CAD', amount: '' }],
     security_choices: securities.map(({ id, label, currency, kind }) => ({ id, label, currency, kind })) };
-  const input = old ? { id: old.id, account_id: 'acc-1', date: old.date, ownership: '100', book_value: '', notes: '', parts: old.holdings.length ? [] : old.parts.map((p) => ({ kind: p.kind, currency: p.amount.currency, amount: p.amount.amount })), holdings: old.holdings }
-    : { id: '', account_id: 'acc-1', date: '2026-12-20', ownership: '100', book_value: '', notes: '', parts: [{ kind: 'cash', currency: 'CAD', amount: '' }], holdings: [] };
-  return { ...base, input, mode: old && old.holdings.length ? 'holdings' : 'parts' };
+  const input = old ? { id: old.id, account_id: 'acc-1', date: old.date, ownership: '100', book_value: '', notes: '', balances: old.holdings.length ? [] : old.balances.map((p) => ({ kind: p.kind, currency: p.amount.currency, amount: p.amount.amount })), holdings: old.holdings }
+    : { id: '', account_id: 'acc-1', date: '2026-12-20', ownership: '100', book_value: '', notes: '', balances: [{ kind: 'cash', currency: 'CAD', amount: '' }], holdings: [] };
+  return { ...base, input, mode: old && old.holdings.length ? 'holdings' : 'balance' };
 };
 handlers.holdings_preview = ({ holdings }) => {
   const done = holdings.filter((h) => h.security_id && h.value.trim());
@@ -37,13 +37,13 @@ handlers.holdings_preview = ({ holdings }) => {
   const bits = [];
   if (sum('s-exa')) bits.push('Invested ' + sum('s-exa').toLocaleString('en-US', { minimumFractionDigits: 2 }) + ' USD');
   if (sum('s-cad')) bits.push('Cash ' + sum('s-cad').toLocaleString('en-US', { minimumFractionDigits: 2 }) + ' CAD');
-  return { parts: [], summary: bits.length ? 'Balance: ' + bits.join(', ') : '', note: '' };
+  return { balances: [], summary: bits.length ? 'Balance: ' + bits.join(', ') : '', note: '' };
 };
 handlers.save_entry = ({ input }) => {
   const id = input.id || 'ent-' + (state.entries.length + 1);
-  const parts = input.holdings.map((h) => ({ kind: h.security_id === 's-exa' ? 'invested' : 'cash',
+  const balances = input.holdings.map((h) => ({ kind: h.security_id === 's-exa' ? 'invested' : 'cash',
     amount: amount(h.value, h.security_id === 's-exa' ? 'USD' : 'CAD') }));
-  const entry = { id, date: input.date, parts, holdings: input.holdings };
+  const entry = { id, date: input.date, balances, holdings: input.holdings };
   state.entries = state.entries.filter((e) => e.id !== id);
   state.entries.unshift(entry);
   return id;
