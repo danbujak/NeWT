@@ -1,5 +1,5 @@
-﻿id,kind,symbol,exchange,name,currency,asset_class_id,notes,general
-id1,cash_like,,,Cash (CAD),CAD,,,1
-id2,cash_like,,,Cash (USD),USD,,,1
-id3,invested,,,Invested (USD),USD,,,1
-id4,other,,,Other (CAD),CAD,,,1
+﻿id,kind,symbol,exchange,name,currency,asset_class_id,notes,general,bucket_id
+id1,cash_like,,,Cash (CAD),CAD,,,1,
+id2,cash_like,,,Cash (USD),USD,,,1,
+id3,invested,,,Invested (USD),USD,,,1,
+id4,other,,,Other (CAD),CAD,,,1,

@@ -17,10 +17,11 @@ use crate::model::EntryPart;
 use crate::store::Queries;
 
 /// The tables exported, in order. `changes` and `local_settings` are left out.
-pub const TABLES: [&str; 14] = [
+pub const TABLES: [&str; 15] = [
     "account_types",
     "tax_treatments",
     "account_groups",
+    "goal_buckets",
     "accounts",
     "checkins",
     "entries",
@@ -35,8 +36,9 @@ pub const TABLES: [&str; 14] = [
 ];
 
 /// The layout of the JSON export. 2 has no `entry_parts`: balances are in
-/// `entry_holdings` and `securities` (spec 027).
-const FORMAT_VERSION: u32 = 2;
+/// `entry_holdings` and `securities` (spec 027). 3 adds `goal_buckets` and the
+/// `bucket_id` of accounts and securities (spec 029).
+const FORMAT_VERSION: u32 = 3;
 
 /// A UTF-8 byte order mark, so Excel reads accented names correctly.
 const BOM: &[u8] = "\u{FEFF}".as_bytes();

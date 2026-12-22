@@ -839,28 +839,12 @@ impl Ledger {
                 .get(&account.type_id)
                 .and_then(|t| t.default_asset_class_id)
         });
-        let entry = self.latest_entry(line.account_id, date);
-        if account.classify_by_holdings
-            && let Some(entry) = entry.filter(|e| !e.holdings.is_empty())
-        {
-            let mut pieces: Vec<(Option<AssetClassId>, Decimal)> = Vec::new();
-            for h in &entry.holdings {
-                let Some(security) = self.securities.get(&h.security_id) else {
-                    continue;
-                };
-                if security.kind.part_kind() != line.kind
-                    || security.currency != line.amount.currency
-                {
-                    continue;
-                }
-                let rate = line.fx.rate;
-                let value = rounded(h.value * line.ownership * rate);
-                let signed = match line.category {
-                    Category::Asset => value,
-                    Category::Liability => -value,
-                };
-                pieces.push((Some(security.asset_class_id), signed));
-            }
+        if account.classify_by_holdings {
+            let mut pieces: Vec<(Option<AssetClassId>, Decimal)> = self
+                .holding_pieces(line, date)
+                .into_iter()
+                .map(|(security, value)| (Some(security.asset_class_id), value))
+                .collect();
             if !pieces.is_empty() {
                 let sum: Decimal = pieces.iter().map(|(_, v)| *v).sum();
                 if let Some(last) = pieces.last_mut() {
@@ -880,6 +864,33 @@ impl Ledger {
             None
         };
         Ok(vec![(class, line.net.amount)])
+    }
+
+    /// The holdings that make up a valuation line, with each one's signed
+    /// value in the line's display currency. Empty for a balance without
+    /// holdings.
+    pub(crate) fn holding_pieces(&self, line: &Line, date: NaiveDate) -> Vec<(&Security, Decimal)> {
+        let Some(entry) = self.latest_entry(line.account_id, date) else {
+            return Vec::new();
+        };
+        entry
+            .holdings
+            .iter()
+            .filter_map(|h| {
+                let security = self.securities.get(&h.security_id)?;
+                if security.kind.part_kind() != line.kind
+                    || security.currency != line.amount.currency
+                {
+                    return None;
+                }
+                let value = rounded(h.value * line.ownership * line.fx.rate);
+                let signed = match line.category {
+                    Category::Asset => value,
+                    Category::Liability => -value,
+                };
+                Some((security, signed))
+            })
+            .collect()
     }
 
     /// Net worth and growth metrics at every check-in date, oldest first.

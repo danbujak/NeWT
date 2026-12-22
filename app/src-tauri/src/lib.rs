@@ -12,13 +12,13 @@ use newt_core::fx::BankOfCanada;
 use newt_core::recent::RecentEntry;
 use newt_core::screens::{
     self, AccountChart, AccountDetail, AccountInput, AccountsOverview, AllocationScreen,
-    ClassInput, DashboardScreen, DatabaseInfo, DeleteCheck, EntryForm, EntryInput, FormChoices,
-    GroupInput, GroupRow, Grouping, HistoryScreen, HoldingInput, HoldingsPreview, InlineSaved,
-    ListsScreen, MarkedUnchanged, PasteApplied, PasteApply, PasteReview, RateBox, RateView,
-    RestorePreview, RowUndo, ScreenError, ScreenResult, SecuritiesScreen, SecurityChoice,
-    SecurityInput, SettingsScreen, SnapshotCheck, SnapshotInput, SnapshotRecorded, SnapshotsScreen,
-    StatementCheck, SuggestedPaths, TargetEditor, TargetsCheck, TargetsInput, TaxTreatmentInput,
-    TypeColour, TypeInput,
+    BucketInput, ClassInput, DashboardScreen, DatabaseInfo, DeleteCheck, EntryForm, EntryInput,
+    FormChoices, GoalsScreen, GroupInput, GroupRow, Grouping, HistoryScreen, HoldingInput,
+    HoldingsPreview, InlineSaved, ItemKind, ListsScreen, MarkedUnchanged, PasteApplied, PasteApply,
+    PasteReview, RateBox, RateView, RestorePreview, RowUndo, ScreenError, ScreenResult,
+    SecuritiesScreen, SecurityChoice, SecurityInput, SettingsScreen, SnapshotCheck, SnapshotInput,
+    SnapshotRecorded, SnapshotsScreen, StatementCheck, SuggestedPaths, TargetEditor, TargetsCheck,
+    TargetsInput, TaxTreatmentInput, TypeColour, TypeInput,
 };
 use specta_typescript::Typescript;
 use tauri::{Manager, State};
@@ -740,6 +740,41 @@ fn delete_targets(db: State<'_, Database>, id: String) -> Result<(), ScreenError
     db.with(|db| screens::delete_targets(db, &id))
 }
 
+/// The Goals screen as of today.
+#[tauri::command]
+fn goals_screen(db: State<'_, Database>) -> Result<GoalsScreen, ScreenError> {
+    db.with(|db| screens::goals_screen(db, screens::today()))
+}
+
+/// Adds or changes a goal bucket; returns its ID.
+#[tauri::command]
+fn save_bucket(db: State<'_, Database>, input: BucketInput) -> Result<String, ScreenError> {
+    db.with(|db| screens::save_bucket(db, &input))
+}
+
+/// Deletes a goal bucket.
+#[tauri::command]
+fn delete_bucket(db: State<'_, Database>, id: String) -> Result<(), ScreenError> {
+    db.with(|db| screens::delete_bucket(db, &id))
+}
+
+/// Moves a goal bucket `up` or `down`.
+#[tauri::command]
+fn move_bucket(db: State<'_, Database>, id: String, direction: String) -> Result<(), ScreenError> {
+    db.with(|db| screens::move_bucket(db, &id, &direction))
+}
+
+/// Puts a security or account in a goal bucket (empty for none).
+#[tauri::command]
+fn set_item_bucket(
+    db: State<'_, Database>,
+    kind: ItemKind,
+    id: String,
+    bucket_id: String,
+) -> Result<(), ScreenError> {
+    db.with(|db| screens::set_item_bucket(db, kind, &id, &bucket_id))
+}
+
 /// The value-over-time chart of one account.
 #[tauri::command]
 fn account_chart(db: State<'_, Database>, id: String) -> Result<AccountChart, ScreenError> {
@@ -1069,6 +1104,11 @@ fn specta_builder() -> Builder<tauri::Wry> {
             statement_check,
             fetch_update_rate,
             dashboard_screen,
+            goals_screen,
+            save_bucket,
+            delete_bucket,
+            move_bucket,
+            set_item_bucket,
             allocation_screen,
             target_editor,
             check_targets,

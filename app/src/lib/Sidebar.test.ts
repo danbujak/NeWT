@@ -28,7 +28,8 @@ test('has an Allocation link right after Accounts, highlighted on its screen', (
 	render(Sidebar, { path: '/allocation' });
 	const links = screen.getAllByRole('link').map((a) => a.textContent);
 	expect(links.indexOf('Allocation')).toBe(links.indexOf('Accounts') + 1);
-	expect(links.indexOf('Snapshots')).toBe(links.indexOf('Allocation') + 1);
+	expect(links.indexOf('Goals')).toBe(links.indexOf('Allocation') + 1);
+	expect(links.indexOf('Snapshots')).toBe(links.indexOf('Goals') + 1);
 	expect(screen.getByRole('link', { name: 'Allocation' })).toHaveAttribute('href', '/allocation');
 	expect(screen.getByRole('link', { name: 'Allocation' })).toHaveAttribute('aria-current', 'page');
 	expect(screen.getByRole('link', { name: 'Accounts' })).not.toHaveAttribute('aria-current');
@@ -40,6 +41,13 @@ test('has a Snapshots link, highlighted on its screen', () => {
 	expect(screen.getByRole('link', { name: 'Snapshots' })).toHaveAttribute('href', '/snapshots');
 	expect(screen.getByRole('link', { name: 'Snapshots' })).toHaveAttribute('aria-current', 'page');
 	expect(screen.getByRole('link', { name: 'Accounts' })).not.toHaveAttribute('aria-current');
+});
+
+test('has a Goals link, highlighted on its screen', () => {
+	fakeCore({ app_version: '9.9.9' });
+	render(Sidebar, { path: '/goals' });
+	expect(screen.getByRole('link', { name: 'Goals' })).toHaveAttribute('href', '/goals');
+	expect(screen.getByRole('link', { name: 'Goals' })).toHaveAttribute('aria-current', 'page');
 });
 
 test('says so when the core does not answer', async () => {

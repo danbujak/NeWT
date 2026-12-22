@@ -90,6 +90,16 @@ export const commands = {
 	 * `range` and the Trends cards over `trends_range`.
 	 */
 	dashboardScreen: (range: string, trendsRange: string, displayCurrency: string, options?: InvokeOptions) => __TAURI_INVOKE<DashboardScreen>("dashboard_screen", { range, trendsRange, displayCurrency }, options),
+	/** The Goals screen as of today. */
+	goalsScreen: (options?: InvokeOptions) => __TAURI_INVOKE<GoalsScreen>("goals_screen", undefined, options),
+	/** Adds or changes a goal bucket; returns its ID. */
+	saveBucket: (input: BucketInput, options?: InvokeOptions) => __TAURI_INVOKE<string>("save_bucket", { input }, options),
+	/** Deletes a goal bucket. */
+	deleteBucket: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("delete_bucket", { id }, options),
+	/** Moves a goal bucket `up` or `down`. */
+	moveBucket: (id: string, direction: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("move_bucket", { id, direction }, options),
+	/** Puts a security or account in a goal bucket (empty for none). */
+	setItemBucket: (kind: ItemKind, id: string, bucketId: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_item_bucket", { kind, id, bucketId }, options),
 	/**
 	 * The allocation tab: net worth by asset class on `date` (`None` is today)
 	 * in `display_currency` (CAD or USD).
@@ -473,6 +483,26 @@ export type BalanceRow = {
 	amount: Amount,
 };
 
+/**  The bucket form's fields, as typed. */
+export type BucketInput = {
+	/**  Empty for a new bucket. */
+	id: string,
+	name: string,
+	group: string,
+	description: string,
+};
+
+/**  One bucket, for editing and for the dropdowns. */
+export type BucketRow = {
+	id: string,
+	name: string,
+	group: string,
+	description: string,
+	/**  Can't move further up or down. */
+	first: boolean,
+	last: boolean,
+};
+
 /**  One card of the Trends carousel, for the Choose charts panel. */
 export type ChartChoice = {
 	/**
@@ -747,6 +777,54 @@ export type FormChoices = {
 	classes: ListChoice[],
 };
 
+/**  Something with a value today that can be in a bucket. */
+export type GoalItem = {
+	kind: ItemKind,
+	id: string,
+	label: string,
+	/**
+	 *  A security's symbol, or an account's institution and whether this is
+	 *  only its cash.
+	 */
+	detail: string,
+	/**  Whole dollars. */
+	amount: string,
+	/**  Empty for no bucket. */
+	bucket_id: string,
+};
+
+/**  One row of "Today". */
+export type GoalRow = {
+	kind: GoalRowKind,
+	label: string,
+	/**  A bucket under a group heading. */
+	indented: boolean,
+	/**  Whole dollars: `12,500`. */
+	amount: string,
+	/**  A group's share of net worth: `58%`. */
+	share?: string | null,
+};
+
+/**  What a row of the bucket table is. */
+export type GoalRowKind = 
+/**  A group's total. */
+"group" | "bucket" | "unsorted" | "net_worth";
+
+export type GoalsScreen = {
+	/**  Always CAD. */
+	currency: string,
+	/**  Why there are no amounts, when a rate is missing. */
+	missing_rate?: string | null,
+	/**  Empty without buckets, or when a rate is missing. */
+	rows: GoalRow[],
+	unsorted?: Unsorted | null,
+	buckets: BucketRow[],
+	/**  Group names in use, offered when editing a bucket. */
+	groups: string[],
+	/**  What has a value today: unsorted first, then by bucket. */
+	items: GoalItem[],
+};
+
 /**  The group form's fields, as typed. */
 export type GroupInput = {
 	/**  Empty for a new group. */
@@ -908,6 +986,8 @@ export type InlineSaved = {
 	/**  Present when `saved` is true. */
 	undo?: RowUndo | null,
 };
+
+export type ItemKind = "security" | "account";
 
 /**  What the owner chose for one line. */
 export type LineChoice = {
@@ -1424,6 +1504,13 @@ export type TypeRow = {
 	account_count: number,
 	first: boolean,
 	last: boolean,
+};
+
+/**  Items with a value today that are in no bucket. */
+export type Unsorted = {
+	count: number,
+	/**  Whole dollars. */
+	total: string,
 };
 
 export type YoyBar = {

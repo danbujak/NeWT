@@ -12,6 +12,7 @@
 //! - [`calc`]: net worth as of a date, rollups, appreciation and growth
 //!   metrics.
 //! - [`fx`]: USD to CAD rates fetched from the Bank of Canada.
+//! - [`goals`]: goal buckets and what is in them (spec 029).
 //! - [`import`]: the spreadsheet history import.
 //! - [`merge`]: folding one account into another (spec 018).
 //! - [`rename`]: renaming accounts in bulk from a file (spec 016).
@@ -30,6 +31,7 @@ pub mod error;
 pub mod export;
 pub mod files;
 pub mod fx;
+pub mod goals;
 mod holdings;
 pub mod ids;
 pub mod import;
