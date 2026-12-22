@@ -43,5 +43,6 @@ A spec describes one piece of work well enough that someone (a person or an AI a
 | 020 | [Paste holdings](020-paste-holdings.md) (paste JSON made by the owner's own LLM from a statement into the entry form or Update all; shipped prompt, matching by ticker, new securities created once with a class; no LLM call in NeWT); [build plan](020-paste-holdings-plan.md) | 2 | Done |
 | 021 | [Open database, new database and the sample data](021-open-database-and-sample.md) (choose which database file NeWT uses, remembered between runs; a made-up sample to try features safely; a banner whenever it isn't your own data) | 2 | Done |
 | 022 | [The allocation tab](022-allocation-tab.md) (net worth by asset class today and at each snapshot, both levels, amounts and shares, Unclassified; read only); [build plan](022-allocation-tab-plan.md) | 2 | Done |
+| 025 | [Databases as documents](025-databases-as-documents.md) (every database is an ordinary file with its own name: open, close, save as, rename, recent list, Load Sample; no sample special case); [build plan](025-databases-as-documents-plan.md) | 2 | Ready |
 
 Specs 003 to 016 are the phase 1 build. What each adds, the order they are built in and how each is tested are in [PHASE_1_PLAN.md](../PHASE_1_PLAN.md). Spec 017 starts phase 2; the steps and the specs that build it are in [PHASE_2_PLAN.md](../PHASE_2_PLAN.md).

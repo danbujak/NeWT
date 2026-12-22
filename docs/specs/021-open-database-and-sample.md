@@ -1,6 +1,6 @@
 # 021: Open database, new database and the sample data
 
-Status: Done
+Status: Done (its sample special cases are replaced by [025](025-databases-as-documents.md))
 Phase: 2
 Depends on: [001 data model](001-data-model.md), [008 backup and export](008-backup-and-export.md), [007 accounts screens](007-accounts-screens.md)
 Last updated: 2026-12-21
