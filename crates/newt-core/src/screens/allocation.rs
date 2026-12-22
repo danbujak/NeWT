@@ -200,7 +200,7 @@ fn flatten(allocation: &Allocation, comparison: &TargetComparison) -> Vec<Keyed>
             }
             let at = kids
                 .iter()
-                .position(|(k, _)| k.and_then(position) > position(child.id))
+                .position(|(k, _)| k.is_none_or(|k| position(k) > position(child.id)))
                 .unwrap_or(kids.len());
             kids.insert(at, zero_line(child.id, 1, Some(&parent)));
         }
@@ -333,16 +333,15 @@ pub fn allocation_screen(
         line.target_share_text = Some(share_text(row.target_share.value()));
         line.to_move = row.to_move.map(Amount::new);
     }
+    // Moves only exist against a positive net worth, so the note only matters then.
     let has_untargeted_value = set.is_some()
-        && keyed.iter().any(|(id, line)| {
-            line.depth == 0
-                && !line
-                    .amount
-                    .amount
-                    .parse::<Decimal>()
-                    .unwrap_or_default()
-                    .is_zero()
-                && id.is_none_or(|id| !comparison.lines.iter().any(|t| t.class == id))
+        && allocation.net_worth.amount > Decimal::ZERO
+        && allocation.rows.iter().any(|r| {
+            !r.top.amount.amount.is_zero()
+                && match r.top.class {
+                    AllocationClass::Class(id) => !comparison.lines.iter().any(|t| t.class == id),
+                    _ => true,
+                }
         });
     let rows = keyed.into_iter().map(|(_, line)| line).collect();
     let has_unclassified = allocation

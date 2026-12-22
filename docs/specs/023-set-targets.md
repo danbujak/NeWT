@@ -131,20 +131,20 @@ pub struct GroupTotal { pub label: String, pub total_text: String, pub ok: bool 
 
 ## Acceptance criteria
 
-- [ ] With the worked example in [spec 017](017-holdings-model.md) ("Against targets"), `allocation_screen` returns the stated target shares, target amounts and moves (Equities +50,000.00, Real estate −50,000.00, US equity +35,000.00, International equity −35,000.00).
-- [ ] A past snapshot is compared with the set in force on its own date; a date before the first set has no targets and the columns are hidden.
-- [ ] A class with a target and no value on the date still shows, with amount 0.00 and its move.
-- [ ] When every class with value has a target and nothing is Unclassified, the top-level moves add up to zero; otherwise `has_untargeted_value` is true and the note shows.
-- [ ] `save_targets` adds a new set for a new date; for a date that already has a set it edits that set in place (lines added, changed and removed, all logged); two live sets never share a date.
-- [ ] A set whose top-level shares don't add up to exactly 100%, or whose children of a class don't, or with a child share but no parent share, or a share outside 0 to 100, or more than two decimals, is refused with a field error and nothing is saved.
-- [ ] A future effective date is refused.
-- [ ] Deleting a set removes it and its lines (soft delete, with `changes` rows); the dates it covered use the set before it; deleting the only set leaves no targets.
-- [ ] `check_targets` reports group totals while typing without saving anything.
-- [ ] `target_editor` prefills from the set in force on the chosen date, and from the exact set when one has that date.
-- [ ] Percent text and stored fractions convert both ways exactly ("62.5" and `0.625`).
-- [ ] Component tests: the table with and without targets (columns hidden, blank cells, signed moves, target-only rows, the note), the history card (marker, edit, delete confirmation), the editor (prefill, totals marker, validation errors from the core, add versus edit title, cancel). A Playwright flow: open Allocation, Set targets, save, see the columns, pick an older snapshot and see the earlier set, delete the new set.
-- [ ] `cargo fmt`, `cargo clippy --workspace --all-targets -- -D warnings` and `cargo test --workspace` pass; `npm run check` and the UI tests pass; `bindings.ts` is current.
-- [ ] Docs updated: specs index, [PHASE_2_PLAN.md](../PHASE_2_PLAN.md) (step 6 status), ARCHITECTURE (screen and commands), and REQUIREMENTS if it needs it.
+- [x] With the worked example in [spec 017](017-holdings-model.md) ("Against targets"), `allocation_screen` returns the stated target shares, target amounts and moves (Equities +50,000.00, Real estate −50,000.00, US equity +35,000.00, International equity −35,000.00).
+- [x] A past snapshot is compared with the set in force on its own date; a date before the first set has no targets and the columns are hidden.
+- [x] A class with a target and no value on the date still shows, with amount 0.00 and its move.
+- [x] When every class with value has a target and nothing is Unclassified, the top-level moves add up to zero; otherwise `has_untargeted_value` is true and the note shows.
+- [x] `save_targets` adds a new set for a new date; for a date that already has a set it edits that set in place (lines added, changed and removed, all logged); two live sets never share a date.
+- [x] A set whose top-level shares don't add up to exactly 100%, or whose children of a class don't, or with a child share but no parent share, or a share outside 0 to 100, or more than two decimals, is refused with a field error and nothing is saved.
+- [x] A future effective date is refused.
+- [x] Deleting a set removes it and its lines (soft delete, with `changes` rows); the dates it covered use the set before it; deleting the only set leaves no targets.
+- [x] `check_targets` reports group totals while typing without saving anything.
+- [x] `target_editor` prefills from the set in force on the chosen date, and from the exact set when one has that date.
+- [x] Percent text and stored fractions convert both ways exactly ("62.5" and `0.625`).
+- [x] Component tests: the table with and without targets (columns hidden, blank cells, signed moves, target-only rows, the note), the history card (marker, edit, delete confirmation), the editor (prefill, totals marker, validation errors from the core, add versus edit title, cancel). A Playwright flow: open Allocation, Set targets, save, see the columns, pick an older snapshot and see the earlier set, delete the new set.
+- [x] `cargo fmt`, `cargo clippy --workspace --all-targets -- -D warnings` and `cargo test --workspace` pass; `npm run check` and the UI tests pass; `bindings.ts` is current.
+- [x] Docs updated: specs index, [PHASE_2_PLAN.md](../PHASE_2_PLAN.md) (step 6 status), ARCHITECTURE (screen and commands), and REQUIREMENTS if it needs it.
 
 ## Decisions made while writing this spec
 

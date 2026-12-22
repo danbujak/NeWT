@@ -78,7 +78,7 @@ test('typing asks the core for totals and shows "must be 100%"', async () => {
 	await open();
 	await fireEvent.input(screen.getByLabelText('Cash'), { target: { value: '15' } });
 	await waitFor(() =>
-		expect(screen.getByRole('list', { name: 'Totals' })).toHaveTextContent('must be 100%')
+		expect(screen.getByRole('list', { name: 'Totals' })).toHaveTextContent('add up to 90.0%')
 	);
 	const sent = calls.filter((c) => c.cmd === 'check_targets').at(-1)!.args as {
 		input: { shares: { class_id: string; percent: string }[] };
@@ -154,4 +154,52 @@ test('cancel closes the panel without saving', async () => {
 	expect(screen.queryByRole('form', { name: 'Set targets' })).not.toBeInTheDocument();
 	expect(calls.some((c) => c.cmd === 'save_targets')).toBe(false);
 	vi.restoreAllMocks();
+});
+
+test('Edit on a history row reloads the panel even when it is already open', async () => {
+	const withSets = {
+		...allocationScreen,
+		targets: { effective_on: '2026-01-01', notes: null },
+		target_sets: [
+			{
+				id: 'set-2',
+				effective_on: '2026-01-01',
+				notes: null,
+				summary: 'Equities 75%, Cash 25%',
+				in_force_today: true
+			}
+		]
+	};
+	const calls = setup({
+		allocation_screen: withSets,
+		target_editor: (args: Record<string, unknown>) =>
+			args.effectiveOn === '2026-01-01'
+				? editor({ effective_on: '2026-01-01', editing_id: 'set-2' })
+				: editor()
+	});
+	await open();
+	await fireEvent.click(screen.getByRole('button', { name: 'Edit the targets of 2026-01-01' }));
+	expect(
+		await screen.findByRole('heading', { name: 'Edit the targets of 2026-01-01' })
+	).toBeInTheDocument();
+	expect(calls.filter((c) => c.cmd === 'target_editor')).toHaveLength(2);
+});
+
+test('Save is off while a new date is loading', async () => {
+	let release: (e: TargetEditor) => void = () => {};
+	const calls = setup({
+		target_editor: (args: Record<string, unknown>) =>
+			args.effectiveOn === '2026-01-01'
+				? new Promise<TargetEditor>((r) => (release = r))
+				: editor()
+	});
+	await open();
+	await fireEvent.input(screen.getByLabelText('Effective from'), {
+		target: { value: '2026-01-01' }
+	});
+	await fireEvent.change(screen.getByLabelText('Effective from'));
+	expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+	release(editor({ effective_on: '2026-01-01', editing_id: 'set-2' }));
+	await waitFor(() => expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled());
+	expect(calls.some((c) => c.cmd === 'save_targets')).toBe(false);
 });

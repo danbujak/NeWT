@@ -122,7 +122,13 @@
 {/if}
 
 {#if editingOn !== null}
-	<TargetsEditor date={editingOn === '' ? null : editingOn} onclose={() => (editingOn = null)} onsaved={savedTargets} />
+	{#key editingOn}
+		<TargetsEditor
+			date={editingOn === '' ? null : editingOn}
+			onclose={() => (editingOn = null)}
+			onsaved={savedTargets}
+		/>
+	{/key}
 {/if}
 
 {#if screen}

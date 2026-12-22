@@ -484,3 +484,74 @@ fn shares_round_trip_as_percents() {
     assert_eq!(shown("Equities").as_deref(), Some("62.5"));
     assert_eq!(shown("Real estate").as_deref(), Some("37.5"));
 }
+
+#[test]
+fn a_target_only_child_sorts_before_not_split_and_unclassified_counts_as_untargeted() {
+    let mut db = Db::open_in_memory().unwrap();
+    let mut a = Account::new("Brokerage RRSP", type_id(&db, "Investment"), Currency::CAD);
+    a.asset_class_id = Some(class(&db, "Equities").id);
+    db.write(|w| w.create_account(&a)).unwrap();
+    let e = Entry::new(
+        &a,
+        d("2027-03-31"),
+        vec![EntryPart::new(PartKind::Invested, cad(dec!(50000)))],
+    );
+    db.write(|w| w.save_entry(&e)).unwrap();
+    let set = input(
+        &db,
+        "2027-01-01",
+        &[("Equities", "100"), ("US equity", "100")],
+    );
+    save_targets(&mut db, &set, today()).unwrap();
+    let s = screen(&db, None);
+    let labels: Vec<&str> = s.rows.iter().map(|l| l.label.as_str()).collect();
+    assert_eq!(labels, ["Equities", "US equity", "(not split)"]);
+    assert!(!s.has_untargeted_value);
+    // Unclassified value has no target.
+    let loose = Account::new("Loose", type_id(&db, "Investment"), Currency::CAD);
+    db.write(|w| w.create_account(&loose)).unwrap();
+    let e = Entry::new(
+        &loose,
+        d("2027-03-31"),
+        vec![EntryPart::new(PartKind::Invested, cad(dec!(1000)))],
+    );
+    db.write(|w| w.save_entry(&e)).unwrap();
+    assert!(screen(&db, None).has_untargeted_value);
+}
+
+#[test]
+fn a_refused_edit_leaves_the_existing_set_unchanged_and_delete_logs_every_row() {
+    let mut db = example();
+    let id = save!(db, example_input(&db, "2027-01-01")).unwrap();
+    let before_set = db.target_sets().unwrap();
+    let before = changes_len(&db);
+    let bad = input(&db, "2027-01-01", &[("Equities", "70"), ("Cash", "20")]);
+    assert!(save_targets(&mut db, &bad, today()).is_err());
+    assert_eq!(db.target_sets().unwrap(), before_set);
+    assert_eq!(changes_len(&db), before);
+    // Six lines and the set: seven soft deletes.
+    delete_targets(&mut db, &id).unwrap();
+    assert_eq!(changes_len(&db) - before, 7);
+}
+
+#[test]
+fn moves_follow_the_display_currency() {
+    let mut db = example();
+    db.write(|w| {
+        w.save_fx_rate(&FxRate::new(
+            d("2027-03-31"),
+            Currency::USD,
+            Currency::CAD,
+            dec!(2),
+            FxSource::Manual,
+        ))
+    })
+    .unwrap();
+    save!(db, example_input(&db, "2027-01-01")).unwrap();
+    let s = allocation_screen(&db, Some("2027-03-31"), "USD", today()).unwrap();
+    assert_eq!(moved(&s, "Equities"), Some(dec!(25000)));
+    assert_eq!(
+        row(&s, "Equities").target_share_text.as_deref(),
+        Some("75.0%")
+    );
+}

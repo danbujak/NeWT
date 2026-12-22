@@ -25,6 +25,8 @@
 	let check = $state<TargetsCheck | null>(null);
 	let errors = $state<Record<string, string>>({});
 	let busy = $state(false);
+	/** True while a date's set is being read, so Save can't pair a new date with old shares. */
+	let loading = $state(true);
 	let loadSent = 0;
 	let checkSent = 0;
 
@@ -33,19 +35,25 @@
 
 	async function load(on: string | null) {
 		const mine = ++loadSent;
+		++checkSent;
+		loading = true;
 		try {
 			const next = await commands.targetEditor(on);
 			if (mine !== loadSent) return;
+			++checkSent;
 			editor = next;
 			effectiveOn = next.effective_on;
 			notes = next.notes ?? '';
 			percents = Object.fromEntries(next.classes.map((c) => [c.class_id, c.percent ?? '']));
 			check = next.check;
 			errors = {};
+			loading = false;
 		} catch (e) {
 			if (mine !== loadSent) return;
 			const err = screenError(e);
 			errors = { [err.field ?? '']: err.message };
+			// Keep what was shown, but only Save the date it belongs to.
+			loading = false;
 		}
 	}
 
@@ -83,6 +91,7 @@
 
 	async function save(event: SubmitEvent) {
 		event.preventDefault();
+		if (loading || !editor || effectiveOn !== editor.effective_on) return;
 		busy = true;
 		try {
 			await commands.saveTargets(input());
@@ -128,6 +137,7 @@
 								inputmode="decimal"
 								autocomplete="off"
 								bind:value={percents[c.class_id]}
+								disabled={loading}
 								oninput={typed}
 							/>
 							%
@@ -144,7 +154,7 @@
 				{#each check.groups as g (g.label)}
 					<li class={{ ok: g.ok, bad: !g.ok }} title={g.problem ?? ''}>
 						{g.label}: {g.total_text}{g.label === 'Top level' ? ' of net worth' : ''}
-						<b>{g.ok ? 'OK' : 'must be 100%'}</b>
+						<b>{g.ok ? 'OK' : (g.problem ?? 'must be 100%')}</b>
 					</li>
 				{/each}
 			</ul>
@@ -162,7 +172,7 @@
 	{#if errors.shares}<p class="err" role="alert">{errors.shares}</p>{/if}
 	{#if errors['']}<p class="err" role="alert">{errors['']}</p>{/if}
 	<div class="buttons">
-		<button class="btn pri" type="submit" disabled={busy || !editor}>Save</button>
+		<button class="btn pri" type="submit" disabled={busy || loading || !editor || effectiveOn !== editor.effective_on}>Save</button>
 		<button class="btn" type="button" onclick={onclose}>Cancel</button>
 	</div>
 </form>
