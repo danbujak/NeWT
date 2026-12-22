@@ -123,7 +123,8 @@ test('Fetch rate asks the core, shows the rate tag and reloads; a failure shows 
 	expect(await screen.findByRole('alert')).toHaveTextContent('unreachable');
 	fail = false;
 	await fireEvent.click(screen.getByRole('button', { name: 'Fetch rate' }));
-	await waitFor(() => expect(screen.queryByRole('status')).toBeNull());
+	expect(await screen.findByText('Rate: Bank of Canada, 2026-12-18')).toBeInTheDocument();
+	expect(screen.queryByRole('button', { name: 'Fetch rate' })).toBeNull();
 	expect(calls.filter((c) => c.cmd === 'fetch_update_rate')).toHaveLength(2);
 });
 

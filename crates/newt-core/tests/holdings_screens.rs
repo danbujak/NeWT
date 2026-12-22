@@ -514,7 +514,7 @@ fn update_starts_the_form_from_the_latest_entry_dated_today() {
     let saved = save_entry(&mut a.db, &form.input).unwrap();
     assert!(!saved.is_empty());
 
-    // The latest entry is now dated today: the form edits it, keeping ID and notes.
+    // The latest entry is now dated today: the form edits it, keeping its ID.
     let again = entry_form_from_update(&a.db, &a.account, None, d(TODAY)).unwrap();
     assert_eq!(again.input.id, saved);
 }
@@ -594,4 +594,16 @@ fn the_statement_check_needs_a_rate_only_when_usd_holdings_are_in_the_sum() {
     // No readable holdings: nothing to compare.
     let empty = statement_check(&a.db, &a.account, &[], "2026-12-20", "5,000").unwrap();
     assert_eq!(empty, StatementCheck::default());
+}
+
+#[test]
+fn update_ignores_entries_dated_after_today() {
+    let mut a = app();
+    a.save("2027-03-31", a.broker_rows());
+    // Only a future entry exists: the ordinary new-entry form (empty values),
+    // not a copy of the future entry's values.
+    let form = entry_form_from_update(&a.db, &a.account, None, d(TODAY)).unwrap();
+    assert_eq!(form.input.id, "");
+    assert_eq!(form.input.date, TODAY);
+    assert!(form.input.holdings.iter().all(|h| h.value.is_empty()));
 }

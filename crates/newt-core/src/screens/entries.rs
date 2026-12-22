@@ -281,6 +281,7 @@ pub fn entry_form_from_update(
     let latest = db
         .entries_for_account(parse_id::<AccountId>("account_id", account_id)?)?
         .into_iter()
+        .filter(|e| e.date <= today)
         .max_by_key(|e| e.date);
     if let Some(latest) = latest {
         let mut input = entry_input(&latest);

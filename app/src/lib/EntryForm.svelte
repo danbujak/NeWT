@@ -79,7 +79,7 @@
 			defaultParts = form.default_parts;
 			savedParts = null;
 			mode = form.mode === 'holdings' ? 'holdings' : 'parts';
-			hadHoldings = form.mode === 'holdings' && !!entry;
+			hadHoldings = form.mode === 'holdings' && !!(entry || form.input.id);
 			choices = lists;
 			errors = {};
 			asking = null;
@@ -170,9 +170,10 @@
 	}
 
 	async function stopTracking() {
-		if (!entryId) return;
+		const target = entryId ?? (input?.id || null);
+		if (!target) return;
 		try {
-			await commands.clearEntryHoldings(entryId);
+			await commands.clearEntryHoldings(target);
 			await load(accountId, entryId, fromUpdate, amount);
 			onHoldingsCleared?.();
 		} catch (e) {
@@ -221,7 +222,10 @@
 {#if errors['']}<p class="alert" role="alert">{errors['']}</p>{/if}
 
 {#if input && choices}
-	<form class="form" onsubmit={save} aria-label={entryId ? 'Edit entry' : 'New entry'}>
+	<form class="form" onsubmit={save} aria-label={entryId || input.id ? 'Edit entry' : 'New entry'}>
+		{#if !entryId && input.id}
+			<p class="muted wide">Today already has an entry for this account; saving edits it.</p>
+		{/if}
 		<div class="field">
 			<label class="f"
 				>Date

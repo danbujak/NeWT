@@ -219,10 +219,13 @@
 				<button class="btn" type="button" onclick={fetchRate} disabled={rateBusy}>
 					{rateBusy ? 'Fetching…' : 'Fetch rate'}
 				</button>
-				{#if rateTag}<span class="muted">{rateTag}</span>{/if}
 				{#if rateError}<span class="err" role="alert">{rateError}</span>{/if}
 			</form>
 		{/if}
+	{/if}
+
+	{#if rateTag && !needsUsdCad}
+		<p class="muted" role="status">Rate: {rateTag}</p>
 	{/if}
 
 	{#if isEmpty}

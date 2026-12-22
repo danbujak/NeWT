@@ -23,8 +23,13 @@
 	/** The entry being edited, 'new' for a new one, or null. */
 	let editing = $state<string | null>(null);
 	// The Update pencil on the Accounts list opens the new entry form at once.
+	/** The new-entry form was opened by Update (spec 026), so it starts from the latest entry. */
+	let updateMode = $state(false);
 	$effect(() => {
-		if (openNew) editing = 'new';
+		if (openNew) {
+			editing = 'new';
+			updateMode = fromUpdate;
+		}
 	});
 	/** The entry whose Delete is waiting for confirmation. */
 	let confirmingDelete = $state<string | null>(null);
@@ -81,6 +86,7 @@
 
 	async function saved() {
 		editing = null;
+		updateMode = false;
 		await load(id);
 	}
 
@@ -133,7 +139,10 @@
 				>
 			{:else}
 				<button class="btn" type="button" onclick={startClosing}>Close account</button>
-				<button class="btn pri" type="button" onclick={() => (editing = 'new')}>Add entry</button>
+				<button class="btn pri" type="button" onclick={() => {
+						updateMode = false;
+						editing = 'new';
+					}}>Add entry</button>
 			{/if}
 		</div>
 	</div>
@@ -174,10 +183,13 @@
 			<h2>New entry</h2>
 			<EntryForm
 				accountId={id}
-				{fromUpdate}
-				{amount}
+				fromUpdate={updateMode}
+				amount={updateMode ? amount : ''}
 				onSaved={saved}
-				onCancel={() => (editing = null)}
+				onCancel={() => {
+					editing = null;
+					updateMode = false;
+				}}
 			/>
 		</div>
 	{/if}
