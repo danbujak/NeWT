@@ -95,7 +95,7 @@ pub struct AllocationLine {
 }
 
 /// A fraction as a percentage with one decimal: `0.625` is `62.5%`.
-fn share_text(fraction: Decimal) -> String {
+pub(super) fn share_text(fraction: Decimal) -> String {
     let percent = (fraction * Decimal::ONE_HUNDRED)
         .round_dp_with_strategy(1, RoundingStrategy::MidpointAwayFromZero);
     let percent = if percent.is_zero() {
@@ -106,7 +106,7 @@ fn share_text(fraction: Decimal) -> String {
     format!("{percent:.1}%")
 }
 
-fn class_name(classes: &[AssetClass], class: AllocationClass) -> String {
+pub(super) fn class_name(classes: &[AssetClass], class: AllocationClass) -> String {
     let name_of = |id| {
         classes
             .iter()

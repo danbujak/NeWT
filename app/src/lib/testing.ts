@@ -671,6 +671,7 @@ function dashboardIn(currency: string): DashboardScreen {
 		},
 		trends: [
 			{
+				key: 'type:cash',
 				title: 'Cash',
 				kind: 'line',
 				type_name: 'Cash',
@@ -681,6 +682,7 @@ function dashboardIn(currency: string): DashboardScreen {
 				]
 			},
 			{
+				key: 'debt',
 				title: 'Total debt',
 				kind: 'line',
 				type_name: null,
@@ -691,12 +693,23 @@ function dashboardIn(currency: string): DashboardScreen {
 				]
 			},
 			{
+				key: 'snapshot-changes',
 				title: 'Change at each snapshot',
 				kind: 'bars',
 				type_name: null,
 				summary: null,
 				points: [{ date: '2026-12-01', value: a('+51,000.00'), since: '2025-12-01' }]
 			}
+		],
+		extra_charts: { yoy: null, appreciation: null, allocation_pie: null, allocation_time: null },
+		chart_choices: [
+			{ key: 'type:cash', title: 'Cash', shown: true, has_data: true },
+			{ key: 'debt', title: 'Total debt', shown: true, has_data: true },
+			{ key: 'snapshot-changes', title: 'Change at each snapshot', shown: true, has_data: true },
+			{ key: 'yoy', title: 'Year-over-year growth', shown: true, has_data: false },
+			{ key: 'appreciation', title: 'Assets and appreciation', shown: true, has_data: false },
+			{ key: 'allocation-pie', title: 'Allocation by class', shown: true, has_data: false },
+			{ key: 'allocation-time', title: 'Allocation over time', shown: true, has_data: false }
 		],
 		missing_rates: [],
 		notes: []
