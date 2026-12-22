@@ -8,6 +8,7 @@
 	const version = commands.appVersion();
 	const onDashboard = $derived(path.startsWith('/dashboard'));
 	const onAccounts = $derived(path.startsWith('/accounts') || path.startsWith('/groups'));
+	const onAllocation = $derived(path.startsWith('/allocation'));
 	const onUpdateAll = $derived(path.startsWith('/update-all'));
 	const onSnapshots = $derived(path.startsWith('/snapshots'));
 	const onSettings = $derived(path.startsWith('/settings'));
@@ -22,6 +23,11 @@
 	>
 	<a class={["item", { on: onAccounts }]} href="/accounts" aria-current={onAccounts ? 'page' : undefined}
 		>Accounts</a
+	>
+	<a
+		class={["item", { on: onAllocation }]}
+		href="/allocation"
+		aria-current={onAllocation ? 'page' : undefined}>Allocation</a
 	>
 	<a
 		class={["item", { on: onUpdateAll }]}
