@@ -215,9 +215,9 @@ test('invites you to add accounts, or balances', async () => {
 	core({ dashboard_screen: { ...emptyDashboard, has_accounts: true } });
 	render(Dashboard);
 	expect(await screen.findByText(/No history yet/)).toBeInTheDocument();
-	expect(screen.getByRole('link', { name: /Add balances on Update all/ })).toHaveAttribute(
+	expect(screen.getByRole('link', { name: /Add balances on the Accounts page/ })).toHaveAttribute(
 		'href',
-		'/update-all'
+		'/accounts'
 	);
 });
 

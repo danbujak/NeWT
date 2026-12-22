@@ -22,15 +22,15 @@ A Snapshots screen that lists every snapshot (check-in) with its net worth and c
 ## Scope
 
 In:
-- A **Snapshots** screen at `/snapshots`, with a sidebar link under Update all.
+- A **Snapshots** screen at `/snapshots`, with a sidebar link after Allocation.
 - Each snapshot, newest first: date, net worth in the display currency, change since the snapshot before it, notes, and a "From the import" label with the number of balances linked to it.
 - Edit a snapshot in place: its notes always, its date only when no entries are linked to it.
 - Delete a snapshot, confirmed in the row.
 - New core functions in `newt_core::screens::snapshots` and a Tauri command for each.
 
 Out (and where it goes instead):
-- Recording a snapshot: Record snapshot on Update all and the dashboard (spec 010, 011).
-- Editing balances: the account screen (spec 007) and Update all (spec 010).
+- Recording a snapshot: Record snapshot on the Accounts page and the dashboard (spec 010, 011, 026).
+- Editing balances: the account screen (spec 007) and the Accounts list (spec 026).
 - Undoing a delete: a deleted snapshot is recorded again with Record snapshot on the same date. An imported one comes back by running the import again.
 - Growth figures per snapshot (year over year, monthly averages): `newt-cli history` and the dashboard show them. Add a column later if wanted.
 - Asset allocation at each snapshot: phase 2.
@@ -97,8 +97,8 @@ Net worth on every date stays the same, because no entry is removed. The snapsho
 - A table: Date, Net worth, Change, Notes, and an actions column. An imported snapshot shows "From the import · 23 balances" under its date. A missing net worth shows "No rate" and the screen lists `missing_rates` once under the table, as the dashboard does.
 - **Edit** turns the row into a form: Date (read only, with the hint "Its date comes from the import" when `date_locked`), Notes, Save, Cancel. Field errors show beside their field. One row is edited at a time.
 - **Delete** asks in the row: "Delete the snapshot of 2026-09-30? Its date leaves your history and charts. Account balances are kept." with Delete and Cancel. An imported snapshot adds: "Running the import again brings it back."
-- With no snapshots: "No snapshots yet. Record one from Update all or the dashboard."
-- The sidebar gets a **Snapshots** link after Update all.
+- With no snapshots: "No snapshots yet. Record one from the Accounts page or the dashboard."
+- The sidebar gets a **Snapshots** link after Allocation.
 
 ### Tauri commands
 

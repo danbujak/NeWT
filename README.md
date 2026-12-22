@@ -17,7 +17,7 @@ NeWT is a personal, local-first net worth tracker that replaces Dan's NetWorthTr
 
 | Phase | What it covers |
 | --- | --- |
-| 1. Core net worth | Accounts, dated balance entries (with parts such as cash and invested), multi-currency with stored FX rates, an "update all" screen, history imported from the spreadsheet, charts, growth metrics and export |
+| 1. Core net worth | Accounts, dated balance entries (with parts such as cash and invested), multi-currency with stored FX rates, an Update button on each account row, history imported from the spreadsheet, charts, growth metrics and export |
 | 2. Holdings | Holdings per brokerage account (cash included) entered as values from statements, asset classes for the whole net worth, an allocation tab with dated targets, more charts. Plan: [docs/PHASE_2_PLAN.md](docs/PHASE_2_PLAN.md) |
 | 3. Planning | Goals by bucket and year, projections and coast curve, retirement levels, and comparing progress with other people you track |
 | 4. Income and import | Income, tax and savings rate, plus statement upload parsed by an LLM into entries you confirm |
@@ -42,7 +42,7 @@ npm run tauri dev
 
 - **First launch.** NeWT starts with an empty database stored in the app's data folder on your computer. Nothing leaves your machine.
 - **Accounts.** Add accounts from the Accounts screen (type, tax treatment, currency, owner). The type and tax lists can be edited under Settings > Lists. People coming from the spreadsheet can import its history with the CLI (see below and [spec 006](docs/specs/006-spreadsheet-import.md)).
-- **Update all.** Enter new balances for your accounts in one pass, or mark the ones that haven't changed. Foreign currency amounts use stored FX rates, fetched from the Bank of Canada. See [spec 010](docs/specs/010-update-all.md).
+- **Update a balance.** Press Update on an account row, type the new balance and accept it, or accept an untouched box to mark the balance unchanged; the pencil opens the full entry form. Foreign currency amounts use stored FX rates, fetched from the Bank of Canada. See [spec 010](docs/specs/010-update-all.md).
 - **Record snapshot.** When the balances are right, record a snapshot: it is the dated point in your history that the dashboard and charts are built from. The Snapshots screen lists them. See [spec 014](docs/specs/014-snapshots-list.md).
 - **Dashboard.** Net worth, trends, growth and breakdowns over time. See [spec 011](docs/specs/011-dashboard.md).
 - **Backups.** A backup of the whole database is written daily to a folder you choose in Settings. You can also back up by hand, restore a backup, or export everything to CSV or JSON. See [spec 008](docs/specs/008-backup-and-export.md).

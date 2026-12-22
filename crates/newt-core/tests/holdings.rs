@@ -774,18 +774,9 @@ fn balance_unchanged_copies_the_holdings() {
     e.holdings = vec![holding(&exa, dec!(900)), holding(&usd, dec!(100))];
     e.parts.clear();
     f.db.write(|w| w.save_entry(&e)).unwrap();
-    let saved = save_unchanged_row(
-        &mut f.db,
-        "2026-10-31",
-        &f.broker.id.to_string(),
-        today_date(),
-        CAD,
-    );
+    let saved = save_unchanged_row(&mut f.db, &f.broker.id.to_string(), today_date(), CAD);
     assert!(saved.is_ok(), "{saved:?}");
-    let copy =
-        f.db.entry_on(f.broker.id, d("2026-10-31"))
-            .unwrap()
-            .unwrap();
+    let copy = f.db.entry_on(f.broker.id, today_date()).unwrap().unwrap();
     assert_eq!(copy.holdings.len(), 2);
     let original =
         f.db.entry_on(f.broker.id, d("2026-09-30"))

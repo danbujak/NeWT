@@ -21,7 +21,7 @@ Turn the desktop app from a version number into a real app: the sidebar layout f
 
 In:
 - Opening `newt.db` in the OS app-data folder when the app starts, and a clear error screen if it can't be opened.
-- The app shell: a fixed sidebar with Dashboard, Accounts and Update all, and the content area.
+- The app shell: a fixed sidebar (Dashboard, Accounts, Allocation, Snapshots, Settings; the Update all item built by spec 010 was removed by [spec 026](026-inline-balance-update.md)), and the content area.
 - The accounts list: grouped by type then institution, institution then type, or account group, with a total per section (the second level is a column, not separator rows), "Show closed", and links to each account. Grouped by account group, each row also shows its institution after the name and last 4 digits (in the other two groupings it is a column of its own). The account screen shows "Institution · (1234)" under its title (either part left out when empty), and the account form hints under Name: "Leave out the institution: it has its own field below." ([Spec 015](015-account-names.md).)
 - The account screen: the account's details, its entries newest first, and the actions on it.
 - Forms: add and edit an account; close and reopen an account; delete an account entered by mistake; add, edit and delete a single entry (any date, outside a check-in); add, rename and delete account groups.
@@ -63,7 +63,7 @@ The display currency for "your share" is passed by the UI to each read. The acco
 - sections, each with a title, a total and subsections, each subsection with a title, a total (only when it holds more than one account, as in the mockups) and its account rows;
 - the FX pairs that had no stored rate, if any.
 
-Each account row also says `updated_today` (the latest entry is dated today), `inline_editable` (the account is open and its latest entry has at most one part and no holdings) and `edit_amount` (that single part's amount as stored). The list's **Updated** column turns green and adds "today" when `updated_today`, and a last column holds each open account's **Update** button: it turns the Balance cell into a text box with a green check, a red x and a yellow pencil, or goes straight to the account's new-entry form when the account isn't `inline_editable`. A **Record snapshot** button sits above the list. See [spec 026](026-inline-balance-update.md).
+Each account row also says `updated_today` (the latest entry is dated today), `inline_editable` (the account is open and its latest entry has at most one part and no holdings) and `edit_amount` (that single part's amount as stored). The list's **Updated** column turns green and adds "today" when `updated_today`, and a last column holds each open account's **Update** button: it turns the Balance cell into a text box with a green check, a red x and a yellow pencil, or goes straight to the account's entry form (for today, started from its latest entry, with the typed amount carried into a single part) when the account isn't `inline_editable`. When net worth can't be worked out for want of a USD to CAD rate, the note under the list header has a box to type the rate and a **Fetch rate** button. A **Record snapshot** button sits above the list. See [spec 026](026-inline-balance-update.md).
 
 Grouping is one of:
 
@@ -83,7 +83,7 @@ Each account row carries: name, the last 4 digits of the account number if set, 
 - An open account with no entry yet shows "No entries yet" and no balance. One whose entries are all after today shows "First entry" and that date instead.
 - If a needed FX rate is missing, the list still shows every account. Balances that need the missing rate and every "your share" amount show as unavailable, net worth is unavailable, and a note names the missing pairs ("No USD to CAD rate on or before 2026-12-20"). NeWT never guesses a rate (spec 005).
 
-The screen has the Group by switch, a "Show closed" checkbox, an **Add account** button, a **Manage groups** link and an **Update all** button (added by [spec 010](010-update-all.md)). Clicking an account name opens its screen. Debts show as negative, as the note under the table says.
+The screen has the Group by switch, a "Show closed" checkbox, an **Add account** button, a **Manage groups** link and a **Record snapshot** button ([spec 026](026-inline-balance-update.md); the **Update all** button added by spec 010 was removed). Clicking an account name opens its screen. Debts show as negative, as the note under the table says.
 
 ### Account screen
 
@@ -166,7 +166,7 @@ Recorded here rather than in DECISIONS.md, because none changes an earlier decis
 
 1. Screen-shaped reads and form parsing go in a new core module (`screens`) rather than in the Tauri commands or the UI, following "all rules live in `newt-core`".
 2. The core gets an optional `specta` feature so the screen structs can be exported to TypeScript directly, instead of copying each struct into the Tauri crate.
-3. A new entry's amounts start empty, not filled with the last balance, so an unchanged old balance can't be saved by mistake on a new date. (Update all, spec 010, fills last balances, because there each row is confirmed one by one.)
+3. A new entry's amounts start empty, not filled with the last balance, so an unchanged old balance can't be saved by mistake on a new date. (An entry opened from the Update button or its pencil, spec 026, does start from the last values, because the owner pressed Update on purpose.)
 4. The entry form refuses to merge into an existing entry on the same date, although the core's `save_entry` would.
 5. Dashboard and Update all show in the sidebar as "Coming soon" so the layout matches the mockups from the start; the app opened on Accounts until the dashboard existed; spec 011 now opens it on the dashboard.
 6. Typed amounts may contain thousands separators and spaces; the core strips them. `parse_decimal` itself stays strict.
@@ -174,7 +174,7 @@ Recorded here rather than in DECISIONS.md, because none changes an earlier decis
 ## Acceptance criteria
 
 - [x] The app opens `newt.db` from the app-data folder, the same file the CLI uses, and shows the error in place of the accounts list if it can't.
-- [x] The sidebar shows Dashboard, Accounts and Update all; Accounts works, the other two said "Coming soon" until specs 010 and 011 built them.
+- [x] The sidebar showed Dashboard, Accounts and Update all (Update all was later removed, spec 026); Accounts works, the other two said "Coming soon" until specs 010 and 011 built them.
 - [x] The accounts list groups by type then institution by default, with the other two groupings, subtotals, Show closed, and correct handling of accounts with no entries and of missing FX rates (core tests and component tests).
 - [x] The account screen shows the account's details and every entry newest first, with parts, totals, ownership, your share, book value and appreciation (it also marked entries not in a check-in, until spec 010 removed that).
 - [x] Accounts can be added, edited, closed, reopened and deleted; entries can be added, edited and deleted; groups can be added, renamed and deleted. Every write goes through the core's write path and is logged (core tests).

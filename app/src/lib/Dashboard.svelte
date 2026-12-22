@@ -258,7 +258,7 @@
 		{#if !screen.has_entries}
 			<div class="card">
 				<p class="muted">
-					No history yet. <a href="/update-all">Add balances on Update all.</a>
+					No history yet. <a href="/accounts">Add balances on the Accounts page.</a>
 				</p>
 			</div>
 		{:else if chart}

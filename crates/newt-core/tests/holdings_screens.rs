@@ -478,3 +478,132 @@ fn holdings_mode_keeps_the_date_rules_and_offers_default_parts() {
     assert_eq!(form.default_parts.len(), 4);
     assert!(form.default_parts.iter().all(|p| p.amount.is_empty()));
 }
+
+// ---------------------------------------------------------------------------
+// Spec 026: the entry form opened by Update, and the statement check.
+
+#[test]
+fn update_starts_the_form_from_the_latest_entry_dated_today() {
+    let mut a = app();
+    // No entry yet: the empty new-entry form.
+    let none = entry_form_from_update(&a.db, &a.account, Some("5"), d(TODAY)).unwrap();
+    assert_eq!(none.mode, "parts");
+    assert_eq!(none.input.date, TODAY);
+    assert_eq!(none.input.parts.len(), 1);
+    // A typed amount lands in the single part.
+    assert_eq!(none.input.parts[0].amount, "5");
+
+    let mut input = a.input("2026-09-30", a.broker_rows());
+    input.book_value = "15,000".into();
+    input.notes = "old note".into();
+    input.ownership = "50".into();
+    save_entry(&mut a.db, &input).unwrap();
+
+    let form = entry_form_from_update(&a.db, &a.account, Some("999"), d(TODAY)).unwrap();
+    assert_eq!(form.mode, "holdings");
+    assert_eq!(form.input.id, "");
+    assert_eq!(form.input.date, TODAY);
+    assert_eq!(form.input.notes, "");
+    assert_eq!(form.input.ownership, "50");
+    assert_eq!(form.input.book_value, "15000");
+    assert_eq!(form.input.holdings.len(), 4);
+    let exc = form.input.holdings.iter().find(|h| h.security_id == a.exc);
+    assert_eq!(exc.unwrap().value, "4000.00");
+    // The amount only goes into a single part: holdings are left as they were.
+    // It is the same as saving it: one new entry dated today.
+    let saved = save_entry(&mut a.db, &form.input).unwrap();
+    assert!(!saved.is_empty());
+
+    // The latest entry is now dated today: the form edits it, keeping its ID.
+    let again = entry_form_from_update(&a.db, &a.account, None, d(TODAY)).unwrap();
+    assert_eq!(again.input.id, saved);
+}
+
+#[test]
+fn update_keeps_the_notes_of_a_same_day_entry_and_ignores_the_amount_on_several_parts() {
+    let mut f = fixture();
+    let chequing = f.chequing.id.to_string();
+    let entry =
+        f.db.entry_on(f.chequing.id, d("2026-09-30"))
+            .unwrap()
+            .unwrap();
+    let mut input = entry_input(&entry);
+    input.id = String::new();
+    input.date = TODAY.into();
+    input.notes = "kept".into();
+    input.parts.push(PartInput {
+        kind: "invested".into(),
+        currency: "CAD".into(),
+        amount: "10".into(),
+    });
+    let id = save_entry(&mut f.db, &input).unwrap();
+    let form = entry_form_from_update(&f.db, &chequing, Some("1,250"), d(TODAY)).unwrap();
+    assert_eq!(form.input.id, id);
+    assert_eq!(form.input.notes, "kept");
+    assert_eq!(form.input.parts.len(), 2);
+    assert_ne!(form.input.parts[0].amount, "1,250");
+}
+
+fn check(a: &App, date: &str, total: &str) -> Result<StatementCheck, ScreenError> {
+    statement_check(&a.db, &a.account, &a.broker_rows(), date, total)
+}
+
+#[test]
+fn the_statement_check_matches_is_short_or_over_and_never_blocks() {
+    let a = app();
+    // 4,000 CAD + 10,000 USD at 1.40 + 1,000 CAD + 500 USD at 1.40 = 19,700.
+    let ok = check(&a, "2027-03-31", "19,700").unwrap();
+    assert_eq!(
+        (ok.state.as_str(), ok.message.as_str()),
+        ("matches", "Matches the statement")
+    );
+    let short = check(&a, "2027-03-31", "19,900.00").unwrap();
+    assert_eq!(short.state, "short");
+    assert_eq!(
+        short.message,
+        "Holdings are 200.00 CAD short of the statement"
+    );
+    assert_eq!(short.difference.unwrap().text, "200.00");
+    let over = check(&a, "2027-03-31", "19,500").unwrap();
+    assert_eq!(over.state, "over");
+    assert_eq!(over.message, "Holdings are 200.00 CAD over the statement");
+    // A cent apart still matches.
+    assert_eq!(
+        check(&a, "2027-03-31", "19,700.004").unwrap().state,
+        "matches"
+    );
+    assert_eq!(
+        check(&a, "2027-03-31", "").unwrap(),
+        StatementCheck::default()
+    );
+    let bad = check(&a, "2027-03-31", "abc").unwrap_err();
+    assert_eq!(bad.field.as_deref(), Some("statement_total"));
+}
+
+#[test]
+fn the_statement_check_needs_a_rate_only_when_usd_holdings_are_in_the_sum() {
+    let a = app();
+    // No rate on or before this date.
+    let none = check(&a, "2026-12-20", "19,700").unwrap();
+    assert_eq!(none.state, "needs_rate");
+    assert_eq!(none.message, "Needs a USD to CAD rate to compare");
+    // CAD-only holdings compare without one.
+    let rows = vec![row(&a.exc, "4,000"), row(&a.cad, "1,000")];
+    let cad_only = statement_check(&a.db, &a.account, &rows, "2026-12-20", "5,000").unwrap();
+    assert_eq!(cad_only.state, "matches");
+    // No readable holdings: nothing to compare.
+    let empty = statement_check(&a.db, &a.account, &[], "2026-12-20", "5,000").unwrap();
+    assert_eq!(empty, StatementCheck::default());
+}
+
+#[test]
+fn update_ignores_entries_dated_after_today() {
+    let mut a = app();
+    a.save("2027-03-31", a.broker_rows());
+    // Only a future entry exists: the ordinary new-entry form (empty values),
+    // not a copy of the future entry's values.
+    let form = entry_form_from_update(&a.db, &a.account, None, d(TODAY)).unwrap();
+    assert_eq!(form.input.id, "");
+    assert_eq!(form.input.date, TODAY);
+    assert!(form.input.holdings.iter().all(|h| h.value.is_empty()));
+}

@@ -272,3 +272,106 @@ test('Paste holdings in parts mode asks first, then opens the panel in holdings 
 	expect(await screen.findByLabelText('Pasted holdings')).toBeInTheDocument();
 	expect(screen.getByText('Holdings')).toBeInTheDocument();
 });
+
+test('opened from Update it asks the core for the form started from the latest entry, with the typed amount', async () => {
+	const calls = fakeCore({
+		entry_form_from_update: newEntry,
+		form_choices: choices,
+		save_entry: 'ent-new'
+	});
+	render(EntryForm, {
+		accountId: 'acc-broker',
+		fromUpdate: true,
+		amount: '1,250',
+		onSaved: vi.fn(),
+		onCancel: vi.fn()
+	});
+	await screen.findByRole('form', { name: 'New entry' });
+	expect(calls.find((c) => c.cmd === 'entry_form_from_update')!.args).toEqual({
+		accountId: 'acc-broker',
+		amount: '1,250'
+	});
+	expect(calls.some((c) => c.cmd === 'entry_form')).toBe(false);
+});
+
+test('Add entry (not from Update) still asks for the empty new-entry form', async () => {
+	const { calls } = setup('ent-new');
+	await screen.findByRole('form', { name: 'New entry' });
+	expect(calls.some((c) => c.cmd === 'entry_form')).toBe(true);
+	expect(calls.some((c) => c.cmd === 'entry_form_from_update')).toBe(false);
+});
+
+test('Statement total shows the core check as it is typed and never blocks Save', async () => {
+	const { calls, onSaved } = holdingsSetup(holdingsEntry, {
+		statement_check: (args: Record<string, unknown>) =>
+			args.statementTotal === '15,000'
+				? { state: 'matches', difference: null, message: 'Matches the statement' }
+				: {
+						state: 'short',
+						difference: { amount: '200', currency: 'CAD', text: '200.00' },
+						message: 'Holdings are 200.00 CAD short of the statement'
+					}
+	});
+	await screen.findByLabelText('Value 1');
+	expect(screen.queryByTestId('statement-check')).toBeNull();
+	await fireEvent.input(screen.getByLabelText('Statement total (optional)'), {
+		target: { value: '15,200' }
+	});
+	expect(await screen.findByTestId('statement-check')).toHaveTextContent(
+		'Holdings are 200.00 CAD short of the statement'
+	);
+	const asked = calls.filter((c) => c.cmd === 'statement_check').at(-1)!.args;
+	expect(asked.statementTotal).toBe('15,200');
+	expect(asked.accountId).toBe('acc-broker');
+	await fireEvent.input(screen.getByLabelText('Statement total (optional)'), {
+		target: { value: '15,000' }
+	});
+	await waitFor(() =>
+		expect(screen.getByTestId('statement-check')).toHaveTextContent('Matches the statement')
+	);
+	// A short holdings total never stops a save, and the typed total isn't sent.
+	await fireEvent.input(screen.getByLabelText('Statement total (optional)'), {
+		target: { value: '99' }
+	});
+	await fireEvent.click(screen.getByRole('button', { name: 'Save entry' }));
+	await vi.waitFor(() => expect(onSaved).toHaveBeenCalledWith('ent-new'));
+	const saved = calls.find((c) => c.cmd === 'save_entry')!.args.input as Record<string, unknown>;
+	expect(JSON.stringify(saved)).not.toContain('statement');
+});
+
+test("a statement total the core can't read shows beside its field", async () => {
+	holdingsSetup(holdingsEntry, {
+		statement_check: () => {
+			throw { field: 'statement_total', message: "that isn't a number" };
+		}
+	});
+	await screen.findByLabelText('Value 1');
+	await fireEvent.input(screen.getByLabelText('Statement total (optional)'), {
+		target: { value: 'abc' }
+	});
+	expect(await screen.findByRole('alert')).toHaveTextContent("that isn't a number");
+	expect(screen.getByLabelText('Statement total (optional)')).toHaveAttribute(
+		'aria-invalid',
+		'true'
+	);
+});
+
+test('a paste with a statement total fills the field', async () => {
+	holdingsSetup(holdingsEntry, {
+		holdings_paste_prompt: 'P',
+		read_pasted_holdings: pasteReview,
+		apply_pasted_holdings: { ...pasteApplied, statement_total: '5000.00' },
+		statement_check: { state: 'matches', difference: null, message: 'Matches the statement' }
+	});
+	await screen.findByRole('form', { name: 'New entry' });
+	await fireEvent.click(screen.getByRole('button', { name: 'Paste holdings' }));
+	await fireEvent.input(screen.getByLabelText('Pasted holdings'), { target: { value: '{}' } });
+	await fireEvent.click(screen.getByRole('button', { name: 'Read it' }));
+	await fireEvent.change(await screen.findByLabelText('Class for line 2'), {
+		target: { value: 'cls-cash' }
+	});
+	await fireEvent.click(screen.getByRole('button', { name: 'Fill the holdings' }));
+	await waitFor(() =>
+		expect(screen.getByLabelText('Statement total (optional)')).toHaveValue('5000.00')
+	);
+});

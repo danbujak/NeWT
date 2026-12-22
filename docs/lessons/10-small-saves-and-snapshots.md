@@ -2,6 +2,8 @@
 
 Goes with: [spec 010](../specs/010-update-all.md) (Update all and Record snapshot). Reading time: about 30 minutes. Before this: [lesson 7](07-how-the-ui-talks-to-rust.md) (how the UI talks to Rust) and [lesson 8](08-svelte-screens.md) (Svelte screens).
 
+> **Note:** the Update all page this lesson walks through was removed by [spec 026](../specs/026-inline-balance-update.md), which replaced it with an Update button on the Accounts list. The files it names (`UpdateAll.svelte`, its test and `update-all.spec.ts`) exist only in the git history before that change. The ideas (small saves, undo, a snapshot that is just a date) still apply to the code that remains.
+
 ## What you'll learn
 
 - Why a screen was redesigned after it was built, and what got simpler.

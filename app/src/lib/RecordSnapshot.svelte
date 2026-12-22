@@ -13,7 +13,7 @@
 	// Record snapshot (spec 010): a button that opens a panel in place. The
 	// panel asks the core which accounts haven't been updated since the last
 	// snapshot and what net worth it would record, then records a check-in
-	// for the chosen date. Update all uses it now; the dashboard (spec 011)
+	// for the chosen date. The Accounts page uses it; the dashboard (spec 011)
 	// reuses it. No rules live here: everything shown comes from the core.
 
 	type Props = {

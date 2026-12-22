@@ -13,7 +13,7 @@ Make updating a brokerage account's holdings a copy and paste instead of typing.
 
 ## Background
 
-- The holdings model, rules and worked examples: [spec 017](017-holdings-model.md). The screens that hold the lines being filled: [spec 019](019-holdings-screens.md) (entry form, Update all, the securities screen).
+- The holdings model, rules and worked examples: [spec 017](017-holdings-model.md). The screens that hold the lines being filled: [spec 019](019-holdings-screens.md) (entry form, the securities screen).
 - **NeWT makes no LLM call.** The owner does the reading with their own LLM, outside NeWT, so no key, network access or cost is involved. The built-in LLM ([REQUIREMENTS.md](../REQUIREMENTS.md), phase 4) can later reuse this JSON format and remove the copy and paste; this spec doesn't touch it.
 - Nothing from a paste is saved until the owner saves the entry, except securities created for new holdings (see "Creating securities").
 - Statement text is the owner's data. It goes only to the LLM the owner chooses, by the owner's own copy and paste. The prompt this spec ships contains no personal data.
@@ -23,7 +23,7 @@ Make updating a brokerage account's holdings a copy and paste instead of typing.
 In:
 - A documented JSON format for a list of holdings (below).
 - A prompt NeWT ships, with a **Copy the prompt** button, that tells an LLM to turn a pasted statement into that JSON.
-- A **Paste holdings** panel on the entry form (spec 019) and on each holdings row of Update all, that reads the JSON, matches each line to a security by ticker (then by name), lets the owner choose a class for each security it hasn't seen, and fills the holding lines.
+- A **Paste holdings** panel on the entry form (spec 019), that reads the JSON, matches each line to a security by ticker (then by name), lets the owner choose a class for each security it hasn't seen, and fills the holding lines.
 - The core reading, matching, checking and creating, in `newt_core::screens`, with the Tauri commands that call it.
 
 Out (and where it goes instead):
@@ -75,7 +75,7 @@ One JSON object. Everything the owner or an LLM writes is read as text, so a val
 | --- | --- | --- |
 | `newt_holdings` | Yes | The format version, the number `1`. A different number is refused with "This paste is from a newer version of NeWT's format (2). Update NeWT, or ask the LLM for version 1." |
 | `as_of` | No | The statement date, `YYYY-MM-DD`. Compared with the date of the entry being filled (see "Checks") and never changes it |
-| `statement_total` | No | The statement's total for the account, in the account's currency. Fills Update all's **Statement total** field (spec 019); ignored on the entry form, which has no such field |
+| `statement_total` | No | The statement's total for the account, in the account's currency. Fills the entry form's **Statement total** field (spec 019, spec 026) |
 | `holdings` | Yes | A non-empty list, one object per line of the statement |
 | `kind` | Yes | `invested` (a fund, stock, crypto, anything with a price), `cash_like` (a money market fund or similar: held like a fund, counted as cash) or `cash` (plain cash in one currency). The same three kinds as spec 017 |
 | `currency` | Yes | A 3-letter code, upper or lower case |
@@ -141,7 +141,7 @@ The prompt has the format version in it; changing the format means changing the 
 
 ### Where the panel is
 
-A **Paste holdings** button sits at the top of the holdings table (`HoldingsEditor`, spec 019), so it is on the entry form in holdings mode and on every holdings row of Update all. It also appears as a link on an asset account's entry form in parts mode ("Paste holdings"), and on an Update all row that shows **Enter holdings**; using it there switches the form or row to holdings mode first (on the entry form with the same in-place confirmation as spec 019; Update all has none, as for Enter holdings) and then opens the panel. A liability's form never shows it.
+A **Paste holdings** button sits at the top of the holdings table (`HoldingsEditor`, spec 019), so it is on the entry form in holdings mode. It also appears as a link on an asset account's entry form in parts mode ("Paste holdings"); using it there switches the form to holdings mode first (with the same in-place confirmation as spec 019) and then opens the panel. (The Update all rows that also had it were removed by [spec 026](026-inline-balance-update.md).) A liability's form never shows it.
 
 The panel opens in place under the button and has two steps.
 
@@ -191,7 +191,7 @@ New securities are created before the entry is saved. If the owner cancels the f
 ### Checks
 
 - **Date.** If `as_of` is present and differs from the date of the entry or the Update all screen date, the review shows the warning above. It never blocks and never changes the date.
-- **Total.** On the entry form the live total ("Balance: …", spec 019) is shown as usual. On Update all `statement_total` fills the Statement total field in the account's currency; a total in a different shape than an amount is ignored with a note ("The statement total in the paste couldn't be read, so it wasn't filled in.") and never blocks the fill.
+- **Total.** On the entry form the live total ("Balance: …", spec 019) is shown as usual, and `statement_total` fills the form's Statement total field in the account's currency; a total in a different shape than an amount is ignored with a note ("The statement total in the paste couldn't be read, so it wasn't filled in.") and never blocks the fill.
 - **Empty or all-problem pastes.** A paste with no readable holdings is refused in step 1 ("No holdings were found in the paste.").
 - **Ownership, book value and notes** are not in the format and aren't touched.
 
@@ -216,7 +216,7 @@ A new file, with every rule above. Structs derive `Serialize`/`Deserialize` and,
 ### UI
 
 - `app/src/lib/PasteHoldings.svelte`: the two-step panel. It owns only the typed text, the choices the owner makes in the review and the open or closed state. It shows what the core returned and calls the commands; it matches, sums and parses nothing. Copying the prompt uses the web view's clipboard (`navigator.clipboard.writeText`), with a fallback that selects the text so the owner can copy it by hand when the clipboard is blocked.
-- `HoldingsEditor.svelte` gains the button and an `onpaste` callback that receives `PasteApplied`; `EntryForm.svelte` and `UpdateAll.svelte` replace their rows from it. On Update all, replaced lines flow through the existing row check, so changed values, additions and removals show as in spec 019, and `statement_total` is set on the row.
+- `HoldingsEditor.svelte` gains the button and an `onpaste` callback that receives `PasteApplied`; `EntryForm.svelte` replaces its rows from it and sets its Statement total.
 
 ### Worked example (made-up numbers)
 

@@ -76,6 +76,65 @@ test('a missing FX rate is explained, not guessed', async () => {
 	expect(screen.getByText(/open accounts/)).toHaveTextContent('Net worth unavailable');
 });
 
+test('the missing-rate note has a box to save a rate, which reloads the list', async () => {
+	let missing = true;
+	const calls = fakeCore({
+		accounts_overview: () => ({
+			...overview,
+			net_worth: missing ? null : overview.net_worth,
+			missing_rates: missing ? ['USD to CAD'] : []
+		}),
+		save_manual_rate: () => {
+			missing = false;
+			return null;
+		}
+	});
+	render(AccountsList);
+	await screen.findByRole('status');
+	const save = screen.getByRole('button', { name: 'Save rate' });
+	expect(save).toBeDisabled();
+	await fireEvent.input(screen.getByLabelText('1 USD in CAD'), { target: { value: '1.38' } });
+	await fireEvent.click(save);
+	await waitFor(() => expect(screen.queryByRole('status')).toBeNull());
+	expect(calls.find((c) => c.cmd === 'save_manual_rate')!.args).toEqual({
+		date: overview.as_of,
+		rate: '1.38'
+	});
+});
+
+test('Fetch rate asks the core, shows the rate tag and reloads; a failure shows its message', async () => {
+	let missing = true;
+	let fail = true;
+	const calls = fakeCore({
+		accounts_overview: () => ({
+			...overview,
+			net_worth: missing ? null : overview.net_worth,
+			missing_rates: missing ? ['USD to CAD'] : []
+		}),
+		fetch_update_rate: () => {
+			if (fail) throw { field: 'rate', message: 'the Bank of Canada is unreachable' };
+			missing = false;
+			return { rate: {}, tag: 'Bank of Canada, 2026-12-18', needs_fetch: false, error: null };
+		}
+	});
+	render(AccountsList);
+	await screen.findByRole('status');
+	await fireEvent.click(screen.getByRole('button', { name: 'Fetch rate' }));
+	expect(await screen.findByRole('alert')).toHaveTextContent('unreachable');
+	fail = false;
+	await fireEvent.click(screen.getByRole('button', { name: 'Fetch rate' }));
+	expect(await screen.findByText('Rate: Bank of Canada, 2026-12-18')).toBeInTheDocument();
+	expect(screen.queryByRole('button', { name: 'Fetch rate' })).toBeNull();
+	expect(calls.filter((c) => c.cmd === 'fetch_update_rate')).toHaveLength(2);
+});
+
+test('there is no Update all button or link on the list', async () => {
+	fakeCore({ accounts_overview: overview });
+	render(AccountsList);
+	await screen.findByText(/open accounts/);
+	expect(screen.queryByRole('link', { name: 'Update all' })).toBeNull();
+});
+
 test('an empty database says how to start', async () => {
 	fakeCore({ accounts_overview: { ...overview, open_count: 0, net_worth: amountZero(), sections: [] } });
 	render(AccountsList);
@@ -196,10 +255,7 @@ test('the green check and Enter send the typed text to the core and reload the l
 	await waitFor(() => expect(undoButton).toBeEnabled());
 	await fireEvent.click(undoButton);
 	await waitFor(() => expect(screen.queryByText('2026-12-20 today')).toBeNull());
-	expect(calls.find((c) => c.cmd === 'undo_inline_balance')?.args).toEqual({
-		undo,
-		displayCurrency: 'CAD',
-	});
+	expect(calls.find((c) => c.cmd === 'undo_inline_balance')?.args).toEqual({ undo });
 	expect(screen.queryByText('Saved ·', { exact: false })).toBeNull();
 });
 
