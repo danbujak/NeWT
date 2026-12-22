@@ -1,8 +1,11 @@
 //! Asset classes, securities, holdings and target sets (specs 017 and 018):
 //! reading them, and the writes that keep spec 017's rules.
 //!
-//! Entries with holdings are saved by [`Writer::save_entry`] in `store.rs`,
-//! which calls the helpers here to write the parts from the holdings.
+//! Entries are saved by [`Writer::save_entry`] in `store.rs`, which calls the
+//! helpers here. An entry's balance is stored as holdings only (spec 027):
+//! real securities, or the general securities that stand for one balance.
+//! General securities are built in and never listed: every read of
+//! `securities` here leaves them out.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
@@ -36,6 +39,7 @@ fn security_columns(s: &Security) -> Columns {
         ("currency", Val::text(s.currency)),
         ("asset_class_id", Val::text(s.asset_class_id)),
         ("notes", Val::opt(s.notes.as_ref())),
+        ("general", Val::Int(0)),
     ]
 }
 
@@ -131,7 +135,8 @@ pub(crate) fn securities(conn: &Connection) -> Result<Vec<Security>> {
     rows(
         conn,
         &format!(
-            "SELECT {SECURITY_COLUMNS} FROM securities WHERE deleted_at IS NULL ORDER BY name, id"
+            "SELECT {SECURITY_COLUMNS} FROM securities
+             WHERE general = 0 AND deleted_at IS NULL ORDER BY name, id"
         ),
         [],
     )?
@@ -145,7 +150,8 @@ pub(crate) fn security(conn: &Connection, id: SecurityId) -> Result<Security> {
         rows(
             conn,
             &format!(
-                "SELECT {SECURITY_COLUMNS} FROM securities WHERE id = ?1 AND deleted_at IS NULL"
+                "SELECT {SECURITY_COLUMNS} FROM securities
+                 WHERE id = ?1 AND general = 0 AND deleted_at IS NULL"
             ),
             [id.to_string()],
         )?,
@@ -160,7 +166,7 @@ pub(crate) fn currency_security(conn: &Connection, currency: Currency) -> Result
         conn,
         &format!(
             "SELECT {SECURITY_COLUMNS} FROM securities
-             WHERE kind = 'currency' AND currency = ?1 AND deleted_at IS NULL"
+             WHERE kind = 'currency' AND currency = ?1 AND general = 0 AND deleted_at IS NULL"
         ),
         [currency.to_string()],
     )?
@@ -210,11 +216,12 @@ pub(crate) fn target_sets(conn: &Connection) -> Result<Vec<TargetSet>> {
 }
 
 pub(crate) fn has_any_holding_row(conn: &Connection) -> Result<bool> {
-    Ok(
-        conn.query_row("SELECT EXISTS (SELECT 1 FROM entry_holdings)", [], |row| {
-            row.get(0)
-        })?,
-    )
+    Ok(conn.query_row(
+        "SELECT EXISTS (SELECT 1 FROM entry_holdings h
+             JOIN securities s ON s.id = h.security_id WHERE s.general = 0)",
+        [],
+        |row| row.get(0),
+    )?)
 }
 
 pub(crate) fn has_ever_had_asset_class(conn: &Connection) -> Result<bool> {
@@ -225,7 +232,7 @@ pub(crate) fn has_ever_had_asset_class(conn: &Connection) -> Result<bool> {
     )
 }
 
-/// The live holdings of the live entries matching `filter` (an `AND ...`
+/// The live real holdings of the live entries matching `filter` (an `AND ...`
 /// clause on `e`), by entry, ordered by security name.
 pub(crate) fn load_holdings(
     conn: &Connection,
@@ -239,7 +246,7 @@ pub(crate) fn load_holdings(
             "SELECT h.entry_id, h.id, h.security_id, h.value, h.quantity
              FROM entry_holdings h JOIN entries e ON e.id = h.entry_id
              JOIN securities s ON s.id = h.security_id
-             WHERE h.deleted_at IS NULL AND e.deleted_at IS NULL {filter}
+             WHERE h.deleted_at IS NULL AND e.deleted_at IS NULL AND s.general = 0 {filter}
              ORDER BY s.name, h.id"
         ),
         params,
@@ -255,6 +262,92 @@ pub(crate) fn load_holdings(
     Ok(out)
 }
 
+/// The kind and currency of every security a holding can point at, deleted
+/// ones included: a stored balance must stay readable whatever became of its
+/// security.
+pub(crate) fn security_keys(
+    conn: &Connection,
+) -> Result<HashMap<SecurityId, (PartKind, Currency)>> {
+    rows(conn, "SELECT id, kind, currency FROM securities", [])?
+        .iter()
+        .map(|r| {
+            let kind = SecurityKind::parse(&r.text(1)?).map_err(corrupt)?;
+            Ok((r.parse(0)?, (kind.part_kind(), r.parse(2)?)))
+        })
+        .collect()
+}
+
+/// [`parts_from_holdings`] for securities already read.
+pub(crate) fn parts_of(
+    securities: &HashMap<SecurityId, (PartKind, Currency)>,
+    holdings: &[Holding],
+) -> Result<Vec<EntryPart>> {
+    let mut sums: BTreeMap<(PartKind, Currency), Decimal> = BTreeMap::new();
+    for h in holdings {
+        let key = securities
+            .get(&h.security_id)
+            .ok_or_else(|| Error::Corrupt(format!("holding {} has no security", h.id)))?;
+        *sums.entry(*key).or_default() += h.value;
+    }
+    let mut parts: Vec<EntryPart> = sums
+        .into_iter()
+        .map(|((kind, currency), amount)| EntryPart::new(kind, Money::new(amount, currency)))
+        .collect();
+    sort_parts(&mut parts);
+    Ok(parts)
+}
+
+/// Puts parts in the order every read gives them: by kind, then currency.
+pub(crate) fn sort_parts(parts: &mut [EntryPart]) {
+    parts.sort_by(|a, b| {
+        (a.kind.as_str(), a.value.currency.to_string())
+            .cmp(&(b.kind.as_str(), b.value.currency.to_string()))
+    });
+}
+
+/// The balance of each live entry matching `filter` (an `AND ...` clause on
+/// `e`) that is made of general holdings, as parts. A part's ID is its
+/// holding's.
+pub(crate) fn load_balances(
+    conn: &Connection,
+    filter: &str,
+    params: impl Params,
+) -> Result<HashMap<EntryId, Vec<EntryPart>>> {
+    let mut out: HashMap<EntryId, Vec<EntryPart>> = HashMap::new();
+    for r in rows(
+        conn,
+        &format!(
+            "SELECT h.entry_id, h.id, s.kind, s.currency, h.value
+             FROM entry_holdings h JOIN entries e ON e.id = h.entry_id
+             JOIN securities s ON s.id = h.security_id
+             WHERE h.deleted_at IS NULL AND e.deleted_at IS NULL AND s.general = 1 {filter}"
+        ),
+        params,
+    )? {
+        let entry_id: EntryId = r.parse(0)?;
+        out.entry(entry_id).or_default().push(EntryPart {
+            id: r.parse(1)?,
+            kind: SecurityKind::parse(&r.text(2)?)
+                .map_err(corrupt)?
+                .part_kind(),
+            value: Money::new(r.decimal(4)?, r.parse(3)?),
+        });
+    }
+    for parts in out.values_mut() {
+        sort_parts(parts);
+    }
+    Ok(out)
+}
+
+/// The kind of general security that stands for a balance of `kind`.
+fn general_kind(kind: PartKind) -> SecurityKind {
+    match kind {
+        PartKind::Cash => SecurityKind::CashLike,
+        PartKind::Invested => SecurityKind::Invested,
+        PartKind::Other => SecurityKind::Other,
+    }
+}
+
 /// The parts that `holdings` add up to: one per part kind and currency, each
 /// the exact sum of its holdings' values. Saving an entry and the entry
 /// form's live preview both use this, so they always agree.
@@ -267,10 +360,12 @@ pub(crate) fn parts_from_holdings(
         let s = q.security(h.security_id)?;
         *sums.entry((s.kind.part_kind(), s.currency)).or_default() += h.value;
     }
-    Ok(sums
+    let mut parts: Vec<EntryPart> = sums
         .into_iter()
         .map(|((kind, currency), amount)| EntryPart::new(kind, Money::new(amount, currency)))
-        .collect())
+        .collect();
+    sort_parts(&mut parts);
+    Ok(parts)
 }
 
 // ---------------------------------------------------------------------------
@@ -427,6 +522,12 @@ impl Writer<'_> {
     fn check_security(&self, s: &Security, except: Option<SecurityId>) -> Result<()> {
         if s.name.trim().is_empty() {
             return Err(Error::invalid("name", "must not be empty"));
+        }
+        if s.kind == SecurityKind::Other {
+            return Err(Error::invalid(
+                "kind",
+                "only NeWT's own general balances are of this kind",
+            ));
         }
         self.asset_class(s.asset_class_id)
             .map_err(|_| Error::invalid("asset_class_id", "the asset class doesn't exist"))?;
@@ -639,13 +740,15 @@ impl Writer<'_> {
 
     // --- holdings ----------------------------------------------------------
 
-    /// Soft deletes one holding. When others remain on its entry, the
-    /// entry's parts are written again from them; when it was the last, the
-    /// parts stay as they were and the entry is a plain entry again.
+    /// Soft deletes one real holding. When others remain on its entry, the
+    /// entry's balance is what they add up to; when it was the last, the
+    /// balance stays as it was, as general holdings.
     pub fn delete_holding(&mut self, id: HoldingId) -> Result<()> {
         let entry_id: Option<String> =
             rusqlite::OptionalExtension::optional(self.conn().query_row(
-                "SELECT entry_id FROM entry_holdings WHERE id = ?1 AND deleted_at IS NULL",
+                "SELECT h.entry_id FROM entry_holdings h
+                 JOIN securities s ON s.id = h.security_id
+                 WHERE h.id = ?1 AND h.deleted_at IS NULL AND s.general = 0",
                 [id.to_string()],
                 |row| row.get(0),
             ))?;
@@ -655,10 +758,167 @@ impl Writer<'_> {
         let mut entry = self.entry(entry_id)?;
         entry.holdings.retain(|h| h.id != id);
         if entry.holdings.is_empty() {
-            return self.soft_delete_row("entry_holdings", &id.to_string());
+            return self.clear_holdings(entry_id);
         }
         entry.parts.clear();
         self.save_entry(&entry)?;
+        Ok(())
+    }
+
+    /// Takes the real holdings off an entry and keeps its balance, as general
+    /// holdings (spec 019). Does nothing to an entry without real holdings.
+    pub fn clear_holdings(&mut self, entry_id: EntryId) -> Result<()> {
+        let entry = self.entry(entry_id)?;
+        if entry.holdings.is_empty() {
+            return Ok(());
+        }
+        for h in &entry.holdings {
+            self.soft_delete_row("entry_holdings", &h.id.to_string())?;
+        }
+        self.save_balances(entry_id, &entry.parts)
+    }
+
+    // --- general holdings (spec 027) ---------------------------------------
+
+    /// The live general security for a balance of `kind` in `currency`, made
+    /// (named such as "Cash (CAD)") when there isn't one.
+    pub(crate) fn ensure_general(
+        &mut self,
+        kind: PartKind,
+        currency: Currency,
+    ) -> Result<SecurityId> {
+        let security_kind = general_kind(kind);
+        let found: Option<String> = rusqlite::OptionalExtension::optional(self.conn().query_row(
+            "SELECT id FROM securities
+                 WHERE general = 1 AND kind = ?1 AND currency = ?2 AND deleted_at IS NULL",
+            [security_kind.to_string(), currency.to_string()],
+            |row| row.get(0),
+        ))?;
+        if let Some(id) = found {
+            return id.parse();
+        }
+        let label = match kind {
+            PartKind::Cash => "Cash",
+            PartKind::Invested => "Invested",
+            PartKind::Other => "Other",
+        };
+        let id = SecurityId::new();
+        self.insert_row(
+            "securities",
+            "id",
+            &id.to_string(),
+            vec![
+                ("kind", Val::text(security_kind)),
+                ("name", Val::text(format!("{label} ({currency})"))),
+                ("currency", Val::text(currency)),
+                ("general", Val::Int(1)),
+            ],
+        )?;
+        Ok(id)
+    }
+
+    /// A general holding that is already deleted, for a deleted entry's
+    /// balance.
+    pub(crate) fn insert_deleted_holding(
+        &mut self,
+        entry_id: EntryId,
+        security_id: SecurityId,
+        value: Decimal,
+        mark: String,
+    ) -> Result<()> {
+        let holding = Holding {
+            id: HoldingId::new(),
+            security_id,
+            value,
+            quantity: None,
+        };
+        let id = holding.id.to_string();
+        self.insert_row(
+            "entry_holdings",
+            "id",
+            &id,
+            holding_columns(entry_id, &holding),
+        )?;
+        self.soft_delete_row_at("entry_holdings", &id, mark)
+    }
+
+    /// Writes `parts` as the entry's general holdings, matched to the stored
+    /// ones by kind and currency: a match keeps its ID, new ones are inserted,
+    /// missing ones are soft deleted. An empty list removes them all.
+    pub(crate) fn save_balances(&mut self, entry_id: EntryId, parts: &[EntryPart]) -> Result<()> {
+        let id = entry_id.to_string();
+        let mut stored: HashMap<(PartKind, Currency), (String, Holding)> = HashMap::new();
+        for r in rows(
+            self.conn(),
+            "SELECT h.id, h.security_id, s.kind, s.currency, h.value, h.quantity
+             FROM entry_holdings h JOIN securities s ON s.id = h.security_id
+             WHERE h.entry_id = ?1 AND h.deleted_at IS NULL AND s.general = 1",
+            [&id],
+        )? {
+            let kind = SecurityKind::parse(&r.text(2)?)
+                .map_err(corrupt)?
+                .part_kind();
+            stored.insert(
+                (kind, r.parse(3)?),
+                (
+                    r.text(0)?,
+                    Holding {
+                        id: r.parse(0)?,
+                        security_id: r.parse(1)?,
+                        value: r.decimal(4)?,
+                        quantity: r.opt_decimal(5)?,
+                    },
+                ),
+            );
+        }
+        for part in parts {
+            match stored.remove(&(part.kind, part.value.currency)) {
+                Some((row_id, old)) => {
+                    let new = Holding {
+                        value: part.value.amount,
+                        ..old.clone()
+                    };
+                    self.update_row(
+                        "entry_holdings",
+                        "id",
+                        &row_id,
+                        &holding_columns(entry_id, &old),
+                        &holding_columns(entry_id, &new),
+                    )?;
+                }
+                None => {
+                    let security_id = self.ensure_general(part.kind, part.value.currency)?;
+                    // The part's ID, unless a removed row already has it.
+                    let wanted = part.id.to_string();
+                    let taken: bool = self.conn().query_row(
+                        "SELECT EXISTS (SELECT 1 FROM entry_holdings WHERE id = ?1)",
+                        [&wanted],
+                        |row| row.get(0),
+                    )?;
+                    let holding = Holding {
+                        id: if taken {
+                            HoldingId::new()
+                        } else {
+                            wanted.parse()?
+                        },
+                        security_id,
+                        value: part.value.amount,
+                        quantity: None,
+                    };
+                    self.insert_row(
+                        "entry_holdings",
+                        "id",
+                        &holding.id.to_string(),
+                        holding_columns(entry_id, &holding),
+                    )?;
+                }
+            }
+        }
+        let mut gone: Vec<String> = stored.into_values().map(|(row_id, _)| row_id).collect();
+        gone.sort();
+        for row_id in gone {
+            self.soft_delete_row("entry_holdings", &row_id)?;
+        }
         Ok(())
     }
 

@@ -122,7 +122,7 @@ fn a_phase_one_database_is_migrated_and_gets_starting_rows_once() {
     };
     let db = Db::open(&path).unwrap();
     assert_eq!(db.schema_version().unwrap(), newt_core::db::SCHEMA_VERSION);
-    assert_eq!(db.schema_version().unwrap(), 3);
+    assert_eq!(db.schema_version().unwrap(), 4);
     assert_eq!(db.accounts().unwrap().len(), 2);
     assert_eq!(db.entries().unwrap().len(), 2);
     assert_eq!(before, vec!["accounts=2", "entries=2", "entry_parts=3"]);
@@ -486,7 +486,7 @@ fn a_brokerage_account_with_holdings_gets_its_parts_from_them() {
     let tables: Vec<&str> = new_changes.iter().map(|c| c.table_name.as_str()).collect();
     let mut tables = tables;
     tables.sort();
-    assert_eq!(tables, vec!["entry_holdings", "entry_parts"]);
+    assert_eq!(tables, vec!["entry_holdings"]);
 
     // A money market fund counts as cash.
     let mm = make_security(

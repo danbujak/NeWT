@@ -632,20 +632,15 @@ pub fn holdings_preview(
     })
 }
 
-/// Deletes every live holding of entry `id` in one write, leaving its parts
-/// as they are: the entry becomes a plain entry (spec 019).
+/// Takes the holdings off entry `id` in one write, leaving its balance as it
+/// is: the entry becomes a plain entry (spec 019).
 pub fn clear_entry_holdings(db: &mut Db, id: &str) -> ScreenResult<()> {
-    let entry = db.entry(super::accounts::entry_id(id)?)?;
-    db.write(|w| {
-        for h in &entry.holdings {
-            w.soft_delete_row("entry_holdings", &h.id.to_string())?;
-        }
-        Ok(())
-    })?;
+    let id = super::accounts::entry_id(id)?;
+    db.write(|w| w.clear_holdings(id))?;
     Ok(())
 }
 
-/// Deletes entry `id` and its parts.
+/// Deletes entry `id` and its balance.
 pub fn delete_entry(db: &mut Db, id: &str) -> ScreenResult<()> {
     let id = super::accounts::entry_id(id)?;
     db.write(|w| w.delete_entry(id))?;
