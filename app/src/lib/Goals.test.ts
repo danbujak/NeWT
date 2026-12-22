@@ -61,6 +61,15 @@ test('edits a year of targets and shows what the core refuses', async () => {
 		}
 	});
 
+	// Typing again takes "Saved." away, and is kept while another year is shown.
+	await fireEvent.input(within(form).getByLabelText('Home (Property)'), {
+		target: { value: '950' }
+	});
+	expect(within(form).queryByText('Saved.')).not.toBeInTheDocument();
+	await fireEvent.change(screen.getByLabelText('Year'), { target: { value: '2027' } });
+	await fireEvent.change(screen.getByLabelText('Year'), { target: { value: '2026' } });
+	expect(screen.getByLabelText('Home (Property)')).toHaveValue('950');
+
 	// A year with no bucket targets takes a total.
 	await fireEvent.change(screen.getByLabelText('Year'), { target: { value: '2028' } });
 	const later = screen.getByRole('form', { name: 'Targets for 2028' });

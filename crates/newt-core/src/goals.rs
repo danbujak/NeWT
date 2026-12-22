@@ -77,6 +77,15 @@ impl GoalYear {
     }
 }
 
+/// Far above any real figure, and low enough that adding figures up can't
+/// overflow.
+const LIMIT: i64 = 1_000_000_000_000_000;
+
+/// Whether a figure is small enough to store.
+pub(crate) fn in_range(amount: Decimal) -> bool {
+    amount.abs() < Decimal::from(LIMIT)
+}
+
 /// The sum, or `None` when there is nothing to add.
 pub(crate) fn sum_of(amounts: impl Iterator<Item = Decimal>) -> Option<Decimal> {
     amounts.reduce(|a, b| a + b)
@@ -284,6 +293,16 @@ impl Writer<'_> {
     pub fn save_goal_year(&mut self, goal: &GoalYear) -> Result<()> {
         if !(1900..=2200).contains(&goal.year) {
             return Err(Error::invalid("year", "enter a year such as 2027"));
+        }
+        let year_figures = [goal.net_worth_target, goal.rent_target, goal.rent_actual];
+        let bucket_figures = goal.buckets.values().flat_map(|b| [b.target, b.actual]);
+        if !year_figures
+            .into_iter()
+            .chain(bucket_figures)
+            .flatten()
+            .all(in_range)
+        {
+            return Err(Error::invalid("amount", "that amount is too large"));
         }
         self.save_year_row(goal)?;
         let old: HashMap<BucketId, (GoalAmountId, BucketFigures)> = rows(

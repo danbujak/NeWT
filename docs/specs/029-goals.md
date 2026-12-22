@@ -129,7 +129,7 @@ It creates buckets that don't exist (existing ones, matched by name, are left as
 
 PR C: the target tables, **Edit targets**, "This year and next", "Further out" and the delete rule. Choices made while building:
 
-- **Edit targets** offers this year, next year and every year with figures; **Add year** starts another. It stays open after **Save**, so several years can be typed in a row.
+- **Edit targets** offers this year, next year and every year with figures; **Add year** starts another. It stays open after **Save**, so several years can be typed in a row, and what is typed for a year is kept while another is shown. A figure of 1,000,000,000,000,000 or more is refused.
 - While a bucket has a target, the net worth total field is not shown, and saving drops a total typed earlier.
 - A group's target adds up the buckets that have one, and is blank when none does. Figures that aren't there are blank; a gap is always signed (`+0` when on target).
 - **Further out** lists only years with a net worth target.

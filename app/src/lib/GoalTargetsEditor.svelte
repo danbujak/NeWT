@@ -34,6 +34,8 @@
 	}
 
 	let form = $state<TargetsForm>(untrack(() => formFor(String(thisYear))));
+	/** What was typed and not saved, kept while another year is shown. */
+	const drafts: Record<string, TargetsForm> = {};
 	let added = $state<string[]>([]);
 	let newYear = $state('');
 	let errors = $state<Record<string, string>>({});
@@ -53,7 +55,8 @@
 	}
 
 	function pick(year: string) {
-		form = formFor(year);
+		drafts[form.year] = $state.snapshot(form);
+		form = drafts[year] ?? formFor(year);
 		errors = {};
 		saved = null;
 	}
@@ -78,8 +81,13 @@
 		try {
 			await commands.saveGoalTargets(input);
 			errors = {};
-			saved = input.year;
 			await onchange();
+			saved = input.year;
+			delete drafts[input.year];
+			// Show what is stored now, unless more was typed meanwhile.
+			if (JSON.stringify($state.snapshot(form)) === JSON.stringify(input)) {
+				form = formFor(input.year);
+			}
 		} catch (e) {
 			errors = fieldErrors(e);
 			saved = null;
@@ -98,7 +106,7 @@
 	<div class="years">
 		<label class="f"
 			>Year
-			<select value={form.year} onchange={(e) => pick(e.currentTarget.value)}>
+			<select value={form.year} disabled={busy} onchange={(e) => pick(e.currentTarget.value)}>
 				{#each choices as y (y)}<option value={y} selected={y === form.year}>{y}</option>{/each}
 			</select>
 		</label>
@@ -107,12 +115,17 @@
 				>Another year
 				<input type="text" inputmode="numeric" size="6" bind:value={newYear} />
 			</label>
-			<button class="btn" type="submit">Add year</button>
+			<button class="btn" type="submit" disabled={busy}>Add year</button>
 		</form>
 	</div>
 	{#if errors.newYear}<p class="err" role="alert">{errors.newYear}</p>{/if}
 
-	<form class="form" onsubmit={save} aria-label={`Targets for ${form.year}`}>
+	<form
+		class="form"
+		onsubmit={save}
+		oninput={() => (saved = null)}
+		aria-label={`Targets for ${form.year}`}
+	>
 		{#each form.buckets as b, i (b.bucket_id)}
 			<div class="field">
 				<label class="f"

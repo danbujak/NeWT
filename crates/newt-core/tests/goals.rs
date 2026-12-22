@@ -355,12 +355,6 @@ fn the_sample_has_buckets_with_something_left_unsorted() {
     assert_eq!(screen.unsorted.unwrap().count, 2);
     assert!(screen.has_targets);
     assert_eq!(screen.further.len(), 2);
-    for r in &screen.rows {
-        println!(
-            "{:22} {:>9} {:>9} {:>9} {:>9} {:>9}",
-            r.label, r.target, r.amount, r.gap, r.next_target, r.still_to_go
-        );
-    }
 }
 
 fn answer(item: u32, name: &str, bucket: &str) -> String {
@@ -604,6 +598,10 @@ fn saving_targets_keeps_stored_actuals_and_rent_and_checks_what_is_typed() {
     for (form, field) in [
         (targets("next", "", &[]), "year".to_string()),
         (targets("2026", "lots", &[]), "net_worth_target".to_string()),
+        (
+            targets("2026", "9000000000000000000000000000", &[]),
+            "net_worth_target".to_string(),
+        ),
         (
             targets("2026", "", &[(&bonds, "x")]),
             format!("buckets.{bonds}"),

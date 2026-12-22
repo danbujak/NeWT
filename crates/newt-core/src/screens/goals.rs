@@ -11,7 +11,7 @@ use super::*;
 use crate::calc::Ledger;
 use crate::db::Db;
 use crate::error::Error;
-use crate::goals::{Bucket, GoalYear, Item, assignments, buckets, goal_years, sum_of};
+use crate::goals::{Bucket, GoalYear, Item, assignments, buckets, goal_years, in_range, sum_of};
 use crate::ids::{AccountId, BucketId, SecurityId};
 use crate::store::Queries;
 
@@ -523,6 +523,15 @@ pub fn move_bucket(db: &mut Db, id: &str, direction: &str) -> ScreenResult<()> {
     Ok(())
 }
 
+/// A typed target, or `None` when empty.
+fn goal_amount(field: &str, text: &str) -> ScreenResult<Option<Decimal>> {
+    let amount = optional_amount(field, text)?;
+    if amount.is_some_and(|a| !in_range(a)) {
+        return Err(ScreenError::field(field, "that amount is too large"));
+    }
+    Ok(amount)
+}
+
 /// Saves one year's targets in one write. Stored actuals and rent, which this
 /// form doesn't hold, are left as they are.
 pub fn save_goal_targets(db: &mut Db, form: &TargetsForm) -> ScreenResult<()> {
@@ -542,14 +551,14 @@ pub fn save_goal_targets(db: &mut Db, form: &TargetsForm) -> ScreenResult<()> {
     }
     for b in &form.buckets {
         let id: BucketId = parse_id("buckets", &b.bucket_id)?;
-        let target = optional_amount(&format!("buckets.{}", b.bucket_id), &b.target)?;
+        let target = goal_amount(&format!("buckets.{}", b.bucket_id), &b.target)?;
         goal.buckets.entry(id).or_default().target = target;
     }
     // The total counts only while no bucket has a target.
     goal.net_worth_target = if goal.buckets.values().any(|f| f.target.is_some()) {
         None
     } else {
-        optional_amount("net_worth_target", &form.net_worth_target)?
+        goal_amount("net_worth_target", &form.net_worth_target)?
     };
     db.write(|w| w.save_goal_year(&goal))?;
     Ok(())
