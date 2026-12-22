@@ -90,6 +90,14 @@ export const commands = {
 	 * in `display_currency` (CAD or USD).
 	 */
 	allocationScreen: (date: string | null, displayCurrency: string, options?: InvokeOptions) => __TAURI_INVOKE<AllocationScreen>("allocation_screen", { date, displayCurrency }, options),
+	/** The target editor for an effective date (`None` is today). */
+	targetEditor: (effectiveOn: string | null, options?: InvokeOptions) => __TAURI_INVOKE<TargetEditor>("target_editor", { effectiveOn }, options),
+	/** The group totals for the shares typed in the target editor. */
+	checkTargets: (input: TargetsInput, options?: InvokeOptions) => __TAURI_INVOKE<TargetsCheck>("check_targets", { input }, options),
+	/** Saves a set of targets; returns the set's ID. */
+	saveTargets: (input: TargetsInput, options?: InvokeOptions) => __TAURI_INVOKE<string>("save_targets", { input }, options),
+	/** Deletes a set of targets. */
+	deleteTargets: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("delete_targets", { id }, options),
 	/** The value-over-time chart of one account. */
 	accountChart: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<AccountChart>("account_chart", { id }, options),
 	/** The currency the dashboard opens in. */
@@ -342,6 +350,16 @@ export type AllocationLine = {
 	share?: string | null,
 	/**  "62.5%", rounded to one decimal here; `None` when it is not shown. */
 	share_text?: string | null,
+	/**
+	 *  "75.0%": the class's target, a share of the parent at the second
+	 *  level; `None` without a target or without a set in force.
+	 */
+	target_share_text?: string | null,
+	/**
+	 *  Target amount minus amount: positive means buy, negative sell. `None`
+	 *  without a target, or when the base is zero or negative.
+	 */
+	to_move?: Amount | null,
 };
 
 /**  Everything the allocation tab shows. */
@@ -359,6 +377,15 @@ export type AllocationScreen = {
 	/**  Each top-level class followed by its second-level classes, Unclassified last. */
 	rows: AllocationLine[],
 	has_unclassified: boolean,
+	/**  The set in force on the date (spec 023); `None` before the first set. */
+	targets?: TargetsInForce | null,
+	/**  Every live set, newest first, whatever date is shown. */
+	target_sets: TargetSetRow[],
+	/**
+	 *  True when a set is in force and a top-level class with value (or
+	 *  Unclassified) has no target, so the amounts to move don't add up to zero.
+	 */
+	has_untargeted_value: boolean,
 };
 
 /**  An amount of money for display. */
@@ -590,6 +617,16 @@ export type GroupRow = {
 	notes?: string | null,
 	/**  Accounts in the group, open or closed. */
 	account_count: number,
+};
+
+export type GroupTotal = {
+	/**  "Top level" or "Within Equities". */
+	label: string,
+	/**  "100.0%". */
+	total_text: string,
+	ok: boolean,
+	/**  Why the group is not ok, worded in percents. */
+	problem?: string | null,
 };
 
 /**  How the accounts list is grouped. */
@@ -870,6 +907,11 @@ export type RowCheck = {
 	changed: boolean,
 };
 
+export type RowError = {
+	class_id: string,
+	message: string,
+};
+
 /**  One holding line of a holdings row. */
 export type RowHolding = {
 	security_id: string,
@@ -1138,6 +1180,66 @@ export type SuggestedPaths = {
 	backup: string,
 	/**  `NeWT export 2026-12-20.json`. */
 	json: string,
+};
+
+export type TargetClassRow = {
+	class_id: string,
+	name: string,
+	/**  0 for a top-level class, 1 for a second-level class. */
+	depth: number,
+	/**  The target as a percent without trailing zeros ("62.5"); `None` for no target. */
+	percent?: string | null,
+};
+
+/**  The editor's content for one effective date. */
+export type TargetEditor = {
+	/**  `YYYY-MM-DD`. */
+	effective_on: string,
+	/**  The live set with exactly that date, when there is one: Save edits it. */
+	editing_id?: string | null,
+	notes?: string | null,
+	/**  Every live class in sort order, each second-level class after its parent. */
+	classes: TargetClassRow[],
+	check: TargetsCheck,
+};
+
+/**  One saved set in the target history. */
+export type TargetSetRow = {
+	id: string,
+	effective_on: string,
+	notes?: string | null,
+	/**  "Equities 75%, Real estate 15%, Cash 10%". */
+	summary: string,
+	in_force_today: boolean,
+};
+
+export type TargetShareInput = {
+	class_id: string,
+	/**  A percent such as "60" or "62.5"; blank means no target. */
+	percent: string,
+};
+
+/**  What the editor shows beside the inputs while the owner types. */
+export type TargetsCheck = {
+	/**  The top level first, then each class that has children with shares. */
+	groups: GroupTotal[],
+	/**  Text that is not a usable percent, against its class. */
+	row_errors: RowError[],
+	/**  True when Save would be accepted (the date aside). */
+	ok: boolean,
+};
+
+/**  The target set a date is compared with. */
+export type TargetsInForce = {
+	effective_on: string,
+	notes?: string | null,
+};
+
+/**  The editor's fields, as typed. */
+export type TargetsInput = {
+	effective_on: string,
+	notes?: string | null,
+	shares: TargetShareInput[],
 };
 
 /**  The tax treatment form's fields, as typed. */

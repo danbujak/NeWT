@@ -9,10 +9,14 @@ use rust_decimal::{Decimal, RoundingStrategy};
 use serde::Serialize;
 
 use super::*;
-use crate::calc::{Allocation, AllocationClass, ClassAmount, Ledger};
+use crate::calc::{
+    Allocation, AllocationClass, ClassAmount, Ledger, TargetComparison, compare_with_targets,
+};
 use crate::db::Db;
 use crate::error::Error;
-use crate::model::AssetClass;
+use crate::ids::AssetClassId;
+use crate::model::{AssetClass, TargetSet};
+use crate::store::Queries;
 
 /// Everything the allocation tab shows.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -31,6 +35,33 @@ pub struct AllocationScreen {
     /// Each top-level class followed by its second-level classes, Unclassified last.
     pub rows: Vec<AllocationLine>,
     pub has_unclassified: bool,
+    /// The set in force on the date (spec 023); `None` before the first set.
+    pub targets: Option<TargetsInForce>,
+    /// Every live set, newest first, whatever date is shown.
+    pub target_sets: Vec<TargetSetRow>,
+    /// True when a set is in force and a top-level class with value (or
+    /// Unclassified) has no target, so the amounts to move don't add up to zero.
+    pub has_untargeted_value: bool,
+}
+
+/// The target set a date is compared with.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct TargetsInForce {
+    pub effective_on: String,
+    pub notes: Option<String>,
+}
+
+/// One saved set in the target history.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct TargetSetRow {
+    pub id: String,
+    pub effective_on: String,
+    pub notes: Option<String>,
+    /// "Equities 75%, Real estate 15%, Cash 10%".
+    pub summary: String,
+    pub in_force_today: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -55,6 +86,12 @@ pub struct AllocationLine {
     pub share: Option<String>,
     /// "62.5%", rounded to one decimal here; `None` when it is not shown.
     pub share_text: Option<String>,
+    /// "75.0%": the class's target, a share of the parent at the second
+    /// level; `None` without a target or without a set in force.
+    pub target_share_text: Option<String>,
+    /// Target amount minus amount: positive means buy, negative sell. `None`
+    /// without a target, or when the base is zero or negative.
+    pub to_move: Option<Amount>,
 }
 
 /// A fraction as a percentage with one decimal: `0.625` is `62.5%`.
@@ -96,21 +133,137 @@ fn line(
         amount: Amount::new(item.amount),
         share: item.share.map(|s| s.normalize().to_string()),
         share_text: item.share.map(share_text),
+        target_share_text: None,
+        to_move: None,
     }
 }
 
-fn flatten(allocation: &Allocation) -> Vec<AllocationLine> {
+/// A line with the class it stands for (`None` for "(not split)" and Unclassified).
+type Keyed = (Option<AssetClassId>, AllocationLine);
+
+fn key(item: &ClassAmount) -> Option<AssetClassId> {
+    match item.class {
+        AllocationClass::Class(id) => Some(id),
+        _ => None,
+    }
+}
+
+/// The lines in order, with a zero line added for each class that has a
+/// target but no value, in its sort position.
+fn flatten(allocation: &Allocation, comparison: &TargetComparison) -> Vec<Keyed> {
     let classes = &allocation.classes;
-    let mut lines = Vec::new();
+    let position = |id: AssetClassId| classes.iter().position(|c| c.id == id);
+    let has_target = |id: AssetClassId| comparison.lines.iter().any(|t| t.class == id);
+    let zero_line = |id: AssetClassId, depth: u8, parent: Option<&str>| -> Keyed {
+        let name = class_name(classes, AllocationClass::Class(id));
+        let share = comparison
+            .lines
+            .iter()
+            .find(|t| t.class == id)
+            .and_then(|t| t.actual_share);
+        (
+            Some(id),
+            AllocationLine {
+                label: name,
+                depth,
+                parent_label: parent.map(str::to_string),
+                amount: Amount::new(Money::new(Decimal::ZERO, allocation.currency)),
+                share: share.map(|s| s.normalize().to_string()),
+                share_text: share.map(share_text),
+                target_share_text: None,
+                to_move: None,
+            },
+        )
+    };
+    let mut lines: Vec<Keyed> = Vec::new();
+    let emit_top = |lines: &mut Vec<Keyed>, top_id: AssetClassId| {
+        let row = allocation
+            .rows
+            .iter()
+            .find(|r| r.top.class == AllocationClass::Class(top_id));
+        let (top_line, children) = match row {
+            Some(row) => (
+                (Some(top_id), line(classes, &row.top, 0, None)),
+                row.children.iter().collect::<Vec<_>>(),
+            ),
+            None => (zero_line(top_id, 0, None), Vec::new()),
+        };
+        let parent = top_line.1.label.clone();
+        lines.push(top_line);
+        let mut kids: Vec<Keyed> = children
+            .iter()
+            .map(|c| (key(c), line(classes, c, 1, Some(&parent))))
+            .collect();
+        for child in classes.iter().filter(|c| c.parent_id == Some(top_id)) {
+            if !has_target(child.id) || kids.iter().any(|(k, _)| *k == Some(child.id)) {
+                continue;
+            }
+            let at = kids
+                .iter()
+                .position(|(k, _)| k.and_then(position) > position(child.id))
+                .unwrap_or(kids.len());
+            kids.insert(at, zero_line(child.id, 1, Some(&parent)));
+        }
+        lines.extend(kids);
+    };
+    for top in classes.iter().filter(|c| c.parent_id.is_none()) {
+        let in_rows = allocation
+            .rows
+            .iter()
+            .any(|r| r.top.class == AllocationClass::Class(top.id));
+        if in_rows || has_target(top.id) {
+            emit_top(&mut lines, top.id);
+        }
+    }
     for row in &allocation.rows {
-        let top = line(classes, &row.top, 0, None);
-        let parent = top.label.clone();
-        lines.push(top);
-        for child in &row.children {
-            lines.push(line(classes, child, 1, Some(&parent)));
+        if !matches!(row.top.class, AllocationClass::Class(_)) {
+            let top = line(classes, &row.top, 0, None);
+            let parent = top.label.clone();
+            lines.push((None, top));
+            for child in &row.children {
+                lines.push((None, line(classes, child, 1, Some(&parent))));
+            }
         }
     }
     lines
+}
+
+/// The set's top-level shares in class order: "Equities 75%, Cash 10%".
+fn summary(set: &TargetSet, classes: &[AssetClass]) -> String {
+    classes
+        .iter()
+        .filter(|c| c.parent_id.is_none())
+        .filter_map(|c| {
+            set.lines
+                .iter()
+                .find(|l| l.asset_class_id == c.id)
+                .map(|l| {
+                    format!(
+                        "{} {}%",
+                        c.name,
+                        super::targets::percent_of_fraction(l.share.value())
+                    )
+                })
+        })
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+fn target_set_rows(db: &Db, today: NaiveDate) -> ScreenResult<Vec<TargetSetRow>> {
+    let classes = db.asset_classes()?;
+    let in_force = db.target_set_in_force(today)?.map(|s| s.id);
+    Ok(db
+        .target_sets()?
+        .iter()
+        .rev()
+        .map(|s| TargetSetRow {
+            id: s.id.to_string(),
+            effective_on: s.effective_on.to_string(),
+            notes: s.notes.clone(),
+            summary: summary(s, &classes),
+            in_force_today: Some(s.id) == in_force,
+        })
+        .collect())
 }
 
 /// The allocation on `date` (`None` is today, otherwise `YYYY-MM-DD`, today or
@@ -133,6 +286,7 @@ pub fn allocation_screen(
             parsed
         }
     };
+    let target_sets = target_set_rows(db, today)?;
     let ledger = Ledger::load(db)?;
     let mut dates = vec![DateChoice {
         value: String::new(),
@@ -162,11 +316,35 @@ pub fn allocation_screen(
                 missing_rate: Some(missing_rate_note(&pairs, chosen)),
                 rows: Vec::new(),
                 has_unclassified: false,
+                targets: None,
+                target_sets,
+                has_untargeted_value: false,
             });
         }
         Err(other) => return Err(other.into()),
     };
-    let rows = flatten(&allocation);
+    let set = db.target_set_in_force(chosen)?;
+    let comparison = compare_with_targets(&allocation, set.as_ref());
+    let mut keyed = flatten(&allocation, &comparison);
+    for (id, line) in &mut keyed {
+        let Some(row) = id.and_then(|id| comparison.lines.iter().find(|t| t.class == id)) else {
+            continue;
+        };
+        line.target_share_text = Some(share_text(row.target_share.value()));
+        line.to_move = row.to_move.map(Amount::new);
+    }
+    let has_untargeted_value = set.is_some()
+        && keyed.iter().any(|(id, line)| {
+            line.depth == 0
+                && !line
+                    .amount
+                    .amount
+                    .parse::<Decimal>()
+                    .unwrap_or_default()
+                    .is_zero()
+                && id.is_none_or(|id| !comparison.lines.iter().any(|t| t.class == id))
+        });
+    let rows = keyed.into_iter().map(|(_, line)| line).collect();
     let has_unclassified = allocation
         .rows
         .iter()
@@ -180,6 +358,12 @@ pub fn allocation_screen(
         missing_rate: None,
         rows,
         has_unclassified,
+        targets: set.map(|s| TargetsInForce {
+            effective_on: s.effective_on.to_string(),
+            notes: s.notes,
+        }),
+        target_sets,
+        has_untargeted_value,
     })
 }
 

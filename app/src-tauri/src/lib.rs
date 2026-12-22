@@ -16,7 +16,8 @@ use newt_core::screens::{
     PasteApply, PasteReview, RateBox, RateView, RestorePreview, RowCheck, RowInput, RowSaved,
     RowUndo, RowUndone, ScreenError, ScreenResult, SecuritiesScreen, SecurityChoice, SecurityInput,
     SettingsScreen, SnapshotCheck, SnapshotInput, SnapshotRecorded, SnapshotsScreen,
-    SuggestedPaths, TaxTreatmentInput, TypeInput, UpdateAllScreen,
+    SuggestedPaths, TargetEditor, TargetsCheck, TargetsInput, TaxTreatmentInput, TypeInput,
+    UpdateAllScreen,
 };
 use specta_typescript::Typescript;
 use tauri::{Manager, State};
@@ -620,6 +621,36 @@ fn allocation_screen(
     })
 }
 
+/// The target editor for an effective date (`None` is today).
+#[tauri::command]
+fn target_editor(
+    db: State<'_, Database>,
+    effective_on: Option<String>,
+) -> Result<TargetEditor, ScreenError> {
+    db.with(|db| screens::target_editor(db, effective_on.as_deref(), screens::today()))
+}
+
+/// The group totals for the shares typed in the target editor.
+#[tauri::command]
+fn check_targets(
+    db: State<'_, Database>,
+    input: TargetsInput,
+) -> Result<TargetsCheck, ScreenError> {
+    db.with(|db| screens::check_targets(db, &input))
+}
+
+/// Saves a set of targets; returns the set's ID.
+#[tauri::command]
+fn save_targets(db: State<'_, Database>, input: TargetsInput) -> Result<String, ScreenError> {
+    db.with(|db| screens::save_targets(db, &input, screens::today()))
+}
+
+/// Deletes a set of targets.
+#[tauri::command]
+fn delete_targets(db: State<'_, Database>, id: String) -> Result<(), ScreenError> {
+    db.with(|db| screens::delete_targets(db, &id))
+}
+
 /// The value-over-time chart of one account.
 #[tauri::command]
 fn account_chart(db: State<'_, Database>, id: String) -> Result<AccountChart, ScreenError> {
@@ -913,6 +944,10 @@ fn specta_builder() -> Builder<tauri::Wry> {
             fetch_update_rate,
             dashboard_screen,
             allocation_screen,
+            target_editor,
+            check_targets,
+            save_targets,
+            delete_targets,
             account_chart,
             dashboard_currency,
             set_dashboard_currency,

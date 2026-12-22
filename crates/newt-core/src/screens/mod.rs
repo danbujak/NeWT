@@ -24,6 +24,7 @@ mod securities;
 mod settings;
 mod snapshot;
 mod snapshots;
+mod targets;
 mod update_all;
 
 pub use accounts::*;
@@ -37,6 +38,7 @@ pub use securities::*;
 pub use settings::*;
 pub use snapshot::*;
 pub use snapshots::*;
+pub use targets::*;
 pub use update_all::*;
 
 use std::str::FromStr;

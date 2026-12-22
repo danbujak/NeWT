@@ -1,6 +1,6 @@
 # 023: Set targets on the allocation tab
 
-Status: Ready
+Status: Done
 Phase: 2
 Depends on: [spec 017](017-holdings-model.md) (target sets and their rules), [spec 018](018-holdings-core.md) (`compare_with_targets`, `save_target_set`, `delete_target_set`, `newt-cli targets`), [spec 022](022-allocation-tab.md) (the allocation tab)
 Last updated: 2026-12-22
@@ -165,3 +165,9 @@ None.
 ## Lesson
 
 None planned (no new lessons are being written for now).
+
+## Notes from the build
+
+- Decided while building: the "don't add up to zero" note (`has_untargeted_value`) looks at top-level lines only, because the top-level moves are what must sum to zero; second-level classes without targets don't trigger it.
+- The editor's rows, errors and percent text are all produced by the core (`TargetEditor`, `TargetsCheck`, `RowError`); a group's `problem` carries the percent-worded message that `save_targets` returns as a `shares` field error. A share typed for one class is reported on `shares.<class id>`.
+- A set must have at least one top-level share: an empty set adds up to 0%, not 100%, so it is refused.

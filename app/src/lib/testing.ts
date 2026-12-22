@@ -931,6 +931,8 @@ export function allocationIn(
 		amount: a(text),
 		share,
 		share_text: shareText,
+		target_share_text: null,
+		to_move: null,
 	});
 	return {
 		date,
@@ -949,6 +951,9 @@ export function allocationIn(
 			line("Unclassified", 0, null, "50.00", "0.05", "5.0%"),
 		],
 		has_unclassified: true,
+		targets: null,
+		target_sets: [],
+		has_untargeted_value: false,
 	};
 }
 

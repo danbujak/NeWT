@@ -64,7 +64,9 @@ test('a negative amount is red and a missing share is a dash', async () => {
 				parent_label: null,
 				amount: amount('-200.00'),
 				share: null,
-				share_text: null
+				share_text: null,
+				target_share_text: null,
+				to_move: null
 			}
 		]
 	};
@@ -182,4 +184,90 @@ test('opens in the currency saved for the dashboard', async () => {
 		date: null,
 		displayCurrency: 'USD'
 	});
+});
+
+// --- Targets (spec 023) -----------------------------------------------------
+
+function withTargets(): AllocationScreen {
+	const base = allocationIn('CAD');
+	const rows = base.rows.map((r) => ({ ...r }));
+	const set = (label: string, target: string | null, move: string | null) => {
+		const r = rows.find((x) => x.label === label)!;
+		r.target_share_text = target;
+		r.to_move = move ? amount(move) : null;
+	};
+	set('Equities', '75.0%', '50.00');
+	set('US equity', '80.0%', '-35.00');
+	set('Cash', '25.0%', '0.00');
+	return {
+		...base,
+		rows,
+		has_untargeted_value: true,
+		targets: { effective_on: '2026-01-01', notes: 'Plan A' },
+		target_sets: [
+			{
+				id: 'set-2',
+				effective_on: '2026-01-01',
+				notes: 'Plan A',
+				summary: 'Equities 75%, Cash 25%',
+				in_force_today: true
+			},
+			{
+				id: 'set-1',
+				effective_on: '2025-01-01',
+				notes: null,
+				summary: 'Equities 100%',
+				in_force_today: false
+			}
+		]
+	};
+}
+
+test('without targets the two columns are hidden and the hint shows', async () => {
+	core();
+	render(Allocation);
+	await screen.findByRole('table');
+	expect(screen.queryByRole('columnheader', { name: 'Target' })).not.toBeInTheDocument();
+	expect(
+		screen.getByText(/No targets in force on this date\. Set targets to compare/)
+	).toBeInTheDocument();
+	expect(screen.queryByText('Target history')).not.toBeInTheDocument();
+});
+
+test('with targets: columns, signed moves, blanks, the note and the history', async () => {
+	core({ allocation_screen: withTargets() });
+	render(Allocation);
+	expect(await screen.findByText(/Targets in force: set of 2026-01-01/)).toHaveTextContent('Plan A');
+	expect(screen.getByRole('columnheader', { name: /To move/ })).toBeInTheDocument();
+	const eq = screen.getByRole('cell', { name: 'Equities' }).closest('tr')!;
+	expect(eq).toHaveTextContent('75.0%');
+	expect(eq).toHaveTextContent('+50.00 CAD');
+	const us = screen.getByRole('cell', { name: 'US equity' }).closest('tr')!;
+	expect(us).toHaveTextContent('−35.00 CAD');
+	// Zero is plain, and a class without a target is blank.
+	expect(screen.getByRole('cell', { name: 'Cash' }).closest('tr')).not.toHaveTextContent('+0.00');
+	const ca = screen.getByRole('cell', { name: 'Canadian equity' }).closest('tr')!;
+	expect(within(ca).getAllByRole('cell')[3]).toHaveTextContent('');
+	expect(screen.getByText(/amounts to move don't add up to zero/)).toBeInTheDocument();
+	expect(screen.getByText('Target history')).toBeInTheDocument();
+	expect(screen.getByText(/In force today/)).toBeInTheDocument();
+	expect(screen.getByText('Equities 100%')).toBeInTheDocument();
+});
+
+test('deleting a set asks first, then deletes and reloads', async () => {
+	let sets = withTargets();
+	const calls = core({
+		allocation_screen: () => sets,
+		delete_targets: () => {
+			sets = { ...sets, target_sets: sets.target_sets.slice(0, 1) };
+			return null;
+		}
+	});
+	render(Allocation);
+	await fireEvent.click(await screen.findByRole('button', { name: 'Delete the targets of 2025-01-01' }));
+	expect(screen.getByText(/Delete the targets from 2025-01-01\?/)).toBeInTheDocument();
+	expect(calls.some((c) => c.cmd === 'delete_targets')).toBe(false);
+	await fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+	await waitFor(() => expect(screen.queryByText('Equities 100%')).not.toBeInTheDocument());
+	expect(calls.find((c) => c.cmd === 'delete_targets')!.args).toEqual({ id: 'set-1' });
 });
