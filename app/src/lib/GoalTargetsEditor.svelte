@@ -30,7 +30,8 @@
 			rent_actual: found?.rent_actual ?? '',
 			buckets: buckets.map((b) => ({
 				bucket_id: b.id,
-				target: found?.buckets.find((t) => t.bucket_id === b.id)?.target ?? ''
+				target: found?.buckets.find((t) => t.bucket_id === b.id)?.target ?? '',
+				actual: found?.buckets.find((t) => t.bucket_id === b.id)?.actual ?? ''
 			}))
 		};
 	}
@@ -48,6 +49,7 @@
 	const choices = $derived(
 		[...new Set([...years.map((y) => y.year), ...added])].sort((a, b) => Number(a) - Number(b))
 	);
+	const finished = $derived(Number(form.year) < thisYear);
 	const byBucket = $derived(form.buckets.some((b) => b.target.trim() !== ''));
 
 	/** "Bonds (Investments)". */
@@ -128,6 +130,11 @@
 		oninput={() => (saved = null)}
 		aria-label={`Targets for ${form.year}`}
 	>
+		{#if finished}
+			<p class="muted wide">
+				Leave every actual empty to work them out from the year's last snapshot.
+			</p>
+		{/if}
 		{#each form.buckets as b, i (b.bucket_id)}
 			<div class="field">
 				<label class="f"
@@ -143,6 +150,22 @@
 					<span class="err" role="alert">{errors[`buckets.${b.bucket_id}`]}</span>
 				{/if}
 			</div>
+			{#if finished}
+				<div class="field">
+					<label class="f"
+						>{nameOf(b.bucket_id)} actual
+						<input
+							type="text"
+							inputmode="decimal"
+							bind:value={form.buckets[i].actual}
+							aria-invalid={errors[`actuals.${b.bucket_id}`] ? 'true' : undefined}
+						/>
+					</label>
+					{#if errors[`actuals.${b.bucket_id}`]}
+						<span class="err" role="alert">{errors[`actuals.${b.bucket_id}`]}</span>
+					{/if}
+				</div>
+			{/if}
 		{/each}
 		<div class="field wide">
 			{#if byBucket}
@@ -174,10 +197,10 @@
 			</label>
 			{#if errors.rent_target}<span class="err" role="alert">{errors.rent_target}</span>{/if}
 		</div>
-		{#if form.year === String(thisYear)}
+		{#if Number(form.year) <= thisYear}
 			<div class="field">
 				<label class="f"
-					>Rent left over today
+					>{finished ? `Rent actually left over in ${form.year}` : 'Rent left over today'}
 					<input
 						type="text"
 						inputmode="decimal"

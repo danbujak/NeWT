@@ -910,7 +910,7 @@ export const goals: GoalsScreen = {
 	has_targets: true,
 	further: [{ year: 2028, target: '3,000', still_to_go: '1,050' }],
 	years: [
-		{ year: '2026', net_worth_target: '', rent_target: '6000', rent_actual: '5000', buckets: [{ bucket_id: 'bkt-bonds', target: '1500' }] },
+		{ year: '2026', net_worth_target: '', rent_target: '6000', rent_actual: '5000', buckets: [{ bucket_id: 'bkt-bonds', target: '1500', actual: '' }] },
 		{ year: '2027', net_worth_target: '', rent_target: '', rent_actual: '', buckets: [] },
 		{ year: '2028', net_worth_target: '3000', rent_target: '', rent_actual: '', buckets: [] }
 	],
@@ -921,6 +921,13 @@ export const goals: GoalsScreen = {
 		{ kind: 'unsorted', label: 'Not in a bucket yet', indented: false, amount: '650', target: '', gap: '', next_target: '', still_to_go: '', share: null, target_share: null },
 		{ kind: 'net_worth', label: 'Net worth', indented: false, amount: '1,950', target: '2,000', gap: '-50', next_target: '2,400', still_to_go: '450', share: null, target_share: null }
 	],
+	past: {
+		years: [{ year: 2025, source: 'Your figures' }],
+		rows: [
+			{ kind: 'bucket', label: 'Bonds', indented: true, cells: [{ target: '1,000', amount: '900', gap: '-100' }] },
+			{ kind: 'net_worth', label: 'Net worth', indented: false, cells: [{ target: '1,000', amount: '900', gap: '-100' }] }
+		]
+	},
 	income: [
 		{ label: 'Rent left over', total: false, target: '6,000', amount: '5,000', gap: '-1,000', next_target: '' },
 		{ label: 'Bonds at 4%', total: false, target: '60', amount: '52', gap: '-8', next_target: '72' },

@@ -1,0 +1,306 @@
+//! Bringing over goal figures from a file (spec 029, "Past figures from the
+//! spreadsheet"). [`plan_goals`] reads the file against the database and says
+//! what would change; [`Writer::import_goals`] saves that plan.
+//!
+//! Buckets are matched by name, ignoring case. One that isn't there is
+//! reported, and created only when the caller asks for that, so a spelling
+//! that differs can't quietly make a second bucket.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use rust_decimal::Decimal;
+use serde::Deserialize;
+
+use crate::db::{Db, Writer};
+use crate::error::{Error, Result};
+use crate::goals::{Bucket, BucketFigures, GoalYear, Income, buckets, goal_years, in_range};
+use crate::ids::BucketId;
+use crate::money::parse_decimal;
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct File {
+    #[serde(default, rename = "bucket")]
+    buckets: Vec<FileBucket>,
+    #[serde(default, rename = "year")]
+    years: Vec<FileYear>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct FileBucket {
+    name: String,
+    group: Option<String>,
+    income: Option<Income>,
+    description: Option<String>,
+}
+
+// Amounts are strings, so TOML can't read one as floating point.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct FileYear {
+    year: i32,
+    rent_target: Option<String>,
+    rent_actual: Option<String>,
+    net_worth_target: Option<String>,
+    #[serde(default)]
+    buckets: BTreeMap<String, FileFigures>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct FileFigures {
+    target: Option<String>,
+    actual: Option<String>,
+}
+
+/// One figure that would be added, replaced or removed.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Change {
+    pub year: i32,
+    /// "net worth target", "Bonds actual" and so on.
+    pub what: String,
+    pub old: Option<Decimal>,
+    pub new: Option<Decimal>,
+}
+
+/// What an import would do.
+#[derive(Clone, Debug, Default)]
+pub struct GoalsPlan {
+    /// Buckets the file names that are already there.
+    pub matched: Vec<String>,
+    /// Buckets the file names that aren't there.
+    pub missing: Vec<Bucket>,
+    /// Buckets already there that the file doesn't name.
+    pub unnamed: Vec<String>,
+    /// Where the file says something else about a bucket that is there. The
+    /// bucket is left as it is.
+    pub differences: Vec<String>,
+    pub changes: Vec<Change>,
+    /// The years that change, as they would be stored.
+    years: Vec<GoalYear>,
+}
+
+impl GoalsPlan {
+    /// Whether saving it would write anything.
+    pub fn is_empty(&self) -> bool {
+        self.missing.is_empty() && self.years.is_empty()
+    }
+}
+
+fn bad(message: impl Into<String>) -> Error {
+    Error::Import(format!("the goals file: {}", message.into()))
+}
+
+fn key(name: &str) -> String {
+    name.trim().to_lowercase()
+}
+
+fn amount(year: i32, what: &str, text: Option<&String>) -> Result<Option<Decimal>> {
+    let Some(text) = text else { return Ok(None) };
+    let value = parse_decimal("amount", text.trim())
+        .map_err(|_| bad(format!("{year} {what}: \"{text}\" is not an amount")))?;
+    if !in_range(value) {
+        return Err(bad(format!("{year} {what}: that amount is too large")));
+    }
+    Ok(Some(value))
+}
+
+/// Reads `text` against the database, writing nothing. `this_year` and later
+/// take no actuals.
+pub fn plan_goals(db: &Db, text: &str, this_year: i32) -> Result<GoalsPlan> {
+    let file: File = toml::from_str(text).map_err(|e| bad(e.to_string()))?;
+    let have = buckets(db)?;
+    let mut plan = GoalsPlan::default();
+    // Every bucket the file names, by name in lowercase.
+    let mut ids: BTreeMap<String, BucketId> = BTreeMap::new();
+
+    let listed: Vec<&str> = file.buckets.iter().map(|b| b.name.as_str()).collect();
+    let mut seen = BTreeSet::new();
+    for name in &listed {
+        if name.trim().is_empty() {
+            return Err(bad("a bucket has no name"));
+        }
+        if !seen.insert(key(name)) {
+            return Err(bad(format!("the bucket \"{name}\" is listed twice")));
+        }
+    }
+    // Those listed first, in their order, then any only a year names.
+    let only_in_years: BTreeMap<String, &str> = file
+        .years
+        .iter()
+        .flat_map(|y| y.buckets.keys())
+        .filter(|name| !seen.contains(&key(name)))
+        .map(|name| (key(name), name.as_str()))
+        .collect();
+    let mut order = have.iter().map(|b| b.sort_order).max().unwrap_or(0);
+    let wanted = file
+        .buckets
+        .iter()
+        .map(|b| (b.name.as_str(), Some(b)))
+        .chain(only_in_years.values().map(|name| (*name, None)));
+    for (name, listed) in wanted {
+        if let Some(found) = have.iter().find(|b| key(&b.name) == key(name)) {
+            ids.insert(key(name), found.id);
+            plan.matched.push(found.name.clone());
+            let Some(listed) = listed else { continue };
+            if listed
+                .group
+                .as_ref()
+                .is_some_and(|g| key(g) != key(&found.group))
+            {
+                plan.differences.push(format!(
+                    "\"{}\" is in the group \"{}\" here",
+                    found.name, found.group
+                ));
+            }
+            if listed.income.is_some_and(|i| i != found.income) {
+                plan.differences.push(format!(
+                    "\"{}\" counts toward income differently here",
+                    found.name
+                ));
+            }
+            continue;
+        }
+        let mut group = listed
+            .and_then(|b| b.group.as_deref())
+            .unwrap_or_default()
+            .trim()
+            .to_string();
+        // Use the spelling of a group already there.
+        if let Some(old) = have.iter().find(|b| key(&b.group) == key(&group)) {
+            group = old.group.clone();
+        }
+        let mut bucket = Bucket::new(name.trim(), group);
+        bucket.income = listed.and_then(|b| b.income).unwrap_or_default();
+        bucket.description = listed
+            .and_then(|b| b.description.as_deref())
+            .map(str::trim)
+            .filter(|d| !d.is_empty())
+            .map(String::from);
+        order += 1;
+        bucket.sort_order = order;
+        ids.insert(key(name), bucket.id);
+        plan.missing.push(bucket);
+    }
+    plan.unnamed = have
+        .iter()
+        .filter(|b| !ids.contains_key(&key(&b.name)))
+        .map(|b| b.name.clone())
+        .collect();
+
+    let names: BTreeMap<BucketId, &str> = have
+        .iter()
+        .chain(&plan.missing)
+        .map(|b| (b.id, b.name.as_str()))
+        .collect();
+    let stored: BTreeMap<i32, GoalYear> =
+        goal_years(db)?.into_iter().map(|g| (g.year, g)).collect();
+    let mut listed_years = BTreeSet::new();
+    let mut changes = Vec::new();
+    let mut years = Vec::new();
+    for y in &file.years {
+        let year = y.year;
+        if !(1900..=2200).contains(&year) {
+            return Err(bad(format!("{year} is not a year")));
+        }
+        if !listed_years.insert(year) {
+            return Err(bad(format!("{year} is listed twice")));
+        }
+        let finished = year < this_year;
+        let has_actual = y.rent_actual.is_some() || y.buckets.values().any(|f| f.actual.is_some());
+        if has_actual && !finished {
+            return Err(bad(format!(
+                "{year} isn't over, so it can't have an actual"
+            )));
+        }
+        let old = stored
+            .get(&year)
+            .cloned()
+            .unwrap_or_else(|| GoalYear::new(year));
+        let mut new = GoalYear::new(year);
+        new.net_worth_target = amount(year, "net_worth_target", y.net_worth_target.as_ref())?;
+        new.rent_target = amount(year, "rent_target", y.rent_target.as_ref())?;
+        new.rent_actual = if finished {
+            amount(year, "rent_actual", y.rent_actual.as_ref())?
+        } else {
+            // Today's rent, typed in the app.
+            old.rent_actual
+        };
+        for (name, figures) in &y.buckets {
+            let id = ids[&key(name)];
+            let figures = BucketFigures {
+                target: amount(year, name, figures.target.as_ref())?,
+                actual: amount(year, name, figures.actual.as_ref())?,
+            };
+            if figures != BucketFigures::default() && new.buckets.insert(id, figures).is_some() {
+                return Err(bad(format!("{year} lists \"{name}\" twice")));
+            }
+        }
+        if new.net_worth_target.is_some() && new.buckets.values().any(|f| f.target.is_some()) {
+            return Err(bad(format!(
+                "{year} has bucket targets, so leave out its net_worth_target"
+            )));
+        }
+
+        let before = changes.len();
+        let mut compare = |what: String, old: Option<Decimal>, new: Option<Decimal>| {
+            if old != new {
+                changes.push(Change {
+                    year,
+                    what,
+                    old,
+                    new,
+                });
+            }
+        };
+        compare(
+            "net worth target".into(),
+            old.net_worth_target,
+            new.net_worth_target,
+        );
+        compare("rent target".into(), old.rent_target, new.rent_target);
+        compare("rent actual".into(), old.rent_actual, new.rent_actual);
+        let either: BTreeSet<BucketId> = old
+            .buckets
+            .keys()
+            .chain(new.buckets.keys())
+            .copied()
+            .collect();
+        for id in either {
+            let name = names.get(&id).copied().unwrap_or("?");
+            let was = old.buckets.get(&id).copied().unwrap_or_default();
+            let is = new.buckets.get(&id).copied().unwrap_or_default();
+            compare(format!("{name} target"), was.target, is.target);
+            compare(format!("{name} actual"), was.actual, is.actual);
+        }
+        if changes.len() > before {
+            years.push(new);
+        }
+    }
+    plan.changes = changes;
+    plan.years = years;
+    Ok(plan)
+}
+
+impl Writer<'_> {
+    /// Saves a plan made by [`plan_goals`]. Refused when it names buckets that
+    /// aren't there, unless `create_buckets` says to make them.
+    pub fn import_goals(&mut self, plan: &GoalsPlan, create_buckets: bool) -> Result<()> {
+        if !plan.missing.is_empty() && !create_buckets {
+            let names: Vec<String> = plan
+                .missing
+                .iter()
+                .map(|b| format!("\"{}\"", b.name))
+                .collect();
+            return Err(bad(format!(
+                "there is no bucket called {}",
+                names.join(" or ")
+            )));
+        }
+        for bucket in &plan.missing {
+            self.create_bucket(bucket)?;
+        }
+        plan.years.iter().try_for_each(|y| self.save_goal_year(y))
+    }
+}

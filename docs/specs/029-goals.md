@@ -1,6 +1,6 @@
 # 029: Goals
 
-Status: In progress (PRs A to D built: buckets, sorting by hand or by pasted answer, today's actuals, targets and gaps, yearly income)
+Status: Done
 Phase: 3
 Depends on: [027 holdings as the only balance record](027-holdings-only-balances.md) (built), [PHASE_3_PLAN.md](../PHASE_3_PLAN.md) (step 1)
 Last updated: 2026-12-22
@@ -115,11 +115,11 @@ net_worth_target = "900000.00"   # only for a year with no bucket targets
 "Bonds" = { target = "70000.00", actual = "60000.00" }
 ```
 
-It creates buckets that don't exist (existing ones, matched by name, are left as they are) and replaces the figures of each year listed, in one write, after a safety backup. An `actual` for this year or later is refused.
+Buckets are matched by name, ignoring case; existing ones are left as they are. A bucket the file names that isn't there is reported, and the import is refused unless `--create-buckets` is given, so a different spelling can't make a second bucket. The figures of each year listed are replaced, in one write, after a safety backup: a figure the file leaves out of a listed year is removed. Today's rent, typed in the app for a year that isn't over, is kept. An `actual` for this year or later is refused. `--dry-run` lists the buckets matched, missing and not named, and every figure that would be added, replaced or removed. A file that changes nothing writes nothing.
 
 ### Built so far
 
-[PRs A to D of the build plan](029-goals-plan.md). PR A: the buckets tables, Edit buckets (without the income setting), "What is in each bucket", today's actuals and the unsorted banner. PR B: the Sort holdings page (`/goals/sort`), which the banner opens. Choices made while building:
+All five PRs of the [build plan](029-goals-plan.md). PR A: the buckets tables, Edit buckets (without the income setting), "What is in each bucket", today's actuals and the unsorted banner. PR B: the Sort holdings page (`/goals/sort`), which the banner opens. Choices made while building:
 
 - A bucket's group may be left empty. **Up** and **Down** move a bucket within its group; at the top or bottom of the group, the whole group moves past its neighbour.
 - Amounts on this screen are whole dollars, as in the design.
@@ -133,26 +133,33 @@ PR C: the target tables, **Edit targets**, "This year and next", "Further out" a
 - While a bucket has a target, the net worth total field is not shown, and saving drops a total typed earlier.
 - A group's target adds up the buckets that have one, and is blank when none does. Figures that aren't there are blank; a gap is always signed (`+0` when on target).
 - **Further out** lists only years with a net worth target.
-- The stored bucket actuals of a finished year come with Past years (PR E). Saving targets leaves them untouched.
+- The stored actuals of a year that isn't over are never shown or changed by **Edit targets**.
 
 PR D: the income setting of each bucket, the two rates, the rent fields and **Yearly income**. Choices made while building:
 
 - The lines are rent left over, one for each rate that has buckets (named after them: "Bonds and Growth stocks at 4%"), and retirement income. When no bucket counts, the screen says so and links to **Edit buckets**.
 - A line's target adds up the buckets that have one, and retirement income adds up the lines that have a figure. A gap shows only where there is both a target and a figure for today.
 - A rate is a percent from 0 to 100 with at most two decimals, stored as an exact fraction. The rates have their own **Save rates** button in **Edit buckets**.
-- **Edit targets** takes the year's rent target, and for this year **Rent left over today**. Saving any other year leaves its stored rent actual untouched.
+- **Edit targets** takes the year's rent target, and for this year **Rent left over today**. A finished year takes **Rent actually left over**; a later year's stored rent actual is left untouched.
+
+PR E: **Past years** and `import-goals`. Choices made while building:
+
+- A finished year is listed when it has any stored figure. A year with only snapshots is not listed, so importing the spreadsheet's balances alone adds no columns.
+- A year has stored actuals when any bucket has one. Its net worth actual is then their sum, and a bucket without one is blank.
+- Under each year the table says where its actuals come from: "Your figures", the snapshot's date, "No snapshot" or the missing exchange rate.
+- Past years shows buckets and net worth only. A finished year's rent is kept and editable, but has no income table.
 
 ## Acceptance criteria
 
 - [x] For any date, the buckets plus "Not in a bucket yet" equal net worth, with securities held in two accounts, cash, a money market fund, a debt, partial ownership and two currencies.
-- [ ] A finished year shows stored actuals if any, else its last snapshot with today's sorting, else blank.
+- [x] A finished year shows stored actuals if any, else its last snapshot with today's sorting, else blank.
 - [x] Gaps, still to go, group shares and income match worked examples with made-up round numbers.
 - [x] The prompt contains no amount, units or account number; a bad answer (not JSON, unknown bucket, wrong number or name) saves nothing and says why.
 - [x] Buckets and targets can be edited; a bucket with figures can't be deleted.
-- [ ] `import-goals` brings in a made-up file; `--dry-run` writes nothing.
+- [x] `import-goals` brings in a made-up file; `--dry-run` writes nothing.
 - [x] The sample database has made-up buckets and targets.
-- [ ] `cargo fmt`, `cargo clippy -- -D warnings`, `cargo test --workspace`, `npm run check`, `npm run test` and the flow tests pass.
-- [ ] Docs updated (ARCHITECTURE, DECISIONS, NEXT_STEPS, AGENTS.md command table).
+- [x] `cargo fmt`, `cargo clippy -- -D warnings`, `cargo test --workspace`, `npm run check`, `npm run test` and the flow tests pass.
+- [x] Docs updated (ARCHITECTURE, DECISIONS, NEXT_STEPS, AGENTS.md command table).
 
 Manual check by the owner: compare the Goals screen with the spreadsheet's Goals tab for this year, next year, a past year and a far-off year.
 

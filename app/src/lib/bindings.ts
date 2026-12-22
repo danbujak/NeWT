@@ -519,6 +519,8 @@ export type BucketRow = {
 export type BucketTarget = {
 	bucket_id: string,
 	target: string,
+	/**  The stored actual. Read and saved for finished years only. */
+	actual: string,
 };
 
 /**  One card of the Trends carousel, for the Choose charts panel. */
@@ -861,6 +863,8 @@ export type GoalsScreen = {
 	missing_rate?: string | null,
 	/**  Empty without buckets, or when a rate is missing. */
 	rows: GoalRow[],
+	/**  Empty without a finished year that has figures, and when `rows` is. */
+	past?: PastYears | null,
 	/**  Empty when `rows` is. */
 	income: IncomeRow[],
 	/**  Whether any bucket counts toward retirement income. */
@@ -1103,6 +1107,39 @@ export type NetWorthChart = {
 	points: ChartPoint[],
 	/**  Dates left out for missing rates. */
 	left_out: number,
+};
+
+/**
+ *  One row's figures for a year, in whole dollars. A figure that isn't there is
+ *  empty.
+ */
+export type PastCell = {
+	target: string,
+	amount: string,
+	/**  Actual minus target, always signed. */
+	gap: string,
+};
+
+export type PastRow = {
+	kind: GoalRowKind,
+	label: string,
+	/**  A bucket under a group heading. */
+	indented: boolean,
+	/**  One per year, in the order of `PastYears::years`. */
+	cells: PastCell[],
+};
+
+export type PastYear = {
+	year: number,
+	/**  Where the actuals come from, or why there are none. */
+	source: string,
+};
+
+/**  The finished years that have figures, newest first. */
+export type PastYears = {
+	years: PastYear[],
+	/**  The same rows as "This year and next". */
+	rows: PastRow[],
 };
 
 /**  The lines to put in the form. */
@@ -1540,14 +1577,17 @@ export type TargetsCheck = {
 	ok: boolean,
 };
 
-/**  One year's targets, as typed: what Edit targets reads and sends. */
+/**  One year's figures, as typed: what Edit targets reads and sends. */
 export type TargetsForm = {
 	year: string,
 	/**  Used only while no bucket has a target. */
 	net_worth_target: string,
 	/**  Rent left over in the year. */
 	rent_target: string,
-	/**  Rent left over now. Read and saved for this year only. */
+	/**
+	 *  Rent left over, now or in a finished year. Read and saved for this year
+	 *  and earlier ones.
+	 */
 	rent_actual: string,
 	buckets: BucketTarget[],
 };
