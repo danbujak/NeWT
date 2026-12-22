@@ -81,7 +81,9 @@ jobs:
     name: UI checks and tests
     needs: changes
     if: needs.changes.outputs.docs_only != 'true'
-    runs-on: macos-latest
+    # Ubuntu: the UI tests run against fakes in a browser and need nothing from
+    # macOS, and macOS runners are the slow queue.
+    runs-on: ubuntu-latest
     defaults:
       run:
         working-directory: app
@@ -100,7 +102,7 @@ jobs:
       - name: Static build
         run: npm run build
       - name: Install Playwright's Chromium
-        run: npx playwright install chromium
+        run: npx playwright install --with-deps chromium
       - name: Flow tests (Playwright)
         run: npm run test:e2e
 
