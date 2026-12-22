@@ -72,7 +72,7 @@ Each spec is one branch and one PR, as described in [AGENTS.md](../AGENTS.md).
 | **UI component tests** | A Svelte screen on its own, with the Tauri commands replaced by fakes that return made-up data (Tauri provides `mockIPC` for this) | `app/src/**/*.test.ts`, run with Vitest | Yes |
 | **UI flow tests** | A full flow such as updating a balance and recording a snapshot, clicked through in a real browser against the built UI with faked commands | `app/tests/`, run with Playwright | Yes, on macOS |
 | **Type and lint checks** | `cargo fmt`, `cargo clippy -- -D warnings`, `svelte-check`, and that the generated TypeScript types match the Rust commands | CI | Yes |
-| **App build** | The Tauri app compiles and bundles on each platform | CI | Yes, macOS and Windows |
+| **App build** | The Tauri app compiles and bundles on each platform | CI | Yes: Windows on each merge, macOS nightly (spec 003) |
 | **Manual check** | The owner opens the app at the end of each milestone and follows a short checklist in the spec | The spec's acceptance criteria | No |
 
 The UI tests use fake commands rather than driving the real desktop window, because automated testing of the real window isn't supported on macOS. The real wiring between UI, shell and core is covered by the core and CLI tests, the generated types check, and the manual check.
@@ -110,4 +110,4 @@ Kept with their answers so the reasoning stays with the plan.
 
 1. **Split the screens into three specs (007 accounts, 010 update all, 011 dashboard)?** Answered: yes, one screen area per PR keeps each review to one sitting.
 2. **Test the UI with fake commands (Vitest and Playwright) plus a manual check per milestone, instead of automating the real desktop window?** Answered: yes. Real-window automation isn't supported on macOS, and the core carries the rules anyway.
-3. **Build the desktop app on every platform for every PR, not only after merging?** Answered: yes, on macOS and Windows. Ubuntu is not a target for now (see [DECISIONS.md](DECISIONS.md)), so CI doesn't run on it. Building on both platforms for every PR catches a Windows-only break before it lands.
+3. **Build the desktop app on every platform for every PR, not only after merging?** Answered: yes, on macOS and Windows. Ubuntu is not a target for now (see [DECISIONS.md](DECISIONS.md)), so CI doesn't run on it. Building on both platforms for every PR catches a Windows-only break before it lands. Since changed: builds run after merging, macOS nightly ([spec 003](specs/003-repo-scaffold.md#ci-githubworkflowsciyml)).
