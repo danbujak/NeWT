@@ -9,8 +9,6 @@
 	let screen = $state<HistoryScreen | null>(null);
 	let loadError = $state<string | null>(null);
 	let error = $state<string | null>(null);
-	/** The From field, as typed. */
-	let fromText = $state('');
 	let selected = $state<string[]>([]);
 	/** The worked-out consequences of deleting the selection, while confirming. */
 	let check = $state<DeleteCheck | null>(null);
@@ -20,15 +18,14 @@
 	/** Only the latest request may update the screen. */
 	let latest = 0;
 
-	load(null, false);
+	load();
 
-	async function load(from: string | null, all: boolean) {
+	async function load() {
 		const mine = ++latest;
 		try {
-			const next = await commands.historyScreen(from, all);
+			const next = await commands.historyScreen();
 			if (mine !== latest) return;
 			screen = next;
-			fromText = next.from ?? '';
 			loadError = null;
 		} catch (e) {
 			const err = screenError(e);
@@ -36,42 +33,39 @@
 		}
 	}
 
-	function changeRange(from: string | null, all: boolean) {
-		selected = [];
-		check = null;
-		undo = null;
-		error = null;
-		return load(from, all);
-	}
-
-	const allIds = $derived(
-		screen ? screen.rows.flatMap((r) => r.cells.flat().map((c) => c.entry_id)) : []
+	// Worked out once per load or selection, not per checkbox: the table holds
+	// all of history, so it can be thousands of cells.
+	const picked = $derived(new Set(selected));
+	const rowIds = $derived(screen?.rows.map((r) => r.cells.flat().map((c) => c.entry_id)) ?? []);
+	const columnIds = $derived(
+		screen?.accounts.map((_, col) => screen!.rows.flatMap((r) => r.cells[col].map((c) => c.entry_id))) ??
+			[]
 	);
-	const sameIds = $derived(
-		screen
-			? screen.rows.flatMap((r) => r.cells.flat().filter((c) => c.same_as_previous).map((c) => c.entry_id))
-			: []
+	const rowSame = $derived(
+		screen?.rows.map((r) =>
+			r.cells.flat().filter((c) => c.same_as_previous).map((c) => c.entry_id)
+		) ?? []
 	);
+	const rowState = $derived(rowIds.map(sel));
+	const columnState = $derived(columnIds.map(sel));
 
-	function rowIds(i: number): string[] {
-		return screen!.rows[i].cells.flat().map((c) => c.entry_id);
-	}
-	function columnIds(col: number): string[] {
-		return screen!.rows.flatMap((r) => r.cells[col].map((c) => c.entry_id));
-	}
 	/** 'all', 'some' or 'none' of `ids` are selected. */
 	function sel(ids: string[]): 'all' | 'some' | 'none' {
-		const n = ids.filter((id) => selected.includes(id)).length;
+		const n = ids.filter((id) => picked.has(id)).length;
 		return n === 0 ? 'none' : n === ids.length ? 'all' : 'some';
 	}
 	function toggle(ids: string[]) {
 		check = null;
-		if (sel(ids) === 'all') selected = selected.filter((id) => !ids.includes(id));
+		if (sel(ids) === 'all') {
+			const drop = new Set(ids);
+			selected = selected.filter((id) => !drop.has(id));
+		}
 		else selected = [...new Set([...selected, ...ids])];
 	}
-	function selectSame() {
+	/** Adds one date's same-as-previous entries; never more than one date. */
+	function selectSame(ids: string[]) {
 		check = null;
-		selected = [...new Set([...selected, ...sameIds])];
+		selected = [...new Set([...selected, ...ids])];
 	}
 	function clear() {
 		check = null;
@@ -95,7 +89,7 @@
 			selected = [];
 			check = null;
 			error = null;
-			await load(screen?.from ?? null, screen?.from == null);
+			await load();
 		} catch (e) {
 			error = screenError(e).message;
 		}
@@ -111,7 +105,7 @@
 				restored < wanted
 					? `Put back ${restored} of ${wanted} entries. The others can't come back because their account was deleted or the date has a new entry.`
 					: null;
-			await load(screen?.from ?? null, screen?.from == null);
+			await load();
 		} catch (e) {
 			error = screenError(e).message;
 		}
@@ -134,26 +128,12 @@
 	<div class="card">
 		<div class="bar">
 			<span>
-				{#if screen.from}Showing from {screen.from}{:else}Showing all history{/if} ·
 				{count(screen.rows.length, 'date', 'dates')} · {count(screen.accounts.length, 'account', 'accounts')}
 			</span>
-			<label class="f"
-				>From <input
-					type="date"
-					bind:value={fromText}
-					onchange={() => changeRange(fromText || null, false)}
-				/></label
-			>
-			<button class="btn" type="button" disabled={screen.from === null} onclick={() => changeRange(null, true)}
-				>Show all</button
-			>
 		</div>
 
 		<div class="toolbar" role="toolbar" aria-label="Selection">
 			<span aria-live="polite">{selected.length} selected</span>
-			<button class="btn" type="button" disabled={sameIds.length === 0} onclick={selectSame}
-				>Select same as previous</button
-			>
 			<button class="btn" type="button" disabled={selected.length === 0} onclick={clear}
 				>Clear selection</button
 			>
@@ -203,7 +183,7 @@
 		{/if}
 
 		{#if screen.rows.length === 0}
-			<p class="muted">No balances entered in this range.</p>
+			<p class="muted">No balances entered yet.</p>
 		{:else}
 			<div class="scroll">
 				<table class="history">
@@ -216,10 +196,10 @@
 										<input
 											type="checkbox"
 											aria-label={`Select all entries of ${account.name}`}
-											checked={sel(columnIds(col)) === 'all'}
-											indeterminate={sel(columnIds(col)) === 'some'}
-											disabled={columnIds(col).length === 0}
-											onchange={() => toggle(columnIds(col))}
+											checked={columnState[col] === 'all'}
+											indeterminate={columnState[col] === 'some'}
+											disabled={columnIds[col].length === 0}
+											onchange={() => toggle(columnIds[col])}
 										/>
 										<span class="name" title={account.name}>{account.name}</span>
 									</label>
@@ -243,13 +223,22 @@
 										<input
 											type="checkbox"
 											aria-label={`Select all entries on ${row.date}`}
-											checked={sel(rowIds(i)) === 'all'}
-											indeterminate={sel(rowIds(i)) === 'some'}
-											onchange={() => toggle(rowIds(i))}
+											checked={rowState[i] === 'all'}
+											indeterminate={rowState[i] === 'some'}
+											onchange={() => toggle(rowIds[i])}
 										/>
 										<b>{row.date}</b>
 									</label>
 									{#if row.snapshot}<span class="tag">Snapshot</span>{/if}
+									{#if rowSame[i].length > 0}
+										<button
+											class="link same-day"
+											type="button"
+											aria-label={`Select same as previous on ${row.date}`}
+											title="Select this date's balances that repeat the previous one"
+											onclick={() => selectSame(rowSame[i])}>Select =</button
+										>
+									{/if}
 								</th>
 								{#each row.cells as cells, col (screen.accounts[col].id)}
 									<td class="n">
@@ -258,7 +247,7 @@
 												<input
 													type="checkbox"
 													aria-label={`Select ${screen.accounts[col].name} on ${row.date}`}
-													checked={selected.includes(cell.entry_id)}
+													checked={picked.has(cell.entry_id)}
 													onchange={() => toggle([cell.entry_id])}
 												/>
 												<span>{cell.balance}</span>
@@ -348,6 +337,11 @@
 		border-radius: 4px;
 		padding: 0 4px;
 		margin-left: 4px;
+	}
+	.same-day {
+		display: block;
+		font-size: 0.8em;
+		font-weight: normal;
 	}
 	.small {
 		font-size: 0.8em;

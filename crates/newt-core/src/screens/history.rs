@@ -21,10 +21,6 @@ use crate::store::Queries;
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct HistoryScreen {
     pub today: String,
-    /// The start of the range shown, `None` for all.
-    pub from: Option<String>,
-    /// The date of the oldest entry in the database.
-    pub earliest: Option<String>,
     /// Columns, in display order.
     pub accounts: Vec<HistoryAccount>,
     /// Newest first.
@@ -143,11 +139,6 @@ fn balance_text(account: &Account, category: Category, e: &Entry) -> String {
         .join(" + ")
 }
 
-fn parse_from(text: &str) -> ScreenResult<NaiveDate> {
-    NaiveDate::parse_from_str(text.trim(), "%Y-%m-%d")
-        .map_err(|_| ScreenError::field("from", "enter a date such as 2026-01-31"))
-}
-
 fn parse_entry_ids(ids: &[String]) -> ScreenResult<Vec<EntryId>> {
     if ids.is_empty() {
         return Err(ScreenError::general("select at least one entry"));
@@ -165,40 +156,8 @@ fn parse_entry_ids(ids: &[String]) -> ScreenResult<Vec<EntryId>> {
     Ok(out)
 }
 
-/// The start of the range the screen opens with: the same day a year before
-/// `today`.
-pub fn default_history_from(today: NaiveDate) -> NaiveDate {
-    crate::calc::years_before(today, 1).unwrap_or(today)
-}
-
-/// The table for what the screen asked: everything when `all`, else from
-/// `from`, else the last 12 months.
-pub fn history_for(
-    db: &Db,
-    from: Option<&str>,
-    all: bool,
-    today: NaiveDate,
-) -> ScreenResult<HistoryScreen> {
-    if all {
-        return history_screen(db, None, today);
-    }
-    let start = match from.filter(|t| !t.trim().is_empty()) {
-        Some(text) => text.to_string(),
-        None => default_history_from(today).to_string(),
-    };
-    history_screen(db, Some(&start), today)
-}
-
-/// The table, from `from` (or all of history when `None`).
-pub fn history_screen(
-    db: &Db,
-    from: Option<&str>,
-    today: NaiveDate,
-) -> ScreenResult<HistoryScreen> {
-    let from_date = from
-        .filter(|t| !t.trim().is_empty())
-        .map(parse_from)
-        .transpose()?;
+/// The table: every entry of every account.
+pub fn history_screen(db: &Db, today: NaiveDate) -> ScreenResult<HistoryScreen> {
     let types: HashMap<_, _> = db.account_types()?.into_iter().map(|t| (t.id, t)).collect();
     let groups: HashMap<_, _> = db.groups()?.into_iter().map(|g| (g.id, g.name)).collect();
     let checkins: BTreeSet<NaiveDate> = db.checkins()?.into_iter().map(|c| c.date).collect();
@@ -208,10 +167,6 @@ pub fn history_screen(
     for entry in db.entries()? {
         by_account.entry(entry.account_id).or_default().push(entry);
     }
-    let earliest = by_account
-        .values()
-        .flat_map(|l| l.iter().map(|e| e.date))
-        .min();
 
     let mut accounts = db.accounts()?;
     accounts.sort_by_cached_key(|a| {
@@ -239,12 +194,9 @@ pub fn history_screen(
             .get(&account.type_id)
             .ok_or_else(|| Error::Corrupt(format!("account {} has an unknown type", account.id)))?
             .category;
-        let has_entry_in_range = by_account
-            .get(&account.id)
-            .is_some_and(|l| l.iter().any(|e| from_date.is_none_or(|f| e.date >= f)));
         if account.closed_on.is_none() {
             columns.push((account, category));
-        } else if has_entry_in_range {
+        } else if by_account.contains_key(&account.id) {
             closed_columns.push((account, category));
         }
     }
@@ -259,9 +211,6 @@ pub fn history_screen(
             let sig = signature(entry);
             let same = previous.as_ref() == Some(&sig);
             previous = Some(sig);
-            if from_date.is_some_and(|f| entry.date < f) {
-                continue;
-            }
             rows.entry(entry.date)
                 .or_insert_with(|| vec![Vec::new(); columns.len()])[col]
                 .push(HistoryCell {
@@ -277,8 +226,6 @@ pub fn history_screen(
 
     Ok(HistoryScreen {
         today: today.to_string(),
-        from: from_date.map(|d| d.to_string()),
-        earliest: earliest.map(|d| d.to_string()),
         accounts: columns
             .iter()
             .map(|(a, _)| HistoryAccount {
