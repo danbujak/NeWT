@@ -931,7 +931,7 @@ export const goals: GoalsScreen = {
 		]
 	},
 	income: [
-		{ label: 'Rent left over', total: false, target: '6,000', amount: '5,000', gap: '-1,000', next_target: '' },
+		{ label: 'Net rental income', total: false, target: '6,000', amount: '5,000', gap: '-1,000', next_target: '' },
 		{ label: 'Bonds at 4%', total: false, target: '60', amount: '52', gap: '-8', next_target: '72' },
 		{ label: 'Retirement income', total: true, target: '6,060', amount: '5,052', gap: '-1,008', next_target: '72' }
 	],

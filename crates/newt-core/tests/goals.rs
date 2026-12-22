@@ -635,6 +635,13 @@ fn saving_targets_keeps_stored_actuals_and_rent_and_checks_what_is_typed() {
         assert_eq!(error.field, Some(field));
     }
     assert_eq!(goal_years(&f.db).unwrap().len(), 1);
+
+    // A pasted dollar sign and thousands separators are fine.
+    let form = targets("2026", " $1,200.50 ", &[]);
+    screens::save_goal_targets(&mut f.db, &form, day("2026-12-31")).unwrap();
+    let saved = goal_years(&f.db).unwrap();
+    let typed = saved.iter().find(|g| g.year == 2026).unwrap();
+    assert_eq!(typed.net_worth_target, Some(dec("1200.50")));
 }
 
 fn income_lines(screen: &screens::GoalsScreen) -> Vec<[&str; 5]> {
@@ -707,7 +714,7 @@ fn yearly_income_is_rent_and_each_rate_times_its_buckets() {
     assert_eq!(
         income_lines(&screen),
         vec![
-            ["Rent left over", "6,000", "5,000", "-1,000", "8,000"],
+            ["Net rental income", "6,000", "5,000", "-1,000", "8,000"],
             ["Spare at 6%", "60", "30", "-30", ""],
             ["Bonds and Growth at 4%", "60", "52", "-8", "80"],
             ["Retirement income", "6,120", "5,082", "-1,038", "8,080"],
@@ -739,7 +746,7 @@ fn without_figures_or_income_buckets_only_the_rent_and_total_lines_show() {
     assert_eq!(
         income_lines(&screen),
         vec![
-            ["Rent left over", "", "", "", ""],
+            ["Net rental income", "", "", "", ""],
             ["Retirement income", "", "", "", ""],
         ]
     );

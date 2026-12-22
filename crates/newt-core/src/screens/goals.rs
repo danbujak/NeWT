@@ -252,7 +252,7 @@ fn income_rows(
         now.and_then(|g| g.rent_actual),
         next.and_then(|g| g.rent_target),
     ];
-    let mut lines = vec![("Rent left over".to_string(), rent)];
+    let mut lines = vec![("Net rental income".to_string(), rent)];
     for (way, rate) in [
         (Income::Income, rates.income),
         (Income::Withdrawal, rates.withdrawal),
@@ -667,9 +667,14 @@ pub fn move_bucket(db: &mut Db, id: &str, direction: &str) -> ScreenResult<()> {
     Ok(())
 }
 
-/// A typed target, or `None` when empty.
+/// A typed target, or `None` when empty. A pasted `$` is allowed.
 fn goal_amount(field: &str, text: &str) -> ScreenResult<Option<Decimal>> {
-    let amount = optional_amount(field, text)?;
+    let text = text.trim();
+    let text = match text.strip_prefix("-$") {
+        Some(rest) => format!("-{rest}"),
+        None => text.strip_prefix('$').unwrap_or(text).to_string(),
+    };
+    let amount = optional_amount(field, &text)?;
     if amount.is_some_and(|a| !in_range(a)) {
         return Err(ScreenError::field(field, "that amount is too large"));
     }
