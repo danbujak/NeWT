@@ -29,7 +29,10 @@ test('shows a column per account, a row per date, empty cells, = marks and the S
 });
 
 test('row, column and cell boxes select, with a partial state; one date of Select =; Clear', async () => {
-	fakeCore({ history_screen: historyScreen });
+	// A second date with a repeated balance, which the first date's button must leave alone.
+	const two = structuredClone(historyScreen);
+	two.rows[1].cells[2][0].same_as_previous = true;
+	fakeCore({ history_screen: two });
 	render(HistoryTable);
 	await screen.findByText('2026-11-01');
 	expect(screen.getByText('0 selected')).toBeInTheDocument();
@@ -47,11 +50,11 @@ test('row, column and cell boxes select, with a partial state; one date of Selec
 	await fireEvent.click(box('Select all entries of Chequing'));
 	expect(screen.getByText('0 selected')).toBeInTheDocument();
 
-	// Only a date with a repeated balance offers it, and it takes that date alone.
-	expect(screen.getAllByRole('button', { name: /^Select same as previous/ })).toHaveLength(1);
+	expect(screen.getAllByRole('button', { name: /^Select same as previous/ })).toHaveLength(2);
 	await fireEvent.click(screen.getByRole('button', { name: 'Select same as previous on 2026-11-01' }));
 	expect(screen.getByText('1 selected')).toBeInTheDocument();
 	expect(box('Select Chequing on 2026-11-01').checked).toBe(true);
+	expect(box('Select Old savings on 2026-09-30').checked).toBe(false);
 });
 
 test('delete confirms with counts and each warning, then offers Undo', async () => {
