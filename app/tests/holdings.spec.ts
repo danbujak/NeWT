@@ -73,7 +73,7 @@ test('enter holdings from the account screen, edit them, and stop tracking', asy
 	await fakeTauri(page, {}, core);
 	await page.goto('/accounts/acc-1');
 	await expect(page.getByRole('heading', { name: 'Example Brokerage' })).toBeVisible();
-	await expect(page.getByText('Counts in Equities.')).toBeVisible();
+	await expect(page.getByText('Asset class: Equities', { exact: false })).toBeVisible();
 
 	await page.getByRole('button', { name: 'Add entry' }).click();
 	const form = page.getByRole('form', { name: 'New entry' });
