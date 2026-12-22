@@ -196,7 +196,7 @@ async function update() {
 	await screen.findByRole('button', { name: 'Done' });
 }
 
-test('the buttons run from the regular steps to the occasional ones, none filled', async () => {
+test('the buttons run from the regular steps to the occasional ones, all in one style', async () => {
 	fakeCore({ accounts_overview: overview });
 	render(AccountsList);
 	const first = await screen.findByRole('button', { name: 'Update' });
@@ -208,8 +208,9 @@ test('the buttons run from the regular steps to the occasional ones, none filled
 		'Manage groups',
 		'Add account'
 	]);
-	expect(bar.querySelector('.pri')).toBeNull();
-	expect(buttons.map((b) => b.classList.contains('quiet'))).toEqual([false, false, true, true]);
+	expect(buttons.map((b) => b.className.replace(/svelte-\S+/, '').trim())).toEqual(
+		Array(4).fill('btn')
+	);
 });
 
 test('one Update button opens a box on every open account that one amount describes', async () => {

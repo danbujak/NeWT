@@ -109,19 +109,6 @@ h2 {
 	font-weight: 600;
 }
 
-/* An occasional action beside bordered buttons. */
-.btn.quiet {
-	border-color: transparent;
-	background: transparent;
-	color: var(--ink2);
-	padding-inline: 10px;
-}
-
-.btn.quiet:hover {
-	background: var(--panel);
-	color: var(--ink);
-}
-
 .btn.danger {
 	border-color: var(--down);
 	color: var(--down);

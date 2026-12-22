@@ -219,12 +219,11 @@
 	</p>
 {/if}
 
-<!-- The monthly steps come first, in the order they are done; the occasional
-     actions sit after the divider and are drawn without a border (spec 026). -->
+<!-- One style for all four, in order of use (spec 026). -->
 <div class="bar">
 	{#if overview && overview.open_count > 0}
 		{#if updateMode.on}
-			<button class="btn on" type="button" onclick={done}>Done</button>
+			<button class="btn" type="button" onclick={done}>Done</button>
 		{:else}
 			<button class="btn" type="button" onclick={start}>Update</button>
 		{/if}
@@ -234,10 +233,9 @@
 			primary={false}
 			onchange={() => load(grouping, showClosed)}
 		/>
-		<span class="sep" aria-hidden="true"></span>
 	{/if}
-	<a class="btn quiet" href="/groups">Manage groups</a>
-	<a class="btn quiet" href="/accounts/new">Add account</a>
+	<a class="btn" href="/groups">Manage groups</a>
+	<a class="btn" href="/accounts/new">Add account</a>
 </div>
 
 {#if confirming && unsaved.length > 0}
@@ -445,19 +443,7 @@
 		display: flex;
 		flex-wrap: wrap;
 		gap: 8px;
-		align-items: center;
 		margin-bottom: 18px;
-	}
-	.sep {
-		width: 1px;
-		height: 24px;
-		margin: 0 6px;
-		background: var(--line);
-	}
-	/* Done: update mode is on. */
-	.btn.on {
-		border-color: var(--ink);
-		font-weight: 600;
 	}
 	.rate {
 		display: flex;

@@ -50,9 +50,9 @@ Out:
 
 ### Update mode
 
-Under the title and net worth line, one row of buttons holds, from the left: **Update**, **Record snapshot**, a thin divider, **Manage groups** and **Add account**. Update and Record snapshot show (with the divider) when there is at least one open account. Rows have no Update button of their own.
+Under the title and net worth line, one row of buttons holds, from the left: **Update**, **Record snapshot**, **Manage groups** and **Add account**. Update and Record snapshot show when there is at least one open account. Rows have no Update button of their own.
 
-The row is ordered by use. Update then Record snapshot are the regular steps, in the order they are done, and have the ordinary bordered button. Manage groups and Add account are occasional, so they are drawn without a border in grey. No button in the row is filled green; while update mode is on, **Done** has a dark border and bold text. The Record snapshot panel opens under the row, and its confirming button stays green. The dashboard's Record snapshot button is unchanged.
+All four have the same style, the ordinary bordered button, and none is filled green. The order is by use: Update then Record snapshot are the regular steps, in the order they are done. While update mode is on, Update reads **Done** and keeps the same style. The Record snapshot panel opens under the row, and its confirming button stays green. The dashboard's Record snapshot button is unchanged.
 
 Pressing **Update** switches the list into update mode and saves nothing. The button reads **Done** while it is on. A column appears at the right of the table for each row's small buttons.
 
@@ -132,7 +132,7 @@ The Update all route, the `UpdateAll.svelte` component and its tests, the sideba
 
 ## Acceptance criteria
 
-- [ ] The Accounts page has one row of buttons under its title: Update, Record snapshot, Manage groups and Add account, in that order, none filled green, the last two without a border; no account row has its own Update. Update turns into Done (component test).
+- [ ] The Accounts page has one row of buttons under its title: Update, Record snapshot, Manage groups and Add account, in that order, all in the same style and none filled green; no account row has its own Update. Update turns into Done (component test).
 - [ ] Update gives every open account that one amount describes a text box with a green check, a red x and a yellow pencil, and focuses the first; a closed account gets none; Enter accepts and moves to the next box, Escape cancels that row (component test).
 - [ ] Done with an edited box warns and names the account; an untouched box closes without a warning; neither saves (component test).
 - [ ] Update mode and typed text survive leaving the list and returning; a box whose stored amount changed shows the new one (component and flow tests).
