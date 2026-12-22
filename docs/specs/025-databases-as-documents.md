@@ -71,15 +71,15 @@ Spec 008's rules that depend on the sample or on `newt.db` are replaced:
 
 ## Acceptance criteria
 
-- [ ] Name: set, shown, cleared back to the file name, trimmed and limited; logged as a normal write; shown in the sidebar and window title; no banner exists (core and component tests).
-- [ ] Close shows the start screen; data routes redirect there; data commands refuse with a clear message; reopening works.
-- [ ] Save as makes a consistent copy that opens, leaves the original unchanged, refuses an existing file or missing folder, and does not copy the last-backup status (core tests).
-- [ ] Load Sample builds a database at the chosen file, named "Sample", opened like any other, with no sample flag or special rule; it refuses an existing file; a file still carrying `sample_data` behaves as an ordinary database.
-- [ ] Recent list: newest first, moved to top on reopen, at most 10, missing files greyed and removable, seeded once from `last-database.txt` or `newt.db`, last-open state restored at start; an unreadable last file shows a notice on the start screen.
-- [ ] Backup, restore, export and daily backup work in any open database; the daily backup name carries the file name and a short path key; two databases don't overwrite each other's backups.
-- [ ] Specs 008 and 021 and their tests are updated (sample-only rules, Reset, banner removed).
-- [ ] `cargo fmt`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`, `npm run check`, `npm run test` and `npm run test:e2e` pass.
-- [ ] Docs updated (ARCHITECTURE data location, REQUIREMENTS, BACKLOG, specs README).
+- [x] Name: set, shown, cleared back to the file name, trimmed and limited; logged as a normal write; shown in the sidebar and window title; no banner exists (core and component tests).
+- [x] Close shows the start screen; data routes redirect there; data commands refuse with a clear message; reopening works.
+- [x] Save as makes a consistent copy that opens, leaves the original unchanged, refuses an existing file or missing folder, and does not copy the last-backup status (core tests).
+- [x] Load Sample builds a database at the chosen file, named "Sample", opened like any other, with no sample flag or special rule; it refuses an existing file; a file still carrying `sample_data` behaves as an ordinary database.
+- [x] Recent list: newest first, moved to top on reopen, at most 10, missing files greyed and removable, seeded once from `last-database.txt` or `newt.db`, last-open state restored at start; an unreadable last file shows a notice on the start screen.
+- [x] Backup, restore, export and daily backup work in any open database; the daily backup name carries the file name and a short path key; two databases don't overwrite each other's backups.
+- [x] Specs 008 and 021 and their tests are updated (sample-only rules, Reset, banner removed).
+- [x] `cargo fmt`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`, `npm run check`, `npm run test` and `npm run test:e2e` pass.
+- [x] Docs updated (ARCHITECTURE data location, REQUIREMENTS, BACKLOG, specs README).
 
 ## Manual check
 

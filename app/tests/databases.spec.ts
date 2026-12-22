@@ -52,7 +52,7 @@ test('load the sample, rename it, save as, and reopen from recent', async ({ pag
 
 	// Close: the start screen lists both, and data routes send you back to it.
 	await page.goto('/settings');
-	await page.getByRole('button', { name: 'Close database' }).click();
+	await page.getByRole('main').getByRole('button', { name: 'Close database' }).click();
 	await expect(page.getByText('No database is open')).toBeVisible();
 	await page.goto('/accounts');
 	await expect(page).toHaveURL(/\/$/);

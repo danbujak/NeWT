@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/svelte';
+import { fireEvent, render, screen } from '@testing-library/svelte';
 import { clearMocks } from '@tauri-apps/api/mocks';
 import { afterEach, expect, test } from 'vitest';
 import Sidebar from './Sidebar.svelte';
@@ -66,4 +66,20 @@ test('shows the open database name, and none when nothing is open', async () => 
 	database.info = null;
 	render(Sidebar, { path: '/dashboard' });
 	expect(screen.queryByLabelText('Open database')).not.toBeInTheDocument();
+});
+
+test('the Close database link closes it, and shows the core message when it fails', async () => {
+	const { database } = await import('./databaseInfo.svelte.ts');
+	database.info = { open: true, path: '/data/Family.db', name: 'Family plan', notice: null };
+	const calls = fakeCore({
+		app_version: '9.9.9',
+		close_database: () => {
+			throw { field: null, message: 'the database is busy' };
+		}
+	});
+	render(Sidebar, { path: '/dashboard' });
+	await fireEvent.click(screen.getByRole('button', { name: 'Close database' }));
+	expect(await screen.findByRole('alert')).toHaveTextContent('the database is busy');
+	expect(calls).toContainEqual({ cmd: 'close_database', args: {} });
+	database.info = null;
 });

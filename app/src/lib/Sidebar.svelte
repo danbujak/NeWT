@@ -1,12 +1,25 @@
 <script lang="ts">
 	import { commands } from './bindings.ts';
 	import { database } from './databaseInfo.svelte.ts';
+	import { screenError } from './api.ts';
 
 	// The fixed sidebar from the mockups. `path` is the current URL path, so
 	// the matching item is highlighted.
 	let { path }: { path: string } = $props();
 
 	const version = commands.appVersion();
+	let closeError = $state<string | null>(null);
+
+	/** Closes the open database; the start screen shows. */
+	async function closeDatabase() {
+		closeError = null;
+		try {
+			await commands.closeDatabase();
+			window.location.assign('/');
+		} catch (e) {
+			closeError = screenError(e).message;
+		}
+	}
 	const onDashboard = $derived(path.startsWith('/dashboard'));
 	const onAccounts = $derived(path.startsWith('/accounts') || path.startsWith('/groups'));
 	const onUpdateAll = $derived(path.startsWith('/update-all'));
@@ -20,6 +33,8 @@
 		<div class="dbname" aria-label="Open database" title={database.info.path}>
 			{database.info.name}
 		</div>
+		<button class="close" type="button" onclick={closeDatabase}>Close database</button>
+		{#if closeError}<p class="closeerr" role="alert">{closeError}</p>{/if}
 	{/if}
 	<a
 		class={["item", { on: onDashboard }]}
@@ -81,6 +96,22 @@
 		font-weight: 600;
 		color: #fff;
 		overflow-wrap: anywhere;
+	}
+	.close {
+		margin: -8px 12px 14px;
+		align-self: flex-start;
+		background: none;
+		border: 0;
+		padding: 0;
+		color: #8fa79a;
+		font-size: 13px;
+		text-decoration: underline;
+		cursor: pointer;
+	}
+	.closeerr {
+		margin: 0 12px 10px;
+		font-size: 13px;
+		color: #ffb4b4;
 	}
 	.item {
 		color: var(--sideink);
