@@ -151,3 +151,11 @@ test('shows why the remembered file was not opened', () => {
 	render(Databases, { info: { ...info, notice: "Couldn't open /x.db: gone." } });
 	expect(screen.getByRole('alert')).toHaveTextContent("Couldn't open /x.db");
 });
+
+test('Close database closes it and goes to the start screen', async () => {
+	vi.spyOn(console, 'error').mockImplementation(() => {});
+	const calls = fakeCore({ ...base, close_database: null });
+	render(Databases, { info });
+	await fireEvent.click(screen.getByRole('button', { name: 'Close database' }));
+	await vi.waitFor(() => expect(calls).toContainEqual({ cmd: 'close_database', args: {} }));
+});

@@ -2,16 +2,41 @@
 	import '../app.css';
 	import { page } from '$app/state';
 	import Sidebar from '#lib/Sidebar.svelte';
+	import { database } from '#lib/databaseInfo.svelte.ts';
+	import { getCurrentWindow } from '@tauri-apps/api/window';
 
-	let { children } = $props();
+	let { data, children } = $props();
+
+	// The sidebar and window title follow the open database (spec 025).
+	$effect(() => {
+		database.info = data.info;
+	});
+	$effect(() => {
+		const info = database.info;
+		const title = info?.open ? `${info.name} - NeWT` : 'NeWT';
+		document.title = title;
+		try {
+			getCurrentWindow()
+				.setTitle(title)
+				.catch(() => {});
+		} catch {
+			// Not running inside the desktop app (tests, browser): nothing to set.
+		}
+	});
 </script>
 
-<div class="app">
-	<Sidebar path={page.url.pathname} />
-	<main>
+{#if data.info.open}
+	<div class="app">
+		<Sidebar path={page.url.pathname} />
+		<main>
+			{@render children()}
+		</main>
+	</div>
+{:else}
+	<main class="start">
 		{@render children()}
 	</main>
-</div>
+{/if}
 
 <style>
 	.app {
@@ -23,5 +48,8 @@
 		padding: 28px clamp(16px, 3vw, 40px) 80px;
 		max-width: 1240px;
 		width: 100%;
+	}
+	main.start {
+		margin: 0 auto;
 	}
 </style>
