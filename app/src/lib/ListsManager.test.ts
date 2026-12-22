@@ -72,6 +72,8 @@ test('adds a type, and shows a field error inside the add form', async () => {
 		}
 	});
 	expect(calls.filter((c) => c.cmd === 'lists_screen').length).toBe(2);
+	// The form empties once the reload is done and it can be used again.
+	await waitFor(() => expect(within(form).getByLabelText('Name')).toHaveValue(''));
 
 	await fireEvent.input(within(form).getByLabelText('Name'), {
 		target: { value: 'Boat' }

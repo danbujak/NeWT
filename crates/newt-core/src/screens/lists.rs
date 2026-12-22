@@ -30,6 +30,33 @@ pub struct ListChoice {
     pub label: String,
 }
 
+/// How many colours the UI has for account types.
+pub const TYPE_COLOURS: usize = 12;
+
+/// The colour of one account type, as a place in the UI's palette.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct TypeColour {
+    pub name: String,
+    /// From 0 to [`TYPE_COLOURS`] - 1.
+    pub colour: u8,
+}
+
+/// The colour of every live account type (spec 013). It follows the order the
+/// types were created in, so renaming, moving or deleting a type leaves every
+/// other colour, and its own, as it was.
+pub fn type_colours(db: &Db) -> ScreenResult<Vec<TypeColour>> {
+    Ok((0..)
+        .zip(db.account_type_names_by_creation()?)
+        .filter_map(|(place, name): (usize, _)| {
+            name.map(|name| TypeColour {
+                name,
+                colour: (place % TYPE_COLOURS) as u8,
+            })
+        })
+        .collect())
+}
+
 /// One account type on the Lists screen.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]

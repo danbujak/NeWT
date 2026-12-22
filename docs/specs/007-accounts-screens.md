@@ -158,7 +158,7 @@ One command per core function, each a single call into `newt_core::screens` with
 - `app/src/routes/+layout.svelte`: the sidebar and the content area, with the global styles taken from the mockups (`app/src/app.css`: colours, light and dark mode following the system, table and form styles).
 - Routes: `/` redirects to `/accounts`; `/accounts`; `/accounts/new`; `/accounts/[id]`; `/accounts/[id]/edit`; `/groups`. Each route file is a thin wrapper that reads the URL and renders a component from `app/src/lib/`.
 - Components in `app/src/lib/`: `Sidebar.svelte`, `AccountsList.svelte`, `AccountDetail.svelte`, `AccountForm.svelte`, `EntryForm.svelte`, `GroupsManager.svelte`, and `Amount.svelte` (shows an `Amount` or "unavailable"). `api.ts` holds the display currency, error helpers and the type colours; `testing.ts` holds made-up data and a fake core for the component tests. Components take callbacks for navigation, so they can be tested without the router.
-- Account type colours follow the mockups for the starting types (Cash green, Investment blue, Property orange, Vehicle yellow, Mortgage and Loan red, Credit card pink); other types use a neutral colour.
+- Each account type has its own colour ([spec 013](013-list-editing.md), Colours).
 
 ### Decisions made in this spec
 
