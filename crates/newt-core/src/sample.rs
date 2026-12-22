@@ -22,66 +22,24 @@ fn dec(text: &str) -> Decimal {
 /// How many month-end check-ins the sample holds.
 pub const SAMPLE_MONTHS: u32 = 24;
 
-/// The synced setting that marks a database as the made-up sample.
-const MARKER: &str = "sample_data";
-
-/// Whether `db` is a sample database made by [`create_at`].
-pub fn is_sample(db: &Db) -> bool {
-    matches!(db.setting(MARKER), Ok(Some(v)) if v == "true")
-}
-
-/// Whether the file at `path` is a sample database, read without changing it
-/// (no migration, no journal change).
-fn file_is_sample(path: &Path) -> bool {
-    let Ok(conn) =
-        rusqlite::Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
-    else {
-        return false;
-    };
-    conn.query_row(
-        "SELECT value FROM settings WHERE key = ?1",
-        [MARKER],
-        |row| row.get::<_, String>(0),
-    )
-    .is_ok_and(|v| v == "true")
-}
-
-/// Builds a fresh sample database at `path`, filled with the made-up data.
-/// A sample already there is replaced (that is how it is reset). Any other
-/// file is left alone and refused, so a real database can't be overwritten by
-/// mistake.
+/// Builds a sample database at `path`, named "Sample", filled with the made-up
+/// data (spec 025). It is an ordinary database afterwards. A file already
+/// there is never replaced, and the folder must exist.
 pub fn create_at(path: &Path, today: NaiveDate) -> Result<Db> {
-    if path.exists() && !file_is_sample(path) {
-        return Err(refuse(path));
-    }
-    for suffix in ["", "-wal", "-shm"] {
-        let mut name = path.as_os_str().to_owned();
-        name.push(suffix);
-        let file = std::path::PathBuf::from(name);
-        match std::fs::remove_file(&file) {
-            Ok(()) => {}
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-            Err(source) => {
-                return Err(crate::error::Error::Io {
-                    path: file.display().to_string(),
-                    source,
-                });
-            }
+    let mut db = crate::files::create_new(path)?;
+    let built = fill(&mut db, today)
+        .and_then(|()| db.write(|w| w.set_setting(crate::files::NAME_SETTING, "Sample")));
+    if let Err(error) = built {
+        // Don't leave a half-built file behind.
+        drop(db);
+        for suffix in ["", "-wal", "-shm"] {
+            let mut name = path.as_os_str().to_owned();
+            name.push(suffix);
+            let _ = std::fs::remove_file(std::path::PathBuf::from(name));
         }
+        return Err(error);
     }
-    let mut db = Db::open(path)?;
-    fill(&mut db, today)?;
     Ok(db)
-}
-
-fn refuse(path: &Path) -> crate::error::Error {
-    crate::error::Error::invalid(
-        "file",
-        format!(
-            "{} is already there and isn't sample data, so it was left alone",
-            path.display()
-        ),
-    )
 }
 
 /// The last day of the month that `date` is in.
@@ -134,9 +92,6 @@ fn security(name: &str, symbol: &str, currency: Currency, class: AssetClassId) -
 /// Fills an empty database with the made-up data. Dates are relative to
 /// `today`, so the dashboard always shows recent months.
 pub fn fill(db: &mut Db, today: NaiveDate) -> Result<()> {
-    // Marked first, so a build that fails part way is still known as a sample
-    // and can be rebuilt.
-    db.write(|w| w.set_setting(MARKER, "true"))?;
     let classes = db.asset_classes()?;
     let type_id = |db: &Db, name: &str| {
         db.account_types()

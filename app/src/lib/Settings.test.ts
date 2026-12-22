@@ -170,11 +170,3 @@ test('the Lists card links to the Lists screen', async () => {
 	const link = await screen.findByRole('link', { name: 'Edit lists' });
 	expect(link).toHaveAttribute('href', '/settings/lists');
 });
-
-test('while the sample is open the backup card is hidden and nothing is asked of the core', async () => {
-	const calls = fakeCore({});
-	render(Settings, { inSample: true });
-	expect(await screen.findByRole('link', { name: 'Edit lists' })).toBeInTheDocument();
-	expect(screen.queryByRole('button', { name: 'Back up now…' })).not.toBeInTheDocument();
-	expect(calls).toEqual([]);
-});

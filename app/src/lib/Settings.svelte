@@ -7,14 +7,11 @@
 		type SuggestedPaths
 	} from './bindings.ts';
 	import { screenError } from './api.ts';
+	import { refreshDatabase } from './databaseInfo.svelte.ts';
 
 	// Settings (spec 008): the backup folder, the daily backup's status, back
 	// up now, restore and export. The system dialogs only collect paths; every
 	// rule (names, checks, formats) is in the core.
-	//
-	// While the sample data is open, backup and restore are off (spec 021), so
-	// that part is hidden.
-	let { inSample = false }: { inSample?: boolean } = $props();
 
 	let screen = $state<SettingsScreen | null>(null);
 	let paths = $state<SuggestedPaths | null>(null);
@@ -26,9 +23,7 @@
 	/** A picked backup, shown next to the current data until confirmed. */
 	let preview = $state<{ path: string; summary: RestorePreview } | null>(null);
 
-	// The screen is made once for one database, so the first value is enough.
-	// svelte-ignore state_referenced_locally
-	if (!inSample) load();
+	load();
 
 	async function load() {
 		try {
@@ -111,6 +106,8 @@
 			const safety = await commands.restoreBackup(preview.path);
 			preview = null;
 			await load();
+			// A restore can bring back another database name.
+			await refreshDatabase().catch(() => null);
 			return `Restored. A copy of your previous data is in ${safety}`;
 		});
 
@@ -137,7 +134,7 @@
 
 {#if loadError}<p class="alert" role="alert">{loadError}</p>{/if}
 
-{#if !inSample && (screen || loadError)}
+{#if screen || loadError}
 	<div class="card">
 		<h2>Backup and export</h2>
 
@@ -239,7 +236,7 @@
 		{/if}
 	</div>
 {/if}
-{#if inSample || screen || loadError}
+{#if screen || loadError}
 	<div class="card">
 		<h2>Lists</h2>
 		<p>Account types and tax treatments to choose from when adding an account.</p>

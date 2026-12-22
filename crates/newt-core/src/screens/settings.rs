@@ -30,7 +30,8 @@ pub struct SettingsScreen {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct SuggestedPaths {
-    /// The backup folder joined with `NeWT backup 2026-12-20.sqlite`.
+    /// The backup folder joined with `Family backup 2026-12-20.sqlite`, named
+    /// after the open database's file.
     pub backup: String,
     /// `NeWT export 2026-12-20.json`.
     pub json: String,
@@ -99,8 +100,12 @@ pub fn set_backup_folder(db: &mut Db, folder: Option<&str>) -> ScreenResult<()> 
 pub fn suggested_paths(db: &Db, today: NaiveDate) -> ScreenResult<SuggestedPaths> {
     let date = today.format("%Y-%m-%d");
     let folder = backup::backup_folder(db)?;
+    let stem = db
+        .path()
+        .map(backup::backup_stem)
+        .unwrap_or_else(|| "NeWT".into());
     Ok(SuggestedPaths {
-        backup: path_text(&folder.join(format!("NeWT backup {date}.sqlite"))),
+        backup: path_text(&folder.join(format!("{stem} backup {date}.sqlite"))),
         json: format!("NeWT export {date}.json"),
     })
 }
@@ -167,51 +172,75 @@ pub fn export_csv(db: &Db, parent: &str, today: NaiveDate) -> ScreenResult<Strin
     Ok(path_text(&folder))
 }
 
-/// Which database file is open (spec 021).
+/// Which database file is open (spec 025).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct DatabaseInfo {
+    /// False when no database is open (the start screen shows); the other
+    /// fields are then empty, except `notice`.
+    pub open: bool,
     /// The full path of the open file.
     pub path: String,
-    /// The file's name, for the banner.
+    /// The name shown on every screen: the name stored in the database, or
+    /// the file name without its extension.
     pub name: String,
-    /// `own` (the usual file), `other` (a file the user opened or made) or
-    /// `sample` (the made-up data).
-    pub kind: String,
-    /// Where the sample database lives, the file "Open the sample" uses.
-    pub sample_path: String,
     /// Why the remembered file wasn't opened at start, if it wasn't.
     pub notice: Option<String>,
 }
 
-impl DatabaseInfo {
-    /// Describes the open file. `own` is the usual file in the app-data
-    /// folder; any other file is `other`, or `sample` when it holds the
-    /// made-up data.
-    pub fn new(
-        open: &std::path::Path,
-        own: Option<&std::path::Path>,
-        sample: bool,
-        sample_path: &std::path::Path,
-        notice: Option<String>,
-    ) -> DatabaseInfo {
-        let is_own = own.is_some_and(|own| crate::files::same_file(own, open));
-        let kind = if is_own {
-            "own"
-        } else if sample {
-            "sample"
-        } else {
-            "other"
-        };
-        DatabaseInfo {
-            path: open.display().to_string(),
-            name: open
-                .file_name()
-                .map(|n| n.to_string_lossy().into_owned())
-                .unwrap_or_default(),
-            kind: kind.to_string(),
-            sample_path: sample_path.display().to_string(),
-            notice,
-        }
+/// The longest database name.
+const MAX_NAME: usize = 80;
+
+/// The name stored in the database, if one is set.
+pub fn database_name(db: &Db) -> ScreenResult<Option<String>> {
+    Ok(db
+        .setting(crate::files::NAME_SETTING)?
+        .filter(|name| !name.trim().is_empty()))
+}
+
+/// What to show for the open database: its name, else its file name without
+/// the extension.
+pub fn display_name(db: &Db) -> ScreenResult<String> {
+    Ok(database_name(db)?.unwrap_or_else(|| {
+        db.path()
+            .map(crate::files::file_stem_text)
+            .unwrap_or_default()
+    }))
+}
+
+/// Renames the open database. The name is trimmed and limited to 80
+/// characters; a blank name goes back to the file name. Returns what is shown.
+pub fn rename_database(db: &mut Db, name: &str) -> ScreenResult<String> {
+    let name = name.trim();
+    if name.chars().count() > MAX_NAME {
+        return Err(ScreenError::field(
+            "name",
+            format!("the name can be at most {MAX_NAME} characters"),
+        ));
     }
+    db.write(|w| w.set_setting(crate::files::NAME_SETTING, name))?;
+    display_name(db)
+}
+
+/// Describes the state when no database is open.
+pub fn closed_info(notice: Option<String>) -> DatabaseInfo {
+    DatabaseInfo {
+        open: false,
+        path: String::new(),
+        name: String::new(),
+        notice,
+    }
+}
+
+/// Describes the open database.
+pub fn database_info(db: &Db, notice: Option<String>) -> ScreenResult<DatabaseInfo> {
+    Ok(DatabaseInfo {
+        open: true,
+        path: db
+            .path()
+            .map(|p| p.display().to_string())
+            .unwrap_or_default(),
+        name: display_name(db)?,
+        notice,
+    })
 }

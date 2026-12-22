@@ -198,14 +198,42 @@ fn ensure_folder(folder: &Path, is_default: bool) -> Result<()> {
     made.map_err(io_error(folder))
 }
 
-/// `newt-daily-2026-12-20.sqlite`.
-pub fn daily_name(date: NaiveDate) -> String {
-    format!("newt-daily-{}.sqlite", date.format("%Y-%m-%d"))
+/// The file name stem a database's manual backups are named after: `Family`
+/// for `Family.db`.
+pub fn backup_stem(db_path: &Path) -> String {
+    db_path
+        .file_stem()
+        .map(|stem| stem.to_string_lossy().into_owned())
+        .filter(|stem| !stem.is_empty())
+        .unwrap_or_else(|| "newt".to_string())
 }
 
-/// The date in a daily backup's name, or `None` for any other name.
-fn parse_daily_name(name: &str) -> Option<NaiveDate> {
-    let text = name.strip_prefix("newt-daily-")?.strip_suffix(".sqlite")?;
+/// The key daily backups of a database are named with: its file stem plus
+/// eight hex digits worked out from its full path, such as `Family-3fa9c1d2`.
+/// Two databases that share a backup folder never share a key, even when
+/// their file names are the same (spec 025).
+pub fn daily_key(db_path: &Path) -> String {
+    let full = fs::canonicalize(db_path).unwrap_or_else(|_| db_path.to_path_buf());
+    // FNV-1a: stable across Rust versions, unlike the standard hasher.
+    let mut hash: u32 = 0x811c_9dc5;
+    for byte in full.to_string_lossy().to_lowercase().bytes() {
+        hash ^= u32::from(byte);
+        hash = hash.wrapping_mul(0x0100_0193);
+    }
+    format!("{}-{hash:08x}", backup_stem(db_path))
+}
+
+/// `Family-3fa9c1d2-daily-2026-12-20.sqlite` for the key `Family-3fa9c1d2`.
+pub fn daily_name(stem: &str, date: NaiveDate) -> String {
+    format!("{stem}-daily-{}.sqlite", date.format("%Y-%m-%d"))
+}
+
+/// The date in a daily backup's name for `stem`, or `None` for any other name.
+fn parse_daily_name(name: &str, stem: &str) -> Option<NaiveDate> {
+    let text = name
+        .strip_prefix(stem)?
+        .strip_prefix("-daily-")?
+        .strip_suffix(".sqlite")?;
     // Exactly YYYY-MM-DD: `NaiveDate::parse_from_str` would also take `2026-1-5`.
     let bytes = text.as_bytes();
     let shaped = bytes.len() == 10
@@ -219,15 +247,16 @@ fn parse_daily_name(name: &str) -> Option<NaiveDate> {
     NaiveDate::parse_from_str(text, "%Y-%m-%d").ok()
 }
 
-/// Deletes old daily backups from `folder`: keeps the `keep` newest and, of
-/// the older ones, the earliest of each calendar month. Only files named
-/// exactly like daily backups are ever touched. Returns what was deleted.
-pub fn prune(folder: &Path, keep: usize) -> Result<Vec<PathBuf>> {
+/// Deletes old daily backups of the database named `stem` from `folder`: keeps
+/// the `keep` newest and, of the older ones, the earliest of each calendar
+/// month. Only files named exactly like that database's daily backups are ever
+/// touched. Returns what was deleted.
+pub fn prune(folder: &Path, stem: &str, keep: usize) -> Result<Vec<PathBuf>> {
     let mut daily: Vec<(NaiveDate, PathBuf)> = Vec::new();
     for entry in fs::read_dir(folder).map_err(io_error(folder))? {
         let entry = entry.map_err(io_error(folder))?;
         let name = entry.file_name();
-        let Some(date) = name.to_str().and_then(parse_daily_name) else {
+        let Some(date) = name.to_str().and_then(|n| parse_daily_name(n, stem)) else {
             continue;
         };
         if entry.file_type().map_err(io_error(folder))?.is_file() {
@@ -292,7 +321,8 @@ pub fn run_daily(db: &mut Db, today: NaiveDate, now: NaiveDateTime) -> Result<Da
 fn daily_inner(db: &Db, today: NaiveDate) -> Result<DailyOutcome> {
     let (folder, is_default) = resolve_folder(db)?;
     ensure_folder(&folder, is_default)?;
-    let target = folder.join(daily_name(today));
+    let stem = db.path().map(daily_key).unwrap_or_else(|| "newt".into());
+    let target = folder.join(daily_name(&stem, today));
     let outcome = if target.exists() {
         DailyOutcome::AlreadyDone
     } else {
@@ -301,7 +331,7 @@ fn daily_inner(db: &Db, today: NaiveDate) -> Result<DailyOutcome> {
     };
     // Also when today's file was already there, so a pruning that failed
     // earlier is tried again.
-    prune(&folder, DAILY_KEEP)?;
+    prune(&folder, &stem, DAILY_KEEP)?;
     Ok(outcome)
 }
 

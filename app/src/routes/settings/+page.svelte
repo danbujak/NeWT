@@ -1,18 +1,18 @@
 <script lang="ts">
 	import Settings from '#lib/Settings.svelte';
 	import Databases from '#lib/Databases.svelte';
-	import { commands } from '#lib/bindings.ts';
+	import { refreshDatabase } from '#lib/databaseInfo.svelte.ts';
 	import { screenError } from '#lib/api.ts';
 
-	const info = commands.databaseInfo();
+	const info = refreshDatabase();
 </script>
 
 {#await info}
-	<Settings inSample={false} />
+	<Settings />
 {:then info}
-	<Settings inSample={info.kind === 'sample'} />
 	<Databases {info} />
+	<Settings />
 {:catch error}
-	<Settings inSample={false} />
+	<Settings />
 	<p class="alert" role="alert">{screenError(error).message}</p>
 {/await}

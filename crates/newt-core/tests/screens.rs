@@ -810,7 +810,7 @@ fn backup_inspect_and_restore_through_the_screen_functions() {
     let dir = tempfile::tempdir().unwrap();
     let mut db = Db::open(&dir.path().join("newt.db")).unwrap();
     let paths = suggested_paths(&db, d(TODAY)).unwrap();
-    assert!(paths.backup.ends_with("NeWT backup 2026-12-20.sqlite"));
+    assert!(paths.backup.ends_with("newt backup 2026-12-20.sqlite"));
     assert_eq!(paths.json, "NeWT export 2026-12-20.json");
 
     let file = dir.path().join("b.sqlite");
