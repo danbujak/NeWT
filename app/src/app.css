@@ -14,6 +14,7 @@
 	--accent-ink: light-dark(#00804f, #3fd39a);
 	--up: light-dark(#00804f, #3fd39a);
 	--down: light-dark(#c62b3a, #ff7b86);
+	--ok-bg: light-dark(#e3f5ea, #12301f);
 	--bad-bg: light-dark(#fde8ea, #3a1418);
 	/* One colour per account type, the same on every screen. */
 	--s-cash: light-dark(#00b894, #00a888);
