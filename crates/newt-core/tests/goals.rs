@@ -621,6 +621,7 @@ fn saving_targets_keeps_stored_actuals_and_rent_and_checks_what_is_typed() {
 
     for (form, field) in [
         (targets("next", "", &[]), "year".to_string()),
+        (targets("2026", "$", &[]), "net_worth_target".to_string()),
         (targets("2026", "lots", &[]), "net_worth_target".to_string()),
         (
             targets("2026", "9000000000000000000000000000", &[]),

@@ -1590,10 +1590,10 @@ export type TargetsForm = {
 	year: string,
 	/**  Used only while no bucket has a target. */
 	net_worth_target: string,
-	/**  Rent left over in the year. */
+	/**  Net rental income in the year. */
 	rent_target: string,
 	/**
-	 *  Rent left over, now or in a finished year. Read and saved for this year
+	 *  Net rental income, now or in a finished year. Read and saved for this year
 	 *  and earlier ones.
 	 */
 	rent_actual: string,

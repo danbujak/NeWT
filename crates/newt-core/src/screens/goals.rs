@@ -105,9 +105,9 @@ pub struct TargetsForm {
     pub year: String,
     /// Used only while no bucket has a target.
     pub net_worth_target: String,
-    /// Rent left over in the year.
+    /// Net rental income in the year.
     pub rent_target: String,
-    /// Rent left over, now or in a finished year. Read and saved for this year
+    /// Net rental income, now or in a finished year. Read and saved for this year
     /// and earlier ones.
     pub rent_actual: String,
     pub buckets: Vec<BucketTarget>,
@@ -670,9 +670,11 @@ pub fn move_bucket(db: &mut Db, id: &str, direction: &str) -> ScreenResult<()> {
 /// A typed target, or `None` when empty. A pasted `$` is allowed.
 fn goal_amount(field: &str, text: &str) -> ScreenResult<Option<Decimal>> {
     let text = text.trim();
-    let text = match text.strip_prefix("-$") {
-        Some(rest) => format!("-{rest}"),
-        None => text.strip_prefix('$').unwrap_or(text).to_string(),
+    // A `$` with nothing after it is kept, so it is refused and not read as empty.
+    let text = match (text.strip_prefix("-$"), text.strip_prefix('$')) {
+        (Some(rest), _) => format!("-{rest}"),
+        (None, Some(rest)) if !rest.is_empty() => rest.to_string(),
+        _ => text.to_string(),
     };
     let amount = optional_amount(field, &text)?;
     if amount.is_some_and(|a| !in_range(a)) {
