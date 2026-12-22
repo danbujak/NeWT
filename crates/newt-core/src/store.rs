@@ -610,16 +610,86 @@ impl Writer<'_> {
         }
     }
 
-    /// Deletes an entry and its parts.
+    /// Deletes an entry and its parts and holdings. They all get the same
+    /// delete mark, so [`Self::restore_entry`] can bring back exactly them.
     pub fn delete_entry(&mut self, id: EntryId) -> Result<()> {
         let entry = self.entry(id)?;
+        let mark = crate::db::now_timestamp();
         for holding in &entry.holdings {
-            self.soft_delete_row("entry_holdings", &holding.id.to_string())?;
+            self.soft_delete_row_at("entry_holdings", &holding.id.to_string(), mark.clone())?;
         }
         for part in &entry.parts {
-            self.soft_delete_row("entry_parts", &part.id.to_string())?;
+            self.soft_delete_row_at("entry_parts", &part.id.to_string(), mark.clone())?;
         }
-        self.soft_delete_row("entries", &id.to_string())
+        self.soft_delete_row_at("entries", &id.to_string(), mark)
+    }
+
+    /// Undoes [`Self::delete_entry`]: makes the entry live again with the
+    /// parts and holdings deleted along with it (those carrying the same
+    /// delete mark; ones removed earlier by an edit stay deleted). A snapshot
+    /// link to a check-in that is no longer live is cleared.
+    ///
+    /// Fails when the entry isn't deleted, its account isn't live, or the
+    /// account has another live entry on the same date.
+    pub fn restore_entry(&mut self, id: EntryId) -> Result<()> {
+        let key = id.to_string();
+        let (account, date, checkin, mark): (String, String, Option<String>, String) = self
+            .conn()
+            .query_row(
+                "SELECT account_id, date, checkin_id, deleted_at FROM entries
+                 WHERE id = ?1 AND deleted_at IS NOT NULL",
+                [&key],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+            )
+            .map_err(|_| Error::not_found("entries", id))?;
+        let account_id: AccountId = account
+            .parse()
+            .map_err(|_| Error::invalid("account_id", "the stored account ID is unreadable"))?;
+        self.account(account_id)
+            .map_err(|_| Error::invalid("account_id", "the entry's account no longer exists"))?;
+        let date_parsed: NaiveDate = date
+            .parse()
+            .map_err(|_| Error::invalid("date", "the stored date is unreadable"))?;
+        if self.entry_on(account_id, date_parsed)?.is_some() {
+            return Err(Error::invalid(
+                "date",
+                format!("the account already has an entry on {date}"),
+            ));
+        }
+        let mut children: Vec<(&'static str, String)> = Vec::new();
+        for table in ["entry_parts", "entry_holdings"] {
+            let mut stmt = self.conn().prepare(&format!(
+                "SELECT id FROM {table} WHERE entry_id = ?1 AND deleted_at = ?2 ORDER BY id"
+            ))?;
+            let ids = stmt
+                .query_map([&key, &mark], |r| r.get::<_, String>(0))?
+                .collect::<std::result::Result<Vec<_>, _>>()?;
+            children.extend(ids.into_iter().map(|c| (table, c)));
+        }
+        self.restore_row("entries", &key)?;
+        for (table, child) in children {
+            self.restore_row(table, &child)?;
+        }
+        let stale_link = match checkin {
+            Some(c) => !c
+                .parse::<CheckinId>()
+                .ok()
+                .is_some_and(|c| self.checkin(c).is_ok()),
+            None => false,
+        };
+        if stale_link {
+            let old = self.entry(id)?;
+            let mut new = old.clone();
+            new.checkin_id = None;
+            self.update_row(
+                "entries",
+                "id",
+                &key,
+                &entry_columns(&old),
+                &entry_columns(&new),
+            )?;
+        }
+        Ok(())
     }
 
     // --- FX rates ----------------------------------------------------------

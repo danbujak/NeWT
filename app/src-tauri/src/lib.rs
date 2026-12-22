@@ -11,12 +11,13 @@ use newt_core::fx::BankOfCanada;
 use newt_core::recent::RecentEntry;
 use newt_core::screens::{
     self, AccountChart, AccountDetail, AccountInput, AccountsOverview, AllocationScreen,
-    ClassInput, DashboardScreen, DatabaseInfo, EntryForm, EntryInput, FormChoices, GroupInput,
-    GroupRow, Grouping, HoldingInput, HoldingsPreview, InlineSaved, ListsScreen, MarkedUnchanged,
-    PasteApplied, PasteApply, PasteReview, RateBox, RateView, RestorePreview, RowUndo, ScreenError,
-    ScreenResult, SecuritiesScreen, SecurityChoice, SecurityInput, SettingsScreen, SnapshotCheck,
-    SnapshotInput, SnapshotRecorded, SnapshotsScreen, StatementCheck, SuggestedPaths, TargetEditor,
-    TargetsCheck, TargetsInput, TaxTreatmentInput, TypeInput,
+    ClassInput, DashboardScreen, DatabaseInfo, DeleteCheck, EntryForm, EntryInput, FormChoices,
+    GroupInput, GroupRow, Grouping, HistoryScreen, HoldingInput, HoldingsPreview, InlineSaved,
+    ListsScreen, MarkedUnchanged, PasteApplied, PasteApply, PasteReview, RateBox, RateView,
+    RestorePreview, RowUndo, ScreenError, ScreenResult, SecuritiesScreen, SecurityChoice,
+    SecurityInput, SettingsScreen, SnapshotCheck, SnapshotInput, SnapshotRecorded, SnapshotsScreen,
+    StatementCheck, SuggestedPaths, TargetEditor, TargetsCheck, TargetsInput, TaxTreatmentInput,
+    TypeInput,
 };
 use specta_typescript::Typescript;
 use tauri::{Manager, State};
@@ -758,6 +759,38 @@ fn delete_snapshot(
     db.with(|db| screens::delete_snapshot(db, &id, screens::today(), &display_currency))
 }
 
+/// What the History screen shows (spec 028).
+#[tauri::command]
+fn history_screen(
+    db: State<'_, Database>,
+    from: Option<String>,
+    all: bool,
+) -> Result<HistoryScreen, ScreenError> {
+    db.with(|db| screens::history_for(db, from.as_deref(), all, screens::today()))
+}
+
+/// What deleting these entries would do, without deleting anything.
+#[tauri::command]
+fn check_delete_entries(
+    db: State<'_, Database>,
+    ids: Vec<String>,
+    display_currency: String,
+) -> Result<DeleteCheck, ScreenError> {
+    db.with(|db| screens::check_delete_entries(db, &ids, &display_currency))
+}
+
+/// Deletes entries in one write; returns their IDs for Undo.
+#[tauri::command]
+fn delete_entries(db: State<'_, Database>, ids: Vec<String>) -> Result<Vec<String>, ScreenError> {
+    db.with(|db| screens::delete_entries(db, &ids))
+}
+
+/// Puts back entries deleted by `delete_entries`; returns how many.
+#[tauri::command]
+fn restore_entries(db: State<'_, Database>, ids: Vec<String>) -> Result<u32, ScreenError> {
+    db.with(|db| screens::restore_entries(db, &ids))
+}
+
 /// What the Settings screen shows.
 #[tauri::command]
 fn settings_screen(db: State<'_, Database>) -> Result<SettingsScreen, ScreenError> {
@@ -959,6 +992,10 @@ fn specta_builder() -> Builder<tauri::Wry> {
             snapshots_screen,
             update_snapshot,
             delete_snapshot,
+            history_screen,
+            check_delete_entries,
+            delete_entries,
+            restore_entries,
             settings_screen,
             set_backup_folder,
             suggested_paths,
