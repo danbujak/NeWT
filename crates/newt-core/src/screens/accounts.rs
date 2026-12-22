@@ -98,6 +98,15 @@ pub struct AccountRow {
     /// When `has_entries` is false: the date of its first entry, if it only
     /// has entries after the list's date.
     pub first_entry_on: Option<String>,
+    /// The latest entry is dated today (spec 026): the Updated cell turns
+    /// green.
+    pub updated_today: bool,
+    /// The Update button can open a one-box editor: the account is open and
+    /// its latest entry has at most one part and no holdings.
+    pub inline_editable: bool,
+    /// The single part's amount as stored, for the box; `None` when the
+    /// account has no entry or isn't inline editable.
+    pub edit_amount: Option<String>,
 }
 
 /// Names of the lists an account points into.
@@ -179,6 +188,18 @@ pub fn accounts_overview(
     grouping: Grouping,
     show_closed: bool,
 ) -> ScreenResult<AccountsOverview> {
+    accounts_overview_on(db, as_of, today(), display_currency, grouping, show_closed)
+}
+
+/// [`accounts_overview`] with the date taken as today, for tests.
+pub fn accounts_overview_on(
+    db: &Db,
+    as_of: NaiveDate,
+    today: NaiveDate,
+    display_currency: &str,
+    grouping: Grouping,
+    show_closed: bool,
+) -> ScreenResult<AccountsOverview> {
     let currency = parse_currency("display_currency", display_currency)?;
     let ledger = Ledger::load(db)?;
     let lists = Lists::load(db)?;
@@ -246,6 +267,20 @@ pub fn accounts_overview(
             share: share.map(Amount::new),
             updated_on: counted.map(|e| e.date.to_string()),
             closed_on: closed.map(|c| c.to_string()),
+            updated_today: counted.is_some_and(|e| e.date == today),
+            inline_editable: closed.is_none()
+                && counted.is_none_or(|e| {
+                    e.holdings.is_empty()
+                        && e.parts.len() <= 1
+                        && e.parts.iter().all(|p| p.value.currency == account.currency)
+                }),
+            edit_amount: counted
+                .filter(|e| {
+                    e.parts.len() == 1
+                        && e.holdings.is_empty()
+                        && e.parts[0].value.currency == account.currency
+                })
+                .map(|e| e.parts[0].value.amount.normalize().to_string()),
             has_entries: latest.is_some(),
             first_entry_on: match latest {
                 Some(_) => None,

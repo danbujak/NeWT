@@ -1,6 +1,6 @@
 # 026: Update a balance from the Accounts page
 
-Status: Ready
+Status: In progress (PR A built: inline update, Updated column, Record snapshot on the list; PR B: entry form changes and removing Update all)
 Phase: 2
 Depends on: [007 accounts screens](007-accounts-screens.md), [010 Update all and Record snapshot](010-update-all.md), [019 holdings screens](019-holdings-screens.md), [020 paste holdings](020-paste-holdings.md), [009 FX fetch](009-fx-fetch.md)
 Last updated: 2026-12-22
@@ -92,6 +92,13 @@ A **Record snapshot** button sits beside Add account and opens the existing `Rec
 ### Removals
 
 The Update all route, the `UpdateAll.svelte` component and its tests, the sidebar link, the Accounts page's **Update all** button, and the commands and core code that only the page used: `update_all_screen`, `check_update_row`, `RowCheck`, the holdings rows and statement check on Update all rows, `save_update_row`'s separate Tauri command (the core function stays, called by `save_inline_balance`), `undo_update_row` as a command, `save_unchanged_row` as a command. Spec 010's text for them is updated or marked superseded in the build PR. Entries and snapshots already written are untouched.
+
+### Decisions made while building PR A
+
+- `save_inline_balance` returns `{ saved, undo }` and `undo_inline_balance` returns nothing. The list reloads its rows with `accounts_overview` after either, so the refreshed row and totals come from the one place that works them out.
+- `accounts_overview_on(db, as_of, today, ...)` is `accounts_overview` with today passed in, so the `updated_today` tests don't depend on the clock.
+- Until PR B, the pencil and an Update on a multi-part account open the account page with `?entry=new&from=update[&amount=...]`, which opens the new-entry form empty. PR B makes the form start from the latest entry and carry the amount.
+- The Update all page and its button stay until PR B.
 
 ### Decisions made in this spec
 

@@ -12,10 +12,10 @@ use newt_core::recent::RecentEntry;
 use newt_core::screens::{
     self, AccountChart, AccountDetail, AccountInput, AccountsOverview, AllocationScreen,
     ClassInput, DashboardScreen, DatabaseInfo, EntryForm, EntryInput, FormChoices, GroupInput,
-    GroupRow, Grouping, HoldingInput, HoldingsPreview, ListsScreen, MarkedUnchanged, PasteApplied,
-    PasteApply, PasteReview, RateBox, RateView, RestorePreview, RowCheck, RowInput, RowSaved,
-    RowUndo, RowUndone, ScreenError, ScreenResult, SecuritiesScreen, SecurityChoice, SecurityInput,
-    SettingsScreen, SnapshotCheck, SnapshotInput, SnapshotRecorded, SnapshotsScreen,
+    GroupRow, Grouping, HoldingInput, HoldingsPreview, InlineSaved, ListsScreen, MarkedUnchanged,
+    PasteApplied, PasteApply, PasteReview, RateBox, RateView, RestorePreview, RowCheck, RowInput,
+    RowSaved, RowUndo, RowUndone, ScreenError, ScreenResult, SecuritiesScreen, SecurityChoice,
+    SecurityInput, SettingsScreen, SnapshotCheck, SnapshotInput, SnapshotRecorded, SnapshotsScreen,
     SuggestedPaths, TaxTreatmentInput, TypeInput, UpdateAllScreen,
 };
 use specta_typescript::Typescript;
@@ -572,6 +572,35 @@ fn undo_update_row(
     db.with(|db| screens::undo_update_row(db, &date, &undo, screens::today(), &display_currency))
 }
 
+/// Saves one balance from the Accounts list, dated today (spec 026).
+#[tauri::command]
+fn save_inline_balance(
+    db: State<'_, Database>,
+    account_id: String,
+    amount: String,
+    display_currency: String,
+) -> Result<InlineSaved, ScreenError> {
+    db.with(|db| {
+        screens::save_inline_balance(
+            db,
+            &account_id,
+            &amount,
+            screens::today(),
+            &display_currency,
+        )
+    })
+}
+
+/// Puts back a balance saved from the Accounts list.
+#[tauri::command]
+fn undo_inline_balance(
+    db: State<'_, Database>,
+    undo: RowUndo,
+    display_currency: String,
+) -> Result<(), ScreenError> {
+    db.with(|db| screens::undo_inline_balance(db, &undo, screens::today(), &display_currency))
+}
+
 /// The rate box for `date`, with its tag.
 #[tauri::command]
 fn rate_view(date: String, rate: RateBox) -> Result<RateView, ScreenError> {
@@ -908,6 +937,8 @@ fn specta_builder() -> Builder<tauri::Wry> {
             check_update_row,
             save_update_row,
             save_unchanged_row,
+            save_inline_balance,
+            undo_inline_balance,
             undo_update_row,
             rate_view,
             fetch_update_rate,

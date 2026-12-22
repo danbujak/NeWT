@@ -72,6 +72,10 @@ export const commands = {
 	saveUpdateRow: (date: string, row: RowInput, rate: RateBox, displayCurrency: string, options?: InvokeOptions) => __TAURI_INVOKE<RowSaved>("save_update_row", { date, row, rate, displayCurrency }, options),
 	/** Saves a copy of the account's latest entry dated `date` (Balance unchanged). */
 	saveUnchangedRow: (date: string, accountId: string, displayCurrency: string, options?: InvokeOptions) => __TAURI_INVOKE<RowSaved>("save_unchanged_row", { date, accountId, displayCurrency }, options),
+	/** Saves one balance from the Accounts list, dated today (spec 026). */
+	saveInlineBalance: (accountId: string, amount: string, displayCurrency: string, options?: InvokeOptions) => __TAURI_INVOKE<InlineSaved>("save_inline_balance", { accountId, amount, displayCurrency }, options),
+	/** Puts back a balance saved from the Accounts list. */
+	undoInlineBalance: (undo: RowUndo, displayCurrency: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("undo_inline_balance", { undo, displayCurrency }, options),
 	/** Puts back a row saved in this visit. */
 	undoUpdateRow: (date: string, undo: RowUndo, displayCurrency: string, options?: InvokeOptions) => __TAURI_INVOKE<RowUndone>("undo_update_row", { date, undo, displayCurrency }, options),
 	/** The rate box for `date`, with its tag. */
@@ -295,6 +299,21 @@ export type AccountRow = {
 	 *  has entries after the list's date.
 	 */
 	first_entry_on?: string | null,
+	/**
+	 *  The latest entry is dated today (spec 026): the Updated cell turns
+	 *  green.
+	 */
+	updated_today: boolean,
+	/**
+	 *  The Update button can open a one-box editor: the account is open and
+	 *  its latest entry has at most one part and no holdings.
+	 */
+	inline_editable: boolean,
+	/**
+	 *  The single part's amount as stored, for the box; `None` when the
+	 *  account has no entry or isn't inline editable.
+	 */
+	edit_amount?: string | null,
 };
 
 /**  A top-level group in the accounts list, for example a type. */
@@ -663,6 +682,18 @@ export type HoldingsPreview = {
 	summary: string,
 	/**  "2 holdings have no value yet", or empty. */
 	note: string,
+};
+
+/**  What a save from the list did. */
+export type InlineSaved = {
+	/**
+	 *  False when nothing was written: the amount was untouched and the
+	 *  account was already updated since the last snapshot. The box just
+	 *  closes.
+	 */
+	saved: boolean,
+	/**  Present when `saved` is true. */
+	undo?: RowUndo | null,
 };
 
 /**  What the owner chose for one line. */
