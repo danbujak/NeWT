@@ -126,6 +126,14 @@ export const commands = {
 	updateSnapshot: (input: SnapshotInput, displayCurrency: string, options?: InvokeOptions) => __TAURI_INVOKE<SnapshotsScreen>("update_snapshot", { input, displayCurrency }, options),
 	/** Deletes a snapshot, keeping its balances. */
 	deleteSnapshot: (id: string, displayCurrency: string, options?: InvokeOptions) => __TAURI_INVOKE<SnapshotsScreen>("delete_snapshot", { id, displayCurrency }, options),
+	/** What the History screen shows (spec 028). */
+	historyScreen: (from: string | null, all: boolean, options?: InvokeOptions) => __TAURI_INVOKE<HistoryScreen>("history_screen", { from, all }, options),
+	/** What deleting these entries would do, without deleting anything. */
+	checkDeleteEntries: (ids: string[], displayCurrency: string, options?: InvokeOptions) => __TAURI_INVOKE<DeleteCheck>("check_delete_entries", { ids, displayCurrency }, options),
+	/** Deletes entries in one write; returns their IDs for Undo. */
+	deleteEntries: (ids: string[], options?: InvokeOptions) => __TAURI_INVOKE<string[]>("delete_entries", { ids }, options),
+	/** Puts back entries deleted by `delete_entries`; returns how many. */
+	restoreEntries: (ids: string[], options?: InvokeOptions) => __TAURI_INVOKE<number>("restore_entries", { ids }, options),
 	/** What the Settings screen shows. */
 	settingsScreen: (options?: InvokeOptions) => __TAURI_INVOKE<SettingsScreen>("settings_screen", undefined, options),
 	/** Chooses the backup folder, or `None` to go back to the default. */
@@ -611,6 +619,18 @@ export type DateChoice = {
 	label: string,
 };
 
+/**  What deleting a selection would do, worked out without writing. */
+export type DeleteCheck = {
+	entries: number,
+	dates: number,
+	accounts: number,
+	linked_to_snapshots: number,
+	/**  Dates of snapshots whose net worth would change. */
+	snapshots_changed: string[],
+	/**  Names of accounts left with no entry at all. */
+	accounts_emptied: string[],
+};
+
 /**  The entry form, filled in, and what it should show. */
 export type EntryForm = {
 	input: EntryInput,
@@ -744,6 +764,32 @@ export type GrowthFigures = {
 	unavailable: boolean,
 };
 
+/**  One column. */
+export type HistoryAccount = {
+	id: string,
+	name: string,
+	institution?: string | null,
+	/**  Last 4 digits. */
+	number_hint?: string | null,
+	currency: string,
+	closed: boolean,
+};
+
+/**  One entry. */
+export type HistoryCell = {
+	entry_id: string,
+	/**
+	 *  `12,000.00`, or `10,000.00 CAD + 500.00 USD` when the entry has lines
+	 *  in more than one currency.
+	 */
+	balance: string,
+	same_as_previous: boolean,
+	holdings: boolean,
+	notes?: string | null,
+	/**  The entry has a check-in (from the import). */
+	linked_to_snapshot: boolean,
+};
+
 export type HistoryClass = {
 	label: string,
 	color_index?: number | null,
@@ -759,6 +805,28 @@ export type HistoryColumn = {
 	/**  `62.5%`, in the same order. */
 	share_texts: string[],
 	amounts: Amount[],
+};
+
+/**  One date. */
+export type HistoryRow = {
+	date: string,
+	/**  A live check-in is on this date. */
+	snapshot: boolean,
+	/**  One list per account column; empty when the account has no entry. */
+	cells: HistoryCell[][],
+};
+
+/**  The History screen. */
+export type HistoryScreen = {
+	today: string,
+	/**  The start of the range shown, `None` for all. */
+	from?: string | null,
+	/**  The date of the oldest entry in the database. */
+	earliest?: string | null,
+	/**  Columns, in display order. */
+	accounts: HistoryAccount[],
+	/**  Newest first. */
+	rows: HistoryRow[],
 };
 
 /**  One holding line's preview, as a part's. */
