@@ -41,7 +41,10 @@ test('the dashboard and its charts stay within the policy', async ({ page }) => 
 	await expect(page.getByRole('link', { name: 'Dashboard' })).toBeVisible();
 	const chart = page.getByRole('img', { name: 'Assets by type' }).locator('svg');
 	await expect(chart).toBeVisible();
-	await chart.hover();
+	// Point at the ring, not the hole in its middle, so a tooltip shows.
+	const box = (await chart.boundingBox())!;
+	await chart.hover({ position: { x: box.width / 2 + box.height * 0.38, y: box.height / 2 } });
+	await expect(page.getByText('Property: 450,000.00 CAD (100%)')).toBeVisible();
 
 	// A request to another site is what the policy is there to stop.
 	const refused = await page.evaluate(() =>

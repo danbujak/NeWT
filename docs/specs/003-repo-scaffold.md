@@ -152,7 +152,7 @@ Rust builds are cached between runs (`Swatinem/rust-cache`), as are npm download
 
 ### Content Security Policy
 
-`tauri.conf.json` sets `app.security.csp`, so the app window runs only the app's own scripts and styles and loads nothing from another site. The only connection the page may make is Tauri's IPC to the Rust side; exchange rates are fetched in `newt-core`, outside the window, so the policy doesn't affect them. Inline `style` attributes are allowed (`style-src-attr`), because Svelte markup and ECharts tooltips use them. Tauri adds the hashes of the page's own inline scripts when it builds. `devCsp` is the same policy loosened for the dev server: inline scripts and styles, and its live-reload socket. `app/tests/csp.spec.ts` runs the dashboard under the built app's policy. A change that needs a new source must widen the policy here and in that file.
+`tauri.conf.json` sets `app.security.csp`, so the app window runs only the app's own scripts and styles and loads nothing from another site. The only connection the page may make is Tauri's IPC to the Rust side; exchange rates are fetched in `newt-core`, outside the window, so the policy doesn't affect them. Inline `style` attributes are allowed (`style-src-attr`), because Svelte markup and ECharts tooltips use them. Tauri adds the hashes of the page's own inline scripts when it builds. `npm run tauri dev` runs without the policy, because the window loads the dev server directly and Tauri adds the policy only to files it serves itself, so the check is the test and a built app. `app/tests/csp.spec.ts` runs the dashboard under the built app's policy. A change that needs a new source must widen the policy here and in that file.
 
 ### AGENTS.md
 
@@ -170,7 +170,7 @@ Replace "Build and run commands will be added here once the workspace exists" wi
 - [x] No business logic in the shell or the UI: the command only calls the core.
 - [x] `cargo fmt`, `cargo clippy -- -D warnings`, `cargo test` and `svelte-check` pass.
 - [x] Docs updated: AGENTS.md (build and run), ARCHITECTURE.md (data folder names, layout if it changed), README status, NEXT_STEPS, specs index, a DECISIONS row for the bundle identifier and tool choices.
-- [x] The app window has a Content Security Policy that blocks other sites; the built app and `npm run tauri dev` both show the dashboard with its charts.
+- [x] The app window has a Content Security Policy that blocks other sites; the built app shows the dashboard with its charts, and `npm run tauri dev` still works.
 
 ## Open questions
 
