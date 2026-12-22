@@ -54,59 +54,44 @@ fn the_sample_fills_every_screen_and_logs_every_write() {
 }
 
 #[test]
-fn creating_again_resets_to_a_fresh_sample() {
+fn the_sample_is_named_and_is_an_ordinary_database() {
     let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("sample.db");
-    {
-        let mut db = sample::create_at(&path, today()).unwrap();
-        let account = db.accounts().unwrap().remove(0);
-        db.write(|w| w.delete_account(account.id)).unwrap();
-        db.write(|w| w.create_account(&Account::new("Mine", account.type_id, account.currency)))
-            .unwrap();
-    }
+    let path = dir.path().join("Sample.db");
     let db = sample::create_at(&path, today()).unwrap();
-    assert!(db.accounts().unwrap().iter().all(|a| a.name != "Mine"));
+    assert_eq!(screens::display_name(&db).unwrap(), "Sample");
+    // No sample flag is written.
+    assert_eq!(db.setting("sample_data").unwrap(), None);
+    drop(db);
+    // It opens like any file.
+    let db = newt_core::files::open_existing(&path).unwrap();
     assert_eq!(db.checkins().unwrap().len(), 24);
 }
 
 #[test]
-fn creating_never_touches_another_file() {
+fn a_file_still_carrying_the_old_sample_marker_is_an_ordinary_database() {
     let dir = tempfile::tempdir().unwrap();
-    let real = dir.path().join("newt.db");
-    drop(Db::open(&real).unwrap());
-    let before = std::fs::read(&real).unwrap();
-    let sub = dir.path().join("sample");
-    std::fs::create_dir_all(&sub).unwrap();
-    sample::create_at(&sub.join("newt.db"), today()).unwrap();
-    assert_eq!(std::fs::read(&real).unwrap(), before);
+    let path = dir.path().join("old.db");
+    {
+        let mut db = Db::open(&path).unwrap();
+        db.write(|w| w.set_setting("sample_data", "true")).unwrap();
+    }
+    let db = newt_core::files::open_existing(&path).unwrap();
+    assert_eq!(screens::display_name(&db).unwrap(), "old");
 }
 
 #[test]
-fn the_sample_is_marked_and_only_a_sample_is_ever_replaced() {
+fn the_sample_never_replaces_or_touches_another_file() {
     let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("sample.db");
-    let db = sample::create_at(&path, today()).unwrap();
-    assert!(sample::is_sample(&db));
-    drop(db);
-
-    // A database that isn't the sample is refused and keeps its data.
-    let mine = dir.path().join("mine.db");
+    let path = dir.path().join("mine.db");
     {
-        let mut db = Db::open(&mine).unwrap();
+        let mut db = Db::open(&path).unwrap();
         let t = db.account_types().unwrap().remove(0);
         db.write(|w| w.create_account(&Account::new("Mine", t.id, newt_core::Currency::CAD)))
             .unwrap();
-        assert!(!sample::is_sample(&db));
     }
-    let bytes = std::fs::read(&mine).unwrap();
-    assert!(sample::create_at(&mine, today()).is_err());
-    // Refusing didn't touch it (no migration, no journal change).
-    assert_eq!(std::fs::read(&mine).unwrap(), bytes);
-    assert_eq!(Db::open(&mine).unwrap().accounts().unwrap().len(), 1);
-
-    // So is a file that isn't a database at all.
-    let text = dir.path().join("notes.txt");
-    std::fs::write(&text, "hello").unwrap();
-    assert!(sample::create_at(&text, today()).is_err());
-    assert_eq!(std::fs::read(&text).unwrap(), b"hello");
+    let bytes = std::fs::read(&path).unwrap();
+    assert!(sample::create_at(&path, today()).is_err());
+    assert_eq!(std::fs::read(&path).unwrap(), bytes);
+    // A missing folder is refused rather than made.
+    assert!(sample::create_at(&dir.path().join("no/such/Sample.db"), today()).is_err());
 }

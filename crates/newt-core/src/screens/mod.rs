@@ -14,6 +14,7 @@
 //! feature, so `tauri-specta` can generate their TypeScript types.
 
 mod accounts;
+mod allocation;
 mod dashboard;
 mod entries;
 mod groups;
@@ -26,6 +27,7 @@ mod snapshots;
 mod update_all;
 
 pub use accounts::*;
+pub use allocation::*;
 pub use dashboard::*;
 pub use entries::*;
 pub use groups::*;

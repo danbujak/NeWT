@@ -16,7 +16,8 @@
 //! - [`rename`]: renaming accounts in bulk from a file (spec 016).
 //! - [`store`]: create, read, update and delete for each record, with the
 //!   validation rules.
-//! - [`files`]: opening and creating database files the user picks (spec 021).
+//! - [`files`]: opening, creating and saving database files the user picks (specs 021, 025).
+//! - [`recent`]: the recently opened databases of this computer (spec 025).
 //! - [`sample`]: the made-up sample database (spec 020).
 //! - [`screens`]: what the app's screens read and its forms send (spec 007).
 
@@ -33,6 +34,7 @@ pub mod import;
 pub mod merge;
 pub mod model;
 pub mod money;
+pub mod recent;
 pub mod rename;
 pub mod sample;
 pub mod screens;

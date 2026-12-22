@@ -1,48 +1,57 @@
 import { expect, test } from '@playwright/test';
 import { fakeTauri } from './fakes';
 
-// Flow test for spec 021: open the sample from Settings, see the banner on
-// every screen, reset it, and go back to your own data. The open file is kept
-// in localStorage because opening one starts the app over. All data is made up.
+// Flow test for spec 025: load the sample into a new file, rename it, save it
+// under another name, and reopen the first from the recent list. The core is
+// faked; its state lives in localStorage because opening a file starts the app
+// over. All data is made up.
 const core = `
-const kind = () => localStorage.getItem('kind') ?? 'own';
-const info = () => ({
-  path: kind() === 'own' ? '/data/NeWT/newt.db' : '/data/NeWT/sample/newt-sample.db',
-  name: kind() === 'own' ? 'newt.db' : 'newt-sample.db',
-  kind: kind(),
-  sample_path: '/data/NeWT/sample/newt-sample.db',
-  notice: null
-});
-handlers.database_info = info;
-handlers.open_sample_database = () => { localStorage.setItem('kind', 'sample'); };
-handlers.reset_sample_database = () => { localStorage.setItem('reset', 'yes'); };
-handlers.use_own_database = () => { localStorage.setItem('kind', 'own'); };
+const get = () => JSON.parse(localStorage.getItem('db') ?? '{"path":"/data/Family.db","name":"Family plan"}');
+const set = (db) => localStorage.setItem('db', JSON.stringify(db));
+const recent = () => JSON.parse(localStorage.getItem('recent') ?? '[{"path":"/data/Family.db","name":"Family plan","exists":true}]');
+const remember = (db) => localStorage.setItem('recent', JSON.stringify(
+  [{ ...db, exists: true }, ...recent().filter((r) => r.path !== db.path)]));
+handlers.database_info = () => ({ open: true, ...get(), notice: null });
+handlers.recent_databases = recent;
+handlers.suggested_database_path = (a) => '/data/' + a.fileName;
+handlers.load_sample_database = (a) => { const db = { path: a.path, name: 'Sample' }; set(db); remember(db); };
+handlers.rename_database = (a) => { const db = { ...get(), name: a.name.trim() }; set(db); remember(db); return db.name; };
+handlers.save_database_as = (a) => { const db = { ...get(), path: a.path }; set(db); remember(db); };
+handlers.open_database_file = (a) => { const r = recent().find((r) => r.path === a.path); set({ path: r.path, name: r.name }); remember(r); };
+handlers['plugin:dialog|save'] = () => {
+  const n = Number(localStorage.getItem('saves') ?? '0');
+  localStorage.setItem('saves', String(n + 1));
+  return ['/data/Sample.db', '/data/Practice.db'][n];
+};
 handlers.settings_screen = () => ({ backup_folder: '/data/backups', folder_is_default: true,
   last_backup: null, last_error: null });
 handlers.suggested_paths = () => ({ backup: '/data/backups/b.sqlite', json: 'e.json' });
 handlers.dashboard_screen = () => { throw { field: null, message: 'no dashboard in this test' }; };
 `;
 
-test('try the sample, see the banner, reset it and go back', async ({ page }) => {
+test('load the sample, rename it, save as, and reopen from recent', async ({ page }) => {
 	await fakeTauri(page, {}, core);
 	await page.goto('/settings');
-	await expect(page.getByText(/Open now:\s*Your own data/)).toBeVisible();
-	await expect(page.getByRole('button', { name: 'Back up now…' })).toBeVisible();
-	await expect(page.getByRole('status', { name: 'Open database' })).toHaveCount(0);
+	await expect(page.getByLabel('Name')).toHaveValue('Family plan');
+	await expect(page.getByRole('list', { name: 'Recent databases' })).toContainText('Family.db');
 
-	await page.getByRole('button', { name: 'Open the sample data' }).click();
-	// The app starts over on the dashboard, with the banner.
+	// The sample is an ordinary database: same card, same buttons, no banner.
+	await page.getByRole('button', { name: 'Load Sample…' }).click();
 	await expect(page).toHaveURL(/\/dashboard$/);
-	await expect(page.getByRole('status', { name: 'Open database' })).toContainText('SAMPLE DATA');
+	await page.goto('/settings');
+	await expect(page.getByLabel('Name')).toHaveValue('Sample');
+	await expect(page.getByText(/made-up numbers/)).toHaveCount(0);
 
-	// The banner follows you to other screens, and Settings hides backups.
-	await page.getByRole('link', { name: 'Settings' }).click();
-	await expect(page.getByRole('status', { name: 'Open database' })).toContainText('SAMPLE DATA');
-	await expect(page.getByRole('button', { name: 'Back up now…' })).toHaveCount(0);
-	await page.getByRole('button', { name: 'Reset the sample data' }).click();
+	await page.getByLabel('Name').fill('Practice');
+	await page.getByRole('button', { name: 'Rename' }).click();
+	await expect(page.getByRole('status')).toHaveText('Renamed.');
+
+	await page.getByRole('button', { name: 'Save as…' }).click();
 	await expect(page).toHaveURL(/\/dashboard$/);
-	expect(await page.evaluate(() => localStorage.getItem('reset'))).toBe('yes');
 
-	await page.getByRole('button', { name: 'Back to my data' }).click();
-	await expect(page.getByRole('status', { name: 'Open database' })).toHaveCount(0);
+	await page.goto('/settings');
+	await page.getByRole('button', { name: 'Open Family plan' }).click();
+	await expect(page).toHaveURL(/\/dashboard$/);
+	await page.goto('/settings');
+	await expect(page.getByLabel('Name')).toHaveValue('Family plan');
 });

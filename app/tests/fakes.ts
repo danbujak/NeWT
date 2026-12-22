@@ -14,12 +14,13 @@ export type Fakes = Record<string, unknown>;
 export const defaultFakes: Fakes = {
 	app_version: '9.9.9',
 	database_info: {
-		path: '/data/NeWT/newt.db',
-		name: 'newt.db',
-		kind: 'own',
-		sample_path: '/data/NeWT/sample/newt-sample.db',
+		open: true,
+		path: '/data/NeWT/databases/Family.db',
+		name: 'Family plan',
 		notice: null
-	}
+	},
+	recent_databases: [],
+	suggested_database_path: '/data/NeWT/databases/Untitled.db'
 };
 
 export async function fakeTauri(page: Page, fakes: Fakes = defaultFakes, script = '') {

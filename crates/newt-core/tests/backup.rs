@@ -91,13 +91,15 @@ fn a_backup_is_a_self_contained_file_in_rollback_journal_mode() {
 
 #[test]
 fn the_daily_backup_is_written_once_a_day() {
-    let (dir, _path, mut db) = setup();
+    let (dir, path, mut db) = setup();
     let day1 = d("2026-12-20");
     let outcome = backup::run_daily(&mut db, day1, at("2026-12-20 09:30:00")).unwrap();
     let folder = dir.path().join("backups");
+    let key = backup::daily_key(&path);
+    let day = |date: &str| format!("{key}-daily-{date}.sqlite");
     assert_eq!(
         outcome,
-        DailyOutcome::Written(folder.join("newt-daily-2026-12-20.sqlite"))
+        DailyOutcome::Written(folder.join(day("2026-12-20")))
     );
     assert_eq!(
         db.local_setting("backup_last_ok").unwrap().as_deref(),
@@ -107,15 +109,56 @@ fn the_daily_backup_is_written_once_a_day() {
         backup::run_daily(&mut db, day1, at("2026-12-20 10:30:00")).unwrap(),
         DailyOutcome::AlreadyDone
     );
-    assert_eq!(names_in(&folder), ["newt-daily-2026-12-20.sqlite"]);
+    assert_eq!(names_in(&folder), [day("2026-12-20")]);
     backup::run_daily(&mut db, d("2026-12-21"), at("2026-12-21 08:00:00")).unwrap();
+    assert_eq!(names_in(&folder), [day("2026-12-20"), day("2026-12-21")]);
+}
+
+#[test]
+fn daily_backups_are_named_after_the_database_so_two_do_not_clash() {
+    let dir = tempfile::tempdir().unwrap();
+    let folder = dir.path().join("shared");
+    fs::create_dir(&folder).unwrap();
+    let mut backups = Vec::new();
+    for file in ["Family.db", "Sample.db"] {
+        let mut db = Db::open(&dir.path().join(file)).unwrap();
+        backup::set_backup_folder(&mut db, Some(&folder)).unwrap();
+        backup::run_daily(&mut db, d("2026-12-20"), at("2026-12-20 09:30:00")).unwrap();
+        backups.push(db);
+    }
+    let names = names_in(&folder);
+    assert_eq!(names.len(), 2);
+    assert!(names[0].starts_with("Family-") && names[0].ends_with("-daily-2026-12-20.sqlite"));
+    assert!(names[1].starts_with("Sample-") && names[1].ends_with("-daily-2026-12-20.sqlite"));
+    // The check for "already done today" is per database.
     assert_eq!(
-        names_in(&folder),
-        [
-            "newt-daily-2026-12-20.sqlite",
-            "newt-daily-2026-12-21.sqlite"
-        ]
+        backup::run_daily(&mut backups[0], d("2026-12-20"), at("2026-12-20 10:00:00")).unwrap(),
+        DailyOutcome::AlreadyDone
     );
+    // Pruning one database's backups leaves the other's alone.
+    for i in 0..40u64 {
+        let date = d("2026-10-01") + chrono::Days::new(i);
+        fs::write(folder.join(backup::daily_name("Other", date)), b"").unwrap();
+    }
+    backup::prune(&folder, "Other", 5).unwrap();
+    assert!(folder.join(&names[0]).exists());
+    assert!(folder.join(&names[1]).exists());
+}
+
+#[test]
+fn the_same_file_name_in_two_folders_still_gets_separate_backups() {
+    let dir = tempfile::tempdir().unwrap();
+    let folder = dir.path().join("shared");
+    fs::create_dir(&folder).unwrap();
+    for sub in ["x", "y"] {
+        fs::create_dir(dir.path().join(sub)).unwrap();
+        let mut db = Db::open(&dir.path().join(sub).join("Family.db")).unwrap();
+        backup::set_backup_folder(&mut db, Some(&folder)).unwrap();
+        let outcome =
+            backup::run_daily(&mut db, d("2026-12-20"), at("2026-12-20 09:30:00")).unwrap();
+        assert!(matches!(outcome, DailyOutcome::Written(_)), "{sub}");
+    }
+    assert_eq!(names_in(&folder).len(), 2);
 }
 
 #[test]
@@ -124,7 +167,7 @@ fn pruning_keeps_30_newest_and_the_earliest_of_each_older_month() {
     let start = d("2026-10-22");
     let all: Vec<NaiveDate> = (0..60).map(|i| start + chrono::Days::new(i)).collect();
     for date in &all {
-        fs::write(dir.path().join(backup::daily_name(*date)), b"").unwrap();
+        fs::write(dir.path().join(backup::daily_name("newt", *date)), b"").unwrap();
     }
     let others = [
         "NeWT backup 2026-01-01.sqlite",
@@ -137,17 +180,17 @@ fn pruning_keeps_30_newest_and_the_earliest_of_each_older_month() {
     for name in others {
         fs::write(dir.path().join(name), b"").unwrap();
     }
-    let deleted = backup::prune(dir.path(), 30).unwrap();
+    let deleted = backup::prune(dir.path(), "newt", 30).unwrap();
 
     // 60 days from 2026-10-22 end on 2026-12-20; the 30 newest start 2026-11-21.
     let mut expected: Vec<String> = all
         .iter()
         .filter(|date| **date >= d("2026-11-21"))
-        .map(|date| backup::daily_name(*date))
+        .map(|date| backup::daily_name("newt", *date))
         .collect();
     // Older: October 22 to 31 keeps the 22nd; November 1 to 20 keeps the 1st.
-    expected.push(backup::daily_name(d("2026-10-22")));
-    expected.push(backup::daily_name(d("2026-11-01")));
+    expected.push(backup::daily_name("newt", d("2026-10-22")));
+    expected.push(backup::daily_name("newt", d("2026-11-01")));
     expected.extend(others.iter().map(|s| s.to_string()));
     expected.sort();
     assert_eq!(names_in(dir.path()), expected);

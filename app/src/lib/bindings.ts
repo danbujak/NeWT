@@ -85,6 +85,11 @@ export const commands = {
 	fetchUpdateRate: (date: string, rate: RateBox, options?: InvokeOptions) => __TAURI_INVOKE<RateView>("fetch_update_rate", { date, rate }, options),
 	/** The dashboard, charting `range` in `display_currency` (CAD or USD). */
 	dashboardScreen: (range: string, displayCurrency: string, options?: InvokeOptions) => __TAURI_INVOKE<DashboardScreen>("dashboard_screen", { range, displayCurrency }, options),
+	/**
+	 * The allocation tab: net worth by asset class on `date` (`None` is today)
+	 * in `display_currency` (CAD or USD).
+	 */
+	allocationScreen: (date: string | null, displayCurrency: string, options?: InvokeOptions) => __TAURI_INVOKE<AllocationScreen>("allocation_screen", { date, displayCurrency }, options),
 	/** The value-over-time chart of one account. */
 	accountChart: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<AccountChart>("account_chart", { id }, options),
 	/** The currency the dashboard opens in. */
@@ -129,12 +134,20 @@ export const commands = {
 	openDatabaseFile: (path: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("open_database_file", { path }, options),
 	/** Makes a new empty database at `path` and opens it. */
 	newDatabaseFile: (path: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("new_database_file", { path }, options),
-	/** Opens the made-up sample database, making it the first time. */
-	openSampleDatabase: (options?: InvokeOptions) => __TAURI_INVOKE<null>("open_sample_database", undefined, options),
-	/** Throws the open sample away and makes a fresh one. */
-	resetSampleDatabase: (options?: InvokeOptions) => __TAURI_INVOKE<null>("reset_sample_database", undefined, options),
-	/** Closes the open file and goes back to NeWT's own data. */
-	useOwnDatabase: (options?: InvokeOptions) => __TAURI_INVOKE<null>("use_own_database", undefined, options),
+	/** Builds the made-up sample at `path` and opens it like any database. */
+	loadSampleDatabase: (path: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("load_sample_database", { path }, options),
+	/** Saves the open database under a new file name and opens the copy. */
+	saveDatabaseAs: (path: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("save_database_as", { path }, options),
+	/** Closes the open database; the start screen shows. */
+	closeDatabase: (options?: InvokeOptions) => __TAURI_INVOKE<null>("close_database", undefined, options),
+	/** Renames the open database; returns the name now shown. */
+	renameDatabase: (name: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("rename_database", { name }, options),
+	/** The recently opened databases of this computer, newest first. */
+	recentDatabases: (options?: InvokeOptions) => __TAURI_INVOKE<RecentEntry[]>("recent_databases", undefined, options),
+	/** Forgets a recent database. The file is not touched. */
+	removeRecentDatabase: (path: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("remove_recent_database", { path }, options),
+	/** Where the new-file dialogs should start for `file_name`. */
+	suggestedDatabasePath: (fileName: string, options?: InvokeOptions) => __TAURI_INVOKE<string | null>("suggested_database_path", { fileName }, options),
 };
 
 /** Built-in Tauri events */
@@ -317,6 +330,37 @@ export type AccountsOverview = {
 	sections: AccountSection[],
 };
 
+export type AllocationLine = {
+	/**  A class name, "(not split)" or "Unclassified". */
+	label: string,
+	/**  0 for a top-level class, 1 for a second-level class. */
+	depth: number,
+	/**  The top-level class a second-level line sits under. */
+	parent_label?: string | null,
+	amount: Amount,
+	/**  The exact fraction as a decimal string; `None` when it is not shown. */
+	share?: string | null,
+	/**  "62.5%", rounded to one decimal here; `None` when it is not shown. */
+	share_text?: string | null,
+};
+
+/**  Everything the allocation tab shows. */
+export type AllocationScreen = {
+	/**  The date shown. */
+	date: string,
+	is_today: boolean,
+	currency: string,
+	/**  Today first, then snapshot dates newest first. */
+	dates: DateChoice[],
+	/**  `None` when a rate is missing on the date (see `missing_rate`). */
+	net_worth?: Amount | null,
+	/**  The message naming the missing rates; then there are no rows. */
+	missing_rate?: string | null,
+	/**  Each top-level class followed by its second-level classes, Unclassified last. */
+	rows: AllocationLine[],
+	has_unclassified: boolean,
+};
+
 /**  An amount of money for display. */
 export type Amount = {
 	/**  The exact amount, as a decimal string (`-1234.5`). */
@@ -430,21 +474,28 @@ export type DashboardScreen = {
 	notes: string[],
 };
 
-/**  Which database file is open (spec 021). */
+/**  Which database file is open (spec 025). */
 export type DatabaseInfo = {
+	/**
+	 *  False when no database is open (the start screen shows); the other
+	 *  fields are then empty, except `notice`.
+	 */
+	open: boolean,
 	/**  The full path of the open file. */
 	path: string,
-	/**  The file's name, for the banner. */
-	name: string,
 	/**
-	 *  `own` (the usual file), `other` (a file the user opened or made) or
-	 *  `sample` (the made-up data).
+	 *  The name shown on every screen: the name stored in the database, or
+	 *  the file name without its extension.
 	 */
-	kind: string,
-	/**  Where the sample database lives, the file "Open the sample" uses. */
-	sample_path: string,
+	name: string,
 	/**  Why the remembered file wasn't opened at start, if it wasn't. */
 	notice?: string | null,
+};
+
+export type DateChoice = {
+	/**  `""` for Today, otherwise `YYYY-MM-DD`. */
+	value: string,
+	label: string,
 };
 
 /**  The entry form, filled in, and what it should show. */
@@ -773,6 +824,16 @@ export type RateView = {
 	error?: ScreenError | null,
 };
 
+/**  One remembered database, as the start screen shows it. */
+export type RecentEntry = {
+	/**  The full path of the file. */
+	path: string,
+	/**  The database's name when it was last open. */
+	name: string,
+	/**  False when the file is no longer there. Worked out when read, never stored. */
+	exists: boolean,
+};
+
 /**  A holding in the current lines that the paste doesn't list. */
 export type RemovedHolding = {
 	label: string,
@@ -1070,7 +1131,10 @@ export type StatementCheck = {
 
 /**  Where the save dialogs should start. */
 export type SuggestedPaths = {
-	/**  The backup folder joined with `NeWT backup 2026-12-20.sqlite`. */
+	/**
+	 *  The backup folder joined with `Family backup 2026-12-20.sqlite`, named
+	 *  after the open database's file.
+	 */
 	backup: string,
 	/**  `NeWT export 2026-12-20.json`. */
 	json: string,
