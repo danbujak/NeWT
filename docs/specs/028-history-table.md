@@ -1,6 +1,6 @@
 # 028: The history table
 
-Status: Ready (no open owner questions)
+Status: Done
 Phase: 2
 Depends on: [001 data model](001-data-model.md), [004 core storage](004-core-storage.md), [007 accounts screens](007-accounts-screens.md), [010 update all and Record snapshot](010-update-all.md), [014 snapshots list](014-snapshots-list.md), [026 inline balance update](026-inline-balance-update.md)
 Last updated: 2026-12-22

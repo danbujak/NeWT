@@ -429,7 +429,17 @@ impl Writer<'_> {
 
     /// Soft deletes a live row by setting `deleted_at`, and logs it.
     pub(crate) fn soft_delete_row(&mut self, table: &'static str, row_id: &str) -> Result<()> {
-        let now = now_timestamp();
+        self.soft_delete_row_at(table, row_id, now_timestamp())
+    }
+
+    /// Like [`Self::soft_delete_row`], with the delete mark given, so rows
+    /// deleted together share one mark and can be restored together.
+    pub(crate) fn soft_delete_row_at(
+        &mut self,
+        table: &'static str,
+        row_id: &str,
+        now: String,
+    ) -> Result<()> {
         let updated = self.tx.execute(
             &format!("UPDATE {table} SET deleted_at = ?1 WHERE id = ?2 AND deleted_at IS NULL"),
             params![now, row_id],
@@ -443,6 +453,33 @@ impl Writer<'_> {
             ChangeOp::Delete,
             Some(json_object(&[("deleted_at", Val::Null)])?),
             &json_object(&[("deleted_at", Val::Text(now))])?,
+        )
+    }
+
+    /// Makes a soft deleted row live again by clearing `deleted_at`, and logs
+    /// it. The mirror of [`Self::soft_delete_row`].
+    pub(crate) fn restore_row(&mut self, table: &'static str, row_id: &str) -> Result<()> {
+        let old: Option<String> = self
+            .tx
+            .query_row(
+                &format!("SELECT deleted_at FROM {table} WHERE id = ?1 AND deleted_at IS NOT NULL"),
+                params![row_id],
+                |r| r.get(0),
+            )
+            .optional()?;
+        let Some(old) = old else {
+            return Err(Error::not_found(table, row_id));
+        };
+        self.tx.execute(
+            &format!("UPDATE {table} SET deleted_at = NULL WHERE id = ?1"),
+            params![row_id],
+        )?;
+        self.log(
+            table,
+            row_id,
+            ChangeOp::Update,
+            Some(json_object(&[("deleted_at", Val::Text(old))])?),
+            &json_object(&[("deleted_at", Val::Null)])?,
         )
     }
 

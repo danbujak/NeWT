@@ -596,6 +596,15 @@ impl Ledger {
         self
     }
 
+    /// The same ledger as if the entries with these IDs were deleted. Nothing
+    /// is written. Used to preview a bulk delete (spec 028).
+    pub fn without_entries(mut self, ids: &std::collections::HashSet<EntryId>) -> Ledger {
+        for list in self.entries.values_mut() {
+            list.retain(|e| !ids.contains(&e.id));
+        }
+        self
+    }
+
     /// The distinct check-in dates, oldest first.
     pub fn checkin_dates(&self) -> &[NaiveDate] {
         &self.checkin_dates
