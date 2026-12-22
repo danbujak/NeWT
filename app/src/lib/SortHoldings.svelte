@@ -45,6 +45,10 @@
 				notes = {};
 				problems = [];
 			}
+			// A deleted bucket can't stay picked.
+			for (const [item, bucket] of Object.entries(picks)) {
+				if (!next.buckets.some((b) => b.id === bucket)) delete picks[item];
+			}
 			screen = next;
 			error = null;
 		} catch (e) {
@@ -175,8 +179,8 @@
 					<h2>1. Copy the prompt into your own AI chat</h2>
 					<pre>{screen.prompt}</pre>
 					<p class="muted">
-						It has names, kinds and classes only: no amounts and no account numbers. NeWT sends
-						nothing anywhere.
+						It describes your buckets and what needs sorting, with no amounts, units, ownership or
+						account numbers. NeWT sends nothing anywhere.
 					</p>
 					{#if promptByHand}
 						<label class="f"

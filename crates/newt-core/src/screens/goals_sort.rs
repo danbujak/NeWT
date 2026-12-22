@@ -91,27 +91,50 @@ struct Found {
 }
 
 /// A name as it goes in the prompt: without the account's last digits, or any
-/// run of digits long enough to be an account number.
+/// number long enough to be an account number, even one written in pieces
+/// (`1234-567-890`). Only whole numbers are dropped, so "401k" stays.
 fn without_numbers(name: &str, hint: Option<&str>) -> String {
-    let mut text = name.to_string();
-    if let Some(hint) = hint.filter(|h| !h.is_empty()) {
-        text = text.replace(&format!("({hint})"), "").replace(hint, "");
-    }
+    let chars: Vec<char> = name.chars().collect();
+    let digit = |i: usize| chars.get(i).is_some_and(char::is_ascii_digit);
     let mut out = String::new();
-    let mut digits = String::new();
-    for c in text.chars().map(Some).chain([None]) {
-        match c {
-            Some(c) if c.is_ascii_digit() => digits.push(c),
-            other => {
-                if digits.len() < 6 {
-                    out.push_str(&digits);
+    let mut i = 0;
+    while i < chars.len() {
+        if !digit(i) {
+            out.push(chars[i]);
+            i += 1;
+            continue;
+        }
+        // Digits, and single spaces or hyphens between them.
+        let mut end = i + 1;
+        while digit(end) || (matches!(chars.get(end), Some(' ' | '-')) && digit(end + 1)) {
+            end += 1;
+        }
+        let run: String = chars[i..end].iter().collect();
+        if run.chars().filter(char::is_ascii_digit).count() < 6 {
+            // A piece that is the last digits goes by itself.
+            let mut piece = String::new();
+            for c in run.chars().map(Some).chain([None]) {
+                match c {
+                    Some(c) if c.is_ascii_digit() => piece.push(c),
+                    separator => {
+                        if Some(piece.as_str()) != hint {
+                            out.push_str(&piece);
+                        }
+                        piece.clear();
+                        out.extend(separator);
+                    }
                 }
-                digits.clear();
-                out.extend(other);
             }
         }
+        i = end;
     }
-    out.split_whitespace().collect::<Vec<_>>().join(" ")
+    let out = out.replace("()", "");
+    let out = out.split_whitespace().collect::<Vec<_>>().join(" ");
+    if out.is_empty() {
+        "Account".to_string()
+    } else {
+        out
+    }
 }
 
 fn quoted(text: &str) -> String {

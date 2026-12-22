@@ -64,3 +64,24 @@ test("an unreadable answer says why, and the dropdowns still work", async () => 
   );
   expect(screen.getByRole("button", { name: "Save" })).toBeEnabled();
 });
+
+test('deleting a picked bucket drops the pick', async () => {
+	let deleted = false;
+	fakeCore({
+		sort_screen: () =>
+			deleted
+				? { ...sorting, buckets: sorting.buckets.filter((b) => b.id !== 'bkt-home') }
+				: sorting,
+		delete_bucket: () => {
+			deleted = true;
+		}
+	});
+	render(SortHoldings, { ondone: () => {} });
+	await fireEvent.change(await screen.findByLabelText('Bucket for Chequing (Example Bank)'), {
+		target: { value: 'bkt-home' }
+	});
+	await fireEvent.click(screen.getByRole('button', { name: 'Edit buckets' }));
+	await fireEvent.click(screen.getByRole('button', { name: 'Delete Home' }));
+	await fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+	await vi.waitFor(() => expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled());
+});

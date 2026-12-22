@@ -123,7 +123,7 @@ It creates buckets that don't exist (existing ones, matched by name, are left as
 
 - A bucket's group may be left empty. **Up** and **Down** move a bucket within its group; at the top or bottom of the group, the whole group moves past its neighbour.
 - Amounts on this screen are whole dollars, as in the design.
-- The prompt leaves out an account's last digits, and any run of six or more digits, from account, institution and group names. The answer repeats the name as the prompt gives it.
+- The prompt leaves out an account's last digits, and any number of six or more digits (also one written with spaces or hyphens), from account, security, institution and group names. Text the owner typed for buckets and types goes as typed, and the whole prompt is shown before copying. The answer repeats the name as the prompt gives it.
 - An answer line without a name is not filled. Two lines that disagree about one item leave it unfilled. An item the answer leaves out says so and keeps what was picked.
 - **Edit buckets** opens on the sorting page itself. Saving returns to Goals.
 
