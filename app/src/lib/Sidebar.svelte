@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { commands } from './bindings.ts';
+	import { database } from './databaseInfo.svelte.ts';
 
 	// The fixed sidebar from the mockups. `path` is the current URL path, so
 	// the matching item is highlighted.
@@ -15,6 +16,11 @@
 
 <nav aria-label="Main">
 	<div class="logo">Ne<span>W</span>T</div>
+	{#if database.info?.open}
+		<div class="dbname" aria-label="Open database" title={database.info.path}>
+			{database.info.name}
+		</div>
+	{/if}
 	<a
 		class={["item", { on: onDashboard }]}
 		href="/dashboard"
@@ -68,6 +74,13 @@
 	}
 	.logo span {
 		color: var(--accent);
+	}
+	.dbname {
+		padding: 0 12px 14px;
+		font-size: 14px;
+		font-weight: 600;
+		color: #fff;
+		overflow-wrap: anywhere;
 	}
 	.item {
 		color: var(--sideink);

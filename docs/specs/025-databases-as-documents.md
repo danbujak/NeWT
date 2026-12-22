@@ -1,6 +1,6 @@
 # 025: Databases as documents
 
-Status: Ready
+Status: Done
 Phase: 2
 Depends on: [021 open database and sample](021-open-database-and-sample.md), [008 backup and export](008-backup-and-export.md), [001 data model](001-data-model.md)
 Last updated: 2026-12-22
@@ -47,7 +47,7 @@ Out:
 
 ### Save as
 
-**Save as…** (Settings > Database) picks a new file name. It refuses an existing file and a folder that doesn't exist, makes a consistent copy of the open database with SQLite's online backup (the same call backups use, so a copy made while the app is running is sound), opens the copy and closes the original. The original is not changed. The copy keeps the name setting. Device-only settings are copied except the update-all draft and the last-backup status, which describe the original; the device ID stays (it is this computer's).
+**Save as…** (Settings > Database) picks a new file name. It refuses an existing file and a folder that doesn't exist, makes a consistent copy of the open database with SQLite's online backup (the same call backups use, so a copy made while the app is running is sound), opens the copy and closes the original. The original is not changed. The copy keeps the name setting. Device-only settings are copied except the last-backup status, which describes the original; the device ID stays (it is this computer's). A target with a leftover `-wal`, `-shm` or `-journal` file beside it is refused too, so old data isn't replayed into the copy.
 
 ### Load Sample
 
@@ -62,7 +62,7 @@ Out:
 ### Backups and exports
 
 Spec 008's rules that depend on the sample or on `newt.db` are replaced:
-- Back up now, Restore, the exports and the daily backup work on whichever database is open, with no sample exception. The backup file name includes the database's file name (`Family-2026-12-22.db`) so databases sharing the backup folder don't overwrite each other, and the daily "already backed up today" check looks for that name.
+- Back up now, Restore, the exports and the daily backup work on whichever database is open, with no sample exception. The daily backup name carries the database's file name and eight hex digits worked out from its full path (`Family-3fa9c1d2-daily-2026-12-22.sqlite`), so databases sharing the backup folder never overwrite each other, even with the same file name, and the daily "already backed up today" check and pruning look at that name only. Manual backups are suggested as `Family backup 2026-12-22.sqlite`.
 - Restore still replaces the open database's data after a safety copy (spec 008). Backups, exports and Save as refuse a target that is the open file or one of its SQLite side files.
 
 ### Commands
@@ -73,10 +73,10 @@ Spec 008's rules that depend on the sample or on `newt.db` are replaced:
 
 - [ ] Name: set, shown, cleared back to the file name, trimmed and limited; logged as a normal write; shown in the sidebar and window title; no banner exists (core and component tests).
 - [ ] Close shows the start screen; data routes redirect there; data commands refuse with a clear message; reopening works.
-- [ ] Save as makes a consistent copy that opens, leaves the original unchanged, refuses an existing file or missing folder, and does not copy the update-all draft or backup status (core tests).
+- [ ] Save as makes a consistent copy that opens, leaves the original unchanged, refuses an existing file or missing folder, and does not copy the last-backup status (core tests).
 - [ ] Load Sample builds a database at the chosen file, named "Sample", opened like any other, with no sample flag or special rule; it refuses an existing file; a file still carrying `sample_data` behaves as an ordinary database.
 - [ ] Recent list: newest first, moved to top on reopen, at most 10, missing files greyed and removable, seeded once from `last-database.txt` or `newt.db`, last-open state restored at start; an unreadable last file shows a notice on the start screen.
-- [ ] Backup, restore, export and daily backup work in any open database; the backup name carries the file name; two databases don't overwrite each other's backups.
+- [ ] Backup, restore, export and daily backup work in any open database; the daily backup name carries the file name and a short path key; two databases don't overwrite each other's backups.
 - [ ] Specs 008 and 021 and their tests are updated (sample-only rules, Reset, banner removed).
 - [ ] `cargo fmt`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`, `npm run check`, `npm run test` and `npm run test:e2e` pass.
 - [ ] Docs updated (ARCHITECTURE data location, REQUIREMENTS, BACKLOG, specs README).

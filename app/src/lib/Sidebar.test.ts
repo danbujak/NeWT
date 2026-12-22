@@ -55,3 +55,15 @@ test('has Settings at the bottom, highlighted on its screen', () => {
 	expect(screen.getByRole('link', { name: 'Settings' })).toHaveAttribute('aria-current', 'page');
 	expect(screen.getByRole('link', { name: 'Accounts' })).not.toHaveAttribute('aria-current');
 });
+
+test('shows the open database name, and none when nothing is open', async () => {
+	const { database } = await import('./databaseInfo.svelte.ts');
+	fakeCore({ app_version: '9.9.9' });
+	database.info = { open: true, path: '/data/Family.db', name: 'Family plan', notice: null };
+	const { unmount } = render(Sidebar, { path: '/dashboard' });
+	expect(screen.getByLabelText('Open database')).toHaveTextContent('Family plan');
+	unmount();
+	database.info = null;
+	render(Sidebar, { path: '/dashboard' });
+	expect(screen.queryByLabelText('Open database')).not.toBeInTheDocument();
+});

@@ -5,6 +5,8 @@ Phase: 2
 Depends on: [001 data model](001-data-model.md), [008 backup and export](008-backup-and-export.md), [007 accounts screens](007-accounts-screens.md)
 Last updated: 2026-12-21
 
+> **Replaced by [spec 025](025-databases-as-documents.md):** `newt.db` is no longer special, there is no sample flag, banner, reset or "back to my data", and the sample is built by Load Sample at a file the user chooses. What stays from this spec: Open and New, the checks that refuse a file that isn't a NeWT database or that already exists, and the one-file-at-a-time rule. The sections below describe the earlier behaviour.
+
 ## Goal
 
 Let the user choose which database file NeWT works on, like a document app: open a file, make a new one, or open a built-in sample of made-up data. This makes it safe to try new features: the sample can be changed and thrown away without any chance of touching the user's own data.
