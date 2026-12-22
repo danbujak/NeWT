@@ -78,7 +78,7 @@ fn columns(b: &Bucket) -> Columns {
 }
 
 /// Every live bucket, in order. Each group's buckets stand together, groups in
-/// the order of their first bucket.
+/// the order of their first bucket. A bucket without a group stands alone.
 pub fn buckets(db: &Db) -> Result<Vec<Bucket>> {
     let mut found: Vec<Bucket> = rows(
         db.conn(),
@@ -98,11 +98,17 @@ pub fn buckets(db: &Db) -> Result<Vec<Bucket>> {
     })
     .collect::<Result<_>>()?;
     let mut first: HashMap<String, usize> = HashMap::new();
-    for (i, b) in found.iter().enumerate() {
-        first.entry(b.group.to_lowercase()).or_insert(i);
+    let mut placed: Vec<(usize, Bucket)> = Vec::new();
+    for (i, b) in found.drain(..).enumerate() {
+        let place = if b.group.is_empty() {
+            i
+        } else {
+            *first.entry(b.group.to_lowercase()).or_insert(i)
+        };
+        placed.push((place, b));
     }
-    found.sort_by_key(|b| first[&b.group.to_lowercase()]);
-    Ok(found)
+    placed.sort_by_key(|(place, _)| *place);
+    Ok(placed.into_iter().map(|(_, b)| b).collect())
 }
 
 /// The bucket of every item that has one.

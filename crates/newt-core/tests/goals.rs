@@ -293,6 +293,18 @@ fn moving_stays_in_the_group_until_its_edge() {
 }
 
 #[test]
+fn buckets_without_a_group_move_one_at_a_time() {
+    let mut db = Db::open_in_memory().unwrap();
+    let _x = add(&mut db, "X", "");
+    let y = add(&mut db, "Y", "");
+    let g = add(&mut db, "G", "Grp");
+    screens::move_bucket(&mut db, &y, "down").unwrap();
+    assert_eq!(names(&db), vec!["X", "G", "Y"]);
+    screens::move_bucket(&mut db, &g, "up").unwrap();
+    assert_eq!(names(&db), vec!["G", "X", "Y"]);
+}
+
+#[test]
 fn merging_accounts_keeps_the_target_accounts_bucket() {
     let mut db = Db::open_in_memory().unwrap();
     let kind = type_id(&db, "Cash");

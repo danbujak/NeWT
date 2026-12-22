@@ -33,12 +33,15 @@
 	}
 
 	async function move(item: GoalItem, event: Event) {
-		const bucket = (event.currentTarget as HTMLSelectElement).value;
+		const select = event.currentTarget as HTMLSelectElement;
+		const bucket = select.value;
 		try {
 			await commands.setItemBucket(item.kind, item.id, bucket);
 			moveError = null;
 		} catch (e) {
 			moveError = screenError(e).message;
+			// Show the bucket it is still in.
+			select.value = item.bucket_id;
 		}
 		await load();
 	}

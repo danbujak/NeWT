@@ -75,3 +75,17 @@ test('adds, reorders and deletes buckets, showing a duplicate name by the name',
 	await fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
 	expect(calls).toContainEqual({ cmd: 'delete_bucket', args: { id: 'bkt-bonds' } });
 });
+
+test('a failed move shows the bucket the item is still in', async () => {
+	fakeCore({
+		goals_screen: goals,
+		set_item_bucket: () => {
+			throw { field: null, message: 'the database is busy' };
+		}
+	});
+	render(Goals);
+	const select = await screen.findByLabelText('Bucket for Chequing (Example Bank)');
+	await fireEvent.change(select, { target: { value: 'bkt-home' } });
+	expect(await screen.findByRole('alert')).toHaveTextContent('busy');
+	await waitFor(() => expect(select).toHaveValue(''));
+});
