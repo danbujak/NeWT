@@ -1,7 +1,7 @@
 {
   "format": "newt-export",
-  "format_version": 3,
-  "schema_version": 5,
+  "format_version": 4,
+  "schema_version": 6,
   "exported_at": "2026-12-20T14:30:00Z",
   "account_types": [
     {
@@ -117,6 +117,8 @@
     }
   ],
   "goal_buckets": [],
+  "goal_years": [],
+  "goal_amounts": [],
   "accounts": [
     {
       "id": "id19",

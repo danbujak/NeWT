@@ -89,6 +89,10 @@ id_type!(
     TargetLineId,
     /// Identifies a row in `goal_buckets`.
     BucketId,
+    /// Identifies a row in `goal_years`.
+    GoalYearId,
+    /// Identifies a row in `goal_amounts`.
+    GoalAmountId,
 );
 
 #[cfg(test)]

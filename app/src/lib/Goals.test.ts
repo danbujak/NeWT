@@ -9,7 +9,7 @@ afterEach(() => clearMocks());
 test('shows each bucket today, the unsorted banner and net worth', async () => {
 	fakeCore({ goals_screen: goals });
 	render(Goals);
-	const table = await screen.findByRole('table', { name: 'Buckets today' });
+	const table = await screen.findByRole('table', { name: 'Buckets this year and next' });
 	const group = within(table).getByText('Investments').closest('tr')!;
 	expect(group).toHaveTextContent('67% of net worth');
 	expect(group).toHaveTextContent('1,300');
@@ -18,13 +18,78 @@ test('shows each bucket today, the unsorted banner and net worth', async () => {
 	expect(screen.getByRole('status')).toHaveTextContent('(650 CAD)');
 });
 
+test('shows targets, gaps and the years further out', async () => {
+	fakeCore({ goals_screen: goals });
+	render(Goals);
+	const table = await screen.findByRole('table', { name: 'Buckets this year and next' });
+	const group = within(table).getByText('Investments').closest('tr')!;
+	expect(group).toHaveTextContent('67% of net worth, target 75%');
+	expect(within(group).getByText('-200')).toHaveClass('down');
+	const further = screen.getByRole('table', { name: 'Further out' });
+	expect(within(further).getByText('2028').closest('tr')).toHaveTextContent('1,050');
+});
+
+test('edits a year of targets and shows what the core refuses', async () => {
+	let fail = false;
+	const calls = fakeCore({
+		goals_screen: goals,
+		save_goal_targets: () => {
+			if (fail) throw { field: 'buckets.bkt-home', message: '"x" is not a number' };
+			return null;
+		}
+	});
+	render(Goals);
+	await fireEvent.click(await screen.findByRole('button', { name: 'Edit targets' }));
+	const form = screen.getByRole('form', { name: 'Targets for 2026' });
+	expect(within(form).getByLabelText('Bonds (Investments)')).toHaveValue('1500');
+	await fireEvent.input(within(form).getByLabelText('Home (Property)'), {
+		target: { value: '900' }
+	});
+	await fireEvent.click(within(form).getByRole('button', { name: 'Save 2026' }));
+	expect(await within(form).findByText('Saved.')).toBeInTheDocument();
+	expect(calls).toContainEqual({
+		cmd: 'save_goal_targets',
+		args: {
+			form: {
+				year: '2026',
+				net_worth_target: '',
+				buckets: [
+					{ bucket_id: 'bkt-bonds', target: '1500' },
+					{ bucket_id: 'bkt-home', target: '900' }
+				]
+			}
+		}
+	});
+
+	// Typing again takes "Saved." away, and is kept while another year is shown.
+	await fireEvent.input(within(form).getByLabelText('Home (Property)'), {
+		target: { value: '950' }
+	});
+	expect(within(form).queryByText('Saved.')).not.toBeInTheDocument();
+	await fireEvent.change(screen.getByLabelText('Year'), { target: { value: '2027' } });
+	await fireEvent.change(screen.getByLabelText('Year'), { target: { value: '2026' } });
+	expect(screen.getByLabelText('Home (Property)')).toHaveValue('950');
+
+	// A year with no bucket targets takes a total.
+	await fireEvent.change(screen.getByLabelText('Year'), { target: { value: '2028' } });
+	const later = screen.getByRole('form', { name: 'Targets for 2028' });
+	expect(within(later).getByLabelText(/Net worth target/)).toHaveValue('3000');
+
+	await fireEvent.input(screen.getByLabelText('Another year'), { target: { value: '2030' } });
+	await fireEvent.click(screen.getByRole('button', { name: 'Add year' }));
+	const added = screen.getByRole('form', { name: 'Targets for 2030' });
+	fail = true;
+	await fireEvent.click(within(added).getByRole('button', { name: 'Save 2030' }));
+	expect(await within(added).findByRole('alert')).toHaveTextContent('not a number');
+});
+
 test('moves an item to another bucket', async () => {
 	const calls = fakeCore({ goals_screen: goals, set_item_bucket: null });
 	render(Goals);
 	await fireEvent.change(await screen.findByLabelText('Bucket for Chequing (Example Bank)'), {
 		target: { value: 'bkt-home' }
 	});
-	await screen.findByRole('table', { name: 'Buckets today' });
+	await screen.findByRole('table', { name: 'Buckets this year and next' });
 	expect(calls).toContainEqual({
 		cmd: 'set_item_bucket',
 		args: { kind: 'account', id: 'acc-1', bucketId: 'bkt-home' }

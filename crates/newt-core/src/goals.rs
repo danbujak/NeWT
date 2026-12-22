@@ -1,5 +1,6 @@
 //! Goal buckets (spec 029): the groups the owner sets targets for, which
-//! securities and accounts are in them, and what each holds on a date.
+//! securities and accounts are in them, what each holds on a date, and each
+//! year's targets.
 //!
 //! A bucket is set with [`Writer::set_bucket`], never through the account or
 //! security writes, so saving those forms can't clear it.
@@ -13,9 +14,9 @@ use rust_decimal::Decimal;
 use crate::calc::{Ledger, Line, Valuation};
 use crate::db::{Columns, Db, Val, Writer};
 use crate::error::{Error, Result};
-use crate::ids::{AccountId, BucketId, SecurityId};
+use crate::ids::{AccountId, BucketId, GoalAmountId, GoalYearId, SecurityId};
 use crate::model::SecurityKind;
-use crate::money::Currency;
+use crate::money::{Currency, parse_decimal};
 use crate::store::{Queries, rows};
 
 /// A bucket, such as "Bonds".
@@ -40,6 +41,54 @@ impl Bucket {
             sort_order: 0,
         }
     }
+}
+
+/// One bucket's figures for a year, in CAD.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct BucketFigures {
+    pub target: Option<Decimal>,
+    /// A stored actual, for a finished year.
+    pub actual: Option<Decimal>,
+}
+
+/// Everything typed for one year, in CAD.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct GoalYear {
+    pub year: i32,
+    /// Counts only while no bucket has a target.
+    pub net_worth_target: Option<Decimal>,
+    pub rent_target: Option<Decimal>,
+    pub rent_actual: Option<Decimal>,
+    pub buckets: BTreeMap<BucketId, BucketFigures>,
+}
+
+impl GoalYear {
+    pub fn new(year: i32) -> Self {
+        GoalYear {
+            year,
+            ..Default::default()
+        }
+    }
+
+    /// The year's net worth target: the sum of its bucket targets, or the
+    /// typed total when there are none.
+    pub fn net_worth_goal(&self) -> Option<Decimal> {
+        sum_of(self.buckets.values().filter_map(|b| b.target)).or(self.net_worth_target)
+    }
+}
+
+/// Far above any real figure, and low enough that adding figures up can't
+/// overflow.
+const LIMIT: i64 = 1_000_000_000_000_000;
+
+/// Whether a figure is small enough to store.
+pub(crate) fn in_range(amount: Decimal) -> bool {
+    amount.abs() < Decimal::from(LIMIT)
+}
+
+/// The sum, or `None` when there is nothing to add.
+pub(crate) fn sum_of(amounts: impl Iterator<Item = Decimal>) -> Option<Decimal> {
+    amounts.reduce(|a, b| a + b)
 }
 
 /// Something that can be in a bucket.
@@ -111,6 +160,47 @@ pub fn buckets(db: &Db) -> Result<Vec<Bucket>> {
     Ok(placed.into_iter().map(|(_, b)| b).collect())
 }
 
+fn amount(text: Option<String>) -> Result<Option<Decimal>> {
+    text.map(|t| parse_decimal("amount", &t)).transpose()
+}
+
+/// Every year with a figure, oldest first. Figures of deleted buckets are left
+/// out.
+pub fn goal_years(db: &Db) -> Result<Vec<GoalYear>> {
+    let mut years: BTreeMap<i32, GoalYear> = BTreeMap::new();
+    for r in rows(
+        db.conn(),
+        "SELECT year, net_worth_target, rent_target, rent_actual FROM goal_years
+         WHERE deleted_at IS NULL",
+        [],
+    )? {
+        let year = r.int(0)? as i32;
+        let entry = years.entry(year).or_insert_with(|| GoalYear::new(year));
+        entry.net_worth_target = amount(r.opt_text(1)?)?;
+        entry.rent_target = amount(r.opt_text(2)?)?;
+        entry.rent_actual = amount(r.opt_text(3)?)?;
+    }
+    for r in rows(
+        db.conn(),
+        "SELECT a.year, a.bucket_id, a.target, a.actual FROM goal_amounts a
+         JOIN goal_buckets b ON b.id = a.bucket_id AND b.deleted_at IS NULL
+         WHERE a.deleted_at IS NULL",
+        [],
+    )? {
+        let year = r.int(0)? as i32;
+        let figures = BucketFigures {
+            target: amount(r.opt_text(2)?)?,
+            actual: amount(r.opt_text(3)?)?,
+        };
+        years
+            .entry(year)
+            .or_insert_with(|| GoalYear::new(year))
+            .buckets
+            .insert(r.parse(1)?, figures);
+    }
+    Ok(years.into_values().collect())
+}
+
 /// The bucket of every item that has one.
 pub fn assignments(db: &Db) -> Result<HashMap<Item, BucketId>> {
     let mut found = HashMap::new();
@@ -153,9 +243,29 @@ impl Writer<'_> {
         Ok(())
     }
 
-    /// Deletes a bucket. Whatever was in it is in no bucket afterwards.
+    /// Deletes a bucket. Whatever was in it is in no bucket afterwards. Refused
+    /// while any year has a target or stored actual for it.
     pub fn delete_bucket(&mut self, id: BucketId) -> Result<()> {
-        self.bucket(id)?;
+        let bucket = self.bucket(id)?;
+        let years: Vec<String> = rows(
+            self.conn(),
+            "SELECT year FROM goal_amounts
+             WHERE bucket_id = ?1 AND deleted_at IS NULL ORDER BY year",
+            [id.to_string()],
+        )?
+        .iter()
+        .map(|r| r.int(0).map(|y| y.to_string()))
+        .collect::<Result<_>>()?;
+        if !years.is_empty() {
+            return Err(Error::invalid(
+                "bucket",
+                format!(
+                    "\"{}\" has figures for {}. Rename it, or clear those first.",
+                    bucket.name,
+                    years.join(", ")
+                ),
+            ));
+        }
         for table in ["securities", "accounts"] {
             let found: Vec<String> = rows(
                 self.conn(),
@@ -176,6 +286,124 @@ impl Writer<'_> {
             }
         }
         self.soft_delete_row("goal_buckets", &id.to_string())
+    }
+
+    /// Replaces one year's figures with those given. A figure left out is
+    /// removed.
+    pub fn save_goal_year(&mut self, goal: &GoalYear) -> Result<()> {
+        if !(1900..=2200).contains(&goal.year) {
+            return Err(Error::invalid("year", "enter a year such as 2027"));
+        }
+        let year_figures = [goal.net_worth_target, goal.rent_target, goal.rent_actual];
+        let bucket_figures = goal.buckets.values().flat_map(|b| [b.target, b.actual]);
+        if !year_figures
+            .into_iter()
+            .chain(bucket_figures)
+            .flatten()
+            .all(in_range)
+        {
+            return Err(Error::invalid("amount", "that amount is too large"));
+        }
+        self.save_year_row(goal)?;
+        let old: HashMap<BucketId, (GoalAmountId, BucketFigures)> = rows(
+            self.conn(),
+            "SELECT bucket_id, id, target, actual FROM goal_amounts
+             WHERE year = ?1 AND deleted_at IS NULL",
+            [goal.year],
+        )?
+        .iter()
+        .map(|r| {
+            let figures = BucketFigures {
+                target: amount(r.opt_text(2)?)?,
+                actual: amount(r.opt_text(3)?)?,
+            };
+            Ok((r.parse(0)?, (r.parse(1)?, figures)))
+        })
+        .collect::<Result<_>>()?;
+        let stored = |f: &BucketFigures| -> Columns {
+            vec![
+                ("target", Val::opt(f.target)),
+                ("actual", Val::opt(f.actual)),
+            ]
+        };
+        for (bucket, figures) in &goal.buckets {
+            if *figures == BucketFigures::default() {
+                continue;
+            }
+            self.bucket(*bucket)?;
+            match old.get(bucket) {
+                Some((id, before)) => {
+                    self.update_row(
+                        "goal_amounts",
+                        "id",
+                        &id.to_string(),
+                        &stored(before),
+                        &stored(figures),
+                    )?;
+                }
+                None => {
+                    let mut all = vec![
+                        ("year", Val::Int(goal.year.into())),
+                        ("bucket_id", Val::text(bucket)),
+                    ];
+                    all.extend(stored(figures));
+                    let id = GoalAmountId::new().to_string();
+                    self.insert_row("goal_amounts", "id", &id, all)?;
+                }
+            }
+        }
+        // In the order of their IDs, so the change log is the same each time.
+        let mut gone: Vec<GoalAmountId> = old
+            .iter()
+            .filter(|(bucket, _)| {
+                goal.buckets
+                    .get(bucket)
+                    .is_none_or(|f| *f == BucketFigures::default())
+            })
+            .map(|(_, (id, _))| *id)
+            .collect();
+        gone.sort();
+        for id in gone {
+            self.soft_delete_row("goal_amounts", &id.to_string())?;
+        }
+        Ok(())
+    }
+
+    fn save_year_row(&mut self, goal: &GoalYear) -> Result<()> {
+        let columns = |net: Option<Decimal>, rent: Option<Decimal>, got: Option<Decimal>| {
+            vec![
+                ("net_worth_target", Val::opt(net)),
+                ("rent_target", Val::opt(rent)),
+                ("rent_actual", Val::opt(got)),
+            ]
+        };
+        let new = columns(goal.net_worth_target, goal.rent_target, goal.rent_actual);
+        let empty = new.iter().all(|(_, v)| *v == Val::Null);
+        // The row's ID and its three figures, as stored.
+        let old: Option<(String, [Option<String>; 3])> = self
+            .conn()
+            .query_row(
+                "SELECT id, net_worth_target, rent_target, rent_actual FROM goal_years
+                 WHERE year = ?1 AND deleted_at IS NULL",
+                [goal.year],
+                |r| Ok((r.get(0)?, [r.get(1)?, r.get(2)?, r.get(3)?])),
+            )
+            .optional()?;
+        match old {
+            Some((id, _)) if empty => self.soft_delete_row("goal_years", &id),
+            Some((id, [net, rent, got])) => {
+                let before = columns(amount(net)?, amount(rent)?, amount(got)?);
+                self.update_row("goal_years", "id", &id, &before, &new)?;
+                Ok(())
+            }
+            None if empty => Ok(()),
+            None => {
+                let mut all = vec![("year", Val::Int(goal.year.into()))];
+                all.extend(new);
+                let id = GoalYearId::new().to_string();
+                self.insert_row("goal_years", "id", &id, all)
+            }
+        }
     }
 
     /// Puts an item in a bucket, or in none.
