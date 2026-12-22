@@ -397,8 +397,12 @@ pub fn restore_entries(db: &mut Db, ids: &[String]) -> ScreenResult<u32> {
     let restored = db.write(|w| {
         let mut count = 0u32;
         for id in &ids {
-            if w.restore_entry(*id).is_ok() {
-                count += 1;
+            match w.restore_entry(*id) {
+                Ok(()) => count += 1,
+                // Not deleted, its account gone, or the date taken again:
+                // skipped before anything is written for that entry.
+                Err(Error::NotFound { .. } | Error::Invalid { .. }) => {}
+                Err(other) => return Err(other),
             }
         }
         Ok(count)

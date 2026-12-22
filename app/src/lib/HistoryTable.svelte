@@ -17,12 +17,18 @@
 	/** The IDs just deleted, for Undo. */
 	let undo = $state<string[] | null>(null);
 
+	/** Only the latest request may update the screen. */
+	let latest = 0;
+
 	load(null, false);
 
 	async function load(from: string | null, all: boolean) {
+		const mine = ++latest;
 		try {
-			screen = await commands.historyScreen(from, all);
-			fromText = screen.from ?? '';
+			const next = await commands.historyScreen(from, all);
+			if (mine !== latest) return;
+			screen = next;
+			fromText = next.from ?? '';
 			loadError = null;
 		} catch (e) {
 			const err = screenError(e);
@@ -98,9 +104,13 @@
 	async function undoDelete() {
 		if (!undo) return;
 		try {
-			await commands.restoreEntries($state.snapshot(undo));
+			const wanted = undo.length;
+			const restored = await commands.restoreEntries($state.snapshot(undo));
 			undo = null;
-			error = null;
+			error =
+				restored < wanted
+					? `Put back ${restored} of ${wanted} entries. The others can't come back because their account was deleted or the date has a new entry.`
+					: null;
 			await load(screen?.from ?? null, screen?.from == null);
 		} catch (e) {
 			error = screenError(e).message;

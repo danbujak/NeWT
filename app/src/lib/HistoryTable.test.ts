@@ -109,3 +109,19 @@ test('Show all asks for everything, and the From date asks for that range', asyn
 	await new Promise((r) => setTimeout(r, 0));
 	expect(calls).toContainEqual({ cmd: 'history_screen', args: { from: '2026-06-01', all: false } });
 });
+
+test('Undo says so when fewer entries came back than were deleted', async () => {
+	fakeCore({
+		history_screen: historyScreen,
+		check_delete_entries: historyCheck,
+		delete_entries: ['e1', 'e2'],
+		restore_entries: 1
+	});
+	render(HistoryTable);
+	await screen.findByText('2026-11-01');
+	await fireEvent.click(box('Select all entries on 2026-09-30'));
+	await fireEvent.click(screen.getByRole('button', { name: 'Delete selected' }));
+	await fireEvent.click(await screen.findByRole('button', { name: 'Delete 2 entries' }));
+	await fireEvent.click(await screen.findByRole('button', { name: 'Undo' }));
+	expect(await screen.findByRole('alert')).toHaveTextContent('Put back 1 of 2 entries');
+});
