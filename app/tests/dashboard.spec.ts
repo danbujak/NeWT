@@ -46,7 +46,7 @@ test('the 1Y range has fewer rows in the table', async ({ page }) => {
 	await page.getByText('Show as a table').first().click();
 	const rows = page.locator('details').first().locator('tbody tr');
 	await expect(rows).toHaveCount(3);
-	await page.getByRole('button', { name: '1Y' }).click();
+	await page.getByRole('group', { name: 'Time range', exact: true }).getByRole('button', { name: '1Y' }).click();
 	await expect(rows).toHaveCount(2);
 });
 
@@ -71,4 +71,29 @@ test('hiding two cards in Choose charts removes them and they stay hidden after 
 	await page.getByRole('button', { name: 'Choose charts' }).click();
 	await expect(page.getByRole('checkbox', { name: /^Cash/ })).not.toBeChecked();
 	await expect(page.getByRole('checkbox', { name: /^Assets and appreciation/ })).toBeChecked();
+});
+
+test('the arrows wrap round from the last card to the first and back', async ({ page }) => {
+	await page.setViewportSize({ width: 900, height: 800 });
+	await fakeTauri(page, {}, core);
+	await page.goto('/dashboard');
+	const row = page.getByRole('group', { name: 'Trend charts' });
+	await expect(row.getByRole('heading', { name: 'Cash' })).toBeVisible();
+	const left = () => row.evaluate((el) => Math.round(el.scrollLeft));
+	const end = await row.evaluate((el) => el.scrollWidth - el.clientWidth);
+	expect(end).toBeGreaterThan(0);
+	await page.getByRole('button', { name: 'Previous charts' }).click();
+	await expect.poll(left).toBeGreaterThanOrEqual(end - 2);
+	await page.getByRole('button', { name: 'Next charts' }).click();
+	await expect.poll(left).toBeLessThanOrEqual(2);
+	// Stepping forward reaches the end, and one more step starts again.
+	for (let i = 0; i < 5 && (await left()) < end - 2; i++) {
+		const before = await left();
+		await page.getByRole('button', { name: 'Next charts' }).click();
+		await expect.poll(left).toBeGreaterThan(before);
+		await page.waitForTimeout(500);
+	}
+	expect(await left()).toBeGreaterThanOrEqual(end - 2);
+	await page.getByRole('button', { name: 'Next charts' }).click();
+	await expect.poll(left).toBeLessThanOrEqual(2);
 });

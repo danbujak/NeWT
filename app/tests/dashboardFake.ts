@@ -9,22 +9,22 @@ handlers.set_dashboard_currency = ({ currency }) => { state.currency = currency;
 // per-computer setting does.
 const hiddenCards = () => JSON.parse(localStorage.getItem('hidden') ?? '[]');
 handlers.set_dashboard_hidden_charts = ({ hidden }) => { localStorage.setItem('hidden', JSON.stringify(hidden)); return null; };
-handlers.dashboard_screen = ({ range, displayCurrency }) => {
+handlers.dashboard_screen = ({ range, trendsRange, displayCurrency }) => {
   const c = displayCurrency, k = FX[c];
   const a = (n) => amt(Math.round(n * k), c);
   const all = [['2025-12-01', 250000], ['2026-06-01', 280000], ['2026-12-01', 301000]];
   const pts = (range === '1y' ? all.slice(1) : all).map(([date, n]) => ({
     date, net_worth: a(n), by_type: [a(n * 0.01), a(n * 0.99 + 150000), a(-150000)] }));
   const row = (type_name, category, n, share, in_ring) => ({ type_name, category, value: a(n), share, in_ring });
-  return { today: '2026-12-20', display_currency: c, range, has_accounts: true, has_entries: true,
+  return { today: '2026-12-20', display_currency: c, range, trends_range: trendsRange, has_accounts: true, has_entries: true,
     title: 'Your net worth is up 12% over the last year', last_snapshot: '2026-12-01',
     net_worth: a(301000), since_last_snapshot: a(1234),
     growth: { date: '2026-12-01', since_previous: a(5000), over_year: a(33000), per_month_2y: a(2500), per_month_all_time: null, unavailable: false },
     composition: { assets_total: a(451000), net_worth: a(301000), rows: [
       row('Cash', 'asset', 1000, '0%', true), row('Property', 'asset', 450000, '100%', true), row('Mortgage', 'liability', -150000, null, false)] },
     chart: { types: [{ name: 'Cash', category: 'asset' }, { name: 'Property', category: 'asset' }, { name: 'Mortgage', category: 'liability' }], points: pts, left_out: 0 },
-    trends: [{ key: 'type:cash', title: 'Cash', kind: 'line', type_name: 'Cash', summary: { latest: a(1000), change: a(0) },
-      points: pts.map((p) => ({ date: p.date, value: a(1000), since: null })) }].filter((t) => !hiddenCards().includes(t.key)),
+    trends: [{ key: 'type:cash', title: 'Cash', kind: 'line', type_name: 'Cash', latest: a(1000),
+      points: (trendsRange === '1y' ? all.slice(1) : all).map(([date]) => ({ date, value: a(1000), since: null })) }].filter((t) => !hiddenCards().includes(t.key)),
     extra_charts: {
       yoy: hiddenCards().includes('yoy') ? null : { summary: '12.3% over the year before the last snapshot',
         bars: pts.map((p) => ({ date: p.date, percent: '5.0', text: '+5.0%', change: a(1000), positive: true })) },

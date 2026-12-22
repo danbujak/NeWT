@@ -1,7 +1,8 @@
 <script lang="ts">
 	// The one-box balance editor of the Accounts list (spec 026): a text box
-	// that starts at the stored amount. Enter accepts, Escape cancels. The
-	// buttons that act on it sit in the row's Update cell. No rules here: the
+	// that starts at the stored amount and selects it on focus. Enter accepts,
+	// Escape cancels; both hand over the box so the list can move to the next.
+	// The buttons that act on it sit in the row's last cell. No rules here: the
 	// core reads the amount and says what is wrong with it.
 
 	type Props = {
@@ -10,24 +11,20 @@
 		/** A debt: type the positive amount owed. */
 		owed?: boolean;
 		error?: string | null;
-		onaccept: () => void;
-		oncancel: () => void;
+		/** A save is running: the text can't change and Escape can't cancel. */
+		busy?: boolean;
+		onaccept: (from: HTMLInputElement) => void;
+		oncancel: (from: HTMLInputElement) => void;
 	};
-	let { value = $bindable(), name, owed = false, error = null, onaccept, oncancel }: Props = $props();
+	let { value = $bindable(), name, owed = false, error = null, busy = false, onaccept, oncancel }: Props = $props();
 
-	function focusAndSelect(node: HTMLInputElement) {
-		node.focus();
-		node.select();
-	}
-
-	function keydown(e: KeyboardEvent) {
-		if (e.key === 'Enter') {
-			e.preventDefault();
-			onaccept();
-		} else if (e.key === 'Escape') {
-			e.preventDefault();
-			oncancel();
-		}
+	function keydown(e: KeyboardEvent & { currentTarget: HTMLInputElement }) {
+		if (e.key !== 'Enter' && e.key !== 'Escape') return;
+		e.preventDefault();
+		// A held key must not run down the list, saving or dropping row after row.
+		if (e.repeat) return;
+		if (e.key === 'Enter') onaccept(e.currentTarget);
+		else if (!busy) oncancel(e.currentTarget);
 	}
 </script>
 
@@ -39,15 +36,16 @@
 	aria-label="New balance for {name}"
 	aria-invalid={error ? 'true' : undefined}
 	bind:value
+	readonly={busy}
 	onkeydown={keydown}
-	{@attach focusAndSelect}
+	onfocus={(e) => e.currentTarget.select()}
 />
 {#if owed}<span class="owed">owed</span>{/if}
 {#if error}<div class="err" role="alert">{error}</div>{/if}
 
 <style>
 	.box {
-		width: 9em;
+		width: 8em;
 		text-align: right;
 		padding: 4px 6px;
 		border: 1px solid var(--line);
@@ -60,7 +58,8 @@
 		border-color: var(--down);
 	}
 	.owed {
-		margin-left: 4px;
+		display: block;
+		text-align: right;
 		font-size: 13px;
 		color: var(--ink2);
 	}
