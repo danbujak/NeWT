@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { onDataChanged, openEntryForm } from './dataChanged.svelte.ts';
 	import { updateMode as listUpdate } from './updateMode.svelte.ts';
 	import { commands, type AccountChart, type AccountDetail } from './bindings.ts';
 	import { DISPLAY_CURRENCY, kindLabel, screenError } from './api.ts';
@@ -40,6 +41,12 @@
 
 	$effect(() => {
 		load(id);
+	});
+	onDataChanged(() => load(id));
+	$effect(() => {
+		if (!editing) return;
+		openEntryForm.accountId = id;
+		return () => (openEntryForm.accountId = null);
 	});
 
 	async function load(accountId: string) {

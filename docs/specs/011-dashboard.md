@@ -28,7 +28,7 @@ In:
 - "Net worth over time": one large chart stacked by type with net worth as a line, the 1Y, 3Y, 5Y and All ranges, a tooltip, and "Show as a table".
 - Trends: a carousel of single-total charts (one per asset type, total debt, and the change at each snapshot), with arrow buttons, arrow keys and swipe. [Spec 024](024-charts.md) adds four more cards after these and a Choose charts button that hides cards on this computer.
 - The CAD / USD switch, remembered on this computer.
-- The Record snapshot button (spec 010's component).
+- Loading again after a snapshot is recorded from the sidebar ([spec 026](026-inline-balance-update.md)).
 - The account screen's chart: the account's value over time in its own currency, with book value as a dashed line when it has one.
 - An ECharts wrapper component used by every chart.
 
@@ -52,7 +52,7 @@ Out (and where it goes instead):
 
 From top to bottom, as in the mockups:
 
-1. **Top bar.** The title, then on the right the CAD / USD switch and the Record snapshot button. Under the title: "As of 2026-12-20. Last snapshot 2026-12-01." (or "No snapshots yet.").
+1. **Top bar.** The title, then on the right the CAD / USD switch. Under the title: "As of 2026-12-20. Last snapshot 2026-12-01." (or "No snapshots yet.").
    - The title is "Your net worth is up 12% over the last year" (or "down 3%") when the last snapshot has a YoY % (spec 005); otherwise "Dashboard". The percentage is the last snapshot's `yoy_percent`, rounded to a whole percent. "Up" when it is zero or more.
 2. **Headline card** (left) and **What it's made of** (right), side by side on a wide window, stacked on a narrow one.
 3. **Net worth over time**, full width.
@@ -113,7 +113,7 @@ A two-button switch; the chosen currency is saved in `local_settings` under the 
 
 ### Record snapshot
 
-The `RecordSnapshot` component from spec 010 sits in the top bar, with today as its date and an empty rate box. The panel's Mark the rest unchanged works here too, with an empty `skip`; after it and its undo the dashboard reloads through `onchange`, like a record or undo. After a snapshot is recorded or undone, the dashboard reloads, so the headline, growth figures and the snapshot bars update.
+The dashboard has no button of its own: Record snapshot is in the sidebar ([spec 026](026-inline-balance-update.md)). After the panel records, marks accounts unchanged or undoes, the dashboard loads again.
 
 ### Empty and error states
 
@@ -200,7 +200,7 @@ None changes an earlier decision; the ones someone might question are also in [D
 - [x] Trends: one card per asset type shown, total debt, and the snapshot bars, with the right summaries (core test); the carousel scrolls with the buttons and the arrow keys and wraps at both ends (component test and Playwright).
 - [x] The CAD / USD switch changes every amount on the dashboard, and the choice survives closing and reopening the app (core test for the setting; component test that every amount comes back in USD).
 - [x] A missing rate on an old date leaves that date out with the note; a missing rate today shows net worth as unavailable with the note; nothing is guessed (core tests).
-- [x] Record snapshot works from the dashboard, and the dashboard updates after it (component test).
+- [x] The dashboard updates after a snapshot is recorded from the sidebar (component test).
 - [x] The account screen shows its value chart, with book value dashed for an account that has one (core test for the points; component test for the option).
 - [x] Each chart gets the right series from made-up data (component tests on the option builders), and every amount shown comes from the core.
 - [x] Empty database, accounts with no entries, and a failed command each show their message (component tests).

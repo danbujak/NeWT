@@ -85,7 +85,7 @@ test('update a balance, undo, cancel, and keep the boxes through the entry form'
 	await expect(page.getByRole('button', { name: 'Done' })).toBeVisible();
 });
 
-test('Record snapshot opens from the Accounts list', async ({ page }) => {
+test('Record snapshot opens from the sidebar', async ({ page }) => {
 	await fakeTauri(page, {}, core);
 	await page.goto('/accounts');
 	await page.getByRole('button', { name: /Record snapshot/ }).click();

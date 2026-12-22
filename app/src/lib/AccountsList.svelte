@@ -3,7 +3,7 @@
 	import { DISPLAY_CURRENCY, screenError, typeColor } from './api.ts';
 	import Amount from './Amount.svelte';
 	import InlineBalance from './InlineBalance.svelte';
-	import RecordSnapshot from './RecordSnapshot.svelte';
+	import { onDataChanged } from './dataChanged.svelte.ts';
 	import { endUpdate, startUpdate, updateMode } from './updateMode.svelte.ts';
 	import { goto } from '$app/navigation';
 	import { tick } from 'svelte';
@@ -27,6 +27,7 @@
 	$effect(() => {
 		load(grouping, showClosed);
 	});
+	onDataChanged(() => load(grouping, showClosed));
 
 	/** Counts the loads, so an older answer never overwrites a newer one. */
 	let loads = 0;
@@ -88,7 +89,6 @@
 			(a) => hasBox(a) && !busy[a.id] && boxValue(a).trim() !== (a.edit_amount ?? '')
 		)
 	);
-	const skip = $derived(unsaved.map((a) => a.id));
 
 	async function start() {
 		startUpdate();
@@ -210,24 +210,23 @@
 	const isEmpty = $derived(overview !== null && overview.sections.length === 0);
 </script>
 
-<div class="top head">
-	<div class="title">
-		<h1>Accounts</h1>
-		{#if overview}
-			<p class="sub">
-				{overview.open_count}
-				{overview.open_count === 1 ? 'open account' : 'open accounts'}.
-				Net worth <Amount value={overview.net_worth} />.
-			</p>
-		{/if}
-	</div>
+<h1>Accounts</h1>
+{#if overview}
+	<p class="sub">
+		{overview.open_count}
+		{overview.open_count === 1 ? 'open account' : 'open accounts'}.
+		Net worth <Amount value={overview.net_worth} />.
+	</p>
+{/if}
+
+<!-- One style for all of them (spec 026); Record snapshot is in the sidebar. -->
+<div class="bar">
 	{#if overview && overview.open_count > 0}
 		{#if updateMode.on}
 			<button class="btn" type="button" onclick={done}>Done</button>
 		{:else}
 			<button class="btn" type="button" onclick={start}>Update</button>
 		{/if}
-		<RecordSnapshot date={overview.as_of} {skip} onchange={() => load(grouping, showClosed)} />
 	{/if}
 	<a class="btn" href="/groups">Manage groups</a>
 	<a class="btn" href="/accounts/new">Add account</a>
@@ -250,22 +249,6 @@
 {/if}
 
 {#if overview}
-	<div class="top">
-		<div class="actions">
-			<span class="muted">Group by</span>
-			<div class="seg" role="group" aria-label="Group by">
-				{#each groupings as g (g.value)}
-					<button
-						type="button"
-						aria-pressed={grouping === g.value}
-						onclick={() => (grouping = g.value)}>{g.label}</button
-					>
-				{/each}
-			</div>
-		</div>
-		<label class="actions"><input type="checkbox" bind:checked={showClosed} /> Show closed</label>
-	</div>
-
 	{#if overview.missing_rates.length > 0}
 		<p class="note" role="status">
 			No stored FX rate on or before {overview.as_of} for {overview.missing_rates.join(', ')}, so
@@ -296,12 +279,26 @@
 		<p class="muted" role="status">Rate: {rateTag}</p>
 	{/if}
 
-	{#if isEmpty}
-		<div class="card">
-			<p>No accounts yet. Add one, or import your spreadsheet with <code>newt import</code>.</p>
+	<div class="card">
+		<!-- How the table is shown, kept with the table and apart from the actions above. -->
+		<div class="top view">
+			<div class="actions">
+				<span class="muted">Group by</span>
+				<div class="seg small" role="group" aria-label="Group by">
+					{#each groupings as g (g.value)}
+						<button
+							type="button"
+							aria-pressed={grouping === g.value}
+							onclick={() => (grouping = g.value)}>{g.label}</button
+						>
+					{/each}
+				</div>
+			</div>
+			<label class="actions muted"><input type="checkbox" bind:checked={showClosed} /> Show closed</label>
 		</div>
-	{:else}
-		<div class="card">
+		{#if isEmpty}
+			<p>No accounts yet. Add one, or import your spreadsheet with <code>newt import</code>.</p>
+		{:else}
 			<div class="scroll">
 				<table bind:this={table}>
 					<thead>
@@ -427,19 +424,27 @@
 				Debts show as negative. Balance is in the account's own currency; your share applies
 				ownership and the latest stored exchange rate.
 			</p>
-		</div>
-	{/if}
+		{/if}
+	</div>
 {:else if !error}
 	<p class="muted">Loading…</p>
 {/if}
 
 <style>
-	.head {
-		justify-content: flex-start;
-		gap: 10px;
+	.bar {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 8px;
+		margin-bottom: 18px;
 	}
-	.title {
-		margin-right: auto;
+	.view {
+		align-items: center;
+		margin-bottom: 8px;
+	}
+	.seg.small button {
+		min-height: 32px;
+		padding: 4px 10px;
+		font-size: 13px;
 	}
 	.rate {
 		display: flex;

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { onDataChanged } from './dataChanged.svelte.ts';
 	import { commands, type SnapshotInput, type SnapshotRow, type SnapshotsScreen } from './bindings.ts';
 	import { DISPLAY_CURRENCY, fieldErrors, screenError } from './api.ts';
 	import Amount from './Amount.svelte';
@@ -17,6 +18,8 @@
 	let rowError = $state<string | null>(null);
 
 	load();
+
+	onDataChanged(load);
 
 	async function load() {
 		try {
@@ -82,7 +85,7 @@
 {#if screen}
 	<div class="card">
 		{#if screen.rows.length === 0}
-			<p class="muted">No snapshots yet. Record one from the Accounts page or the dashboard.</p>
+			<p class="muted">No snapshots yet. Use Record snapshot in the left pane.</p>
 		{:else}
 			<table>
 				<thead>
