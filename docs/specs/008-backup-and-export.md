@@ -101,7 +101,7 @@ What restore gives back: every row of every table except `local_settings`, exact
 ```json
 {
   "format": "newt-export",
-  "format_version": 3,
+  "format_version": 4,
   "schema_version": 2,
   "exported_at": "2026-12-20T14:30:00Z",
   "account_types": [ { "id": "0193…", "name": "Cash", "category": "asset", "default_part_kind": "cash", "sort_order": 0 } ],
@@ -129,7 +129,8 @@ What restore gives back: every row of every table except `local_settings`, exact
 **Export to CSV…** opens the folder picker. The core creates a folder `NeWT export 2026-12-20` inside the chosen one (adding ` (2)`, ` (3)` and so on if the name is taken) and writes:
 
 - Format 2 has no `entry_parts` ([spec 027](027-holdings-only-balances.md)): balances are in `entry_holdings` and `securities`. `balances.csv` keeps its columns, with each entry's holdings added up by kind and currency.
-- One file per table with the same tables, columns, rows and order as the JSON export: `account_types.csv`, `tax_treatments.csv`, `account_groups.csv`, `goal_buckets.csv`, `accounts.csv`, `checkins.csv`, `entries.csv`, `asset_classes.csv`, `securities.csv`, `entry_holdings.csv`, `allocation_targets.csv`, `allocation_target_lines.csv`, `fx_rates.csv`, `annotations.csv`, `settings.csv`. A header row names the columns; an empty column is an empty cell.
+- Format 3 adds `goal_buckets` and the `bucket_id` of accounts and securities; format 4 adds `goal_years` and `goal_amounts` ([spec 029](029-goals.md)).
+- One file per table with the same tables, columns, rows and order as the JSON export: `account_types.csv`, `tax_treatments.csv`, `account_groups.csv`, `goal_buckets.csv`, `goal_years.csv`, `goal_amounts.csv`, `accounts.csv`, `checkins.csv`, `entries.csv`, `asset_classes.csv`, `securities.csv`, `entry_holdings.csv`, `allocation_targets.csv`, `allocation_target_lines.csv`, `fx_rates.csv`, `annotations.csv`, `settings.csv`. A header row names the columns; an empty column is an empty cell.
 - `balances.csv`: one row per live entry part, for use in a spreadsheet, with the columns `date, account, institution, type, tax_treatment, kind, currency, amount, ownership`. Names replace IDs; amounts are exact decimal strings as stored. Ordered by date, then account name, then kind, then currency.
 
 Format: comma separated, a header row, fields quoted only when needed (RFC 4180), line endings `\r\n`, UTF-8 with a byte order mark at the start of each file so Excel reads accented names correctly.

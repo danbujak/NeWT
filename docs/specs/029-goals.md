@@ -1,6 +1,6 @@
 # 029: Goals
 
-Status: In progress (PRs A and B built: buckets, sorting by hand or by pasted answer, today's actuals)
+Status: In progress (PRs A, B and C built: buckets, sorting by hand or by pasted answer, today's actuals, targets and gaps)
 Phase: 3
 Depends on: [027 holdings as the only balance record](027-holdings-only-balances.md) (built), [PHASE_3_PLAN.md](../PHASE_3_PLAN.md) (step 1)
 Last updated: 2026-12-22
@@ -119,7 +119,7 @@ It creates buckets that don't exist (existing ones, matched by name, are left as
 
 ### Built so far
 
-[PRs A and B of the build plan](029-goals-plan.md). PR A: the buckets tables, Edit buckets (without the income setting), "What is in each bucket", today's actuals and the unsorted banner. PR B: the Sort holdings page (`/goals/sort`), which the banner opens. Choices made while building:
+[PRs A, B and C of the build plan](029-goals-plan.md). PR A: the buckets tables, Edit buckets (without the income setting), "What is in each bucket", today's actuals and the unsorted banner. PR B: the Sort holdings page (`/goals/sort`), which the banner opens. Choices made while building:
 
 - A bucket's group may be left empty. **Up** and **Down** move a bucket within its group; at the top or bottom of the group, the whole group moves past its neighbour.
 - Amounts on this screen are whole dollars, as in the design.
@@ -127,15 +127,23 @@ It creates buckets that don't exist (existing ones, matched by name, are left as
 - An answer line without a name is not filled. Two lines that disagree about one item leave it unfilled. An item the answer leaves out says so and keeps what was picked.
 - **Edit buckets** opens on the sorting page itself. Saving returns to Goals.
 
+PR C: the target tables, **Edit targets**, "This year and next", "Further out" and the delete rule. Choices made while building:
+
+- **Edit targets** offers this year, next year and every year with figures; **Add year** starts another. It stays open after **Save**, so several years can be typed in a row.
+- While a bucket has a target, the net worth total field is not shown, and saving drops a total typed earlier.
+- A group's target adds up the buckets that have one, and is blank when none does. Figures that aren't there are blank; a gap is always signed (`+0` when on target).
+- **Further out** lists only years with a net worth target.
+- The rent fields of **Edit targets** come with the income table (PR D), and the stored actuals of a finished year with Past years (PR E). Saving targets leaves both untouched.
+
 ## Acceptance criteria
 
 - [x] For any date, the buckets plus "Not in a bucket yet" equal net worth, with securities held in two accounts, cash, a money market fund, a debt, partial ownership and two currencies.
 - [ ] A finished year shows stored actuals if any, else its last snapshot with today's sorting, else blank.
 - [ ] Gaps, still to go, group shares and income match worked examples with made-up round numbers.
 - [x] The prompt contains no amount, units or account number; a bad answer (not JSON, unknown bucket, wrong number or name) saves nothing and says why.
-- [ ] Buckets and targets can be edited; a bucket with figures can't be deleted.
+- [x] Buckets and targets can be edited; a bucket with figures can't be deleted.
 - [ ] `import-goals` brings in a made-up file; `--dry-run` writes nothing.
-- [ ] The sample database has made-up buckets and targets.
+- [x] The sample database has made-up buckets and targets.
 - [ ] `cargo fmt`, `cargo clippy -- -D warnings`, `cargo test --workspace`, `npm run check`, `npm run test` and the flow tests pass.
 - [ ] Docs updated (ARCHITECTURE, DECISIONS, NEXT_STEPS, AGENTS.md command table).
 

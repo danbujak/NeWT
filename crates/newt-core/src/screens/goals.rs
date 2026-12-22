@@ -1,9 +1,9 @@
-//! The Goals screen (spec 029): what each bucket holds today, what is in each
-//! bucket, and editing the list of buckets.
+//! The Goals screen (spec 029): each bucket against this year's and next
+//! year's targets, what is in each bucket, and editing buckets and targets.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
-use chrono::NaiveDate;
+use chrono::{Datelike, NaiveDate};
 use rust_decimal::{Decimal, RoundingStrategy};
 use serde::{Deserialize, Serialize};
 
@@ -11,7 +11,7 @@ use super::*;
 use crate::calc::Ledger;
 use crate::db::Db;
 use crate::error::Error;
-use crate::goals::{Bucket, Item, assignments, buckets};
+use crate::goals::{Bucket, GoalYear, Item, assignments, buckets, goal_years, sum_of};
 use crate::ids::{AccountId, BucketId, SecurityId};
 use crate::store::Queries;
 
@@ -27,7 +27,7 @@ pub enum GoalRowKind {
     NetWorth,
 }
 
-/// One row of "Today".
+/// One row of "This year and next". A figure that isn't there is empty.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct GoalRow {
@@ -35,10 +35,48 @@ pub struct GoalRow {
     pub label: String,
     /// A bucket under a group heading.
     pub indented: bool,
-    /// Whole dollars: `12,500`.
+    /// Today's actual, in whole dollars: `12,500`.
     pub amount: String,
+    /// This year's target.
+    pub target: String,
+    /// Actual minus target, always signed: `+500`, `-200`.
+    pub gap: String,
+    /// Next year's target.
+    pub next_target: String,
+    /// Next year's target minus today's actual, not below zero.
+    pub still_to_go: String,
     /// A group's share of net worth: `58%`.
     pub share: Option<String>,
+    /// The share this year's targets give the group.
+    pub target_share: Option<String>,
+}
+
+/// A year after next.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct FurtherYear {
+    pub year: i32,
+    /// Net worth target.
+    pub target: String,
+    pub still_to_go: String,
+}
+
+/// A bucket's typed target, as plain digits for a form field.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct BucketTarget {
+    pub bucket_id: String,
+    pub target: String,
+}
+
+/// One year's targets, as typed: what Edit targets reads and sends.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct TargetsForm {
+    pub year: String,
+    /// Used only while no bucket has a target.
+    pub net_worth_target: String,
+    pub buckets: Vec<BucketTarget>,
 }
 
 /// One bucket, for editing and for the dropdowns.
@@ -92,6 +130,14 @@ pub struct Unsorted {
 pub struct GoalsScreen {
     /// Always CAD.
     pub currency: String,
+    pub this_year: i32,
+    pub next_year: i32,
+    /// Whether this year or next has any target.
+    pub has_targets: bool,
+    /// Years after next with a net worth target, oldest first.
+    pub further: Vec<FurtherYear>,
+    /// Every year with figures, and this year and next, oldest first.
+    pub years: Vec<TargetsForm>,
     /// Why there are no amounts, when a rate is missing.
     pub missing_rate: Option<String>,
     /// Empty without buckets, or when a rate is missing.
@@ -119,6 +165,66 @@ fn whole(amount: Decimal) -> String {
     let rounded = amount.round_dp_with_strategy(0, RoundingStrategy::MidpointAwayFromZero);
     let text = money_text(rounded);
     text.strip_suffix(".00").unwrap_or(&text).to_string()
+}
+
+fn signed_whole(amount: Decimal) -> String {
+    let text = whole(amount);
+    if text.starts_with('-') {
+        text
+    } else {
+        format!("+{text}")
+    }
+}
+
+/// A target or actual for a form field: `12500.5`.
+fn typed(amount: Option<Decimal>) -> String {
+    amount.map_or_else(String::new, |a| a.normalize().to_string())
+}
+
+/// `part` of `total` as a percentage, when the total is above zero.
+fn share_of(part: Option<Decimal>, total: Option<Decimal>) -> Option<String> {
+    let total = total.filter(|t| *t > Decimal::ZERO)?;
+    part?.checked_div(total).map(whole_percent)
+}
+
+/// A row of the bucket table, from today's actual and the two targets.
+fn goal_row(
+    kind: GoalRowKind,
+    label: impl Into<String>,
+    actual: Decimal,
+    target: Option<Decimal>,
+    next_target: Option<Decimal>,
+) -> GoalRow {
+    GoalRow {
+        kind,
+        label: label.into(),
+        indented: false,
+        amount: whole(actual),
+        target: target.map(whole).unwrap_or_default(),
+        gap: target.map(|t| signed_whole(actual - t)).unwrap_or_default(),
+        next_target: next_target.map(whole).unwrap_or_default(),
+        still_to_go: next_target
+            .map(|t| whole((t - actual).max(Decimal::ZERO)))
+            .unwrap_or_default(),
+        share: None,
+        target_share: None,
+    }
+}
+
+fn targets_form(goal: &GoalYear) -> TargetsForm {
+    TargetsForm {
+        year: goal.year.to_string(),
+        net_worth_target: typed(goal.net_worth_target),
+        buckets: goal
+            .buckets
+            .iter()
+            .filter(|(_, f)| f.target.is_some())
+            .map(|(id, f)| BucketTarget {
+                bucket_id: id.to_string(),
+                target: typed(f.target),
+            })
+            .collect(),
+    }
 }
 
 fn same_group(a: &Bucket, b: &Bucket) -> bool {
@@ -149,7 +255,33 @@ pub fn goals_screen(db: &Db, today: NaiveDate) -> ScreenResult<GoalsScreen> {
             groups.push(b.group.clone());
         }
     }
+    let this_year = today.year();
+    let next_year = this_year + 1;
+    let goals: BTreeMap<i32, GoalYear> = goal_years(db)?.into_iter().map(|g| (g.year, g)).collect();
+    let now = goals.get(&this_year);
+    let next = goals.get(&next_year);
+    let mut years: BTreeSet<i32> = goals.keys().copied().collect();
+    years.extend([this_year, next_year]);
     let mut screen = GoalsScreen {
+        this_year,
+        next_year,
+        has_targets: [now, next]
+            .into_iter()
+            .flatten()
+            .any(|g| g.net_worth_goal().is_some()),
+        further: Vec::new(),
+        years: years
+            .into_iter()
+            .map(|year| {
+                goals.get(&year).map_or_else(
+                    || TargetsForm {
+                        year: year.to_string(),
+                        ..Default::default()
+                    },
+                    targets_form,
+                )
+            })
+            .collect(),
         currency: Currency::CAD.to_string(),
         missing_rate: None,
         rows: Vec::new(),
@@ -188,46 +320,62 @@ pub fn goals_screen(db: &Db, today: NaiveDate) -> ScreenResult<GoalsScreen> {
     }
 
     let net_worth = split.valuation.net_worth.amount;
+    let goal_of = |year: Option<&GoalYear>, id: BucketId| {
+        year.and_then(|g| g.buckets.get(&id)).and_then(|f| f.target)
+    };
+    let net_target = now.and_then(GoalYear::net_worth_goal);
+    let next_net_target = next.and_then(GoalYear::net_worth_goal);
+    screen.further = goals
+        .range(next_year + 1..)
+        .filter_map(|(year, g)| {
+            let target = g.net_worth_goal()?;
+            Some(FurtherYear {
+                year: *year,
+                target: whole(target),
+                still_to_go: whole((target - net_worth).max(Decimal::ZERO)),
+            })
+        })
+        .collect();
     if !list.is_empty() {
         let of = |b: &Bucket| totals.get(&b.id).copied().unwrap_or_default();
         for (i, b) in list.iter().enumerate() {
             let starts = i == 0 || !same_group(&list[i - 1], b);
             if starts && !b.group.is_empty() {
-                let total: Decimal = list.iter().filter(|o| same_group(o, b)).map(of).sum();
-                screen.rows.push(GoalRow {
-                    kind: GoalRowKind::Group,
-                    label: b.group.clone(),
-                    indented: false,
-                    amount: whole(total),
-                    share: (net_worth > Decimal::ZERO)
-                        .then(|| total.checked_div(net_worth).map(whole_percent))
-                        .flatten(),
-                });
+                let group = || list.iter().filter(|o| same_group(o, b));
+                let total: Decimal = group().map(of).sum();
+                let target = sum_of(group().filter_map(|o| goal_of(now, o.id)));
+                let next_target = sum_of(group().filter_map(|o| goal_of(next, o.id)));
+                let mut row = goal_row(GoalRowKind::Group, &b.group, total, target, next_target);
+                row.share = share_of(Some(total), Some(net_worth));
+                row.target_share = share_of(target, net_target);
+                screen.rows.push(row);
             }
-            screen.rows.push(GoalRow {
-                kind: GoalRowKind::Bucket,
-                label: b.name.clone(),
-                indented: !b.group.is_empty(),
-                amount: whole(of(b)),
-                share: None,
-            });
+            let mut row = goal_row(
+                GoalRowKind::Bucket,
+                &b.name,
+                of(b),
+                goal_of(now, b.id),
+                goal_of(next, b.id),
+            );
+            row.indented = !b.group.is_empty();
+            screen.rows.push(row);
         }
         if !loose.is_zero() {
-            screen.rows.push(GoalRow {
-                kind: GoalRowKind::Unsorted,
-                label: "Not in a bucket yet".into(),
-                indented: false,
-                amount: whole(loose),
-                share: None,
-            });
+            screen.rows.push(goal_row(
+                GoalRowKind::Unsorted,
+                "Not in a bucket yet",
+                loose,
+                None,
+                None,
+            ));
         }
-        screen.rows.push(GoalRow {
-            kind: GoalRowKind::NetWorth,
-            label: "Net worth".into(),
-            indented: false,
-            amount: whole(net_worth),
-            share: None,
-        });
+        screen.rows.push(goal_row(
+            GoalRowKind::NetWorth,
+            "Net worth",
+            net_worth,
+            net_target,
+            next_net_target,
+        ));
     }
 
     let accounts = db.accounts()?;
@@ -372,6 +520,38 @@ pub fn move_bucket(db: &mut Db, id: &str, direction: &str) -> ScreenResult<()> {
         }
         Ok(())
     })?;
+    Ok(())
+}
+
+/// Saves one year's targets in one write. Stored actuals and rent, which this
+/// form doesn't hold, are left as they are.
+pub fn save_goal_targets(db: &mut Db, form: &TargetsForm) -> ScreenResult<()> {
+    let year: i32 = form
+        .year
+        .trim()
+        .parse()
+        .ok()
+        .filter(|y| (1900..=2200).contains(y))
+        .ok_or_else(|| ScreenError::field("year", "enter a year such as 2027"))?;
+    let mut goal = goal_years(db)?
+        .into_iter()
+        .find(|g| g.year == year)
+        .unwrap_or_else(|| GoalYear::new(year));
+    for figures in goal.buckets.values_mut() {
+        figures.target = None;
+    }
+    for b in &form.buckets {
+        let id: BucketId = parse_id("buckets", &b.bucket_id)?;
+        let target = optional_amount(&format!("buckets.{}", b.bucket_id), &b.target)?;
+        goal.buckets.entry(id).or_default().target = target;
+    }
+    // The total counts only while no bucket has a target.
+    goal.net_worth_target = if goal.buckets.values().any(|f| f.target.is_some()) {
+        None
+    } else {
+        optional_amount("net_worth_target", &form.net_worth_target)?
+    };
+    db.write(|w| w.save_goal_year(&goal))?;
     Ok(())
 }
 

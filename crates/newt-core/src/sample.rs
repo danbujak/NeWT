@@ -9,7 +9,7 @@ use rust_decimal::Decimal;
 
 use crate::db::Db;
 use crate::error::Result;
-use crate::goals::{Bucket, Item};
+use crate::goals::{Bucket, BucketFigures, GoalYear, Item};
 use crate::ids::{AssetClassId, SecurityId};
 use crate::model::*;
 use crate::money::{Currency, Money, Ownership};
@@ -356,6 +356,36 @@ pub fn fill(db: &mut Db, today: NaiveDate) -> Result<()> {
         }
         Ok(())
     })?;
+
+    // Goal targets: this year and next by bucket, two later years as totals.
+    let year = today.year();
+    let targets = [
+        ("Bonds", "35000", "45000"),
+        ("Income stocks", "50000", "65000"),
+        ("Growth stocks", "110000", "135000"),
+        ("Emergency fund", "30000", "32000"),
+        ("House fund", "10000", "20000"),
+        ("Home", "260000", "285000"),
+    ];
+    let ids = crate::goals::buckets(db)?;
+    let mut goals = vec![GoalYear::new(year), GoalYear::new(year + 1)];
+    for (name, now, next) in targets {
+        if let Some(bucket) = ids.iter().find(|b| b.name == name) {
+            for (goal, target) in goals.iter_mut().zip([now, next]) {
+                let figures = BucketFigures {
+                    target: Some(dec(target)),
+                    actual: None,
+                };
+                goal.buckets.insert(bucket.id, figures);
+            }
+        }
+    }
+    for (later, total) in [(2, "680000"), (3, "780000")] {
+        let mut goal = GoalYear::new(year + later);
+        goal.net_worth_target = Some(dec(total));
+        goals.push(goal);
+    }
+    db.write(|w| goals.iter().try_for_each(|g| w.save_goal_year(g)))?;
 
     let lines = [
         ("Equities", dec("0.55")),

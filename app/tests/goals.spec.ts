@@ -6,11 +6,19 @@ import { fakeTauri } from './fakes';
 const core = `
 state.buckets = [];
 state.of = '';
+state.target = '';
+const row = (kind, label, amount) => ({ kind, label, indented: false, amount, target: kind === 'bucket' ? state.target : '', gap: '', next_target: '', still_to_go: '', share: null, target_share: null });
+const years = () => ({ this_year: 2026, next_year: 2027, has_targets: !!state.target, further: [], years: [
+  { year: '2026', net_worth_target: '', buckets: state.target ? [{ bucket_id: 'bkt-1', target: state.target }] : [] },
+  { year: '2027', net_worth_target: '', buckets: [] }
+] });
+handlers.save_goal_targets = ({ form }) => { state.target = form.buckets[0].target; return null; };
 handlers.goals_screen = () => ({
+  ...years(),
   currency: 'CAD', missing_rate: null,
   rows: state.buckets.length ? [
-    ...state.buckets.map((b) => ({ kind: 'bucket', label: b.name, indented: false, amount: state.of === b.id ? '500' : '0', share: null })),
-    { kind: 'net_worth', label: 'Net worth', indented: false, amount: '500', share: null }
+    ...state.buckets.map((b) => row('bucket', b.name, state.of === b.id ? '500' : '0')),
+    row('net_worth', 'Net worth', '500')
   ] : [],
   unsorted: state.of ? null : { count: 1, total: '500' },
   buckets: state.buckets.map((b, i) => ({ ...b, group: '', description: '', first: i === 0, last: i === state.buckets.length - 1 })),
@@ -37,8 +45,13 @@ test('add a bucket on Goals and put an account in it', async ({ page }) => {
 	await expect(page.getByRole('status')).toContainText('1 item is not in a bucket yet');
 	await page.getByRole('combobox', { name: 'Bucket for Savings (Example Bank)' }).selectOption('bkt-1');
 	await expect(page.getByRole('status')).toHaveCount(0);
-	const table = page.getByRole('table', { name: 'Buckets today' });
+	const table = page.getByRole('table', { name: 'Buckets this year and next' });
 	await expect(table.getByRole('row', { name: 'House fund 500' })).toBeVisible();
+
+	await page.getByRole('button', { name: 'Edit targets' }).click();
+	await page.getByLabel('House fund', { exact: true }).fill('900');
+	await page.getByRole('button', { name: 'Save 2026' }).click();
+	await expect(table.getByRole('row', { name: 'House fund 900 500' })).toBeVisible();
 });
 
 const sorting = `
@@ -50,8 +63,9 @@ handlers.sort_screen = () => ({
   prompt: state.of ? '' : 'Sort the items below.'
 });
 handlers.goals_screen = () => ({
+  this_year: 2026, next_year: 2027, has_targets: false, further: [], years: [],
   currency: 'CAD', missing_rate: null,
-  rows: [{ kind: 'net_worth', label: 'Net worth', indented: false, amount: '500', share: null }],
+  rows: [],
   unsorted: state.of ? null : { count: 1, total: '500' },
   buckets: [bucket], groups: [], items: []
 });

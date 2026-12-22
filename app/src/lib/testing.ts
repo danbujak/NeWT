@@ -905,12 +905,21 @@ export const historyCheck: DeleteCheck = {
 
 export const goals: GoalsScreen = {
 	currency: 'CAD',
+	this_year: 2026,
+	next_year: 2027,
+	has_targets: true,
+	further: [{ year: 2028, target: '3,000', still_to_go: '1,050' }],
+	years: [
+		{ year: '2026', net_worth_target: '', buckets: [{ bucket_id: 'bkt-bonds', target: '1500' }] },
+		{ year: '2027', net_worth_target: '', buckets: [] },
+		{ year: '2028', net_worth_target: '3000', buckets: [] }
+	],
 	missing_rate: null,
 	rows: [
-		{ kind: 'group', label: 'Investments', indented: false, amount: '1,300', share: '67%' },
-		{ kind: 'bucket', label: 'Bonds', indented: true, amount: '1,300', share: null },
-		{ kind: 'unsorted', label: 'Not in a bucket yet', indented: false, amount: '650', share: null },
-		{ kind: 'net_worth', label: 'Net worth', indented: false, amount: '1,950', share: null }
+		{ kind: 'group', label: 'Investments', indented: false, amount: '1,300', target: '1,500', gap: '-200', next_target: '1,800', still_to_go: '500', share: '67%', target_share: '75%' },
+		{ kind: 'bucket', label: 'Bonds', indented: true, amount: '1,300', target: '1,500', gap: '-200', next_target: '1,800', still_to_go: '500', share: null, target_share: null },
+		{ kind: 'unsorted', label: 'Not in a bucket yet', indented: false, amount: '650', target: '', gap: '', next_target: '', still_to_go: '', share: null, target_share: null },
+		{ kind: 'net_worth', label: 'Net worth', indented: false, amount: '1,950', target: '2,000', gap: '-50', next_target: '2,400', still_to_go: '450', share: null, target_share: null }
 	],
 	unsorted: { count: 1, total: '650' },
 	buckets: [

@@ -92,6 +92,8 @@ export const commands = {
 	dashboardScreen: (range: string, trendsRange: string, displayCurrency: string, options?: InvokeOptions) => __TAURI_INVOKE<DashboardScreen>("dashboard_screen", { range, trendsRange, displayCurrency }, options),
 	/** The Goals screen as of today. */
 	goalsScreen: (options?: InvokeOptions) => __TAURI_INVOKE<GoalsScreen>("goals_screen", undefined, options),
+	/** Saves one year's goal targets. */
+	saveGoalTargets: (form: TargetsForm, options?: InvokeOptions) => __TAURI_INVOKE<null>("save_goal_targets", { form }, options),
 	/** Adds or changes a goal bucket; returns its ID. */
 	saveBucket: (input: BucketInput, options?: InvokeOptions) => __TAURI_INVOKE<string>("save_bucket", { input }, options),
 	/** Deletes a goal bucket. */
@@ -509,6 +511,12 @@ export type BucketRow = {
 	last: boolean,
 };
 
+/**  A bucket's typed target, as plain digits for a form field. */
+export type BucketTarget = {
+	bucket_id: string,
+	target: string,
+};
+
 /**  One card of the Trends carousel, for the Choose charts panel. */
 export type ChartChoice = {
 	/**
@@ -783,6 +791,14 @@ export type FormChoices = {
 	classes: ListChoice[],
 };
 
+/**  A year after next. */
+export type FurtherYear = {
+	year: number,
+	/**  Net worth target. */
+	target: string,
+	still_to_go: string,
+};
+
 /**  Something with a value today that can be in a bucket. */
 export type GoalItem = {
 	kind: ItemKind,
@@ -799,16 +815,26 @@ export type GoalItem = {
 	bucket_id: string,
 };
 
-/**  One row of "Today". */
+/**  One row of "This year and next". A figure that isn't there is empty. */
 export type GoalRow = {
 	kind: GoalRowKind,
 	label: string,
 	/**  A bucket under a group heading. */
 	indented: boolean,
-	/**  Whole dollars: `12,500`. */
+	/**  Today's actual, in whole dollars: `12,500`. */
 	amount: string,
+	/**  This year's target. */
+	target: string,
+	/**  Actual minus target, always signed: `+500`, `-200`. */
+	gap: string,
+	/**  Next year's target. */
+	next_target: string,
+	/**  Next year's target minus today's actual, not below zero. */
+	still_to_go: string,
 	/**  A group's share of net worth: `58%`. */
 	share?: string | null,
+	/**  The share this year's targets give the group. */
+	target_share?: string | null,
 };
 
 /**  What a row of the bucket table is. */
@@ -819,6 +845,14 @@ export type GoalRowKind =
 export type GoalsScreen = {
 	/**  Always CAD. */
 	currency: string,
+	this_year: number,
+	next_year: number,
+	/**  Whether this year or next has any target. */
+	has_targets: boolean,
+	/**  Years after next with a net worth target, oldest first. */
+	further: FurtherYear[],
+	/**  Every year with figures, and this year and next, oldest first. */
+	years: TargetsForm[],
 	/**  Why there are no amounts, when a rate is missing. */
 	missing_rate?: string | null,
 	/**  Empty without buckets, or when a rate is missing. */
@@ -1464,6 +1498,14 @@ export type TargetsCheck = {
 	row_errors: RowError[],
 	/**  True when Save would be accepted (the date aside). */
 	ok: boolean,
+};
+
+/**  One year's targets, as typed: what Edit targets reads and sends. */
+export type TargetsForm = {
+	year: string,
+	/**  Used only while no bucket has a target. */
+	net_worth_target: string,
+	buckets: BucketTarget[],
 };
 
 /**  The target set a date is compared with. */

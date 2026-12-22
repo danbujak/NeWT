@@ -18,8 +18,8 @@ use newt_core::screens::{
     PasteReview, RateBox, RateView, RestorePreview, RowUndo, ScreenError, ScreenResult,
     SecuritiesScreen, SecurityChoice, SecurityInput, SettingsScreen, SnapshotCheck, SnapshotInput,
     SnapshotRecorded, SnapshotsScreen, SortChoice, SortReading, SortScreen, StatementCheck,
-    SuggestedPaths, TargetEditor, TargetsCheck, TargetsInput, TaxTreatmentInput, TypeColour,
-    TypeInput,
+    SuggestedPaths, TargetEditor, TargetsCheck, TargetsForm, TargetsInput, TaxTreatmentInput,
+    TypeColour, TypeInput,
 };
 use specta_typescript::Typescript;
 use tauri::{Manager, State};
@@ -783,6 +783,12 @@ fn move_bucket(db: State<'_, Database>, id: String, direction: String) -> Result
     db.with(|db| screens::move_bucket(db, &id, &direction))
 }
 
+/// Saves one year's goal targets.
+#[tauri::command]
+fn save_goal_targets(db: State<'_, Database>, form: TargetsForm) -> Result<(), ScreenError> {
+    db.with(|db| screens::save_goal_targets(db, &form))
+}
+
 /// Puts a security or account in a goal bucket (empty for none).
 #[tauri::command]
 fn set_item_bucket(
@@ -1124,6 +1130,7 @@ fn specta_builder() -> Builder<tauri::Wry> {
             fetch_update_rate,
             dashboard_screen,
             goals_screen,
+            save_goal_targets,
             save_bucket,
             delete_bucket,
             move_bucket,
