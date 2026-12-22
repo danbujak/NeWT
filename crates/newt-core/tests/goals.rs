@@ -4,6 +4,7 @@ use chrono::NaiveDate;
 use newt_core::goals::{
     Bucket, BucketFigures, GoalYear, Income, Item, assignments, buckets, goal_years,
 };
+use newt_core::goals_import::plan_goals;
 use newt_core::merge::merge_accounts;
 use newt_core::model::*;
 use newt_core::screens::{
@@ -888,4 +889,61 @@ fn edit_targets_saves_and_clears_a_finished_years_actuals() {
             .actual,
         None
     );
+}
+
+#[test]
+fn import_replaces_only_the_listed_years_and_keeps_todays_rent() {
+    let mut db = Db::open_in_memory().unwrap();
+    add(&mut db, "Bonds", "");
+    let id = buckets(&db).unwrap()[0].id;
+    for year in [2025, 2026, 2027] {
+        let mut goal = GoalYear::new(year);
+        goal.rent_target = Some(dec("1"));
+        goal.rent_actual = Some(dec("2"));
+        goal.buckets.insert(
+            id,
+            BucketFigures {
+                target: Some(dec("10")),
+                actual: None,
+            },
+        );
+        db.write(|w| w.save_goal_year(&goal)).unwrap();
+    }
+    let file = "[[year]]\nyear = 2025\n[year.buckets]\nBonds = { actual = \"9\" }\n\
+                [[year]]\nyear = 2026\n[year.buckets]\nBonds = { target = \"20\" }\n";
+    let plan = plan_goals(&db, file, 2026).unwrap();
+    let changes: Vec<_> = plan
+        .changes
+        .iter()
+        .map(|c| (c.year, c.what.as_str(), c.old, c.new))
+        .collect();
+    let some = |text: &str| Some(dec(text));
+    assert_eq!(
+        changes,
+        [
+            (2025, "rent target", some("1"), None),
+            (2025, "rent actual", some("2"), None),
+            (2025, "Bonds target", some("10"), None),
+            (2025, "Bonds actual", None, some("9")),
+            (2026, "rent target", some("1"), None),
+            (2026, "Bonds target", some("10"), some("20")),
+        ]
+    );
+    db.write(|w| w.import_goals(&plan, false)).unwrap();
+    let years = goal_years(&db).unwrap();
+    assert_eq!(years[0].buckets[&id].actual, some("9"));
+    assert_eq!(years[1].rent_actual, some("2"));
+    assert_eq!(years[2].rent_target, some("1"));
+
+    // An actual for this year is refused.
+    let file = "[[year]]\nyear = 2026\n[year.buckets]\nBonds = { actual = \"9\" }\n";
+    assert!(plan_goals(&db, file, 2026).is_err());
+
+    // A plan made before a year changed saves nothing.
+    let plan = plan_goals(&db, "[[year]]\nyear = 2027\n", 2026).unwrap();
+    let mut goal = GoalYear::new(2027);
+    goal.rent_target = some("5");
+    db.write(|w| w.save_goal_year(&goal)).unwrap();
+    assert!(db.write(|w| w.import_goals(&plan, false)).is_err());
+    assert_eq!(goal_years(&db).unwrap()[2].rent_target, some("5"));
 }

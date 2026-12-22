@@ -119,6 +119,10 @@ fn import_goals_refuses_a_bad_file_whole() {
             "[[year]]\nyear = 2020\nnet_worth_target = \"5\"\n[year.buckets]\nA = { target = \"1\" }\n",
             "leave out",
         ),
+        (
+            "[[year]]\nyear = 2020\n[year.buckets]\n\"\" = { target = \"1\" }\n",
+            "no name",
+        ),
     ] {
         std::fs::write(&file, text).expect("file");
         let (ok, _, err) = run(&db_path, &file, &["--create-buckets"]);

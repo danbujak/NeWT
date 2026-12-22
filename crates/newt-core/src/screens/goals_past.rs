@@ -120,6 +120,8 @@ fn actuals(
             None => *found.unsorted.get_or_insert_default() += *value,
         }
     }
+    // Items that cancel out leave nothing to show.
+    found.unsorted = found.unsorted.filter(|v| !v.is_zero());
     Ok((found, format!("Snapshot of {date}")))
 }
 

@@ -13,7 +13,9 @@ use serde::Deserialize;
 
 use crate::db::{Db, Writer};
 use crate::error::{Error, Result};
-use crate::goals::{Bucket, BucketFigures, GoalYear, Income, buckets, goal_years, in_range};
+use crate::goals::{
+    Bucket, BucketFigures, GoalYear, Income, buckets, goal_years, in_range, read_goal_years,
+};
 use crate::ids::BucketId;
 use crate::money::parse_decimal;
 
@@ -79,6 +81,8 @@ pub struct GoalsPlan {
     pub changes: Vec<Change>,
     /// The years that change, as they would be stored.
     years: Vec<GoalYear>,
+    /// The same years as they were when the plan was made.
+    was: Vec<GoalYear>,
 }
 
 impl GoalsPlan {
@@ -133,6 +137,9 @@ pub fn plan_goals(db: &Db, text: &str, this_year: i32) -> Result<GoalsPlan> {
         .filter(|name| !seen.contains(&key(name)))
         .map(|name| (key(name), name.as_str()))
         .collect();
+    if only_in_years.contains_key("") {
+        return Err(bad("a bucket has no name"));
+    }
     let mut order = have.iter().map(|b| b.sort_order).max().unwrap_or(0);
     let wanted = file
         .buckets
@@ -199,6 +206,7 @@ pub fn plan_goals(db: &Db, text: &str, this_year: i32) -> Result<GoalsPlan> {
     let mut listed_years = BTreeSet::new();
     let mut changes = Vec::new();
     let mut years = Vec::new();
+    let mut was = Vec::new();
     for y in &file.years {
         let year = y.year;
         if !(1900..=2200).contains(&year) {
@@ -276,10 +284,12 @@ pub fn plan_goals(db: &Db, text: &str, this_year: i32) -> Result<GoalsPlan> {
         }
         if changes.len() > before {
             years.push(new);
+            was.push(old);
         }
     }
     plan.changes = changes;
     plan.years = years;
+    plan.was = was;
     Ok(plan)
 }
 
@@ -297,6 +307,17 @@ impl Writer<'_> {
                 "there is no bucket called {}",
                 names.join(" or ")
             )));
+        }
+        // The app may have saved one of these years since the plan was made.
+        let stored = read_goal_years(self.conn())?;
+        let changed = plan.was.iter().any(|was| {
+            let now = stored.iter().find(|g| g.year == was.year);
+            now.map_or_else(|| *was != GoalYear::new(was.year), |g| g != was)
+        });
+        if changed {
+            return Err(Error::Import(
+                "the goals changed while this was running: run it again".into(),
+            ));
         }
         for bucket in &plan.missing {
             self.create_bucket(bucket)?;

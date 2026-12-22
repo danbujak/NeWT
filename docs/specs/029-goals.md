@@ -147,6 +147,7 @@ PR E: **Past years** and `import-goals`. Choices made while building:
 - A finished year is listed when it has any stored figure. A year with only snapshots is not listed, so importing the spreadsheet's balances alone adds no columns.
 - A year has stored actuals when any bucket has one. Its net worth actual is then their sum, and a bucket without one is blank.
 - Under each year the table says where its actuals come from: "Your figures", the snapshot's date, "No snapshot" or the missing exchange rate.
+- Only an item with a value today can be moved between buckets. Something sold or emptied before it was sorted stays in "Not in a bucket yet" in a year worked out from a snapshot; typing that year's actuals is the way round it ([backlog #51](../BACKLOG.md)).
 - Past years shows buckets and net worth only. A finished year's rent is kept and editable, but has no income table.
 
 ## Acceptance criteria
