@@ -196,6 +196,22 @@ async function update() {
 	await screen.findByRole('button', { name: 'Done' });
 }
 
+test('the buttons run from the regular steps to the occasional ones, none filled', async () => {
+	fakeCore({ accounts_overview: overview });
+	render(AccountsList);
+	const first = await screen.findByRole('button', { name: 'Update' });
+	const bar = first.parentElement as HTMLElement;
+	const buttons = [...bar.querySelectorAll('.btn')];
+	expect(buttons.map((b) => b.textContent?.trim())).toEqual([
+		'Update',
+		'Record snapshot',
+		'Manage groups',
+		'Add account'
+	]);
+	expect(bar.querySelector('.pri')).toBeNull();
+	expect(buttons.map((b) => b.classList.contains('quiet'))).toEqual([false, false, true, true]);
+});
+
 test('one Update button opens a box on every open account that one amount describes', async () => {
 	const rows = structuredClone(overview);
 	rows.sections[0].subsections[0].accounts[0].inline_editable = true;

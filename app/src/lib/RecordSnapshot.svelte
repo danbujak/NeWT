@@ -19,6 +19,8 @@
 	type Props = {
 		/** The date the panel starts with. */
 		date: string;
+		/** Whether the opening button is filled green; off where it sits among other actions. */
+		primary?: boolean;
 		/** The USD to CAD box of the screen it sits on; empty on the dashboard. */
 		rate?: RateBox;
 		/** Called after a snapshot is recorded or undone. */
@@ -29,7 +31,7 @@
 		onmarked?: (date: string, accountIds: string[]) => void;
 	};
 	const noRate: RateBox = { rate: '', typed: false, source: '', rate_date: '', for_date: '' };
-	let { date, rate = noRate, onchange, skip = [], onmarked }: Props = $props();
+	let { date, rate = noRate, onchange, skip = [], onmarked, primary = true }: Props = $props();
 
 	let open = $state(false);
 	let day = $state('');
@@ -162,7 +164,7 @@
 </script>
 
 <div class="snap">
-	<button class="btn pri" type="button" onclick={toggle} aria-expanded={open}
+	<button class={['btn', { pri: primary }]} type="button" onclick={toggle} aria-expanded={open}
 		>Record snapshot</button
 	>
 	{#if open}

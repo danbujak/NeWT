@@ -210,27 +210,34 @@
 	const isEmpty = $derived(overview !== null && overview.sections.length === 0);
 </script>
 
-<div class="top head">
-	<div class="title">
-		<h1>Accounts</h1>
-		{#if overview}
-			<p class="sub">
-				{overview.open_count}
-				{overview.open_count === 1 ? 'open account' : 'open accounts'}.
-				Net worth <Amount value={overview.net_worth} />.
-			</p>
-		{/if}
-	</div>
+<h1>Accounts</h1>
+{#if overview}
+	<p class="sub">
+		{overview.open_count}
+		{overview.open_count === 1 ? 'open account' : 'open accounts'}.
+		Net worth <Amount value={overview.net_worth} />.
+	</p>
+{/if}
+
+<!-- The monthly steps come first, in the order they are done; the occasional
+     actions sit after the divider and are drawn without a border (spec 026). -->
+<div class="bar">
 	{#if overview && overview.open_count > 0}
 		{#if updateMode.on}
-			<button class="btn" type="button" onclick={done}>Done</button>
+			<button class="btn on" type="button" onclick={done}>Done</button>
 		{:else}
 			<button class="btn" type="button" onclick={start}>Update</button>
 		{/if}
-		<RecordSnapshot date={overview.as_of} {skip} onchange={() => load(grouping, showClosed)} />
+		<RecordSnapshot
+			date={overview.as_of}
+			{skip}
+			primary={false}
+			onchange={() => load(grouping, showClosed)}
+		/>
+		<span class="sep" aria-hidden="true"></span>
 	{/if}
-	<a class="btn" href="/groups">Manage groups</a>
-	<a class="btn" href="/accounts/new">Add account</a>
+	<a class="btn quiet" href="/groups">Manage groups</a>
+	<a class="btn quiet" href="/accounts/new">Add account</a>
 </div>
 
 {#if confirming && unsaved.length > 0}
@@ -434,12 +441,23 @@
 {/if}
 
 <style>
-	.head {
-		justify-content: flex-start;
-		gap: 10px;
+	.bar {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 8px;
+		align-items: center;
+		margin-bottom: 18px;
 	}
-	.title {
-		margin-right: auto;
+	.sep {
+		width: 1px;
+		height: 24px;
+		margin: 0 6px;
+		background: var(--line);
+	}
+	/* Done: update mode is on. */
+	.btn.on {
+		border-color: var(--ink);
+		font-weight: 600;
 	}
 	.rate {
 		display: flex;
