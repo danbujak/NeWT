@@ -477,15 +477,16 @@ pub fn dashboard_screen(
     // The four extra cards, then which cards the owner has hidden.
     let hidden = hidden_charts(db)?;
     let range_start = dates.iter().next().copied();
+    let mut chart_notes: Vec<String> = Vec::new();
     let mut extra = ExtraCharts {
-        yoy: yoy_chart(&ledger, currency, range_start, today)?,
-        appreciation: appreciation_chart(&points),
+        yoy: yoy_chart(&ledger, currency, range_start, today, &mut chart_notes)?,
+        appreciation: appreciation_chart(&points, today),
         allocation_pie: if has_entries {
             class_pie(&ledger, currency, today)?
         } else {
             None
         },
-        allocation_time: class_history(&ledger, currency, range_start, today, &mut notes)?,
+        allocation_time: class_history(&ledger, currency, range_start, today, &mut chart_notes)?,
     };
     let mut chart_choices = Vec::new();
     let mut choice = |key: String, title: &str, has_data: bool| {
@@ -532,6 +533,17 @@ pub fn dashboard_screen(
         extra.allocation_time.is_some(),
     );
     trends.retain(|t| !hidden.contains(&t.key));
+    if !hidden.contains("yoy") || !hidden.contains("allocation-time") {
+        // Notes belong to cards that show; one note per card.
+        for n in &chart_notes {
+            let yoy_note = n.contains("Year-over-year");
+            if (yoy_note && !hidden.contains("yoy"))
+                || (!yoy_note && !hidden.contains("allocation-time"))
+            {
+                notes.push(n.clone());
+            }
+        }
+    }
     if hidden.contains("yoy") {
         extra.yoy = None;
     }

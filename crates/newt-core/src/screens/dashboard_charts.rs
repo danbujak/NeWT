@@ -11,7 +11,7 @@ use serde::Serialize;
 
 use super::allocation::{class_name, share_text};
 use super::*;
-use crate::calc::{AllocationClass, HistoryRow, Ledger, Valuation};
+use crate::calc::{AllocationClass, Ledger, Valuation};
 use crate::error::Error;
 use crate::money::Currency;
 
@@ -137,57 +137,76 @@ fn with_currency(amount: &Amount) -> String {
     format!("{} {}", amount.text, amount.currency)
 }
 
-/// Yearly growth bars for the snapshots in `[start, today]`.
+/// Yearly growth bars for the snapshots in `[start, today]`. A snapshot that
+/// needs a missing rate is left out and counted in a note.
 pub(super) fn yoy_chart(
     ledger: &Ledger,
     currency: Currency,
     start: Option<NaiveDate>,
     today: NaiveDate,
+    notes: &mut Vec<String>,
 ) -> ScreenResult<Option<YoyChart>> {
-    let in_range = |d: NaiveDate| d <= today && start.is_none_or(|s| d >= s);
-    let rows: Vec<HistoryRow> = match ledger.history(currency) {
-        Ok(rows) => rows.into_iter().filter(|r| in_range(r.date)).collect(),
-        // A rate is missing at some snapshot: ask for each snapshot alone and
-        // leave out the ones that can't be worked out.
-        Err(Error::MissingFxRates { .. }) => {
-            let mut rows = Vec::new();
-            for &d in ledger.checkin_dates().iter().filter(|d| in_range(**d)) {
-                match ledger.growth(d, currency) {
-                    Ok(Some(row)) if row.date == d => rows.push(row),
-                    Ok(_) | Err(Error::MissingFxRates { .. }) => {}
-                    Err(other) => return Err(other.into()),
-                }
-            }
-            rows
-        }
-        Err(other) => return Err(other.into()),
-    };
-    let bars: Vec<YoyBar> = rows
+    let mut bars: Vec<YoyBar> = Vec::new();
+    let mut left_out = 0u32;
+    for &d in ledger
+        .checkin_dates()
         .iter()
-        .filter_map(|r| {
-            let p = r.yoy_percent?;
-            let (percent, text) = percent_text(p);
-            Some(YoyBar {
-                date: r.date.to_string(),
-                percent,
-                text,
-                change: signed_amount(r.yoy_change?),
-                positive: p >= Decimal::ZERO,
-            })
-        })
-        .collect();
+        .filter(|d| **d <= today && start.is_none_or(|s| **d >= s))
+    {
+        match ledger.yearly_change(d, currency) {
+            Ok(Some((change, Some(p)))) => {
+                let (percent, text) = percent_text(p);
+                bars.push(YoyBar {
+                    date: d.to_string(),
+                    positive: !text.starts_with('-'),
+                    percent,
+                    text,
+                    change: signed_amount(change),
+                });
+            }
+            Ok(_) => {}
+            Err(Error::MissingFxRates { .. }) => left_out += 1,
+            Err(other) => return Err(other.into()),
+        }
+    }
+    if left_out > 0 {
+        notes.push(format!(
+            "{left_out} {} left out of Year-over-year growth for a missing exchange rate.",
+            if left_out == 1 {
+                "snapshot"
+            } else {
+                "snapshots"
+            }
+        ));
+    }
     let Some(last) = bars.last() else {
         return Ok(None);
     };
-    let summary = format!(
-        "{} over the year before the last snapshot",
-        last.text.trim_start_matches('+')
-    );
+    let figure = last.text.trim_start_matches('+');
+    let summary = if Some(last.date.as_str())
+        == ledger
+            .checkin_dates()
+            .iter()
+            .rev()
+            .find(|d| **d <= today)
+            .map(|d| d.to_string())
+            .as_deref()
+    {
+        format!("{figure} over the year before the last snapshot")
+    } else {
+        format!(
+            "{figure} over the year before the snapshot on {}",
+            last.date
+        )
+    };
     Ok(Some(YoyChart { bars, summary }))
 }
 
 /// Book value plus appreciation at each of the big chart's points.
-pub(super) fn appreciation_chart(points: &[(NaiveDate, Valuation)]) -> Option<AppreciationChart> {
+pub(super) fn appreciation_chart(
+    points: &[(NaiveDate, Valuation)],
+    today: NaiveDate,
+) -> Option<AppreciationChart> {
     if points.iter().all(|(_, v)| v.book_lines.is_empty()) {
         return None;
     }
@@ -206,8 +225,13 @@ pub(super) fn appreciation_chart(points: &[(NaiveDate, Valuation)]) -> Option<Ap
         .collect();
     let last = rows.last()?;
     let summary = format!(
-        "Worth {} now: {} book value and {} appreciation.",
+        "Worth {} {}: {} book value and {} appreciation.",
         with_currency(&last.total),
+        if last.date == today.to_string() {
+            "now".to_string()
+        } else {
+            format!("on {}", last.date)
+        },
         last.book_value.text,
         last.appreciation.text.trim_start_matches('+'),
     );
@@ -276,7 +300,7 @@ pub(super) fn class_pie(
         })
         .collect();
     let total: Decimal = positive.iter().map(|r| r.top.amount.amount).sum();
-    if positive.is_empty() && negative.is_empty() {
+    if positive.is_empty() {
         return Ok(None);
     }
     let slices = positive
@@ -401,7 +425,7 @@ pub(super) fn class_history(
     let mut parts: Vec<(Decimal, String)> = last
         .rows
         .iter()
-        .filter(|r| r.top.amount.amount > Decimal::ZERO)
+        .filter(|r| !r.top.amount.amount.is_zero())
         .map(|r| {
             (
                 r.top.share.unwrap_or(Decimal::ZERO),

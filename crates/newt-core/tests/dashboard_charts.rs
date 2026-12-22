@@ -561,3 +561,68 @@ fn the_hidden_setting_is_never_logged() {
     set_dashboard_hidden_charts(&mut db, &["yoy".to_string()]).unwrap();
     assert_eq!(changes_len(&db), before);
 }
+
+#[test]
+fn an_early_missing_rate_leaves_out_only_the_snapshots_that_need_it() {
+    let mut db = Db::open_in_memory().unwrap();
+    let usd_acct = Account::new("USD savings", type_id(&db, "Cash"), Currency::USD);
+    db.write(|w| {
+        w.create_account(&usd_acct)?;
+        for date in ["2022-01-01", "2024-01-01", "2025-01-01", "2026-01-01"] {
+            w.create_checkin(&Checkin::new(d(date)))?;
+        }
+        for (date, v) in [
+            ("2022-01-01", dec!(100)),
+            ("2024-01-01", dec!(200)),
+            ("2025-01-01", dec!(300)),
+            ("2026-01-01", dec!(330)),
+        ] {
+            w.save_entry(&Entry::new(
+                &usd_acct,
+                d(date),
+                vec![EntryPart::new(PartKind::Cash, usd(v))],
+            ))?;
+        }
+        w.save_fx_rate(&fx("2023-06-01", dec!(1)))
+    })
+    .unwrap();
+    let s = screen(&db, "all", "CAD");
+    let yoy = s.extra_charts.yoy.expect("later snapshots still have bars");
+    let dates: Vec<&str> = yoy.bars.iter().map(|b| b.date.as_str()).collect();
+    assert_eq!(dates, ["2025-01-01", "2026-01-01"]);
+    assert_eq!(yoy.bars[0].text, "+50.0%");
+    assert_eq!(yoy.bars[1].text, "+10.0%");
+    assert_eq!(yoy.bars[1].change.text, "+30.00");
+    assert_eq!(yoy.summary, "10.0% over the year before the last snapshot");
+    assert!(s.notes.iter().any(|n| n.contains("Year-over-year growth")));
+}
+
+#[test]
+fn a_falling_year_is_a_red_bar_and_a_tiny_change_follows_its_text() {
+    let mut db = Db::open_in_memory().unwrap();
+    let a = Account::new("Chequing", type_id(&db, "Cash"), Currency::CAD);
+    db.write(|w| {
+        w.create_account(&a)?;
+        for (date, v) in [
+            ("2024-01-01", dec!(1000000)),
+            ("2025-01-01", dec!(900000)),
+            ("2026-01-01", dec!(899900)),
+        ] {
+            w.create_checkin(&Checkin::new(d(date)))?;
+            w.save_entry(&Entry::new(
+                &a,
+                d(date),
+                vec![EntryPart::new(PartKind::Cash, cad(v))],
+            ))?;
+        }
+        Ok(())
+    })
+    .unwrap();
+    let s = screen(&db, "all", "CAD");
+    let bars = s.extra_charts.yoy.unwrap().bars;
+    assert_eq!(bars[0].text, "-10.0%");
+    assert!(!bars[0].positive);
+    // Rounds to zero: shown as +0.0% and drawn green, like its text.
+    assert_eq!(bars[1].text, "+0.0%");
+    assert!(bars[1].positive);
+}
