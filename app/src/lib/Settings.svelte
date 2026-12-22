@@ -7,6 +7,7 @@
 		type SuggestedPaths
 	} from './bindings.ts';
 	import { screenError } from './api.ts';
+	import { refreshDatabase } from './databaseInfo.svelte.ts';
 
 	// Settings (spec 008): the backup folder, the daily backup's status, back
 	// up now, restore and export. The system dialogs only collect paths; every
@@ -105,6 +106,8 @@
 			const safety = await commands.restoreBackup(preview.path);
 			preview = null;
 			await load();
+			// A restore can bring back another database name.
+			await refreshDatabase().catch(() => null);
 			return `Restored. A copy of your previous data is in ${safety}`;
 		});
 

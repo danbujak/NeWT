@@ -42,9 +42,9 @@ pub struct RecentEntry {
 struct Stored {
     #[serde(default)]
     entries: Vec<StoredEntry>,
-    /// Whether a database was open when the app last quit.
+    /// The database that was open when the app last quit, if any.
     #[serde(default)]
-    open: bool,
+    open_path: Option<String>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -69,6 +69,7 @@ fn load(dir: &Path) -> Stored {
 }
 
 fn save(dir: &Path, stored: &Stored) -> Result<()> {
+    fs::create_dir_all(dir).map_err(io_error(dir))?;
     let file = dir.join(FILE);
     let partial = dir.join(format!("{FILE}.partial"));
     let text = serde_json::to_string_pretty(stored)
@@ -95,14 +96,9 @@ pub fn list(dir: &Path) -> Vec<RecentEntry> {
         .collect()
 }
 
-/// The newest remembered path, if a database was open at the last quit.
+/// The database that was open at the last quit, if one was.
 pub fn last_open(dir: &Path) -> Option<String> {
-    let stored = load(dir);
-    if stored.open {
-        stored.entries.into_iter().next().map(|e| e.path)
-    } else {
-        None
-    }
+    load(dir).open_path
 }
 
 /// Adds `path` to the top (a repeated path moves up and takes the new name);
@@ -131,17 +127,27 @@ pub fn rename(dir: &Path, path: &Path, name: &str) -> Result<()> {
     save(dir, &stored)
 }
 
-/// Forgets `path`. The file itself is never touched.
+/// Forgets `path`. The file itself is never touched. Forgetting a missing file
+/// that was the one open at quit also clears that, so the next start doesn't
+/// try it again.
 pub fn remove(dir: &Path, path: &Path) -> Result<()> {
     let mut stored = load(dir);
     stored.entries.retain(|entry| !matches(entry, path));
+    if !path.exists()
+        && stored
+            .open_path
+            .as_deref()
+            .is_some_and(|open| files::same_file(Path::new(open), path))
+    {
+        stored.open_path = None;
+    }
     save(dir, &stored)
 }
 
-/// Records whether a database is open, for the next start.
-pub fn set_open(dir: &Path, open: bool) -> Result<()> {
+/// Records which database is open (`None` for none), for the next start.
+pub fn set_open(dir: &Path, open: Option<&Path>) -> Result<()> {
     let mut stored = load(dir);
-    stored.open = open;
+    stored.open_path = open.map(|p| p.display().to_string());
     save(dir, &stored)
 }
 
@@ -172,7 +178,7 @@ pub fn seed(dir: &Path) -> Result<()> {
             name: files::name_of_file(&own),
         });
     }
-    stored.open = !stored.entries.is_empty();
+    stored.open_path = stored.entries.first().map(|e| e.path.clone());
     save(dir, &stored)?;
     match fs::remove_file(&pointer) {
         Err(e) if e.kind() != io::ErrorKind::NotFound => Err(io_error(&pointer)(e)),

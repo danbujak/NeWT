@@ -141,10 +141,7 @@ export const commands = {
 	recentDatabases: (options?: InvokeOptions) => __TAURI_INVOKE<RecentEntry[]>("recent_databases", undefined, options),
 	/** Forgets a recent database. The file is not touched. */
 	removeRecentDatabase: (path: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("remove_recent_database", { path }, options),
-	/**
-	 * Where the new-file dialogs should start for `file_name`: the app-data
-	 * folder's `databases` folder (made when it is missing) joined with it.
-	 */
+	/** Where the new-file dialogs should start for `file_name`. */
 	suggestedDatabasePath: (fileName: string, options?: InvokeOptions) => __TAURI_INVOKE<string | null>("suggested_database_path", { fileName }, options),
 };
 

@@ -198,9 +198,8 @@ fn ensure_folder(folder: &Path, is_default: bool) -> Result<()> {
     made.map_err(io_error(folder))
 }
 
-/// The file name stem a database's backups are named after: `Family` for
-/// `Family.db`. Two databases sharing a backup folder don't overwrite each
-/// other's backups because their stems differ (spec 025).
+/// The file name stem a database's manual backups are named after: `Family`
+/// for `Family.db`.
 pub fn backup_stem(db_path: &Path) -> String {
     db_path
         .file_stem()
@@ -209,8 +208,22 @@ pub fn backup_stem(db_path: &Path) -> String {
         .unwrap_or_else(|| "newt".to_string())
 }
 
-/// `Family-daily-2026-12-20.sqlite` for the stem `Family`. For `newt.db` this
-/// is `newt-daily-2026-12-20.sqlite`, the name earlier versions used.
+/// The key daily backups of a database are named with: its file stem plus
+/// eight hex digits worked out from its full path, such as `Family-3fa9c1d2`.
+/// Two databases that share a backup folder never share a key, even when
+/// their file names are the same (spec 025).
+pub fn daily_key(db_path: &Path) -> String {
+    let full = fs::canonicalize(db_path).unwrap_or_else(|_| db_path.to_path_buf());
+    // FNV-1a: stable across Rust versions, unlike the standard hasher.
+    let mut hash: u32 = 0x811c_9dc5;
+    for byte in full.to_string_lossy().to_lowercase().bytes() {
+        hash ^= u32::from(byte);
+        hash = hash.wrapping_mul(0x0100_0193);
+    }
+    format!("{}-{hash:08x}", backup_stem(db_path))
+}
+
+/// `Family-3fa9c1d2-daily-2026-12-20.sqlite` for the key `Family-3fa9c1d2`.
 pub fn daily_name(stem: &str, date: NaiveDate) -> String {
     format!("{stem}-daily-{}.sqlite", date.format("%Y-%m-%d"))
 }
@@ -308,7 +321,7 @@ pub fn run_daily(db: &mut Db, today: NaiveDate, now: NaiveDateTime) -> Result<Da
 fn daily_inner(db: &Db, today: NaiveDate) -> Result<DailyOutcome> {
     let (folder, is_default) = resolve_folder(db)?;
     ensure_folder(&folder, is_default)?;
-    let stem = db.path().map(backup_stem).unwrap_or_else(|| "newt".into());
+    let stem = db.path().map(daily_key).unwrap_or_else(|| "newt".into());
     let target = folder.join(daily_name(&stem, today));
     let outcome = if target.exists() {
         DailyOutcome::AlreadyDone

@@ -80,7 +80,7 @@ impl Database {
         } else {
             Ok(())
         }
-        .and_then(|()| newt_core::recent::set_open(dir, open));
+        .and_then(|()| newt_core::recent::set_open(dir, open.then_some(path)));
         if let Err(error) = result {
             eprintln!("Could not remember the open database: {error}");
         }
@@ -221,7 +221,18 @@ impl Database {
 
     /// Restores a backup into the open database.
     fn restore(&self, backup: &str) -> ScreenResult<String> {
-        self.with(|db| screens::restore_backup(db, backup, screens::now_local()))
+        let mut guard = self.lock()?;
+        let open = guard
+            .as_mut()
+            .ok_or_else(|| ScreenError::general(NO_DATABASE))?;
+        let safety = screens::restore_backup(&mut open.db, backup, screens::now_local())?;
+        // A restore can bring back another name; keep the recent list in step.
+        if let (Some(dir), Ok(name)) = (self.dir.as_deref(), screens::display_name(&open.db))
+            && let Err(error) = newt_core::recent::rename(dir, &open.path, &name)
+        {
+            eprintln!("Could not update the recent list: {error}");
+        }
+        Ok(safety)
     }
 
     /// Writes today's daily backup of the open database if it is missing. The
@@ -759,26 +770,50 @@ fn database_info(db: State<'_, Database>) -> Result<DatabaseInfo, ScreenError> {
 
 /// Opens a NeWT database file the user picked.
 #[tauri::command]
-fn open_database_file(db: State<'_, Database>, path: String) -> Result<(), ScreenError> {
-    db.open_file(&path)
+fn open_database_file(
+    app: tauri::AppHandle,
+    db: State<'_, Database>,
+    path: String,
+) -> Result<(), ScreenError> {
+    db.open_file(&path)?;
+    back_up_soon(app);
+    Ok(())
 }
 
 /// Makes a new empty database at `path` and opens it.
 #[tauri::command]
-fn new_database_file(db: State<'_, Database>, path: String) -> Result<(), ScreenError> {
-    db.new_file(&path)
+fn new_database_file(
+    app: tauri::AppHandle,
+    db: State<'_, Database>,
+    path: String,
+) -> Result<(), ScreenError> {
+    db.new_file(&path)?;
+    back_up_soon(app);
+    Ok(())
 }
 
 /// Builds the made-up sample at `path` and opens it like any database.
 #[tauri::command]
-fn load_sample_database(db: State<'_, Database>, path: String) -> Result<(), ScreenError> {
-    db.load_sample(&path)
+fn load_sample_database(
+    app: tauri::AppHandle,
+    db: State<'_, Database>,
+    path: String,
+) -> Result<(), ScreenError> {
+    db.load_sample(&path)?;
+    back_up_soon(app);
+    Ok(())
 }
 
 /// Saves the open database under a new file name and opens the copy.
 #[tauri::command]
-fn save_database_as(db: State<'_, Database>, path: String) -> Result<(), ScreenError> {
-    db.save_as(&path)
+fn save_database_as(
+    app: tauri::AppHandle,
+    db: State<'_, Database>,
+    path: String,
+) -> Result<(), ScreenError> {
+    db.save_as(&path)?;
+    back_up_soon(app);
+    Ok(())
 }
 
 /// Closes the open database; the start screen shows.
@@ -805,13 +840,11 @@ fn remove_recent_database(db: State<'_, Database>, path: String) -> Result<(), S
     db.remove_recent(&path)
 }
 
-/// Where the new-file dialogs should start for `file_name`: the app-data
-/// folder's `databases` folder (made when it is missing) joined with it.
+/// Where the new-file dialogs should start for `file_name`.
 #[tauri::command]
 fn suggested_database_path(db: State<'_, Database>, file_name: String) -> Option<String> {
-    let folder = db.dir.as_ref()?.join("databases");
-    std::fs::create_dir_all(&folder).ok()?;
-    Some(folder.join(file_name).display().to_string())
+    newt_core::files::suggested_new_path(db.dir.as_deref()?, &file_name)
+        .map(|path| path.display().to_string())
 }
 
 /// The list of commands the UI can call. Adding a command means adding it here.
@@ -931,6 +964,12 @@ pub fn write_bindings_if_changed(path: &Path) -> Result<bool, String> {
     }
     std::fs::write(path, generated).map_err(|e| e.to_string())?;
     Ok(true)
+}
+
+/// Writes today's daily backup of the database just opened, on a background
+/// thread so the screen doesn't wait for the copy.
+fn back_up_soon(app: tauri::AppHandle) {
+    std::thread::spawn(move || app.state::<Database>().run_daily_backup());
 }
 
 /// Checks once at start and then once an hour whether today's daily backup
@@ -1183,7 +1222,8 @@ mod tests {
             .map(|e| e.expect("entry").file_name().to_string_lossy().into_owned())
             .collect();
         assert_eq!(names.len(), 1);
-        assert!(names[0].starts_with("Own-daily-"), "{names:?}");
+        assert!(names[0].starts_with("Own-"), "{names:?}");
+        assert!(names[0].contains("-daily-"), "{names:?}");
     }
 
     #[test]

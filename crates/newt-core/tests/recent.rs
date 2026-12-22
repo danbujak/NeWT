@@ -57,9 +57,9 @@ fn the_open_state_is_remembered() {
     let a = touch(dir.path(), "a.db");
     assert_eq!(recent::last_open(dir.path()), None);
     recent::push(dir.path(), &a, "A").unwrap();
-    recent::set_open(dir.path(), true).unwrap();
+    recent::set_open(dir.path(), Some(&a)).unwrap();
     assert_eq!(recent::last_open(dir.path()), Some(a.display().to_string()));
-    recent::set_open(dir.path(), false).unwrap();
+    recent::set_open(dir.path(), None).unwrap();
     assert_eq!(recent::last_open(dir.path()), None);
     assert_eq!(recent::list(dir.path()).len(), 1);
 }
@@ -109,4 +109,33 @@ fn a_damaged_list_file_is_an_empty_list() {
     let a = touch(dir.path(), "a.db");
     recent::push(dir.path(), &a, "A").unwrap();
     assert_eq!(recent::list(dir.path()).len(), 1);
+}
+
+#[test]
+fn a_missing_app_data_folder_is_made_when_saving() {
+    let dir = tempfile::tempdir().unwrap();
+    let folder = dir.path().join("not/yet/made");
+    let a = touch(dir.path(), "a.db");
+    recent::push(&folder, &a, "A").unwrap();
+    recent::set_open(&folder, Some(&a)).unwrap();
+    assert_eq!(recent::list(&folder).len(), 1);
+    // A fresh install seeds to an empty list, in a folder that doesn't exist yet.
+    recent::seed(&dir.path().join("fresh/data")).unwrap();
+}
+
+#[test]
+fn removing_the_open_entry_keeps_what_was_open_unless_it_is_gone() {
+    let dir = tempfile::tempdir().unwrap();
+    let a = touch(dir.path(), "a.db");
+    let b = touch(dir.path(), "b.db");
+    recent::push(dir.path(), &a, "A").unwrap();
+    recent::push(dir.path(), &b, "B").unwrap();
+    recent::set_open(dir.path(), Some(&b)).unwrap();
+    // B is still open: forgetting it doesn't make the next start open A.
+    recent::remove(dir.path(), &b).unwrap();
+    assert_eq!(recent::last_open(dir.path()), Some(b.display().to_string()));
+    // A missing file that was open is forgotten completely.
+    std::fs::remove_file(&b).unwrap();
+    recent::remove(dir.path(), &b).unwrap();
+    assert_eq!(recent::last_open(dir.path()), None);
 }

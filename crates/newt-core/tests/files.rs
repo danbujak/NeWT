@@ -163,3 +163,30 @@ fn save_as_refuses_an_existing_file_a_missing_folder_and_the_open_file() {
     assert!(files::save_as(&db, &original).is_err());
     assert_eq!(db.accounts().unwrap().len(), 1);
 }
+
+#[test]
+fn save_as_refuses_a_target_with_leftover_side_files_and_cleans_up_on_failure() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = db_with_account(&dir.path().join("a.db"), "Chequing");
+    let target = dir.path().join("t.db");
+    std::fs::write(dir.path().join("t.db-wal"), "leftover").unwrap();
+    assert!(files::save_as(&db, &target).is_err());
+    assert!(!target.exists());
+    assert_eq!(
+        std::fs::read(dir.path().join("t.db-wal")).unwrap(),
+        b"leftover"
+    );
+}
+
+#[test]
+fn suggested_paths_are_cleaned_and_inside_the_databases_folder() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = files::suggested_new_path(dir.path(), "Family 2026/27: plan.db").unwrap();
+    assert_eq!(path.parent().unwrap(), dir.path().join("databases"));
+    assert_eq!(path.file_name().unwrap(), "Family 2026-27- plan.db");
+    assert!(dir.path().join("databases").is_dir());
+    let path = files::suggested_new_path(dir.path(), "/etc/x.db").unwrap();
+    assert_eq!(path.parent().unwrap(), dir.path().join("databases"));
+    let path = files::suggested_new_path(dir.path(), "  ").unwrap();
+    assert_eq!(path.file_name().unwrap(), "Untitled.db");
+}

@@ -62,6 +62,23 @@ pub fn open_existing(path: &Path) -> Result<Db> {
 
 /// Refuses a target that exists, or whose folder doesn't.
 fn check_new_target(path: &Path) -> Result<()> {
+    // Files a database left beside its name would be read into a new one
+    // (SQLite replays a leftover log), so they stop a new file too. They are
+    // never deleted: they may be all that is left of a database.
+    for suffix in ["-wal", "-shm", "-journal"] {
+        let mut name = path.as_os_str().to_owned();
+        name.push(suffix);
+        let side = std::path::PathBuf::from(name);
+        if side.exists() {
+            return Err(Error::invalid(
+                "file",
+                format!(
+                    "{} is left over from another database. Choose a different name",
+                    side.display()
+                ),
+            ));
+        }
+    }
     if path.exists() {
         return Err(Error::invalid(
             "file",
@@ -109,7 +126,11 @@ pub fn save_as(db: &Db, target: &Path) -> Result<Db> {
         Ok(copy)
     })();
     if result.is_err() {
-        let _ = std::fs::remove_file(target);
+        for suffix in ["", "-wal", "-shm", "-journal"] {
+            let mut name = target.as_os_str().to_owned();
+            name.push(suffix);
+            let _ = std::fs::remove_file(std::path::PathBuf::from(name));
+        }
     }
     result
 }
@@ -121,4 +142,27 @@ pub fn same_file(a: &Path, b: &Path) -> bool {
         (Ok(a), Ok(b)) => a == b,
         _ => a == b,
     }
+}
+
+/// Where the file dialogs for a new database start: `file_name` (cleaned of
+/// characters a file name can't hold) inside the `databases` folder of
+/// `app_dir`, which is made when it is missing. `None` if it can't be made.
+pub fn suggested_new_path(app_dir: &Path, file_name: &str) -> Option<std::path::PathBuf> {
+    let cleaned: String = file_name
+        .chars()
+        .map(|c| match c {
+            '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|' => '-',
+            c if c.is_control() => '-',
+            c => c,
+        })
+        .collect();
+    let cleaned = cleaned.trim().trim_start_matches('.');
+    let cleaned = if cleaned.is_empty() {
+        "Untitled.db"
+    } else {
+        cleaned
+    };
+    let folder = app_dir.join("databases");
+    std::fs::create_dir_all(&folder).ok()?;
+    Some(folder.join(cleaned))
 }

@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { commands, type DatabaseInfo, type RecentEntry } from './bindings.ts';
 	import { reloadApp, screenError } from './api.ts';
-	import { refreshDatabase } from './databaseInfo.svelte.ts';
+	import { database, refreshDatabase } from './databaseInfo.svelte.ts';
 	import { pickDatabaseToCreate, pickDatabaseToOpen } from './databaseFiles.ts';
 	import RecentList from './RecentList.svelte';
 
@@ -18,6 +18,10 @@
 	// svelte-ignore state_referenced_locally
 	let name = $state(info.name);
 	let recent = $state<RecentEntry[]>([]);
+	// Follows the shared name, so a restore that brings back another name shows.
+	$effect(() => {
+		if (database.info) name = database.info.name;
+	});
 
 	async function loadRecent() {
 		try {
