@@ -1,19 +1,38 @@
 <script lang="ts">
-	import { open, save } from '@tauri-apps/plugin-dialog';
-	import { commands, type DatabaseInfo } from './bindings.ts';
+	import { commands, type DatabaseInfo, type RecentEntry } from './bindings.ts';
 	import { reloadApp, screenError } from './api.ts';
+	import { refreshDatabase } from './databaseInfo.svelte.ts';
+	import { pickDatabaseToCreate, pickDatabaseToOpen } from './databaseFiles.ts';
+	import RecentList from './RecentList.svelte';
 
-	// Spec 021: choose which database file NeWT uses. The dialogs only pick a
-	// path; every check is in the core. The last file is remembered.
+	// Spec 025: the open database is an ordinary document. Rename it, save it
+	// under a new name, open another, make a new one or load the sample, and
+	// pick from the recent list. The dialogs only pick a path; every check is
+	// in the core.
 	let { info, onSwitched = reloadApp }: { info: DatabaseInfo; onSwitched?: () => void } = $props();
 
 	let busy = $state(false);
 	let error = $state<string | null>(null);
+	let renamed = $state(false);
+	// The field starts with the name now shown; renaming refreshes `info`.
+	// svelte-ignore state_referenced_locally
+	let name = $state(info.name);
+	let recent = $state<RecentEntry[]>([]);
 
-	/** Runs one switch; on success the app starts over on the new file. */
+	async function loadRecent() {
+		try {
+			recent = await commands.recentDatabases();
+		} catch (e) {
+			error = screenError(e).message;
+		}
+	}
+	loadRecent();
+
+	/** Runs one action; on success the app starts over on the new file. */
 	async function run(action: () => Promise<boolean>) {
 		busy = true;
 		error = null;
+		renamed = false;
 		try {
 			if (await action()) onSwitched();
 		} catch (e) {
@@ -25,87 +44,110 @@
 
 	const openFile = () =>
 		run(async () => {
-			const path = await open({
-				multiple: false,
-				filters: [
-					{ name: 'NeWT database', extensions: ['db', 'sqlite'] },
-					{ name: 'All files', extensions: ['*'] }
-				]
-			});
-			if (typeof path !== 'string') return false;
+			const path = await pickDatabaseToOpen();
+			if (path === null) return false;
 			await commands.openDatabaseFile(path);
 			return true;
 		});
 
 	const newFile = () =>
 		run(async () => {
-			const path = await save({
-				defaultPath: 'NeWT data.db',
-				filters: [{ name: 'NeWT database', extensions: ['db'] }]
-			});
-			if (typeof path !== 'string') return false;
+			const path = await pickDatabaseToCreate('Untitled.db');
+			if (path === null) return false;
 			await commands.newDatabaseFile(path);
 			return true;
 		});
 
-	const openSample = () =>
+	const loadSample = () =>
 		run(async () => {
-			await commands.openSampleDatabase();
+			const path = await pickDatabaseToCreate('Sample.db');
+			if (path === null) return false;
+			await commands.loadSampleDatabase(path);
 			return true;
 		});
 
-	const resetSample = () =>
+	const saveAs = () =>
 		run(async () => {
-			await commands.resetSampleDatabase();
+			const path = await pickDatabaseToCreate(`${info.name} copy.db`);
+			if (path === null) return false;
+			await commands.saveDatabaseAs(path);
 			return true;
 		});
 
-	const backToOwn = () =>
+	const openRecent = (path: string) =>
 		run(async () => {
-			await commands.useOwnDatabase();
+			await commands.openDatabaseFile(path);
 			return true;
 		});
+
+	async function removeRecent(path: string) {
+		error = null;
+		try {
+			await commands.removeRecentDatabase(path);
+			await loadRecent();
+		} catch (e) {
+			error = screenError(e).message;
+		}
+	}
+
+	async function rename(event: SubmitEvent) {
+		event.preventDefault();
+		busy = true;
+		error = null;
+		renamed = false;
+		try {
+			name = await commands.renameDatabase(name);
+			info = await refreshDatabase();
+			renamed = true;
+			await loadRecent();
+		} catch (e) {
+			error = screenError(e).message;
+		} finally {
+			busy = false;
+		}
+	}
 </script>
 
 <div class="card">
 	<h2>Database</h2>
-	<p>
-		<b>Open now:</b>
-		{#if info.kind === 'own'}Your own data{:else if info.kind === 'sample'}The sample data (made-up
-			numbers){:else}Another database{/if}
+	<form class="rename" onsubmit={rename}>
+		<label for="db-name">Name</label>
+		<input id="db-name" type="text" maxlength="80" bind:value={name} disabled={busy} />
+		<button class="btn" type="submit" disabled={busy}>Rename</button>
+		{#if renamed}<span class="muted" role="status">Renamed.</span>{/if}
+	</form>
+	<p class="muted">
+		The name is stored in the database. Leave it blank to show the file name.
 		<br /><code>{info.path}</code>
 	</p>
 	{#if info.notice}<p class="err" role="alert">{info.notice}</p>{/if}
-	<p>
-		NeWT shows one database at a time and opens the last one again next time. Your own data is
-		never changed while another file is open.
-	</p>
 	<div class="actions">
+		<button class="btn" type="button" disabled={busy} onclick={saveAs}>Save as…</button>
 		<button class="btn" type="button" disabled={busy} onclick={openFile}>Open database…</button>
 		<button class="btn" type="button" disabled={busy} onclick={newFile}>New database…</button>
-		{#if info.kind !== 'sample'}
-			<button class="btn" type="button" disabled={busy} onclick={openSample}
-				>Open the sample data</button
-			>
-		{:else}
-			<button class="btn" type="button" disabled={busy} onclick={resetSample}
-				>Reset the sample data</button
-			>
-		{/if}
-		{#if info.kind !== 'own'}
-			<button class="btn pri" type="button" disabled={busy} onclick={backToOwn}
-				>Back to my data</button
-			>
-		{/if}
+		<button class="btn" type="button" disabled={busy} onclick={loadSample}>Load Sample…</button>
 	</div>
-	{#if info.kind === 'sample'}
-		<p class="muted">Resetting throws away everything you changed in the sample.</p>
-	{/if}
 	{#if error}<p class="err" role="alert">{error}</p>{/if}
+	<h3>Recent</h3>
+	<RecentList entries={recent} {busy} onOpen={openRecent} onRemove={removeRecent} />
 </div>
 
 <style>
+	.rename {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		flex-wrap: wrap;
+	}
+	.rename input {
+		flex: 1;
+		min-width: 200px;
+	}
 	code {
 		word-break: break-all;
+	}
+	h3 {
+		margin: 18px 0 6px;
+		font-size: 15px;
 	}
 </style>

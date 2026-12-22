@@ -11,10 +11,6 @@
 	// Settings (spec 008): the backup folder, the daily backup's status, back
 	// up now, restore and export. The system dialogs only collect paths; every
 	// rule (names, checks, formats) is in the core.
-	//
-	// While the sample data is open, backup and restore are off (spec 021), so
-	// that part is hidden.
-	let { inSample = false }: { inSample?: boolean } = $props();
 
 	let screen = $state<SettingsScreen | null>(null);
 	let paths = $state<SuggestedPaths | null>(null);
@@ -26,9 +22,7 @@
 	/** A picked backup, shown next to the current data until confirmed. */
 	let preview = $state<{ path: string; summary: RestorePreview } | null>(null);
 
-	// The screen is made once for one database, so the first value is enough.
-	// svelte-ignore state_referenced_locally
-	if (!inSample) load();
+	load();
 
 	async function load() {
 		try {
@@ -137,7 +131,7 @@
 
 {#if loadError}<p class="alert" role="alert">{loadError}</p>{/if}
 
-{#if !inSample && (screen || loadError)}
+{#if screen || loadError}
 	<div class="card">
 		<h2>Backup and export</h2>
 
@@ -239,7 +233,7 @@
 		{/if}
 	</div>
 {/if}
-{#if inSample || screen || loadError}
+{#if screen || loadError}
 	<div class="card">
 		<h2>Lists</h2>
 		<p>Account types and tax treatments to choose from when adding an account.</p>

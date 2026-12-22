@@ -129,12 +129,23 @@ export const commands = {
 	openDatabaseFile: (path: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("open_database_file", { path }, options),
 	/** Makes a new empty database at `path` and opens it. */
 	newDatabaseFile: (path: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("new_database_file", { path }, options),
-	/** Opens the made-up sample database, making it the first time. */
-	openSampleDatabase: (options?: InvokeOptions) => __TAURI_INVOKE<null>("open_sample_database", undefined, options),
-	/** Throws the open sample away and makes a fresh one. */
-	resetSampleDatabase: (options?: InvokeOptions) => __TAURI_INVOKE<null>("reset_sample_database", undefined, options),
-	/** Closes the open file and goes back to NeWT's own data. */
-	useOwnDatabase: (options?: InvokeOptions) => __TAURI_INVOKE<null>("use_own_database", undefined, options),
+	/** Builds the made-up sample at `path` and opens it like any database. */
+	loadSampleDatabase: (path: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("load_sample_database", { path }, options),
+	/** Saves the open database under a new file name and opens the copy. */
+	saveDatabaseAs: (path: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("save_database_as", { path }, options),
+	/** Closes the open database; the start screen shows. */
+	closeDatabase: (options?: InvokeOptions) => __TAURI_INVOKE<null>("close_database", undefined, options),
+	/** Renames the open database; returns the name now shown. */
+	renameDatabase: (name: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("rename_database", { name }, options),
+	/** The recently opened databases of this computer, newest first. */
+	recentDatabases: (options?: InvokeOptions) => __TAURI_INVOKE<RecentEntry[]>("recent_databases", undefined, options),
+	/** Forgets a recent database. The file is not touched. */
+	removeRecentDatabase: (path: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("remove_recent_database", { path }, options),
+	/**
+	 * Where the new-file dialogs should start for `file_name`: the app-data
+	 * folder's `databases` folder (made when it is missing) joined with it.
+	 */
+	suggestedDatabasePath: (fileName: string, options?: InvokeOptions) => __TAURI_INVOKE<string | null>("suggested_database_path", { fileName }, options),
 };
 
 /** Built-in Tauri events */
@@ -430,19 +441,20 @@ export type DashboardScreen = {
 	notes: string[],
 };
 
-/**  Which database file is open (spec 021). */
+/**  Which database file is open (spec 025). */
 export type DatabaseInfo = {
+	/**
+	 *  False when no database is open (the start screen shows); the other
+	 *  fields are then empty, except `notice`.
+	 */
+	open: boolean,
 	/**  The full path of the open file. */
 	path: string,
-	/**  The file's name, for the banner. */
-	name: string,
 	/**
-	 *  `own` (the usual file), `other` (a file the user opened or made) or
-	 *  `sample` (the made-up data).
+	 *  The name shown on every screen: the name stored in the database, or
+	 *  the file name without its extension.
 	 */
-	kind: string,
-	/**  Where the sample database lives, the file "Open the sample" uses. */
-	sample_path: string,
+	name: string,
 	/**  Why the remembered file wasn't opened at start, if it wasn't. */
 	notice?: string | null,
 };
@@ -773,6 +785,16 @@ export type RateView = {
 	error?: ScreenError | null,
 };
 
+/**  One remembered database, as the start screen shows it. */
+export type RecentEntry = {
+	/**  The full path of the file. */
+	path: string,
+	/**  The database's name when it was last open. */
+	name: string,
+	/**  False when the file is no longer there. Worked out when read, never stored. */
+	exists: boolean,
+};
+
 /**  A holding in the current lines that the paste doesn't list. */
 export type RemovedHolding = {
 	label: string,
@@ -1070,7 +1092,10 @@ export type StatementCheck = {
 
 /**  Where the save dialogs should start. */
 export type SuggestedPaths = {
-	/**  The backup folder joined with `NeWT backup 2026-12-20.sqlite`. */
+	/**
+	 *  The backup folder joined with `Family backup 2026-12-20.sqlite`, named
+	 *  after the open database's file.
+	 */
 	backup: string,
 	/**  `NeWT export 2026-12-20.json`. */
 	json: string,
