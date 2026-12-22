@@ -40,6 +40,16 @@ pub fn name_of_file(path: &Path) -> String {
     peek_name(path).unwrap_or_else(|| file_stem_text(path))
 }
 
+/// Whether opening the file at `path` will first update it (spec 027's
+/// conversion), which can take a while. Read without changing the file;
+/// `false` when it can't be read.
+pub fn needs_update(path: &Path) -> bool {
+    rusqlite::Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
+        .ok()
+        .and_then(|conn| crate::convert::is_needed(&conn).ok())
+        .unwrap_or(false)
+}
+
 /// Opens an existing NeWT database. The file is checked first without
 /// changing it (it must be a sound NeWT database from this version or older),
 /// and then opened, which brings an older one up to date.

@@ -2,6 +2,7 @@ import { fireEvent, render, screen } from '@testing-library/svelte';
 import { clearMocks } from '@tauri-apps/api/mocks';
 import { afterEach, expect, test, vi } from 'vitest';
 import StartScreen from './StartScreen.svelte';
+import { busy } from './busy.svelte.ts';
 import { fakeCore } from './testing.ts';
 import type { RecentEntry } from './bindings.ts';
 
@@ -79,4 +80,21 @@ test("a refused file shows the core's message", async () => {
 	render(StartScreen);
 	await fireEvent.click(screen.getByRole('button', { name: 'New database…' }));
 	expect(await screen.findByRole('alert')).toHaveTextContent('already exists');
+});
+
+test('opening an old database says it is being updated, until it is done', async () => {
+	let finish = () => {};
+	fakeCore({
+		...base,
+		database_opening_message: 'Updating your database. This happens once.',
+		open_database_file: () => new Promise<null>((done) => (finish = () => done(null)))
+	});
+	vi.spyOn(console, 'error').mockImplementation(() => {});
+	render(StartScreen);
+	await fireEvent.click(await screen.findByRole('button', { name: 'Open Family plan' }));
+	await vi.waitFor(() =>
+		expect(busy.message).toBe('Updating your database. This happens once.')
+	);
+	finish();
+	await vi.waitFor(() => expect(busy.message).toBeNull());
 });

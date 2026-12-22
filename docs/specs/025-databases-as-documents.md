@@ -65,9 +65,26 @@ Spec 008's rules that depend on the sample or on `newt.db` are replaced:
 - Back up now, Restore, the exports and the daily backup work on whichever database is open, with no sample exception. The daily backup name carries the database's file name and eight hex digits worked out from its full path (`Family-3fa9c1d2-daily-2026-12-22.sqlite`), so databases sharing the backup folder never overwrite each other, even with the same file name, and the daily "already backed up today" check and pruning look at that name only. Manual backups are suggested as `Family backup 2026-12-22.sqlite`.
 - Restore still replaces the open database's data after a safety copy (spec 008). Backups, exports and Save as refuse a target that is the open file or one of its SQLite side files.
 
+### While NeWT is busy
+
+Work that can take more than a moment says so, and the window keeps responding.
+
+- **What runs off the window's thread:** opening the last database at start; open, new, Load Sample and Save as; back up, checking a backup, restore and the exports. Updating an older database ([027](027-holdings-only-balances.md)) happens as part of opening or restoring.
+- **What the screen shows:** a message over a dimmed window, which takes no clicks or keys until the work ends. It becomes visible only after 0.4 seconds, so quick work doesn't flash it.
+
+| Work | Message |
+| --- | --- |
+| Start, or opening a database | "Opening your database…" |
+| The same, when the database has to be updated first | "Updating your database. This happens once." |
+| New database, Load Sample, Save as | "Creating your database…", "Loading the sample data…", "Saving a copy…" |
+| Back up, checking a backup, restore, export | "Backing up…", "Checking the backup…", "Restoring your backup…", "Exporting…" |
+
+- **Closing NeWT during work** is safe: every change to a database is one transaction, so a conversion or restore that is cut off leaves the data as it was and runs again next time. A file being newly written (a new database, a copy, an export) may be left incomplete; the original data is never affected.
+- The daily backup copy stays in the background without a message.
+
 ### Commands
 
-`recent_databases`, `open_database_file(path)`, `new_database_file(path)`, `load_sample_database(path)`, `save_database_as(path)`, `close_database`, `rename_database(name)`, `remove_recent_database(path)`; `database_info` returns the path, name and notice. `open_sample_database`, `reset_sample_database` and `use_own_database` are removed. Dialogs only pick paths; every check is in the core.
+`recent_databases`, `open_database_file(path)`, `new_database_file(path)`, `load_sample_database(path)`, `save_database_as(path)`, `close_database`, `rename_database(name)`, `remove_recent_database(path)`; `database_info` returns the path, name and notice. `startup_message` and `database_opening_message(path)` give the words for the start and for opening. `open_sample_database`, `reset_sample_database` and `use_own_database` are removed. Dialogs only pick paths; every check is in the core.
 
 ## Acceptance criteria
 
@@ -80,8 +97,11 @@ Spec 008's rules that depend on the sample or on `newt.db` are replaced:
 - [x] Specs 008 and 021 and their tests are updated (sample-only rules, Reset, banner removed).
 - [x] `cargo fmt`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`, `npm run check`, `npm run test` and `npm run test:e2e` pass.
 - [x] Docs updated (ARCHITECTURE data location, REQUIREMENTS, BACKLOG, specs README).
+- [x] Busy message: the start and each slow action show their message and block the screen (component and UI tests); a conversion killed part way leaves the data unchanged and converts at the next open (core test).
 
 ## Manual check
+
+While NeWT is busy: **Load Sample** on a slow computer shows "Loading the sample data…", and the window can still be moved while it shows.
 
 1. `cd app && npm run tauri dev`. Your own data opens as before, with its file name shown in the header.
 2. Settings > Database: rename it, and see the name in the header and window title.

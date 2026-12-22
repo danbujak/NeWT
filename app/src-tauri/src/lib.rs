@@ -39,6 +39,9 @@ struct Database {
     dir: Option<PathBuf>,
     /// Why the remembered file wasn't opened at start, if it wasn't.
     notice: Mutex<Option<String>>,
+    /// What to tell the user while the last database is still being opened at
+    /// start (spec 025, "While NeWT is busy"); `None` once that has finished.
+    starting: Mutex<Option<String>>,
 }
 
 const NO_DATABASE: &str = "No database is open. Open or create one first.";
@@ -50,6 +53,7 @@ impl Database {
             open: Mutex::new(None),
             dir,
             notice: Mutex::new(None),
+            starting: Mutex::new(None),
         }
     }
 
@@ -182,6 +186,35 @@ impl Database {
         }
     }
 
+    /// Says that the start is under way, before [`Database::start`] runs on
+    /// another thread, so the window never sees "no database" meanwhile.
+    fn begin_start(&self) {
+        let last = self.dir.as_deref().and_then(|dir| {
+            // Seeded first, so an install from before the recent list is told
+            // about its update too.
+            if let Err(error) = newt_core::recent::seed(dir) {
+                eprintln!("Could not read the earlier database list: {error}");
+            }
+            newt_core::recent::last_open(dir)
+        });
+        let message = match last {
+            Some(last) => opening_message(Some(Path::new(&last))),
+            None => "Starting NeWT…".to_string(),
+        };
+        self.set_starting(Some(message));
+    }
+
+    fn set_starting(&self, message: Option<String>) {
+        *self.starting.lock().unwrap_or_else(|e| e.into_inner()) = message;
+    }
+
+    fn starting(&self) -> Option<String> {
+        self.starting
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()
+    }
+
     /// At start: seeds the recent list from an earlier version, then opens
     /// the newest entry if a database was open at the last quit. A file that
     /// can't be opened is explained and nothing else is opened in its place.
@@ -257,6 +290,28 @@ impl Database {
             None => Err(ScreenError::general(NO_DATABASE)),
         }
     }
+}
+
+/// The words shown while the database at `path` opens.
+fn opening_message(path: Option<&Path>) -> String {
+    if path.is_some_and(newt_core::files::needs_update) {
+        "Updating your database. This happens once.".to_string()
+    } else {
+        "Opening your database…".to_string()
+    }
+}
+
+/// The message to show while the last database is still opening at start, or
+/// `None` once NeWT is ready. Never waits for the database.
+#[tauri::command]
+fn startup_message(db: State<'_, Database>) -> Option<String> {
+    db.starting()
+}
+
+/// The message to show while the database at `path` opens.
+#[tauri::command(async)]
+fn database_opening_message(path: String) -> String {
+    opening_message(Some(Path::new(&path)))
 }
 
 /// Returns NeWT's version, as reported by the core.
@@ -816,31 +871,31 @@ fn suggested_paths(db: State<'_, Database>) -> Result<SuggestedPaths, ScreenErro
 }
 
 /// Writes a backup to `path`.
-#[tauri::command]
+#[tauri::command(async)]
 fn back_up_now(db: State<'_, Database>, path: String) -> Result<String, ScreenError> {
     db.with(|d| screens::back_up_now(d, &path))
 }
 
 /// Checks a picked backup and shows it next to the current data.
-#[tauri::command]
+#[tauri::command(async)]
 fn inspect_backup(db: State<'_, Database>, path: String) -> Result<RestorePreview, ScreenError> {
     db.with(|d| screens::inspect_backup(d, &path))
 }
 
 /// Replaces all data with the backup at `path`; returns the safety copy.
-#[tauri::command]
+#[tauri::command(async)]
 fn restore_backup(db: State<'_, Database>, path: String) -> Result<String, ScreenError> {
     db.restore(&path)
 }
 
 /// Exports every record to a JSON file.
-#[tauri::command]
+#[tauri::command(async)]
 fn export_json(db: State<'_, Database>, path: String) -> Result<String, ScreenError> {
     db.with(|d| screens::export_json(d, &path))
 }
 
 /// Exports every record as CSV files into a new folder inside `parent`.
-#[tauri::command]
+#[tauri::command(async)]
 fn export_csv(db: State<'_, Database>, parent: String) -> Result<String, ScreenError> {
     db.with(|db| screens::export_csv(db, &parent, screens::today()))
 }
@@ -852,7 +907,7 @@ fn database_info(db: State<'_, Database>) -> Result<DatabaseInfo, ScreenError> {
 }
 
 /// Opens a NeWT database file the user picked.
-#[tauri::command]
+#[tauri::command(async)]
 fn open_database_file(
     app: tauri::AppHandle,
     db: State<'_, Database>,
@@ -864,7 +919,7 @@ fn open_database_file(
 }
 
 /// Makes a new empty database at `path` and opens it.
-#[tauri::command]
+#[tauri::command(async)]
 fn new_database_file(
     app: tauri::AppHandle,
     db: State<'_, Database>,
@@ -876,7 +931,7 @@ fn new_database_file(
 }
 
 /// Builds the made-up sample at `path` and opens it like any database.
-#[tauri::command]
+#[tauri::command(async)]
 fn load_sample_database(
     app: tauri::AppHandle,
     db: State<'_, Database>,
@@ -888,7 +943,7 @@ fn load_sample_database(
 }
 
 /// Saves the open database under a new file name and opens the copy.
-#[tauri::command]
+#[tauri::command(async)]
 fn save_database_as(
     app: tauri::AppHandle,
     db: State<'_, Database>,
@@ -1020,6 +1075,8 @@ fn specta_builder() -> Builder<tauri::Wry> {
             recent_databases,
             remove_recent_database,
             suggested_database_path,
+            startup_message,
+            database_opening_message,
         ])
 }
 
@@ -1092,9 +1149,17 @@ pub fn run() {
             // Recent databases are remembered in the OS app-data folder for
             // NeWT's identifier. Nothing is created until the user picks a file.
             let state = Database::new(app.path().app_data_dir().ok());
-            state.start();
+            state.begin_start();
             app.manage(state);
-            start_daily_backups(app.handle().clone());
+            // Opening can take seconds (an old database is converted), so it
+            // runs beside the window, which stays responsive and says so.
+            let handle = app.handle().clone();
+            std::thread::spawn(move || {
+                let state = handle.state::<Database>();
+                state.start();
+                state.set_starting(None);
+                start_daily_backups(handle.clone());
+            });
             Ok(())
         })
         .invoke_handler(builder.invoke_handler())
@@ -1151,6 +1216,19 @@ mod tests {
 
     fn shown_name(state: &Database) -> String {
         state.info().expect("info").name
+    }
+
+    #[test]
+    fn the_start_is_announced_until_it_has_finished() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        own_state(dir.path());
+        let state = Database::new(Some(dir.path().to_path_buf()));
+        state.begin_start();
+        assert_eq!(state.starting().as_deref(), Some("Opening your database…"));
+        state.start();
+        state.set_starting(None);
+        assert_eq!(state.starting(), None);
+        assert!(state.info().expect("info").open);
     }
 
     #[test]

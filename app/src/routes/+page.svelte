@@ -3,4 +3,4 @@
 	let { data } = $props();
 </script>
 
-<StartScreen notice={data.info.notice} />
+<StartScreen notice={data.info?.notice} />

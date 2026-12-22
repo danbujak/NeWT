@@ -22,3 +22,11 @@ tauri-build = { version = "2", features = [] }
 specta = { version = "=2.0.0-rc.29" }
 specta-typescript = { version = "=0.0.16" }
 tauri-specta = { version = "=2.0.0-rc.30", features = ["derive", "typescript"] }
+
+# Debug builds are used day to day, and unoptimized SQLite and decimal math
+# make opening and converting a database several times slower.
+[profile.dev.package."*"]
+opt-level = 2
+
+[profile.dev.package.newt-core]
+opt-level = 2

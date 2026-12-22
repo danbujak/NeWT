@@ -8,6 +8,7 @@
 	} from './bindings.ts';
 	import { screenError } from './api.ts';
 	import { refreshDatabase } from './databaseInfo.svelte.ts';
+	import { withBusy } from './busy.svelte.ts';
 
 	// Settings (spec 008): the backup folder, the daily backup's status, back
 	// up now, restore and export. The system dialogs only collect paths; every
@@ -82,7 +83,7 @@
 				filters: [{ name: 'NeWT backup', extensions: ['sqlite'] }]
 			});
 			if (typeof path !== 'string') return null;
-			return `Backed up to ${await commands.backUpNow(path)}`;
+			return `Backed up to ${await withBusy('Backing up…', () => commands.backUpNow(path))}`;
 		});
 
 	const pickBackup = () =>
@@ -95,7 +96,8 @@
 				]
 			});
 			if (typeof path !== 'string') return null;
-			preview = { path, summary: await commands.inspectBackup(path) };
+			const summary = await withBusy('Checking the backup…', () => commands.inspectBackup(path));
+			preview = { path, summary };
 			outcome = null;
 			return null;
 		});
@@ -103,7 +105,10 @@
 	const restore = () =>
 		run('restore', async () => {
 			if (!preview) return null;
-			const safety = await commands.restoreBackup(preview.path);
+			const from = preview.path;
+			const safety = await withBusy('Restoring your backup…', () =>
+				commands.restoreBackup(from)
+			);
 			preview = null;
 			await load();
 			// A restore can bring back another database name.
@@ -118,14 +123,14 @@
 				filters: [{ name: 'JSON', extensions: ['json'] }]
 			});
 			if (typeof path !== 'string') return null;
-			return `Exported to ${await commands.exportJson(path)}`;
+			return `Exported to ${await withBusy('Exporting…', () => commands.exportJson(path))}`;
 		});
 
 	const exportCsv = () =>
 		run('csv', async () => {
 			const parent = await open({ directory: true });
 			if (typeof parent !== 'string') return null;
-			return `Exported to ${await commands.exportCsv(parent)}`;
+			return `Exported to ${await withBusy('Exporting…', () => commands.exportCsv(parent))}`;
 		});
 </script>
 

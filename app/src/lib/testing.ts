@@ -438,6 +438,7 @@ export function fakeCore(
 	// The account screen also asks for its chart; most tests don't care.
 	const answers: Record<string, unknown> = {
 		account_chart: noAccountChart,
+		database_opening_message: 'Opening your database…',
 		...given
 	};
 	const calls: Call[] = [];

@@ -20,7 +20,9 @@ export const defaultFakes: Fakes = {
 		notice: null
 	},
 	recent_databases: [],
-	suggested_database_path: '/data/NeWT/databases/Untitled.db'
+	suggested_database_path: '/data/NeWT/databases/Untitled.db',
+	startup_message: null,
+	database_opening_message: 'Opening your database…'
 };
 
 export async function fakeTauri(page: Page, fakes: Fakes = defaultFakes, script = '') {
