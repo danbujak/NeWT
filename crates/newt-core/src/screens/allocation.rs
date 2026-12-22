@@ -24,7 +24,10 @@ pub struct AllocationScreen {
     pub currency: String,
     /// Today first, then snapshot dates newest first.
     pub dates: Vec<DateChoice>,
-    pub net_worth: Amount,
+    /// `None` when a rate is missing on the date (see `missing_rate`).
+    pub net_worth: Option<Amount>,
+    /// The message naming the missing rates; then there are no rows.
+    pub missing_rate: Option<String>,
     /// Each top-level class followed by its second-level classes, Unclassified last.
     pub rows: Vec<AllocationLine>,
     pub has_unclassified: bool,
@@ -149,7 +152,17 @@ pub fn allocation_screen(
     let allocation = match ledger.allocation(chosen, currency) {
         Ok(a) => a,
         Err(Error::MissingFxRates { pairs, .. }) => {
-            return Err(ScreenError::general(missing_rate_note(&pairs, chosen)));
+            // The dates stay on offer so another one can be picked.
+            return Ok(AllocationScreen {
+                date: chosen.to_string(),
+                is_today: chosen == today,
+                currency: currency.to_string(),
+                dates,
+                net_worth: None,
+                missing_rate: Some(missing_rate_note(&pairs, chosen)),
+                rows: Vec::new(),
+                has_unclassified: false,
+            });
         }
         Err(other) => return Err(other.into()),
     };
@@ -163,7 +176,8 @@ pub fn allocation_screen(
         is_today: chosen == today,
         currency: currency.to_string(),
         dates,
-        net_worth: Amount::new(allocation.net_worth),
+        net_worth: Some(Amount::new(allocation.net_worth)),
+        missing_rate: None,
         rows,
         has_unclassified,
     })

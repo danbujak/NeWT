@@ -93,14 +93,18 @@
 {/if}
 
 {#if screen}
-	<p class="summary">
-		{screen.is_today ? 'Net worth today' : `Net worth on ${screen.date}`}:
-		<b class={{ down: negative(screen.net_worth.text) }}
-			>{screen.net_worth.text} {screen.net_worth.currency}</b
-		>
-	</p>
+	{#if screen.net_worth}
+		<p class="summary">
+			{screen.is_today ? 'Net worth today' : `Net worth on ${screen.date}`}:
+			<b class={{ down: negative(screen.net_worth.text) }}
+				>{screen.net_worth.text} {screen.net_worth.currency}</b
+			>
+		</p>
+	{/if}
 
-	{#if screen.rows.length === 0}
+	{#if screen.missing_rate}
+		<p class="alert" role="alert">{screen.missing_rate}</p>
+	{:else if screen.rows.length === 0}
 		<div class="card"><p class="muted">Nothing to show on this date.</p></div>
 	{:else}
 		<div class="card">
@@ -136,13 +140,15 @@
 							</td>
 						</tr>
 					{/each}
-					<tr class="tot">
-						<td>Total</td>
-						<td class={["n", { down: negative(screen.net_worth.text) }]}
-							>{screen.net_worth.text} {screen.net_worth.currency}</td
-						>
-						<td></td>
-					</tr>
+					{#if screen.net_worth}
+						<tr class="tot">
+							<td>Total</td>
+							<td class={["n", { down: negative(screen.net_worth.text) }]}
+								>{screen.net_worth.text} {screen.net_worth.currency}</td
+							>
+							<td></td>
+						</tr>
+					{/if}
 				</tbody>
 			</table>
 		</div>
@@ -154,6 +160,8 @@
 			</p>
 		{/if}
 	{/if}
+{:else if !error}
+	<p class="muted">Loading…</p>
 {/if}
 
 <style>

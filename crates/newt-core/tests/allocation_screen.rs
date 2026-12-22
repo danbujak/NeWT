@@ -64,7 +64,7 @@ fn amount_of(s: &AllocationScreen, label: &str) -> Decimal {
 }
 
 fn assert_adds_up(s: &AllocationScreen) {
-    let net: Decimal = s.net_worth.amount.parse().unwrap();
+    let net: Decimal = s.net_worth.as_ref().unwrap().amount.parse().unwrap();
     let mut tops = Decimal::ZERO;
     let mut kids = Decimal::ZERO;
     let mut parent: Option<Decimal> = None;
@@ -131,7 +131,7 @@ fn rows_flatten_with_amounts_and_rounded_shares() {
     let s = screen(&db, None, "CAD").unwrap();
     assert!(s.is_today);
     assert_eq!(s.date, TODAY);
-    assert_eq!(s.net_worth.amount, "19700");
+    assert_eq!(s.net_worth.as_ref().unwrap().amount, "19700");
     assert_eq!(amount_of(&s, "Equities"), dec!(18000));
     assert_eq!(amount_of(&s, "Cash"), dec!(1700));
     assert_eq!(amount_of(&s, "Canadian equity"), dec!(4000));
@@ -172,7 +172,7 @@ fn the_currency_switch_changes_the_amounts() {
     let s = screen(&db, None, "usd").unwrap();
     assert_eq!(s.currency, "USD");
     assert_adds_up(&s);
-    assert_ne!(s.net_worth.amount, "19700");
+    assert_ne!(s.net_worth.as_ref().unwrap().amount, "19700");
 }
 
 #[test]
@@ -208,7 +208,7 @@ fn money_market_and_real_estate_follow_the_spec_examples() {
     }
     let s = screen(&db, None, "CAD").unwrap();
     assert_eq!(amount_of(&s, "Real estate"), dec!(250000));
-    assert_eq!(s.net_worth.amount, "250000");
+    assert_eq!(s.net_worth.as_ref().unwrap().amount, "250000");
     assert_adds_up(&s);
 }
 
@@ -246,7 +246,7 @@ fn zero_or_negative_net_worth_shows_no_shares() {
         cad(dec!(1000)),
     );
     let s = screen(&db, None, "CAD").unwrap();
-    assert_eq!(s.net_worth.amount, "-1000");
+    assert_eq!(s.net_worth.as_ref().unwrap().amount, "-1000");
     assert!(!s.rows.is_empty());
     for l in &s.rows {
         assert_eq!(l.share, None);
@@ -320,13 +320,94 @@ fn a_future_or_malformed_date_is_a_field_error() {
 }
 
 #[test]
-fn a_missing_rate_gives_the_dashboards_wording_and_no_table() {
+fn a_missing_rate_gives_the_dashboards_wording_and_no_rows_but_keeps_the_dates() {
     let mut db = Db::open_in_memory().unwrap();
-    let a = account(&mut db, "US Chequing", "Cash", Currency::USD);
-    plain(&mut db, &a, "2027-03-31", PartKind::Cash, usd(dec!(100)));
-    let e = screen(&db, None, "CAD").unwrap_err();
-    assert_eq!(e.field, None);
-    assert_eq!(e.message, "No USD to CAD rate on or before 2027-06-30.");
+    let cash = account(&mut db, "Chequing", "Cash", Currency::CAD);
+    let us = account(&mut db, "US Chequing", "Cash", Currency::USD);
+    plain(&mut db, &cash, "2026-12-31", PartKind::Cash, cad(dec!(500)));
+    checkin(&mut db, "2026-12-31");
+    plain(&mut db, &us, "2027-03-31", PartKind::Cash, usd(dec!(100)));
+    let s = screen(&db, None, "CAD").unwrap();
+    assert_eq!(
+        s.missing_rate.as_deref(),
+        Some("No USD to CAD rate on or before 2027-06-30.")
+    );
+    assert!(s.rows.is_empty());
+    assert!(s.net_worth.is_none());
+    // The snapshot from before the USD account can still be picked.
+    assert_eq!(s.dates.len(), 2);
+    let past = screen(&db, Some("2026-12-31"), "CAD").unwrap();
+    assert_eq!(past.missing_rate, None);
+    assert_eq!(amount_of(&past, "Cash"), dec!(500));
+}
+
+#[test]
+fn value_on_a_split_class_itself_shows_a_not_split_child() {
+    let mut db = Db::open_in_memory().unwrap();
+    let mut a = Account::new("Brokerage RRSP", type_id(&db, "Investment"), Currency::CAD);
+    a.asset_class_id = Some(class(&db, "Equities").id);
+    db.write(|w| w.create_account(&a)).unwrap();
+    let e = Entry::new(
+        &a,
+        d("2027-03-31"),
+        vec![
+            EntryPart::new(PartKind::Cash, cad(dec!(2000))),
+            EntryPart::new(PartKind::Invested, cad(dec!(48000))),
+        ],
+    );
+    db.write(|w| w.save_entry(&e)).unwrap();
+    let s = screen(&db, None, "CAD").unwrap();
+    assert_eq!(amount_of(&s, "Equities"), dec!(50000));
+    let child = s.rows.iter().find(|l| l.label == "(not split)").unwrap();
+    assert_eq!(child.depth, 1);
+    assert_eq!(child.parent_label.as_deref(), Some("Equities"));
+    assert_eq!(child.amount.amount, "50000");
+    assert_eq!(child.share_text.as_deref(), Some("100.0%"));
+    assert!(!s.has_unclassified);
+    assert_adds_up(&s);
+}
+
+#[test]
+fn a_negative_class_has_a_negative_share_and_its_children_none() {
+    let mut db = Db::open_in_memory().unwrap();
+    let cash = account(&mut db, "Chequing", "Cash", Currency::CAD);
+    let house = account(&mut db, "12 Main St.", "Property", Currency::CAD);
+    let mortgage = account(&mut db, "Mortgage", "Mortgage", Currency::CAD);
+    plain(
+        &mut db,
+        &cash,
+        "2027-03-31",
+        PartKind::Cash,
+        cad(dec!(1000)),
+    );
+    plain(
+        &mut db,
+        &house,
+        "2027-03-31",
+        PartKind::Other,
+        cad(dec!(100)),
+    );
+    plain(
+        &mut db,
+        &mortgage,
+        "2027-03-31",
+        PartKind::Other,
+        cad(dec!(400)),
+    );
+    let s = screen(&db, None, "CAD").unwrap();
+    assert_eq!(s.net_worth.as_ref().unwrap().amount, "700");
+    let re = s.rows.iter().find(|l| l.label == "Real estate").unwrap();
+    assert_eq!(re.amount.amount, "-300");
+    assert_eq!(re.share_text.as_deref(), Some("-42.9%"));
+    // With a zero or negative parent, a second-level share is not shown.
+    for l in s
+        .rows
+        .iter()
+        .filter(|l| l.parent_label.as_deref() == Some("Real estate"))
+    {
+        assert_eq!(l.share, None);
+    }
+    assert_adds_up(&s);
 }
 
 #[test]
@@ -334,6 +415,6 @@ fn an_empty_database_has_no_rows() {
     let db = Db::open_in_memory().unwrap();
     let s = screen(&db, None, "CAD").unwrap();
     assert!(s.rows.is_empty());
-    assert_eq!(s.net_worth.amount, "0");
+    assert_eq!(s.net_worth.as_ref().unwrap().amount, "0");
     assert!(!s.has_unclassified);
 }

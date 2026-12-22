@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/svelte';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { clearMocks } from '@tauri-apps/api/mocks';
 import { afterEach, expect, test } from 'vitest';
 import type { AllocationScreen } from './bindings.ts';
@@ -85,10 +85,14 @@ test('says so when there is nothing to show', async () => {
 	expect(screen.queryByRole('table')).not.toBeInTheDocument();
 });
 
-test('shows the core message and no table when a rate is missing, keeping the controls', async () => {
+test('shows the missing-rate message and no table, and the snapshot dates can still be picked', async () => {
 	core({
-		allocation_screen: () => {
-			throw { field: null, message: 'No USD to CAD rate on or before 2026-12-20.' };
+		allocation_screen: {
+			...allocationScreen,
+			net_worth: null,
+			missing_rate: 'No USD to CAD rate on or before 2026-12-20.',
+			rows: [],
+			has_unclassified: false
 		}
 	});
 	render(Allocation);
@@ -96,7 +100,49 @@ test('shows the core message and no table when a rate is missing, keeping the co
 		'No USD to CAD rate on or before 2026-12-20.'
 	);
 	expect(screen.queryByRole('table')).not.toBeInTheDocument();
-	expect(screen.getByRole('combobox', { name: 'Date' })).toBeInTheDocument();
+	const select = screen.getByRole('combobox', { name: 'Date' });
+	expect(
+		within(select)
+			.getAllByRole('option')
+			.map((o) => o.textContent)
+	).toEqual(['Today', '2026-09-30']);
+});
+
+test('shows a failed read as an alert with no table', async () => {
+	core({
+		allocation_screen: () => {
+			throw { field: 'date', message: 'Pick today or an earlier date.' };
+		}
+	});
+	render(Allocation);
+	expect(await screen.findByRole('alert')).toHaveTextContent('Pick today or an earlier date.');
+	expect(screen.queryByRole('table')).not.toBeInTheDocument();
+});
+
+test('an older answer that arrives late is ignored', async () => {
+	const pending: ((v: AllocationScreen) => void)[] = [];
+	core({
+		allocation_screen: () =>
+			new Promise<AllocationScreen>((resolve) => {
+				pending.push(resolve);
+			})
+	});
+	render(Allocation);
+	await waitFor(() => expect(pending).toHaveLength(1));
+	pending[0](allocationScreen);
+	await screen.findByRole('table');
+	// Two loads in flight: the snapshot in CAD, then USD. USD answers first.
+	await fireEvent.change(screen.getByRole('combobox', { name: 'Date' }), {
+		target: { value: '2026-09-30' }
+	});
+	await waitFor(() => expect(pending).toHaveLength(2));
+	await fireEvent.click(screen.getByRole('button', { name: 'USD' }));
+	await waitFor(() => expect(pending).toHaveLength(3));
+	pending[2](allocationScreenUsd);
+	expect((await screen.findAllByText(/1,000.00 USD/)).length).toBeGreaterThan(0);
+	pending[1](allocationScreen);
+	await new Promise((r) => setTimeout(r, 20));
+	expect(screen.queryAllByText(/1,000.00 CAD/)).toHaveLength(0);
 });
 
 test('lists Today then the snapshot dates, and asks for the one picked', async () => {

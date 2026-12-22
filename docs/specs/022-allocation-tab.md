@@ -75,7 +75,8 @@ pub struct AllocationScreen {
     pub is_today: bool,
     pub currency: String,
     pub dates: Vec<DateChoice>,           // Today first, then snapshot dates newest first; `value` is "" for Today
-    pub net_worth: Amount,
+    pub net_worth: Option<Amount>,       // None when a rate is missing
+    pub missing_rate: Option<String>,    // the message naming the missing rates; then `rows` is empty
     pub rows: Vec<AllocationLine>,
     pub has_unclassified: bool,
 }
@@ -92,7 +93,7 @@ pub struct AllocationLine {
 }
 ```
 
-It calls `Ledger::load` and `Ledger::allocation(date, currency)` and flattens each `AllocationRow` into lines (the top amount, then its children). A missing rate becomes the same `ScreenError` the dashboard uses. Shares are rounded half away from zero to one decimal place only for `share_text`. No float anywhere, and the UI does no arithmetic.
+It calls `Ledger::load` and `Ledger::allocation(date, currency)` and flattens each `AllocationRow` into lines (the top amount, then its children). A missing rate is not an error: the screen comes back with `missing_rate` set to the dashboard's wording, `net_worth` empty and no rows, so `dates` stays on offer and another date can be picked. Shares are rounded half away from zero to one decimal place only for `share_text`. No float anywhere, and the UI does no arithmetic.
 
 A Tauri command `allocation_screen(date: Option<String>, display_currency: String)` wraps it and the currency read/save reuse the dashboard's commands. Bindings are regenerated.
 

@@ -20,7 +20,7 @@ handlers.allocation_screen = ({ date, displayCurrency }) => {
     : [line('Equities', 0, null, 700, 70), line('US equity', 1, 'Equities', 700, 100), line('Cash', 0, null, 300, 30)];
   return { date: date || '2026-12-20', is_today: !past, currency: c,
     dates: [{ value: '', label: 'Today' }, { value: '2026-09-30', label: '2026-09-30' }],
-    net_worth: a(1000), rows, has_unclassified: false };
+    net_worth: a(1000), missing_rate: null, rows, has_unclassified: false };
 };
 `;
 

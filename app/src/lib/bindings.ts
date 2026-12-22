@@ -344,7 +344,10 @@ export type AllocationScreen = {
 	currency: string,
 	/**  Today first, then snapshot dates newest first. */
 	dates: DateChoice[],
-	net_worth: Amount,
+	/**  `None` when a rate is missing on the date (see `missing_rate`). */
+	net_worth?: Amount | null,
+	/**  The message naming the missing rates; then there are no rows. */
+	missing_rate?: string | null,
 	/**  Each top-level class followed by its second-level classes, Unclassified last. */
 	rows: AllocationLine[],
 	has_unclassified: boolean,
