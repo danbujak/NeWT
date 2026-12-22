@@ -80,12 +80,12 @@ test('paste holdings into a new entry, pick a class, fill and save', async ({ pa
 
 	const paste = page.getByRole('group', { name: 'Paste holdings' });
 	await paste.getByLabel('Pasted holdings').fill('not json');
-	await paste.getByRole('button', { name: 'Read it' }).click();
+	await paste.getByRole('button', { name: 'Convert' }).click();
 	await expect(paste.getByRole('alert')).toContainText('No JSON was found');
 
 	await paste.getByLabel('Pasted holdings').fill('{"newt_holdings": 1}');
-	await paste.getByRole('button', { name: 'Read it' }).click();
-	const fill = paste.getByRole('button', { name: 'Fill the holdings' });
+	await paste.getByRole('button', { name: 'Convert' }).click();
+	const fill = paste.getByRole('button', { name: 'Accept' });
 	await expect(fill).toBeDisabled();
 	await paste.getByLabel('Class for line 2').selectOption({ label: 'Cash' });
 	await fill.click();

@@ -27,8 +27,8 @@ function setup(review: PasteReview = pasteReview) {
 
 async function read(text = '{"newt_holdings":1}') {
 	await fireEvent.input(screen.getByLabelText('Pasted holdings'), { target: { value: text } });
-	await fireEvent.click(screen.getByRole('button', { name: 'Read it' }));
-	await screen.findByRole('button', { name: 'Fill the holdings' });
+	await fireEvent.click(screen.getByRole('button', { name: 'Convert' }));
+	await screen.findByRole('button', { name: 'Accept' });
 }
 
 test('copying the prompt puts the core text on the clipboard', async () => {
@@ -48,7 +48,7 @@ test('when the clipboard is blocked the prompt is shown to copy by hand', async 
 	expect(await screen.findByDisplayValue('THE PROMPT')).toHaveAttribute('readonly');
 });
 
-test('reading shows the review, and Fill waits for a class on each new security', async () => {
+test('reading shows the review, and Accept waits for a class on each new security', async () => {
 	const { calls, onfilled } = setup();
 	await read();
 	const asked = calls.find((c) => c.cmd === 'read_pasted_holdings')!.args;
@@ -59,7 +59,7 @@ test('reading shows the review, and Fill waits for a class on each new security'
 	expect(screen.getByText(/Not in the paste: CAD cash \(50.00 CAD\) will be removed/)).toBeInTheDocument();
 	expect(screen.getByText(/The paste is dated 2026-12-15/)).toBeInTheDocument();
 	expect(screen.queryByText(/Statement total/)).toBeNull(); // only a screen with a Statement total shows it
-	const fill = screen.getByRole('button', { name: 'Fill the holdings' });
+	const fill = screen.getByRole('button', { name: 'Accept' });
 	expect(fill).toBeDisabled();
 
 	await fireEvent.change(screen.getByLabelText('Class for line 2'), { target: { value: 'cls-cash' } });
@@ -91,13 +91,13 @@ test('a suggested class is pre-selected but a choose line needs a pick', async (
 	setup(review);
 	await read();
 	expect(screen.getByLabelText('Class for line 1')).toHaveValue('cls-us');
-	const fill = screen.getByRole('button', { name: 'Fill the holdings' });
+	const fill = screen.getByRole('button', { name: 'Accept' });
 	expect(fill).toBeDisabled();
 	await fireEvent.change(screen.getByLabelText('Which security is line 2'), { target: { value: 's2' } });
 	expect(fill).toBeEnabled();
 });
 
-test('a problem line disables Fill and shows its message', async () => {
+test('a problem line disables Accept and shows its message', async () => {
 	setup({
 		...pasteReview,
 		lines: [pasteLine({ position: 1, status: 'problem', message: 'This line has no value.' })],
@@ -105,13 +105,13 @@ test('a problem line disables Fill and shows its message', async () => {
 	});
 	await read();
 	expect(screen.getByText('This line has no value.')).toBeInTheDocument();
-	expect(screen.getByRole('button', { name: 'Fill the holdings' })).toBeDisabled();
+	expect(screen.getByRole('button', { name: 'Accept' })).toBeDisabled();
 });
 
 test('a paste the core cannot read shows its message and stays on step 1', async () => {
 	setup({ ...pasteReview, lines: [], problems: ['No holdings were found in the paste.'], can_fill: false });
 	await fireEvent.input(screen.getByLabelText('Pasted holdings'), { target: { value: 'x' } });
-	await fireEvent.click(screen.getByRole('button', { name: 'Read it' }));
+	await fireEvent.click(screen.getByRole('button', { name: 'Convert' }));
 	expect(await screen.findByRole('alert')).toHaveTextContent('No holdings were found');
 	expect(screen.getByLabelText('Pasted holdings')).toBeInTheDocument();
 });

@@ -206,7 +206,7 @@
 					{#each problems as p, i (i)}<p class="err" role="alert">{p}</p>{/each}
 					<div class="row">
 						<button class="btn" type="button" disabled={busy || !text.trim()} onclick={read}
-							>Read answer</button
+							>Convert</button
 						>
 					</div>
 				</div>

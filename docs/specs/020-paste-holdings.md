@@ -145,7 +145,7 @@ On a new entry the panel is reached by choosing **JSON input**, before the form 
 
 The panel has two steps.
 
-**Step 1, paste.** A large text box, the label "Paste the JSON your LLM gave you", a **Copy the prompt** button with the one-line help "Paste the prompt into your LLM, then your statement under it, then paste its answer here.", and **Read it**. Reading changes nothing.
+**Step 1, paste.** A large text box, the label "Paste the JSON your LLM gave you", a **Copy the prompt** button with the one-line help "Paste the prompt into your LLM, then your statement under it, then paste its answer here.", and **Convert**. Converting changes nothing.
 
 **Step 2, review.** The core's reading of the paste, as a table, one row per holding, before anything is filled in:
 
@@ -157,11 +157,11 @@ The panel has two steps.
 | Class | For a matched security, its class (text). For a new one, a choice of every live class labelled "Equities / US equity", **required**, pre-selected from `class` in the paste when it matches a class, otherwise empty; for a new `cash` or `cash_like` security it starts on Cash |
 | Status | **Matched**, **New**, **Choose** (see below) or a problem message |
 
-Under the table, one line each for what else the paste changes: "Not in the paste: Example Bond Fund (3,000.00 CAD) will be removed" (a holding in the current lines that the paste doesn't list), "The paste is dated 2026-11-30; this entry is dated 2026-12-15", and "Statement total 19,700.00 CAD will be filled in" (Update all only). There are two buttons, **Fill the holdings** and **Cancel**. Fill is disabled while any line has a problem or a new security has no class.
+Under the table, one line each for what else the paste changes: "Not in the paste: Example Bond Fund (3,000.00 CAD) will be removed" (a holding in the current lines that the paste doesn't list), "The paste is dated 2026-11-30; this entry is dated 2026-12-15", and "Statement total 19,700.00 CAD will be filled in" (Update all only). There are two buttons, **Accept** and **Cancel**. Accept is disabled while any line has a problem or a new security has no class.
 
-**Fill the holdings** creates the new securities (see below), replaces the form's holding lines with the pasted ones, closes the panel and leaves the form unsaved, exactly as if the owner had typed the lines. The owner then reviews the lines, the live total and (on Update all) the green changes against last time, and saves. On Update all the statement total is filled in too, so the existing check ("Matches the statement") says whether the paste read correctly.
+**Accept** creates the new securities (see below), replaces the form's holding lines with the pasted ones, closes the panel and leaves the form unsaved, exactly as if the owner had typed the lines. The owner then reviews the lines, the live total and (on Update all) the green changes against last time, and saves. On Update all the statement total is filled in too, so the existing check ("Matches the statement") says whether the paste read correctly.
 
-A paste always **replaces** the lines: a statement lists everything held, so a security that is in the form but not in the paste has been sold or transferred and is removed, as a removed line is on Update all. The review says so before Fill, and nothing is lost until the owner saves.
+A paste always **replaces** the lines: a statement lists everything held, so a security that is in the form but not in the paste has been sold or transferred and is removed, as a removed line is on Update all. The review says so before Accept, and nothing is lost until the owner saves.
 
 ### Matching a line to a security
 
@@ -182,11 +182,11 @@ A line is a problem, with its own message and its position in the paste, when: `
 
 ### Creating securities
 
-A line with the status **New** becomes a security when the owner presses **Fill the holdings**, using the line's `kind`, `symbol`, `exchange` (blank when omitted), `name` (the pasted name; for cash, "`CODE` cash") and `currency`, and the class the owner chose. It goes through the same core write as **New security…** (`save_security`, spec 019), so spec 017's rules apply, including the unique symbol and exchange. All new securities in one paste are created in a single logged write: either all are created or none, and an error (for example a duplicate symbol the reader didn't see because of a race with another window) is shown as a problem on that line and nothing is created.
+A line with the status **New** becomes a security when the owner presses **Accept**, using the line's `kind`, `symbol`, `exchange` (blank when omitted), `name` (the pasted name; for cash, "`CODE` cash") and `currency`, and the class the owner chose. It goes through the same core write as **New security…** (`save_security`, spec 019), so spec 017's rules apply, including the unique symbol and exchange. All new securities in one paste are created in a single logged write: either all are created or none, and an error (for example a duplicate symbol the reader didn't see because of a race with another window) is shown as a problem on that line and nothing is created.
 
 The class is chosen once. From then on the security exists and later pastes match it by ticker and show its class as text.
 
-New securities are created before the entry is saved. If the owner cancels the form afterwards, the securities remain: they are harmless, can be deleted on the securities screen while unused, and match the next paste. The review step says so: "New securities are added to your list when you press Fill."
+New securities are created before the entry is saved. If the owner cancels the form afterwards, the securities remain: they are harmless, can be deleted on the securities screen while unused, and match the next paste. The review step says so: "New securities are added to your list when you press Accept."
 
 ### Checks
 
@@ -225,7 +225,7 @@ NeWT has an account "Example Brokerage" whose last entry holds `EXA` (Example Ca
 | Pasted line | Result |
 | --- | --- |
 | `EXA`, TSX, CAD, 5,000.00 | Matched by symbol and exchange (or by symbol alone when NeWT stores `EXA` with no exchange) |
-| `EXMM`, `cash_like`, CAD, 1,200.00 | New. Class pre-selected as Cash (cash-like default). The owner presses Fill: `EXMM` is created |
+| `EXMM`, `cash_like`, CAD, 1,200.00 | New. Class pre-selected as Cash (cash-like default). The owner presses Accept: `EXMM` is created |
 | cash USD, -150.00 | Matched to the USD cash security, created now if it doesn't exist |
 
 Not in the paste: `EXB` (3,000.00 CAD) and the CAD cash line, which are removed from the form. The form then shows three lines, and the live total reads "Balance: Invested 5,000.00 CAD, Cash 1,200.00 CAD, Cash -150.00 USD". With `statement_total` 19,700.00 the Update all row reports the difference from it.
@@ -235,15 +235,15 @@ Not in the paste: `EXB` (3,000.00 CAD) and the CAD cash line, which are removed 
 - [x] The JSON format, the version check and the forgiving wrapper (text and fences around the object, a bare list) read as described, with a test per field and per problem message, using made-up data.
 - [x] The prompt is a file in the core returned by `holdings_paste_prompt()`; a test checks that the prompt carries the format version and the three kinds, and that its template (prose in place of values) is reported line by line rather than read as holdings; `Copy the prompt` copies exactly that text.
 - [x] Matching follows the order above: cash by currency; symbol with exchange; symbol alone when exactly one security has it, **Choose** when several; name and kind otherwise; **New** when nothing matches. Each rule has a test, including two listings of one ticker and a ticker on a different exchange than the paste names.
-- [x] A matched security whose currency or kind disagrees is a problem and stops Fill.
+- [x] A matched security whose currency or kind disagrees is a problem and stops Accept.
 - [x] Two lines for one security combine; different currencies for one security are a problem.
 - [x] All problems in a paste are reported together; a paste with a problem can't be filled.
 - [x] Reading a paste writes nothing. Filling creates only the new securities, in one logged write, each with the chosen class; a refusal creates none.
-- [x] Fill replaces the form's lines; securities missing from the paste are listed as removed in the review and are absent from the lines; nothing is saved until the owner saves the entry.
+- [x] Accept replaces the form's lines; securities missing from the paste are listed as removed in the review and are absent from the lines; nothing is saved until the owner saves the entry.
 - [x] On Update all, the paste fills the row's holdings and its Statement total, and the row's existing check shows changes and the match.
 - [x] A liability's form has no Paste holdings control; an asset account in parts mode and Update all's **Enter holdings** switch to holdings mode before the panel (on the entry form with the existing confirmation; Update all has none, as for Enter holdings) opens.
 - [x] `as_of` differing from the entry's date shows a warning and changes nothing.
-- [x] Component tests for the panel (read, review, class required for a new security, Fill disabled with a problem, Cancel changes nothing) and a Playwright flow that pastes a statement's JSON into an entry form, picks a class, fills, sees the live total and saves.
+- [x] Component tests for the panel (convert, review, class required for a new security, Accept disabled with a problem, Cancel changes nothing) and a Playwright flow that pastes a statement's JSON into an entry form, picks a class, fills, sees the live total and saves.
 - [x] `cargo fmt`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`, `npm run check`, `npm run test` and `npm run test:e2e` pass.
 - [x] Docs updated: this spec's status, [specs/README.md](README.md), [PHASE_2_PLAN.md](../PHASE_2_PLAN.md), [ARCHITECTURE.md](../ARCHITECTURE.md) if the screens' structure changed.
 
@@ -253,22 +253,22 @@ Not in the paste: `EXB` (3,000.00 CAD) and the CAD cash line, which are removed 
 - A number written as a JSON number is read from its written text (the JSON is held as raw text), never as a floating-point number, so every digit is kept.
 - The reader finds a bare list only when the first `[` that opens a list of objects comes before any `{`; chat with brackets in it before or after the JSON is ignored, and so is anything after the JSON value.
 - `units` on a `cash` line is ignored even when it can't be read.
-- A `choose` line offers only the listings that agree with the line's currency and kind: if one agrees it simply matches, and if none agrees the line is a problem. Two lines resolved to the same security are added together on Fill.
+- A `choose` line offers only the listings that agree with the line's currency and kind: if one agrees it simply matches, and if none agrees the line is a problem. Two lines resolved to the same security are added together on Accept.
 - The review's "Not in the paste" list leaves out a security the owner may still choose on a `choose` line, and one that a problem line matched.
 - The statement total line is shown only where the screen has a Statement total (Update all).
 - Update all's **Paste holdings** on a plain row switches it to holdings (as **Enter holdings** does, with no confirmation, as on that screen) and opens the panel; Cancel without filling puts the row back as it was.
 - A paste with no usable statement total clears a total an earlier paste filled in, and leaves one the owner typed. Changing the date, saving or undoing closes the panel.
-- On Update all, a Fill that answers after the row was saved or its screen reloaded only refreshes the security list.
+- On Update all, an Accept that answers after the row was saved or its screen reloaded only refreshes the security list.
 
 ## Manual check (owner)
 
-1. On an account with holdings, open Add entry, choose **Copy the prompt**, paste it into your LLM with a recent statement, and paste its answer into **Paste holdings**. Read it and check each line against the statement.
-2. Give a security the LLM found that NeWT hasn't seen its class, then **Fill the holdings**. Check the live balance against the statement's total and save.
+1. On an account with holdings, open Add entry, choose **Copy the prompt**, paste it into your LLM with a recent statement, and paste its answer into **Paste holdings**. Press **Convert** and check each line against the statement.
+2. Give a security the LLM found that NeWT hasn't seen its class, then **Accept**. Check the live balance against the statement's total and save.
 3. In Update all, do the same with the next statement. Check the statement total shows "Matches the statement", and that a position you sold is gone.
 
 ## Open questions
 
-None. Decisions made in the spec, within spec 017's and 019's: a paste always replaces the lines; securities are created when Fill is pressed, not when the entry is saved; a problem in the paste blocks Fill rather than skipping the line (a silently skipped holding would make the account's total wrong); the date in the paste warns but never changes the entry's date; the prompt doesn't include the owner's existing securities (backlog #36).
+None. Decisions made in the spec, within spec 017's and 019's: a paste always replaces the lines; securities are created when Accept is pressed, not when the entry is saved; a problem in the paste blocks Accept rather than skipping the line (a silently skipped holding would make the account's total wrong); the date in the paste warns but never changes the entry's date; the prompt doesn't include the owner's existing securities (backlog #36).
 
 ## Lesson
 

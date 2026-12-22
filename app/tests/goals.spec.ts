@@ -79,7 +79,7 @@ test("sort holdings by pasting an answer", async ({ page }) => {
   await page.getByRole("link", { name: "Sort holdings" }).click();
   await expect(page).toHaveURL(/\/goals\/sort$/);
   await page.getByLabel("Pasted answer").fill('[{"item": 1}]');
-  await page.getByRole("button", { name: "Read answer" }).click();
+  await page.getByRole("button", { name: "Convert" }).click();
   await expect(
     page.getByRole("combobox", { name: "Bucket for Savings (Example Bank)" }),
   ).toHaveValue("bkt-1");
