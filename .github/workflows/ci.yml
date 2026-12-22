@@ -20,12 +20,53 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  # Decides whether the app checks are needed. A PR whose every changed file is
+  # a Markdown file in docs/ or at the top level (README.md, AGENTS.md, ...)
+  # can't change the app, so the heavy jobs below are skipped, on a PR or on
+  # main. Anything else runs. Nothing in docs/ is read by the code or the
+  # tests; if that ever changes, narrow the pattern below.
+  changes:
+    name: Changed files
+    runs-on: ubuntu-latest
+    outputs:
+      docs_only: ${{ steps.diff.outputs.docs_only }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - id: diff
+        shell: bash
+        env:
+          EVENT: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+          PUSH_AFTER: ${{ github.sha }}
+        run: |
+          docs_only=false
+          if [ "$EVENT" = "pull_request" ]; then
+            range="$PR_BASE...$PR_HEAD"
+          else
+            range="$PUSH_BEFORE..$PUSH_AFTER"
+          fi
+          if files=$(git diff --name-only "$range" 2>/dev/null); then
+            echo "$files"
+            if [ -n "$files" ] && ! echo "$files" | grep -vqE '^(docs/.*|[A-Za-z_]+)\.md$'; then
+              docs_only=true
+            fi
+          fi
+          echo "docs_only=$docs_only" >> "$GITHUB_OUTPUT"
+
   rust:
     name: Rust (${{ matrix.os }})
+    needs: changes
+    if: needs.changes.outputs.docs_only != 'true'
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, windows-latest]
+        # A PR runs on Windows only; macOS runners queue for many minutes, so
+        # macOS runs after the merge, on pushes to main.
+        os: ${{ fromJSON(github.event_name == 'pull_request' && '["windows-latest"]' || '["macos-latest","windows-latest"]') }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
@@ -46,7 +87,11 @@ jobs:
 
   ui:
     name: UI checks and tests
-    runs-on: macos-latest
+    needs: changes
+    if: needs.changes.outputs.docs_only != 'true'
+    # Ubuntu: the UI tests run against fakes in a browser and need nothing from
+    # macOS, and macOS runners are the slow queue.
+    runs-on: ubuntu-latest
     defaults:
       run:
         working-directory: app
@@ -65,12 +110,16 @@ jobs:
       - name: Static build
         run: npm run build
       - name: Install Playwright's Chromium
-        run: npx playwright install chromium
+        run: npx playwright install --with-deps chromium
       - name: Flow tests (Playwright)
         run: npm run test:e2e
 
   app:
     name: App build (${{ matrix.os }})
+    needs: changes
+    # Only after the merge: the desktop build is slow and macOS queues. A PR's
+    # Rust job already compiles the Tauri crate.
+    if: github.event_name == 'push' && needs.changes.outputs.docs_only != 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -108,3 +157,22 @@ jobs:
             target/release/bundle/dmg/*.dmg
             target/release/bundle/msi/*.msi
             target/release/bundle/nsis/*.exe
+
+  # The one check to require on the main branch if branch protection is ever
+  # turned on. It always runs, passes when the jobs above passed or were
+  # skipped as docs-only, and fails otherwise. (Requiring the matrix jobs
+  # directly would hang on a skipped run, because their names are never
+  # reported.)
+  ci-result:
+    name: CI result
+    if: always()
+    needs: [changes, rust, ui, app]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check every job passed or was skipped
+        shell: bash
+        run: |
+          echo '${{ toJSON(needs.*.result) }}'
+          if echo '${{ toJSON(needs.*.result) }}' | grep -qE 'failure|cancelled'; then
+            exit 1
+          fi
