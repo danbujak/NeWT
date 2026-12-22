@@ -10,6 +10,10 @@ state.currency = 'CAD';
 const FX = { CAD: 1, USD: 0.8 };
 handlers.dashboard_currency = () => state.currency;
 handlers.set_dashboard_currency = ({ currency }) => { state.currency = currency; return null; };
+// The hidden cards are kept in localStorage, so they survive a reload as the
+// per-computer setting does.
+const hiddenCards = () => JSON.parse(localStorage.getItem('hidden') ?? '[]');
+handlers.set_dashboard_hidden_charts = ({ hidden }) => { localStorage.setItem('hidden', JSON.stringify(hidden)); return null; };
 handlers.dashboard_screen = ({ range, displayCurrency }) => {
   const c = displayCurrency, k = FX[c];
   const a = (n) => amt(Math.round(n * k), c);
@@ -24,8 +28,21 @@ handlers.dashboard_screen = ({ range, displayCurrency }) => {
     composition: { assets_total: a(451000), net_worth: a(301000), rows: [
       row('Cash', 'asset', 1000, '0%', true), row('Property', 'asset', 450000, '100%', true), row('Mortgage', 'liability', -150000, null, false)] },
     chart: { types: [{ name: 'Cash', category: 'asset' }, { name: 'Property', category: 'asset' }, { name: 'Mortgage', category: 'liability' }], points: pts, left_out: 0 },
-    trends: [{ title: 'Cash', kind: 'line', type_name: 'Cash', summary: { latest: a(1000), change: a(0) },
-      points: pts.map((p) => ({ date: p.date, value: a(1000), since: null })) }],
+    trends: [{ key: 'type:cash', title: 'Cash', kind: 'line', type_name: 'Cash', summary: { latest: a(1000), change: a(0) },
+      points: pts.map((p) => ({ date: p.date, value: a(1000), since: null })) }].filter((t) => !hiddenCards().includes(t.key)),
+    extra_charts: {
+      yoy: hiddenCards().includes('yoy') ? null : { summary: '12.3% over the year before the last snapshot',
+        bars: pts.map((p) => ({ date: p.date, percent: '5.0', text: '+5.0%', change: a(1000), positive: true })) },
+      appreciation: null,
+      allocation_pie: { currency: c, total: a(451000), excluded: null, missing_rate: null, slices: [
+        { label: 'Equities', amount: a(300000), share: '0.66', share_text: '66.5%', color_index: 0 },
+        { label: 'Cash', amount: a(151000), share: '0.33', share_text: '33.5%', color_index: 2 }] },
+      allocation_time: null },
+    chart_choices: [
+      { key: 'type:cash', title: 'Cash', shown: !hiddenCards().includes('type:cash'), has_data: true },
+      { key: 'yoy', title: 'Year-over-year growth', shown: !hiddenCards().includes('yoy'), has_data: true },
+      { key: 'appreciation', title: 'Assets and appreciation', shown: true, has_data: false },
+      { key: 'allocation-pie', title: 'Allocation by class', shown: true, has_data: true }],
     missing_rates: [], notes: [] };
 };
 `;
@@ -47,7 +64,8 @@ test('the app opens on the dashboard, with every chart drawn', async ({ page }) 
 	for (const name of [
 		'Assets by type',
 		'Net worth over time, stacked by type',
-		'Cash over time'
+		'Cash over time',
+		'Allocation by asset class today'
 	]) {
 		await expect(page.getByRole('img', { name }).locator('svg')).toBeVisible();
 	}
@@ -67,9 +85,32 @@ test('switching to USD and back changes every amount', async ({ page }) => {
 test('the 1Y range has fewer rows in the table', async ({ page }) => {
 	await fakeTauri(page, {}, core);
 	await page.goto('/dashboard');
-	await page.getByText('Show as a table').click();
-	const rows = page.locator('details tbody tr');
+	await page.getByText('Show as a table').first().click();
+	const rows = page.locator('details').first().locator('tbody tr');
 	await expect(rows).toHaveCount(3);
 	await page.getByRole('button', { name: '1Y' }).click();
 	await expect(rows).toHaveCount(2);
+});
+
+test('hiding two cards in Choose charts removes them and they stay hidden after a reload', async ({
+	page
+}) => {
+	await fakeTauri(page, {}, core);
+	await page.goto('/dashboard');
+	const cards = page.getByRole('group', { name: 'Trend charts' });
+	await expect(cards.getByRole('heading', { name: 'Cash' })).toBeVisible();
+	await expect(cards.getByRole('heading', { name: 'Year-over-year growth' })).toBeVisible();
+	await page.getByRole('button', { name: 'Choose charts' }).click();
+	await page.getByRole('checkbox', { name: /^Cash/ }).uncheck();
+	await expect(cards.getByRole('heading', { name: 'Cash' })).toHaveCount(0);
+	await page.getByRole('checkbox', { name: /^Year-over-year growth/ }).uncheck();
+	await expect(cards.getByRole('heading', { name: 'Year-over-year growth' })).toHaveCount(0);
+	await page.getByRole('button', { name: 'Done' }).click();
+	await page.reload();
+	await expect(cards.getByRole('heading', { name: 'Allocation by class' })).toBeVisible();
+	await expect(cards.getByRole('heading', { name: 'Cash' })).toHaveCount(0);
+	await expect(cards.getByRole('heading', { name: 'Year-over-year growth' })).toHaveCount(0);
+	await page.getByRole('button', { name: 'Choose charts' }).click();
+	await expect(page.getByRole('checkbox', { name: /^Cash/ })).not.toBeChecked();
+	await expect(page.getByRole('checkbox', { name: /^Assets and appreciation/ })).toBeChecked();
 });

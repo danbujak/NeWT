@@ -1,10 +1,15 @@
 import { expect, test } from 'vitest';
 import {
 	accountOption,
+	appreciationOption,
+	classColor,
+	classHistoryOption,
+	classPieOption,
 	compactTick,
 	compositionOption,
 	netWorthOption,
-	trendOption
+	trendOption,
+	yoyOption
 } from './charts.ts';
 import { dashboardScreen, propertyChart } from './testing.ts';
 
@@ -95,4 +100,57 @@ test('compact ticks', () => {
 	expect(compactTick(0)).toBe('0');
 	expect(compactTick(-50_000)).toBe('-50k');
 	expect(compactTick(500)).toBe('500');
+});
+
+const extra = dashboardScreen.extra_charts;
+
+test("yearly growth bars are red below zero and green otherwise, with the core's percentages", () => {
+	const o = yoyOption(extra.yoy!, resolve) as unknown as {
+		series: {
+			data: { value: [string, string]; itemStyle: { color: string } }[];
+		}[];
+	};
+	const bars = o.series[0].data;
+	expect(bars.map((b) => b.value)).toEqual([
+		['2025-12-01', '-4.0'],
+		['2026-12-01', '12.3']
+	]);
+	expect(bars.map((b) => b.itemStyle.color)).toEqual(['--down', '--up']);
+});
+
+test('assets and appreciation stack book value under appreciation', () => {
+	const o = appreciationOption(extra.appreciation!, resolve) as unknown as {
+		series: { name: string; stack: string; data: [string, string][] }[];
+	};
+	expect(o.series.map((s) => s.name)).toEqual(['Book value', 'Appreciation']);
+	expect(o.series.every((s) => s.stack === 'worth')).toBe(true);
+	expect(o.series[1].data[1]).toEqual([
+		'2026-12-01',
+		extra.appreciation!.points[1].appreciation.amount
+	]);
+});
+
+test('the class pie uses the class colours, grey for Unclassified, and the total inside', () => {
+	const o = classPieOption(extra.allocation_pie!, resolve) as unknown as {
+		series: { data: { name: string; itemStyle: { color: string } }[] }[];
+		graphic: { style: { text: string } };
+	};
+	expect(o.series[0].data.map((d) => d.itemStyle.color)).toEqual([classColor(1), classColor(null)]);
+	expect(classColor(null)).not.toBe(classColor(0));
+	expect(o.graphic.style.text).toContain('451,000.00');
+});
+
+test('allocation over time stacks one bar series per class in the same colours as the pie', () => {
+	const o = classHistoryOption(extra.allocation_time!, resolve) as unknown as {
+		series: { name: string; stack: string; data: string[]; color: string }[];
+		xAxis: { data: string[] };
+	};
+	expect(o.xAxis.data).toEqual(['2025-12-01', '2026-12-01']);
+	expect(o.series.map((s) => s.name)).toEqual(['Real estate', 'Unclassified']);
+	expect(o.series[0].data).toEqual(['0.99', '0.9978']);
+	expect(o.series.map((s) => s.color)).toEqual([classColor(1), classColor(null)]);
+});
+
+test('the class palette repeats rather than running out', () => {
+	expect(classColor(9)).toBe(classColor(1));
 });
