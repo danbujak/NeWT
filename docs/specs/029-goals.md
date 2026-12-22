@@ -92,7 +92,7 @@ The Goals screen, top to bottom:
 
 1. The buckets, with a link to Edit buckets.
 2. **Copy prompt.** The prompt names the buckets (name, group, description) and lists the unsorted items, numbered. A security gives its name, symbol, kind and asset class. An account gives its name, institution, account type and account group, marked as cash when it has holdings. It never contains amounts, units, ownership or account numbers; the screen says so.
-3. **Paste its answer:** a JSON list, `[{"item": 1, "name": "Example dividend fund", "bucket": "Income stocks"}]`. Text around the list is ignored, as in spec 020. Bucket names match ignoring case. A wrong number, a name that doesn't match the numbered item (the list changed since copying) or an unknown bucket leaves that item unfilled, with the reason shown.
+3. **Paste its answer:** a JSON list, `[{"item": 1, "name": "Example dividend fund", "bucket": "Income stocks"}]`. Text around the list is ignored, as in spec 020. Bucket names match ignoring case. **Convert** reads it. A wrong number, a name that doesn't match the numbered item (the list changed since copying) or an unknown bucket leaves that item unfilled, with the reason shown.
 4. **Check and save:** every unsorted item with its accounts and a bucket dropdown, filled from the answer. The dropdowns work without any paste. Save writes the chosen ones in one write; the rest stay unsorted.
 
 ### Past figures from the spreadsheet

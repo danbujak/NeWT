@@ -657,7 +657,7 @@ fn read(
                         line.class_label = class_label(&classes, s.asset_class_id);
                     }
                     None => {
-                        // Cash in a currency with no cash security yet: made on Fill.
+                        // Cash in a currency with no cash security yet: made on Accept.
                         line.label = format!("{} cash", l.currency);
                         line.class_id = cash.map(|c| c.to_string());
                         line.class_label =
