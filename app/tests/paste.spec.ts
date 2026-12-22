@@ -31,6 +31,7 @@ handlers.entry_form = ({ entryId }) => {
     : { id: '', account_id: 'acc-1', date: '2026-12-20', ownership: '100', book_value: '', notes: '', balances: [{ kind: 'cash', currency: 'CAD', amount: '' }], holdings: [] };
   return { ...base, input, mode: old && old.holdings.length ? 'holdings' : 'balance' };
 };
+handlers.entry_form_from_update = () => handlers.entry_form({});
 handlers.holdings_preview = ({ holdings }) => {
   const done = holdings.filter((h) => h.security_id && h.value.trim());
   const sum = (id) => done.filter((h) => h.security_id === id).reduce((n, h) => n + Number(h.value.replace(/,/g, '')), 0);

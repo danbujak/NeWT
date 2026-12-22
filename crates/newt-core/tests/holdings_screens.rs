@@ -620,6 +620,22 @@ fn foreign_holdings_match_within_half_a_percent_of_the_statement() {
 }
 
 #[test]
+fn a_foreign_holding_worth_nothing_allows_no_slack_and_needs_no_rate() {
+    let a = app();
+    let rows = vec![row(&a.cad, "99,600"), row(&a.exc, "0")];
+    let mut with_zero_usd = rows.clone();
+    with_zero_usd[1] = a.broker_rows().remove(1);
+    with_zero_usd[1].value = "0".into();
+    // No rate on or before this date, and none is needed.
+    let check = statement_check(&a.db, &a.account, &with_zero_usd, "2026-12-20", "100,000");
+    assert_eq!(check.unwrap().state, "short");
+    // No date yet: the totals still show.
+    let none = statement_check(&a.db, &a.account, &a.broker_rows(), "", "19,700").unwrap();
+    assert_eq!(none.message, "Enter the date to convert the currencies");
+    assert_eq!(none.totals_by_currency.len(), 2);
+}
+
+#[test]
 fn switching_back_from_holdings_offers_one_balance() {
     let mut a = app();
     a.save("2026-09-30", a.broker_rows());

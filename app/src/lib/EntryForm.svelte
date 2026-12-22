@@ -53,6 +53,8 @@
 	let askingStop = $state(false);
 	let pasteOpen = $state(false);
 	let hadHoldings = $state(false);
+	/** The form as it was filled in, to tell what the owner has changed since. */
+	let loaded = $state<EntryInput | null>(null);
 	let defaultBalances = $state<BalanceInput[]>([]);
 	/** What was typed one way, put back on switching back. A non-null value
 	 * also means Save will replace it. */
@@ -82,6 +84,7 @@
 			if (input.balances.length === 0 && input.holdings.length === 0) {
 				input.balances = structuredClone(form.default_balances);
 			}
+			loaded = structuredClone(form.input);
 			accountCurrency = form.account_currency;
 			bookValueAllowed = form.book_value_allowed;
 			canUseHoldings = form.can_use_holdings;
@@ -153,8 +156,45 @@
 		securityChoices = (await commands.entryForm(accountId, entryId)).security_choices;
 	}
 
+	/** "Use holdings instead". A new entry then starts from the latest entry, as
+	 * it does on an account with holdings: today's entry is edited, and
+	 * ownership and book value carry over unless already changed here. */
+	async function useHoldings() {
+		if (!entryId && !fromUpdate && input && loaded && !input.id) {
+			try {
+				const latest = (await commands.entryFormFromUpdate(accountId, null)).input;
+				if (input.ownership === loaded.ownership) input.ownership = latest.ownership;
+				if (input.book_value === loaded.book_value) input.book_value = latest.book_value;
+				loaded.ownership = input.ownership;
+				loaded.book_value = input.book_value;
+				if (latest.id && input.date === loaded.date) {
+					input.id = loaded.id = latest.id;
+					input.notes ||= latest.notes;
+					loaded.notes = latest.notes;
+					if (input.balances.every((b) => !b.amount.trim())) input.balances = latest.balances;
+				}
+			} catch (e) {
+				errors = fieldErrors(e);
+				return;
+			}
+		}
+		step = 'choose';
+	}
+
+	/** Forgets errors that named fields of the way being left. */
+	function clearAmountErrors() {
+		errors = Object.fromEntries(
+			Object.entries(errors).filter(([field]) => !/^(balances|holdings)/.test(field))
+		);
+	}
+
+	/** Whether the form holds today's entry but its date has since been changed:
+	 * saving then makes a new entry and leaves today's alone. */
+	const redated = $derived(!entryId && !!input?.id && input.date !== loaded?.date);
+
 	function switchToHoldings() {
 		if (!input) return;
+		clearAmountErrors();
 		savedBalances = $state.snapshot(input.balances);
 		input.balances = [];
 		input.holdings = savedHoldings ?? [{ security_id: '', value: '', quantity: '' }];
@@ -165,6 +205,7 @@
 
 	function switchToBalance() {
 		if (!input) return;
+		clearAmountErrors();
 		pasteOpen = false;
 		const rows = $state.snapshot(input.holdings);
 		savedHoldings = rows.some((h) => h.security_id || h.value.trim()) ? rows : null;
@@ -209,7 +250,8 @@
 		if (!target) return;
 		try {
 			await commands.clearEntryHoldings(target);
-			await load(accountId, entryId, fromUpdate, amount);
+			// By ID, so the form shows the balances this entry kept.
+			await load(accountId, target, false, '');
 			onHoldingsCleared?.();
 		} catch (e) {
 			errors = fieldErrors(e);
@@ -252,7 +294,12 @@
 		if (!input) return;
 		saving = true;
 		try {
-			const id = await commands.saveEntry($state.snapshot(input));
+			const typed = $state.snapshot(input);
+			if (redated) {
+				typed.id = '';
+				if (typed.notes === loaded?.notes) typed.notes = '';
+			}
+			const id = await commands.saveEntry(typed);
 			errors = {};
 			onSaved(id);
 		} catch (e) {
@@ -300,7 +347,7 @@
 	/>
 {:else if input}
 	<form class="form" onsubmit={save} aria-label={entryId || input.id ? 'Edit entry' : 'New entry'}>
-		{#if !entryId && input.id}
+		{#if !entryId && input.id && !redated}
 			<p class="muted wide">Today already has an entry for this account; saving edits it.</p>
 		{/if}
 		<div class="field">
@@ -398,7 +445,7 @@
 							: 'Saving records these holdings in place of one balance.'}
 					</p>
 				{/if}
-				{#if hadHoldings}
+				{#if hadHoldings && !redated}
 					{#if askingStop}
 						<p class="confirm">
 							The entry keeps its balance but no longer lists what it holds. Continue?
@@ -432,7 +479,10 @@
 								class="link"
 								type="button"
 								aria-label="Remove {balanceLabel(balance)}"
-								onclick={() => input?.balances.splice(i, 1)}>Remove</button
+								onclick={() => {
+									clearAmountErrors();
+									input?.balances.splice(i, 1);
+								}}>Remove</button
 							>
 						{/if}
 						{#if errors[`balances.${i}.amount`]}
@@ -445,7 +495,7 @@
 					<p class="muted">Saving replaces the holdings with this balance.</p>
 				{/if}
 				{#if canUseHoldings}
-					<button class="link" type="button" onclick={() => (step = 'choose')}
+					<button class="link" type="button" onclick={useHoldings}
 						>Use holdings instead</button
 					>
 				{/if}

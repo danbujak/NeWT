@@ -25,6 +25,7 @@ handlers.account_chart = () => ({ currency: 'CAD', owed: false, has_book_value: 
 handlers.form_choices = () => ({ types: [], tax_treatments: [], groups: [], currencies: ['CAD', 'USD'], part_kinds: ['cash', 'invested', 'other'], classes: [] });
 handlers.entry_form_from_update = () => {
   const last = state.entries[0];
+  if (!last) return handlers.entry_form({});
   const form = handlers.entry_form({ entryId: last.id });
   return { ...form, input: { ...form.input, id: '', date: '2026-12-21' } };
 };

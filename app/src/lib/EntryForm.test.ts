@@ -401,3 +401,62 @@ test("a statement total the core can't read shows beside its field", async () =>
 	expect(await screen.findByRole('alert')).toHaveTextContent("that isn't a number");
 	expect(screen.getByLabelText('Statement total')).toHaveAttribute('aria-invalid', 'true');
 });
+
+const todays = { ...holdingsEntry, input: { ...holdingsEntry.input, id: 'ent-today', notes: 'n' } };
+
+test("changing the date of today's entry, opened by Add entry, makes a new entry", async () => {
+	const { calls, onSaved } = setupWith({ entry_form: todays, entry_form_from_update: todays });
+	await pickManual();
+	await fireEvent.input(screen.getByLabelText('Date'), { target: { value: '2026-11-30' } });
+	expect(screen.queryByText(/Today already has an entry/)).toBeNull();
+	await fireEvent.click(screen.getByRole('button', { name: 'Save entry' }));
+	await vi.waitFor(() => expect(onSaved).toHaveBeenCalled());
+	const saved = calls.find((c) => c.cmd === 'save_entry')!.args.input as typeof todays.input;
+	expect([saved.id, saved.notes, saved.date]).toEqual(['', '', '2026-11-30']);
+});
+
+test("Stop tracking on today's entry reloads that entry", async () => {
+	const { calls } = setupWith({
+		entry_form: todays,
+		entry_form_from_update: todays,
+		clear_entry_holdings: null
+	});
+	await pickManual();
+	await fireEvent.click(
+		screen.getByRole('button', { name: 'Stop tracking holdings for this entry' })
+	);
+	await fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+	await waitFor(() =>
+		expect(calls.filter((c) => c.cmd === 'entry_form').at(-1)!.args.entryId).toBe('ent-today')
+	);
+});
+
+test("Use holdings instead starts from the latest entry and edits today's", async () => {
+	const latest = {
+		...newEntry,
+		input: { ...newEntry.input, id: 'ent-today', ownership: '50', book_value: '10' }
+	};
+	const { calls, onSaved } = setupWith({ entry_form_from_update: latest });
+	await fireEvent.click(await screen.findByRole('button', { name: 'Use holdings instead' }));
+	await pickManual();
+	expect(screen.getByLabelText('Ownership %')).toHaveValue('50');
+	expect(screen.getByLabelText('Book value (optional)')).toHaveValue('10');
+	await fireEvent.click(screen.getByRole('button', { name: 'Save entry' }));
+	await vi.waitFor(() => expect(onSaved).toHaveBeenCalled());
+	const saved = calls.find((c) => c.cmd === 'save_entry')!.args.input as typeof newEntry.input;
+	expect(saved.id).toBe('ent-today');
+});
+
+function setupWith(extra: Record<string, unknown>) {
+	const calls = fakeCore({
+		entry_form: newEntry,
+		form_choices: choices,
+		statement_check: noStatement,
+		holdings_preview: holdingsPreview,
+		save_entry: 'ent-today',
+		...extra
+	});
+	const onSaved = vi.fn();
+	render(EntryForm, { accountId: 'acc-broker', onSaved, onCancel: vi.fn() });
+	return { calls, onSaved };
+}

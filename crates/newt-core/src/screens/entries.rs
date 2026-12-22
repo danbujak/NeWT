@@ -403,27 +403,32 @@ pub fn statement_check(
     if sums.is_empty() {
         return Ok(StatementCheck::default());
     }
-    let foreign = sums.keys().any(|c| *c != currency);
+    // A foreign holding worth nothing needs no rate and allows no slack.
+    let counted = || sums.iter().filter(|(c, v)| **c == currency || !v.is_zero());
+    let foreign = counted().any(|(c, _)| *c != currency);
     // A date half typed only matters once a rate is needed.
-    let rate = if foreign {
-        db.fx_rate_in_force(parse_date("date", date)?, Currency::USD, Currency::CAD)?
-            .map(|r| r.rate)
-    } else {
-        None
+    let day = parse_date("date", date).ok();
+    let rate = match day {
+        Some(day) if foreign => db
+            .fx_rate_in_force(day, Currency::USD, Currency::CAD)?
+            .map(|r| r.rate),
+        _ => None,
     };
     let amount = |value: Decimal, c: Currency| Amount::new(crate::Money::new(value, c));
-    let converted: Option<Decimal> = sums
-        .iter()
+    let converted: Option<Decimal> = counted()
         .map(|(c, v)| convert_usd_cad(*v, *c, currency, rate))
         .sum::<Option<Decimal>>();
     let Some(sum) = converted else {
-        let pair = sums.keys().any(|c| {
+        let pair = counted().any(|(c, _)| {
             *c != currency
                 && (*c == Currency::USD || *c == Currency::CAD)
                 && (currency == Currency::USD || currency == Currency::CAD)
         });
         let (state, message) = match typed {
             None => ("none", ""),
+            Some(_) if pair && day.is_none() => {
+                ("needs_rate", "Enter the date to convert the currencies")
+            }
             Some(_) if pair && rate.is_none() => {
                 ("needs_rate", "Needs a USD to CAD rate to compare")
             }
