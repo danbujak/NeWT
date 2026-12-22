@@ -276,8 +276,13 @@ export type AccountDetail = {
 	today: string,
 	/**  Pairs with no stored rate on or before some entry's date. */
 	missing_rates: string[],
-	/**  How the account's value is classified, as in the account form (spec 019). */
-	classification_note: string,
+	/**
+	 *  The class the account counts in (its own, else its type's default),
+	 *  by its own name: "US equity".
+	 */
+	asset_class: string | null,
+	/**  The newest entry lists holdings that are counted in their own classes. */
+	holdings_classed: boolean,
 	/**  Newest first. */
 	entries: EntryRow[],
 };

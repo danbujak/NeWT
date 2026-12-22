@@ -147,7 +147,8 @@ export const detail: AccountDetail = {
 	display_currency: 'CAD',
 	today: '2026-12-20',
 	missing_rates: [],
-	classification_note: 'Counts in Equities.',
+	asset_class: 'Equities',
+	holdings_classed: false,
 	entries: [
 		{
 			id: 'ent-2',
