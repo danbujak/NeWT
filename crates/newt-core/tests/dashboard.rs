@@ -85,7 +85,7 @@ fn full() -> Db {
 }
 
 fn screen(db: &Db, range: &str, currency: &str) -> DashboardScreen {
-    dashboard_screen(db, range, currency, d(TODAY_DATE)).unwrap()
+    dashboard_screen(db, range, range, currency, d(TODAY_DATE)).unwrap()
 }
 
 fn dates(s: &DashboardScreen) -> Vec<&str> {
@@ -238,18 +238,14 @@ fn trends_have_a_line_per_asset_type_total_debt_and_snapshot_bars() {
     let cash = &all.trends[0];
     assert_eq!(cash.kind, "line");
     assert_eq!(cash.type_name.as_deref(), Some("Cash"));
-    let s = cash.summary.as_ref().unwrap();
-    assert_eq!(
-        (s.latest.text.as_str(), s.change.text.as_str()),
-        ("3,000.00", "+2,000.00")
-    );
+    assert_eq!(cash.latest.as_ref().unwrap().text, "3,000.00");
     let debt = &all.trends[3];
     assert_eq!(debt.type_name, None);
     assert_eq!(debt.points[0].value.text, "150,000.00");
-    assert_eq!(debt.summary.as_ref().unwrap().change.text, "0.00");
+    assert_eq!(debt.latest.as_ref().unwrap().text, "150,000.00");
     let bars = &all.trends[4];
     assert_eq!(bars.kind, "bars");
-    assert!(bars.summary.is_none());
+    assert!(bars.latest.is_none());
     let bar: Vec<(&str, &str, Option<&str>)> = bars
         .points
         .iter()
@@ -267,6 +263,43 @@ fn trends_have_a_line_per_asset_type_total_debt_and_snapshot_bars() {
     let bars = one.trends.last().unwrap();
     assert_eq!(bars.points.len(), 1);
     assert_eq!(bars.points[0].since.as_deref(), Some("2025-01-01"));
+}
+
+#[test]
+fn the_trends_range_is_chosen_apart_from_the_charts() {
+    let db = full();
+    let ranges = |range: &str, trends: &str| {
+        dashboard_screen(&db, range, trends, "CAD", d(TODAY_DATE)).unwrap()
+    };
+    let (all, one) = (ranges("all", "all"), ranges("1y", "1y"));
+
+    let s = ranges("all", "1y");
+    assert_eq!((s.range.as_str(), s.trends_range.as_str()), ("all", "1y"));
+    assert_eq!(s.chart, all.chart);
+    assert_eq!(s.trends, one.trends);
+    assert_eq!(s.extra_charts, one.extra_charts);
+
+    let s = ranges("1y", "all");
+    assert_eq!(s.chart, one.chart);
+    assert_eq!(s.trends, all.trends);
+    assert_eq!(s.extra_charts, all.extra_charts);
+
+    let e = dashboard_screen(&db, "all", "2y", "CAD", d(TODAY_DATE)).unwrap_err();
+    assert_eq!(e.field.as_deref(), Some("trends_range"));
+}
+
+// A date only the Trends range asks for is still counted in the note.
+#[test]
+fn a_date_left_out_of_the_trends_alone_is_noted() {
+    let db = build(&[fx("2025-01-01", dec!(1.30))]);
+    let s = dashboard_screen(&db, "1y", "all", "CAD", d(TODAY_DATE)).unwrap();
+    assert_eq!(s.chart.left_out, 0);
+    assert!(
+        s.notes
+            .contains(&"1 date left out: no USD to CAD rate on or before 2024-01-01.".to_string()),
+        "{:?}",
+        s.notes
+    );
 }
 
 #[test]
@@ -348,9 +381,9 @@ fn an_empty_database_and_accounts_without_entries() {
 #[test]
 fn bad_range_and_currency_are_field_errors() {
     let db = full();
-    let e = dashboard_screen(&db, "2y", "CAD", d(TODAY_DATE)).unwrap_err();
+    let e = dashboard_screen(&db, "2y", "all", "CAD", d(TODAY_DATE)).unwrap_err();
     assert_eq!(e.field.as_deref(), Some("range"));
-    let e = dashboard_screen(&db, "all", "EUR", d(TODAY_DATE)).unwrap_err();
+    let e = dashboard_screen(&db, "all", "all", "EUR", d(TODAY_DATE)).unwrap_err();
     assert_eq!(e.field.as_deref(), Some("display_currency"));
 }
 
