@@ -10,7 +10,9 @@ import type {
 	Amount,
 	DashboardScreen,
 	EntryForm,
+	DeleteCheck,
 	FormChoices,
+	HistoryScreen,
 	GroupRow,
 	HoldingsPreview,
 	ListsScreen,
@@ -981,3 +983,48 @@ export function allocationIn(
 
 export const allocationScreen: AllocationScreen = allocationIn("CAD");
 export const allocationScreenUsd: AllocationScreen = allocationIn("USD");
+
+// --- History table (spec 028) ----------------------------------------------
+
+const cellOf = (id: string, balance: string, extra: object = {}) => ({
+	entry_id: id,
+	balance,
+	same_as_previous: false,
+	holdings: false,
+	notes: null,
+	linked_to_snapshot: false,
+	...extra
+});
+
+/** Two accounts and two dates; Chequing's second entry repeats the first. */
+export const historyScreen: HistoryScreen = {
+	today: '2026-12-20',
+	from: '2026-01-01',
+	earliest: '2025-06-01',
+	accounts: [
+		{ id: 'a1', name: 'Chequing', institution: 'Example Bank', number_hint: '1234', currency: 'CAD', closed: false },
+		{ id: 'a2', name: 'Brokerage', institution: null, number_hint: null, currency: 'USD', closed: false },
+		{ id: 'a3', name: 'Old savings', institution: null, number_hint: null, currency: 'CAD', closed: true }
+	],
+	rows: [
+		{
+			date: '2026-11-01',
+			snapshot: false,
+			cells: [[cellOf('e3', '1,000.00', { same_as_previous: true })], [cellOf('e4', '2,000.00', { holdings: true, notes: 'statement' })], []]
+		},
+		{
+			date: '2026-09-30',
+			snapshot: true,
+			cells: [[cellOf('e1', '1,000.00', { linked_to_snapshot: true })], [], [cellOf('e2', '50.00')]]
+		}
+	]
+};
+
+export const historyCheck: DeleteCheck = {
+	entries: 2,
+	dates: 1,
+	accounts: 2,
+	linked_to_snapshots: 1,
+	snapshots_changed: ['2026-09-30'],
+	accounts_emptied: ['Old savings']
+};

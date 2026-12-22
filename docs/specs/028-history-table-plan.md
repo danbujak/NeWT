@@ -1,5 +1,7 @@
 # 028 build plan: the history table
 
+Build notes: the Tauri command is `history_screen(from, all)` and calls the core's `history_for`, which picks the default 12 months (`default_history_from`), so the rule isn't in Svelte; `check_delete_entries` also takes the display currency, as the Snapshots screen's commands do, to compare net worth. `Writer::delete_entry` now gives an entry and its parts and holdings one shared delete mark, which `restore_entry` uses to bring back exactly them.
+
 How to implement [spec 028](028-history-table.md). The spec is the source of truth for behaviour; this plan says where each piece goes, in the order to build it. One branch, one PR against `main`, squash merged. Paste a short version of this plan into the PR description and link this file. If the build differs from this plan, say how in one line at the top of this file.
 
 Don't build this at the same time as another spec that regenerates `bindings.ts` and edits `testing.ts` (spec 027 and spec 026 part B are in flight). Whichever merges later rebases and regenerates the bindings. Spec 027 changes how balances are stored, but this plan reads them through the core's valuation, so the order doesn't matter beyond that rebase.

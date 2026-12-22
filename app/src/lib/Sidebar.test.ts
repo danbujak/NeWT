@@ -94,3 +94,11 @@ test('the Close database link closes it, and shows the core message when it fail
 	expect(calls).toContainEqual({ cmd: 'close_database', args: {} });
 	database.info = null;
 });
+
+test('has a History link after Snapshots, highlighted on its screen', () => {
+	fakeCore({ app_version: '9.9.9' });
+	render(Sidebar, { path: '/history' });
+	const links = screen.getAllByRole('link').map((a) => a.textContent);
+	expect(links.indexOf('History')).toBe(links.indexOf('Snapshots') + 1);
+	expect(screen.getByRole('link', { name: 'History' })).toHaveAttribute('aria-current', 'page');
+});

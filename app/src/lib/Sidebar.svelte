@@ -25,6 +25,7 @@
 	const onAllocation = $derived(path.startsWith('/allocation'));
 	const onUpdateAll = $derived(path.startsWith('/update-all'));
 	const onSnapshots = $derived(path.startsWith('/snapshots'));
+	const onHistory = $derived(path.startsWith('/history'));
 	const onSettings = $derived(path.startsWith('/settings'));
 </script>
 
@@ -59,6 +60,11 @@
 		class={["item", { on: onSnapshots }]}
 		href="/snapshots"
 		aria-current={onSnapshots ? 'page' : undefined}>Snapshots</a
+	>
+	<a
+		class={["item", { on: onHistory }]}
+		href="/history"
+		aria-current={onHistory ? 'page' : undefined}>History</a
 	>
 	<a
 		class={["item", "settings", { on: onSettings }]}
