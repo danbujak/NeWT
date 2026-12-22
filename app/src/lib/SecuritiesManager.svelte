@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { onDataChanged } from './dataChanged.svelte.ts';
 	import { commands, type ClassRow, type SecuritiesScreen, type SecurityRow } from './bindings.ts';
 	import { fieldErrors, screenError } from './api.ts';
 
@@ -47,6 +48,8 @@
 	let editSecurityErrors = $state<Errors>({});
 
 	load();
+
+	onDataChanged(load);
 
 	async function load() {
 		try {

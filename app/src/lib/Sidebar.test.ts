@@ -108,7 +108,8 @@ test('has Record snapshot just above Settings, and it skips amounts typed but no
 	await fireEvent.click(button);
 	await screen.findByRole('group', { name: 'Record snapshot' });
 	expect(calls.find((c) => c.cmd === 'snapshot_check')?.args.skip).toEqual(['acc-1']);
-	await fireEvent.keyDown(button, { key: 'Escape' });
+	// Escape works wherever the focus is.
+	await fireEvent.keyDown(document.body, { key: 'Escape' });
 	expect(screen.queryByRole('group', { name: 'Record snapshot' })).toBeNull();
 	endUpdate();
 });

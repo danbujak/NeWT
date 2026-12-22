@@ -4,7 +4,7 @@
 	import { screenError } from './api.ts';
 	import RecordSnapshot from './RecordSnapshot.svelte';
 	import { updateMode } from './updateMode.svelte.ts';
-	import { dataChanged } from './dataChanged.svelte.ts';
+	import { dataChanged, openEntryForm } from './dataChanged.svelte.ts';
 
 	// The fixed sidebar from the mockups. `path` is the current URL path, so
 	// the matching item is highlighted.
@@ -32,11 +32,13 @@
 
 	// Accounts with an amount typed on the Accounts list and not accepted:
 	// Mark the rest unchanged leaves them alone (spec 026).
-	const skip = $derived(
-		Object.entries(updateMode.typed)
+	// So is an account whose entry form is open.
+	const skip = $derived([
+		...Object.entries(updateMode.typed)
 			.filter(([id, t]) => !updateMode.closed[id] && t.value.trim() !== t.base)
-			.map(([id]) => id)
-	);
+			.map(([id]) => id),
+		...(openEntryForm.accountId ? [openEntryForm.accountId] : [])
+	]);
 </script>
 
 <nav aria-label="Main">

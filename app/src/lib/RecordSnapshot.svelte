@@ -47,11 +47,27 @@
 			return;
 		}
 		open = true;
-		// The computer's own date, as YYYY-MM-DD, like the core's today.
-		day = date ?? new Date().toLocaleDateString('en-CA');
+		day = date ?? today();
 		recorded = null;
 		marked = null;
 		refresh();
+	}
+
+	/** The computer's own date, as YYYY-MM-DD, like the core's today. */
+	function today() {
+		const d = new Date();
+		const two = (n: number) => String(n).padStart(2, '0');
+		return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
+	}
+
+	let button = $state<HTMLButtonElement>();
+
+	// Listens on the window: a clicked button doesn't take the focus in WebKit.
+	// An Escape something else has used (an Accounts balance box) is left alone.
+	function escape(event: KeyboardEvent) {
+		if (!open || event.key !== 'Escape' || event.defaultPrevented) return;
+		open = false;
+		button?.focus();
 	}
 
 	async function refresh() {
@@ -162,9 +178,15 @@
 	}
 </script>
 
-<!-- svelte-ignore a11y_no_static_element_interactions -->
-<div class="snap" onkeydown={(e) => e.key === 'Escape' && (open = false)}>
-	<button class="btn pri" type="button" onclick={toggle} aria-expanded={open}
+<svelte:window onkeydown={escape} />
+
+<div class="snap">
+	<button
+		class="btn pri"
+		type="button"
+		bind:this={button}
+		onclick={toggle}
+		aria-expanded={open}
 		>Record snapshot</button
 	>
 	{#if open}

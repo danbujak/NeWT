@@ -94,7 +94,7 @@ The cell shows the date as now. When `updated_today` is true the cell is green (
 
 ### Record snapshot in the sidebar
 
-A green **Record snapshot** button sits at the bottom of the sidebar, just above Settings, on every screen. It is the only one: the Accounts page and the dashboard have none of their own. It opens the `RecordSnapshot.svelte` panel (spec 010) floating beside the sidebar, starting at today's date. Pressing the button again, pressing Escape in the panel or going to another screen closes it. Its `skip` prop is the accounts with an amount typed on the Accounts list and not accepted. After it records, marks accounts unchanged or undoes either, the screen being shown loads again.
+A green **Record snapshot** button sits at the bottom of the sidebar, just above Settings, on every screen. It is the only one: the Accounts page and the dashboard have none of their own. It opens the `RecordSnapshot.svelte` panel (spec 010) floating beside the sidebar, starting at today's date. It shows even when there are no accounts yet. Pressing the button again, pressing Escape or going to another screen closes it. Its `skip` prop is the accounts with an amount typed on the Accounts list and not accepted, and the account whose entry form is open, so Mark the rest unchanged can't take the date the form is about to save. After it records, marks accounts unchanged or undoes either, the screen being shown loads again.
 
 ### Removals
 

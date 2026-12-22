@@ -20,3 +20,6 @@ export function onDataChanged(reload: () => unknown) {
 		untrack(reload);
 	});
 }
+
+/** The account whose entry form is open: Mark the rest unchanged leaves it alone. */
+export const openEntryForm = $state<{ accountId: string | null }>({ accountId: null });
