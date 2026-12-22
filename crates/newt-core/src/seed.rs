@@ -120,17 +120,9 @@ pub(crate) fn seed_holdings(w: &mut Writer<'_>) -> Result<()> {
             })?;
         }
     }
-    let currencies: Vec<String> = {
-        let mut stmt = w.conn().prepare(
-            "SELECT DISTINCT p.currency FROM entry_parts p
-             JOIN entries e ON e.id = p.entry_id
-             WHERE p.deleted_at IS NULL AND e.deleted_at IS NULL ORDER BY p.currency",
-        )?;
-        stmt.query_map([], |row| row.get::<_, String>(0))?
-            .collect::<rusqlite::Result<_>>()?
-    };
-    for code in currencies {
-        w.ensure_currency_security(crate::money::Currency::new(&code)?)?;
+    let currencies = crate::convert::part_currencies(w.conn())?;
+    for currency in currencies {
+        w.ensure_currency_security(currency)?;
     }
     Ok(())
 }

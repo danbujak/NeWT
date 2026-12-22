@@ -1,7 +1,7 @@
 {
   "format": "newt-export",
-  "format_version": 1,
-  "schema_version": 3,
+  "format_version": 2,
+  "schema_version": 4,
   "exported_at": "2026-12-20T14:30:00Z",
   "account_types": [
     {
@@ -271,70 +271,33 @@
       "notes": null
     }
   ],
-  "entry_parts": [
-    {
-      "id": "id30",
-      "entry_id": "id26",
-      "kind": "cash",
-      "currency": "CAD",
-      "amount": "1000"
-    },
-    {
-      "id": "id31",
-      "entry_id": "id27",
-      "kind": "cash",
-      "currency": "USD",
-      "amount": "100"
-    },
-    {
-      "id": "id32",
-      "entry_id": "id27",
-      "kind": "invested",
-      "currency": "USD",
-      "amount": "900"
-    },
-    {
-      "id": "id33",
-      "entry_id": "id28",
-      "kind": "other",
-      "currency": "CAD",
-      "amount": "600000"
-    },
-    {
-      "id": "id34",
-      "entry_id": "id29",
-      "kind": "cash",
-      "currency": "CAD",
-      "amount": "0.10"
-    }
-  ],
   "asset_classes": [
     {
-      "id": "id35",
+      "id": "id30",
       "name": "Equities",
       "parent_id": null,
       "sort_order": 1
     },
     {
-      "id": "id36",
+      "id": "id31",
       "name": "Canadian equity",
-      "parent_id": "id35",
+      "parent_id": "id30",
       "sort_order": 1
     },
     {
-      "id": "id37",
+      "id": "id32",
       "name": "US equity",
-      "parent_id": "id35",
+      "parent_id": "id30",
       "sort_order": 2
     },
     {
-      "id": "id38",
+      "id": "id33",
       "name": "International equity",
-      "parent_id": "id35",
+      "parent_id": "id30",
       "sort_order": 3
     },
     {
-      "id": "id39",
+      "id": "id34",
       "name": "Fixed income",
       "parent_id": null,
       "sort_order": 2
@@ -358,13 +321,94 @@
       "sort_order": 5
     }
   ],
-  "securities": [],
-  "entry_holdings": [],
+  "securities": [
+    {
+      "id": "id35",
+      "kind": "cash_like",
+      "symbol": null,
+      "exchange": null,
+      "name": "Cash (CAD)",
+      "currency": "CAD",
+      "asset_class_id": null,
+      "notes": null,
+      "general": 1
+    },
+    {
+      "id": "id36",
+      "kind": "cash_like",
+      "symbol": null,
+      "exchange": null,
+      "name": "Cash (USD)",
+      "currency": "USD",
+      "asset_class_id": null,
+      "notes": null,
+      "general": 1
+    },
+    {
+      "id": "id37",
+      "kind": "invested",
+      "symbol": null,
+      "exchange": null,
+      "name": "Invested (USD)",
+      "currency": "USD",
+      "asset_class_id": null,
+      "notes": null,
+      "general": 1
+    },
+    {
+      "id": "id38",
+      "kind": "other",
+      "symbol": null,
+      "exchange": null,
+      "name": "Other (CAD)",
+      "currency": "CAD",
+      "asset_class_id": null,
+      "notes": null,
+      "general": 1
+    }
+  ],
+  "entry_holdings": [
+    {
+      "id": "id39",
+      "entry_id": "id26",
+      "security_id": "id35",
+      "value": "1000",
+      "quantity": null
+    },
+    {
+      "id": "id40",
+      "entry_id": "id27",
+      "security_id": "id36",
+      "value": "100",
+      "quantity": null
+    },
+    {
+      "id": "id41",
+      "entry_id": "id27",
+      "security_id": "id37",
+      "value": "900",
+      "quantity": null
+    },
+    {
+      "id": "id42",
+      "entry_id": "id28",
+      "security_id": "id38",
+      "value": "600000",
+      "quantity": null
+    },
+    {
+      "id": "id43",
+      "entry_id": "id29",
+      "security_id": "id35",
+      "value": "0.10",
+      "quantity": null
+    }
+  ],
   "allocation_targets": [],
   "allocation_target_lines": [],
   "fx_rates": [
     {
-      "id": "id40",
+      "id": "id44",
       "date": "2026-09-30",
       "from_currency": "USD",
       "to_currency": "CAD",
@@ -372,7 +416,7 @@
       "source": "import"
     },
     {
-      "id": "id41",
+      "id": "id45",
       "date": "2026-10-31",
       "from_currency": "USD",
       "to_currency": "CAD",
@@ -380,7 +424,7 @@
       "source": "manual"
     },
     {
-      "id": "id42",
+      "id": "id46",
       "date": "2026-11-30",
       "from_currency": "USD",
       "to_currency": "CAD",
@@ -390,7 +434,7 @@
   ],
   "annotations": [
     {
-      "id": "id43",
+      "id": "id47",
       "date": "2026-10-01",
       "account_id": "id19",
       "text": "Changed banks"

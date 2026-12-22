@@ -1,6 +1,6 @@
 # 027: Holdings as the only balance record
 
-Status: Ready (the owner approved the plan 2026-12-22; build after specs 026 part B and 023)
+Status: In progress (core and conversion built; screens and entry form to follow)
 Phase: 2
 Depends on: [017 holdings model](017-holdings-model.md), [018 holdings core](018-holdings-core.md), [019 holdings screens](019-holdings-screens.md), [026 inline balance update](026-inline-balance-update.md) (its part B changes the same entry form, so this is built after it)
 Last updated: 2026-12-22
@@ -75,13 +75,13 @@ These are 017's rules with "has holdings" read as "has real holdings", so alloca
 
 Runs once, when a database is opened and live `entry_parts` rows exist (so a restored or imported old file converts the same way), after migration `0004` has added the columns:
 
-1. **Safety backup first**, as restore does ([spec 008](008-backup-and-export.md)), into the backup folder, named so it is recognisable. If it can't be written, nothing converts.
-2. **One transaction.** For every live entry:
+1. **Safety backup first**, as restore does ([spec 008](008-backup-and-export.md)), into the backup folder, named `newt-before-holdings-conversion-<timestamp>.sqlite`; if the chosen folder can't be written, into `backups` beside the database. If it can't be written, nothing converts.
+2. **One transaction**, which also applies the migration, so a failure leaves the file as an older NeWT reads it. For every live entry (and every deleted entry, whose parts become holdings deleted with the same mark, so that undoing the delete still works):
    - An entry with real holdings: its parts were derived from them, so they are simply soft deleted.
    - Any other entry: each live part becomes a general holding (kind from the part's kind: `cash` to `cash_like`, `invested`, `other`; currency; value = the part's amount; no quantity), creating general securities as needed, then the parts are soft deleted. Entries with no parts stay empty.
    - Every row written has its `changes` row, like any write.
 3. **Proof before commit.** The core compares, from the stored data before and after: (a) the valuation lines of every entry (entry, kind, currency, amount) are identical; (b) net worth, the total by part kind, and allocation by class on every entry date, check-in date and snapshot date, in each currency that has the needed rates, are identical to the exact decimal; (c) the same set of missing rates. Any difference rolls back the whole conversion and the app reports it without opening the data for writing.
-4. It reports a summary (entries converted, general securities created). It is triggered by live parts existing, not by a flag, so once none are left a later open does nothing, and an old backup restored into the same file converts again.
+4. It is triggered by live parts existing, not by a flag, so once none are left a later open does nothing, and an old backup restored into the same file converts again.
 
 The conversion is exercised on the sample database and on a made-up database with every shape: one part, cash plus invested, other, several currencies, a holdings entry, a merged account, a closed account, a liability.
 

@@ -548,11 +548,17 @@ pub struct Ledger {
 impl Ledger {
     /// Reads accounts, lists, entries, check-ins and FX rates.
     pub fn load(q: &impl Queries) -> Result<Ledger> {
+        Ledger::with_entries(q, q.entries()?)
+    }
+
+    /// [`Ledger::load`] with the entries already read, for the conversion's
+    /// check (spec 027).
+    pub(crate) fn with_entries(q: &impl Queries, all: Vec<Entry>) -> Result<Ledger> {
         let accounts = q.accounts()?;
         let types = q.account_types()?.into_iter().map(|t| (t.id, t)).collect();
         let treatments = q.tax_treatments()?.into_iter().map(|t| (t.id, t)).collect();
         let mut entries: HashMap<AccountId, Vec<Entry>> = HashMap::new();
-        for entry in q.entries()? {
+        for entry in all {
             entries.entry(entry.account_id).or_default().push(entry);
         }
         for list in entries.values_mut() {

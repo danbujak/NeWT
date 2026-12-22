@@ -59,9 +59,13 @@ fn remove_database_files(path: &Path) {
 /// The parent folder must exist.
 pub fn write_backup(db: &Db, path: &Path) -> Result<()> {
     refuse_database_files(db, path)?;
+    write_file(db.conn(), path)
+}
+
+fn write_file(conn: &Connection, path: &Path) -> Result<()> {
     let partial = with_suffix(path, ".partial");
     remove_if_present(&partial);
-    let result = write_partial(db, &partial).and_then(|()| {
+    let result = write_partial(conn, &partial).and_then(|()| {
         // Replaces an existing file on macOS and Windows.
         fs::rename(&partial, path).map_err(io_error(path))
     });
@@ -111,8 +115,8 @@ pub fn refuse_files_of(live: &Path, target: &Path) -> Result<()> {
     Ok(())
 }
 
-fn write_partial(db: &Db, partial: &Path) -> Result<()> {
-    db.conn().execute("VACUUM INTO ?1", [path_text(partial)?])?;
+fn write_partial(conn: &Connection, partial: &Path) -> Result<()> {
+    conn.execute("VACUUM INTO ?1", [path_text(partial)?])?;
     {
         // The ordinary rollback journal, so the file never needs `-wal` or
         // `-shm` files beside it and can be read from a read-only drive.
@@ -479,7 +483,7 @@ fn prepare_inner(backup: &Path, tmp: &Path, settings: &[(String, String)]) -> Re
         source.execute("VACUUM INTO ?1", [path_text(tmp)?])?;
     }
     // Runs any migrations the backup needs.
-    drop(Db::open(tmp)?);
+    drop(Db::open_copy(tmp)?);
     let mut conn = Connection::open(tmp)?;
     {
         let tx = conn.transaction()?;
@@ -509,6 +513,42 @@ pub fn write_safety_copy(db: &Db, what: &str, now: NaiveDateTime) -> Result<Path
     );
     write_backup(db, &path)?;
     Ok(path)
+}
+
+/// Writes the safety backup that comes before converting the database at
+/// `db_path` to holdings (spec 027): into the backup folder, or beside the
+/// database when the chosen folder can't be written.
+pub(crate) fn write_conversion_backup(
+    conn: &Connection,
+    db_path: &Path,
+    now: NaiveDateTime,
+) -> Result<PathBuf> {
+    let chosen: Option<String> = conn
+        .query_row(
+            "SELECT value FROM local_settings WHERE key = ?1",
+            [KEY_FOLDER],
+            |row| row.get(0),
+        )
+        .optional()?;
+    let write = |folder: &Path, is_default: bool| -> Result<PathBuf> {
+        ensure_folder(folder, is_default)?;
+        let path = free_name(
+            folder,
+            &format!(
+                "newt-before-holdings-conversion-{}",
+                now.format("%Y-%m-%d-%H%M%S")
+            ),
+            "sqlite",
+        );
+        write_file(conn, &path)?;
+        Ok(path)
+    };
+    if let Some(chosen) = chosen
+        && let Ok(path) = write(Path::new(&chosen), false)
+    {
+        return Ok(path);
+    }
+    write(&default_backup_folder(db_path), true)
 }
 
 /// Replaces all data in the open database with `backup`'s, after writing a

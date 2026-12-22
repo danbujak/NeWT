@@ -40,6 +40,13 @@ pub enum Error {
     #[error(transparent)]
     Fetch(crate::fx::FetchError),
 
+    /// Converting an older database to holdings would have changed a figure
+    /// (spec 027), so nothing was saved.
+    #[error(
+        "NeWT couldn't update this database and left your data as it was: {0}. The previous version of NeWT still opens it."
+    )]
+    Conversion(String),
+
     /// The database file was written by a newer version of NeWT.
     #[error(
         "this database is at schema version {found}, but this version of NeWT only knows up to {known}: update NeWT"

@@ -5,6 +5,8 @@ Phase: 2
 Depends on: [spec 017](017-holdings-model.md) (the model this builds), [spec 004](004-core-storage.md) (write path), [spec 005](005-calculations.md) (valuation), [spec 008](008-backup-and-export.md) (backups, export), [PHASE_2_PLAN.md](../PHASE_2_PLAN.md) (step 2)
 Last updated: 2026-12-21
 
+> Changed by [spec 027](027-holdings-only-balances.md): where this spec says parts are written or stored, they are now worked out from holdings on load, and a plain balance is stored as general holdings.
+
 ## Goal
 
 Build spec 017's model in `newt-core` and the CLI: store asset classes, securities, holdings and target sets; write an entry's parts from its holdings; compute allocation as of any date and compare it with the targets in force; and merge one account into another with its history, so a brokerage's separately kept cash account can be folded into its main account. No screen changes: the screens come in step 3 (spec 019).

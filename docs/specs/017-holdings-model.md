@@ -154,7 +154,7 @@ A liability counts against its class, so a mortgage in Real estate makes Real es
 
 ### How holdings set an entry's parts
 
-> Planned to change: [spec 027](027-holdings-only-balances.md) makes holdings the only balance record and removes parts. This section describes the model until that is built.
+> Changed by [spec 027](027-holdings-only-balances.md): holdings are the only stored balance. Parts are no longer written; they are worked out from the holdings on load.
 
 Parts stay the balance record for every entry, so net worth, rollups, history, the import, exports and backups all keep working unchanged. An entry either has holdings or it doesn't:
 
