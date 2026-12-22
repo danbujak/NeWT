@@ -11,7 +11,10 @@ use super::*;
 use crate::calc::Ledger;
 use crate::db::Db;
 use crate::error::Error;
-use crate::goals::{Bucket, GoalYear, Item, assignments, buckets, goal_years, in_range, sum_of};
+use crate::goals::{
+    Bucket, GoalYear, Income, Item, Rates, assignments, buckets, goal_years, in_range, rates,
+    sum_of,
+};
 use crate::ids::{AccountId, BucketId, SecurityId};
 use crate::store::Queries;
 
@@ -51,6 +54,30 @@ pub struct GoalRow {
     pub target_share: Option<String>,
 }
 
+/// One line of "Yearly income". A figure that isn't there is empty.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct IncomeRow {
+    pub label: String,
+    /// Retirement income, the sum of the lines above.
+    pub total: bool,
+    /// This year's target, in whole dollars.
+    pub target: String,
+    /// What today's figures pay.
+    pub amount: String,
+    /// `amount` minus `target`, always signed.
+    pub gap: String,
+    pub next_target: String,
+}
+
+/// The two rates as percents: "6", "4.5".
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct RatesInput {
+    pub income: String,
+    pub withdrawal: String,
+}
+
 /// A year after next.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
@@ -76,6 +103,10 @@ pub struct TargetsForm {
     pub year: String,
     /// Used only while no bucket has a target.
     pub net_worth_target: String,
+    /// Rent left over in the year.
+    pub rent_target: String,
+    /// Rent left over now. Read and saved for this year only.
+    pub rent_actual: String,
     pub buckets: Vec<BucketTarget>,
 }
 
@@ -87,6 +118,7 @@ pub struct BucketRow {
     pub name: String,
     pub group: String,
     pub description: String,
+    pub income: Income,
     /// Can't move further up or down.
     pub first: bool,
     pub last: bool,
@@ -142,6 +174,11 @@ pub struct GoalsScreen {
     pub missing_rate: Option<String>,
     /// Empty without buckets, or when a rate is missing.
     pub rows: Vec<GoalRow>,
+    /// Empty when `rows` is.
+    pub income: Vec<IncomeRow>,
+    /// Whether any bucket counts toward retirement income.
+    pub has_income_buckets: bool,
+    pub rates: RatesInput,
     pub unsorted: Option<Unsorted>,
     pub buckets: Vec<BucketRow>,
     /// Group names in use, offered when editing a bucket.
@@ -159,6 +196,92 @@ pub struct BucketInput {
     pub name: String,
     pub group: String,
     pub description: String,
+    pub income: Income,
+}
+
+pub(super) fn rates_input(rates: Rates) -> RatesInput {
+    RatesInput {
+        income: percent_of_fraction(rates.income),
+        withdrawal: percent_of_fraction(rates.withdrawal),
+    }
+}
+
+/// "A", "A and B", "A, B and C".
+fn listed(names: &[&str]) -> String {
+    match names {
+        [first @ .., last] if !first.is_empty() => format!("{} and {last}", first.join(", ")),
+        _ => names.concat(),
+    }
+}
+
+fn income_row(
+    label: String,
+    target: Option<Decimal>,
+    amount: Option<Decimal>,
+    next_target: Option<Decimal>,
+) -> IncomeRow {
+    IncomeRow {
+        label,
+        total: false,
+        target: target.map(whole).unwrap_or_default(),
+        amount: amount.map(whole).unwrap_or_default(),
+        gap: target
+            .zip(amount)
+            .map(|(t, a)| signed_whole(a - t))
+            .unwrap_or_default(),
+        next_target: next_target.map(whole).unwrap_or_default(),
+    }
+}
+
+/// Retirement income (spec 029): rent, then each rate times the buckets that
+/// count at it, then their sum. A rate with no bucket has no line.
+fn income_rows(
+    list: &[Bucket],
+    totals: &HashMap<BucketId, Decimal>,
+    rates: Rates,
+    now: Option<&GoalYear>,
+    next: Option<&GoalYear>,
+) -> Vec<IncomeRow> {
+    let rent = [
+        now.and_then(|g| g.rent_target),
+        now.and_then(|g| g.rent_actual),
+        next.and_then(|g| g.rent_target),
+    ];
+    let mut lines = vec![("Rent left over".to_string(), rent)];
+    for (way, rate) in [
+        (Income::Income, rates.income),
+        (Income::Withdrawal, rates.withdrawal),
+    ] {
+        let counted: Vec<&Bucket> = list.iter().filter(|b| b.income == way).collect();
+        if counted.is_empty() {
+            continue;
+        }
+        let names: Vec<&str> = counted.iter().map(|b| b.name.as_str()).collect();
+        let targets = |year: Option<&GoalYear>| {
+            sum_of(
+                counted
+                    .iter()
+                    .filter_map(|b| year?.buckets.get(&b.id)?.target),
+            )
+            .map(|t| t * rate)
+        };
+        let actual: Decimal = counted.iter().filter_map(|b| totals.get(&b.id)).sum();
+        lines.push((
+            format!("{} at {}%", listed(&names), percent_of_fraction(rate)),
+            [targets(now), Some(actual * rate), targets(next)],
+        ));
+    }
+    let [target, amount, next_target] =
+        [0, 1, 2].map(|i| sum_of(lines.iter().filter_map(|(_, figures)| figures[i])));
+    let mut rows: Vec<IncomeRow> = lines
+        .into_iter()
+        .map(|(label, [target, amount, next])| income_row(label, target, amount, next))
+        .collect();
+    rows.push(IncomeRow {
+        total: true,
+        ..income_row("Retirement income".to_string(), target, amount, next_target)
+    });
+    rows
 }
 
 fn whole(amount: Decimal) -> String {
@@ -215,6 +338,8 @@ fn targets_form(goal: &GoalYear) -> TargetsForm {
     TargetsForm {
         year: goal.year.to_string(),
         net_worth_target: typed(goal.net_worth_target),
+        rent_target: typed(goal.rent_target),
+        rent_actual: typed(goal.rent_actual),
         buckets: goal
             .buckets
             .iter()
@@ -239,6 +364,7 @@ fn bucket_rows(list: &[Bucket]) -> Vec<BucketRow> {
             name: b.name.clone(),
             group: b.group.clone(),
             description: b.description.clone().unwrap_or_default(),
+            income: b.income,
             // The first of an ungrouped or first group can't go up.
             first: i == 0,
             last: i + 1 == list.len(),
@@ -285,6 +411,9 @@ pub fn goals_screen(db: &Db, today: NaiveDate) -> ScreenResult<GoalsScreen> {
         currency: Currency::CAD.to_string(),
         missing_rate: None,
         rows: Vec::new(),
+        income: Vec::new(),
+        has_income_buckets: list.iter().any(|b| b.income != Income::None),
+        rates: rates_input(rates(db)?),
         unsorted: None,
         buckets: bucket_rows(&list),
         groups,
@@ -376,6 +505,7 @@ pub fn goals_screen(db: &Db, today: NaiveDate) -> ScreenResult<GoalsScreen> {
             net_target,
             next_net_target,
         ));
+        screen.income = income_rows(&list, &totals, rates(db)?, now, next);
     }
 
     let accounts = db.accounts()?;
@@ -456,6 +586,7 @@ pub fn save_bucket(db: &mut Db, input: &BucketInput) -> ScreenResult<String> {
         name: input.name.trim().to_string(),
         group,
         description: optional_text(&input.description),
+        income: input.income,
         sort_order: old.map_or_else(
             || list.iter().map(|b| b.sort_order).max().unwrap_or(0) + 1,
             |b| b.sort_order,
@@ -532,9 +663,25 @@ fn goal_amount(field: &str, text: &str) -> ScreenResult<Option<Decimal>> {
     Ok(amount)
 }
 
-/// Saves one year's targets in one write. Stored actuals and rent, which this
-/// form doesn't hold, are left as they are.
-pub fn save_goal_targets(db: &mut Db, form: &TargetsForm) -> ScreenResult<()> {
+/// Saves both rates in one write. Each is a percent from 0 to 100.
+pub fn save_goal_rates(db: &mut Db, input: &RatesInput) -> ScreenResult<()> {
+    let rate = |field: &str, text: &str| {
+        let text = text.trim();
+        let text = text.strip_suffix('%').unwrap_or(text);
+        parse_target_percent(text).map_err(|message| ScreenError::field(field, message))
+    };
+    let rates = Rates {
+        income: rate("income", &input.income)?,
+        withdrawal: rate("withdrawal", &input.withdrawal)?,
+    };
+    db.write(|w| w.set_rates(rates))?;
+    Ok(())
+}
+
+/// Saves one year's figures in one write. Stored bucket actuals, which this
+/// form doesn't hold, are left as they are, and so is the rent actual of any
+/// year but `today`'s.
+pub fn save_goal_targets(db: &mut Db, form: &TargetsForm, today: NaiveDate) -> ScreenResult<()> {
     let year: i32 = form
         .year
         .trim()
@@ -546,6 +693,10 @@ pub fn save_goal_targets(db: &mut Db, form: &TargetsForm) -> ScreenResult<()> {
         .into_iter()
         .find(|g| g.year == year)
         .unwrap_or_else(|| GoalYear::new(year));
+    goal.rent_target = goal_amount("rent_target", &form.rent_target)?;
+    if year == today.year() {
+        goal.rent_actual = goal_amount("rent_actual", &form.rent_actual)?;
+    }
     for figures in goal.buckets.values_mut() {
         figures.target = None;
     }
