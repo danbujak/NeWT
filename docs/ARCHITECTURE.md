@@ -64,8 +64,8 @@ sequenceDiagram
     Shell->>Core: screens::accounts_overview()
     Core->>DB: SELECT accounts, entries, rates, check-ins
     Core-->>UI: rows with balances, which can be edited inline, which were updated today
-    You->>UI: Press Update on a row and type a balance
-    You->>UI: Press the green check
+    You->>UI: Press Update, then type balances in the boxes
+    You->>UI: Press the green check (or Enter) on one account
     UI->>Shell: invoke("save_inline_balance", account, amount)
     Shell->>Core: screens::save_inline_balance()
     Core->>DB: BEGIN, entry + holdings + changes rows, COMMIT
