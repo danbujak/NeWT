@@ -3,11 +3,11 @@
 Status: Done
 Phase: 1
 Depends on: [ARCHITECTURE.md](../ARCHITECTURE.md) (layout and stack), [PHASE_1_PLAN.md](../PHASE_1_PLAN.md) (testing approach), [DECISIONS.md](../DECISIONS.md) (macOS and Windows only for now)
-Last updated: 2026-12-22 (CI split between PRs and main; docs-only PRs skip the app jobs)
+Last updated: 2026-12-22 (macOS checks run nightly; docs-only changes skip the app jobs)
 
 ## Goal
 
-Create the empty project that every later spec builds into: a Rust workspace with `newt-core` and `newt-cli`, a Tauri 2 desktop app with a SvelteKit UI, and CI that checks and builds everything on macOS and Windows for every PR. The app does one thing: it shows the version it gets from `newt-core`, which proves the UI, the Tauri shell and the core are connected.
+Create the empty project that every later spec builds into: a Rust workspace with `newt-core` and `newt-cli`, a Tauri 2 desktop app with a SvelteKit UI, and CI that checks and builds the app on macOS and Windows. The app does one thing: it shows the version it gets from `newt-core`, which proves the UI, the Tauri shell and the core are connected.
 
 ## Background
 
@@ -136,13 +136,19 @@ The bundle identifier also decides the app-data folder name on each platform (fo
 
 ### CI (`.github/workflows/ci.yml`)
 
-Runs on every pull request and every push to `main`. Jobs run in parallel; all that run must pass. macOS runners queue for many minutes, so a pull request runs only the jobs that start at once (Ubuntu and Windows), and the macOS jobs and the app builds run on pushes to `main`. A PR whose changed files are all Markdown (`docs/**/*.md` or top-level `*.md`) skips `rust`, `ui` and `app`, on a PR or on `main`. A failure on `main` is fixed before new work. A final `CI result` job always runs and fails only if a job failed or was cancelled (skipped counts as passed); it is the one check to require on `main`.
+Runs on every pull request, every push to `main`, once a night (08:17 UTC) and on demand ("Run workflow" on the Actions tab). Jobs run in parallel; all that run must pass. macOS runners queue for many minutes and GitHub sometimes drops a job that never got one, so pull requests and pushes use only Ubuntu and Windows, and macOS runs at night.
 
-| Job | Runs on | Steps |
+- A newer push to a PR cancels that PR's older run. Every other run has its own concurrency group, so no run on `main` is cancelled by a later merge.
+- A PR or push whose changed files are all Markdown (`docs/**/*.md` or top-level `*.md`) skips `rust`, `ui` and `app`.
+- The nightly run skips when nothing, or only such Markdown, has changed since the last nightly or on-demand run that passed. A failed or dropped run is therefore tried again the next night. An on-demand run never skips. GitHub turns off schedules in a public repository after 60 days without activity; turn it back on from the Actions tab.
+- A final `CI result` job always runs and passes only if every job passed or was skipped; a job that never got a runner fails it. It is the one check to require on `main`.
+- **A failure on `main` is fixed before new work**, nightly runs included. GitHub emails a failed scheduled run to the person who last changed the schedule, and whoever starts the next piece of work checks the latest nightly run first. A run whose only problem is that no macOS runner was assigned is started again on demand.
+
+| Job | Runners | Steps |
 | --- | --- | --- |
-| `rust` | Windows on a PR; macOS and Windows on `main` | `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace` (includes the bindings check) |
-| `ui` | Ubuntu | `npm ci`, `npm run check`, `npm run test`, `npm run build`, install Playwright's Chromium, `npm run test:e2e` |
-| `app` | macOS and Windows, pushes to `main` only | `npm ci`, `npm run tauri build` (ad-hoc signed on macOS), check the macOS app is ad-hoc signed, upload the built app as a CI artifact kept for 7 days (see open question 2) |
+| `rust` | Windows on PRs and pushes; macOS at night; both on demand | `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace` (includes the bindings check) |
+| `ui` | Ubuntu, every run except the nightly one | `npm ci`, `npm run check`, `npm run test`, `npm run build`, install Playwright's Chromium, `npm run test:e2e` |
+| `app` | Windows on pushes; macOS at night; both on demand; never on PRs | `npm ci`, `npm run tauri build` (ad-hoc signed on macOS), check the macOS app is ad-hoc signed, upload the built app as a CI artifact kept for 30 days (see open question 2) |
 
 Rust builds are cached between runs (`Swatinem/rust-cache`), as are npm downloads, to keep CI time down. The `rust` job needs the UI's `build/` folder to exist for the Tauri crate to compile, so it creates an empty placeholder `app/build/index.html` first; the `app` job does a real UI build.
 
@@ -161,7 +167,7 @@ Replace "Build and run commands will be added here once the workspace exists" wi
 - [x] `npm run tauri dev` opens a window titled NeWT showing "Version 0.1.0", with the version coming from `newt_core::version()` through the `app_version` command.
 - [x] `app/src/lib/bindings.ts` is generated by `tauri-specta`; changing the command's return type without regenerating makes `cargo test` fail.
 - [x] A Vitest test and a Playwright test pass using faked commands.
-- [x] CI runs the `rust` and `ui` jobs on every PR, and the `rust` (macOS) and `app` jobs on `main`, as listed, and is green. Markdown-only changes skip them.
+- [x] CI runs the `rust` and `ui` jobs on every PR, the Windows `app` build on `main` and the macOS `rust` and `app` jobs nightly, as listed, and is green. Markdown-only changes skip them.
 - [x] Breaking each layer on purpose (a failing Rust test, a clippy warning, a Svelte type error, a failing Vitest test) turns CI red. Checked locally once while building this spec (each check exits with an error, which fails its CI step), then reverted.
 - [x] No business logic in the shell or the UI: the command only calls the core.
 - [x] `cargo fmt`, `cargo clippy -- -D warnings`, `cargo test` and `svelte-check` pass.
@@ -172,7 +178,7 @@ Replace "Build and run commands will be added here once the workspace exists" wi
 All answered. Kept with their answers.
 
 1. **What is the app's bundle identifier?** The operating system uses it to tell apps apart, and it names the folder where `newt.db` will live. It can be changed in one line, but once people have data, a change makes the app look in a new, empty folder unless extra code moves the data over. It is normally a reversed domain name the owner controls. Recommended: `io.github.danbujak.newt`, the usual choice for a project without its own domain. Answered: `io.github.danbujak.newt`.
-2. **Should CI keep the built app for download?** Each PR would then have a downloadable NeWT for macOS and Windows for 7 days, which you could open without building it yourself. They are unsigned, so macOS quarantines a downloaded copy and reports it as damaged until the quarantine flag is removed with `xattr -cr` (steps in AGENTS.md, "Trying a PR's build"). Answered: yes. Later, macOS builds were ad-hoc signed so they open through Open Anyway instead (see "Ad-hoc signing on macOS").
+2. **Should CI keep the built app for download?** Each PR would then have a downloadable NeWT for macOS and Windows for 7 days, which you could open without building it yourself. They are unsigned, so macOS quarantines a downloaded copy and reports it as damaged until the quarantine flag is removed with `xattr -cr` (steps in AGENTS.md, "Trying a PR's build"). Answered: yes. Builds now come from runs on `main` and are kept 30 days. Later, macOS builds were ad-hoc signed so they open through Open Anyway instead (see "Ad-hoc signing on macOS").
 
 ## Lesson
 
