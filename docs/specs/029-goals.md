@@ -1,0 +1,140 @@
+# 029: Goals
+
+Status: Ready
+Phase: 3
+Depends on: [027 holdings as the only balance record](027-holdings-only-balances.md) (built), [PHASE_3_PLAN.md](../PHASE_3_PLAN.md) (step 1)
+Last updated: 2026-12-22
+
+Build plan: [029-goals-plan.md](029-goals-plan.md).
+
+## Goal
+
+The owner sets a target for each bucket and year and sees it against what they have today, without sorting holdings by hand. It replaces the spreadsheet's Goals tab.
+
+## Background
+
+- The spreadsheet has, per year, a target, an actual and a gap for each bucket, grouped, with group totals and net worth, plus a yearly income the buckets would pay. See [SPREADSHEET.md](../SPREADSHEET.md).
+- A **bucket** is a group the owner sets a target for, such as "Bonds" or "House fund". Buckets are their own list, separate from asset classes ([spec 017](017-holdings-model.md)).
+- Balances are holdings ([spec 027](027-holdings-only-balances.md)). The core works out net worth as lines per account, kind and currency ([spec 005](005-calculations.md)).
+- NeWT makes no LLM call. Sorting uses a copied prompt and a pasted answer, as [Paste holdings](020-paste-holdings.md) does.
+
+## Scope
+
+In: the Goals screen; editing buckets and targets; sorting by prompt, paste and hand; past years; bringing over the spreadsheet's past figures.
+
+Out (in [BACKLOG.md](../BACKLOG.md) where noted): a CAD/USD switch (#47); bucket breakdowns or group totals for far-off years (#48); buckets that change over time (#49); keeping a whole account in one bucket while it has holdings (#50); goal charts and projections (projections are the next phase 3 feature).
+
+## Design
+
+### What gets a bucket
+
+There are two kinds of item:
+
+| Item | Covers |
+| --- | --- |
+| A **security** (not a currency security or a general one) | That security's value in every account, including money market funds |
+| An **account** | Everything else in it: its cash, or, for an account without holdings, its whole balance. Debts and property are accounts like any other |
+
+An item has one bucket or none. Sorting is remembered, so more of a sorted security goes to the same bucket in any account. A mortgage follows its property by being put in the same bucket; there is no special rule.
+
+### Actuals
+
+The actual for a date is that date's net worth ([spec 005](005-calculations.md)), split: for each valuation line, each holding of a real security goes to the security's bucket, and the rest of the line goes to the account's bucket. Value with no bucket is **Not in a bucket yet**. Debts count as negative. All buckets plus "Not in a bucket yet" equal net worth exactly (decimal; any rounding residue goes to the line's last piece). A missing exchange rate is reported as on other screens.
+
+Amounts are in CAD.
+
+### Years
+
+- **This year** (by today's date): actual is today's.
+- **A finished year:** if the owner has stored actuals for it, those are shown. Otherwise it is worked out from the last snapshot dated in that year, using the buckets items are in now. With neither, the actual is blank.
+- So moving an item to another bucket also changes finished years that are worked out from snapshots, as changing an asset class changes past allocation. Stored actuals never change.
+- **Gap** is actual minus target; green when zero or above, red below. **Still to go** is next year's target minus today's actual, not below zero.
+- A year's **net worth target** is the sum of its bucket targets. A year with no bucket targets has a typed total.
+
+### Income
+
+Each bucket counts toward retirement income in one of three ways: **at the income rate** (the income stocks bucket), **at the withdrawal rate** (other investment buckets), or **not at all**. The two rates are settings, starting at 6% and 4%. Rent left over is typed per year, a target and an actual. Retirement income is rent plus each rate times the sum of its buckets, for targets and for actuals.
+
+### Data (new migrations; every write logged)
+
+| Table or column | Holds |
+| --- | --- |
+| `goal_buckets` | `name` (unique among live), `group_name`, `description` (optional), `income` (`none`, `income`, `withdrawal`), `sort_order`, `deleted_at` |
+| `securities.bucket_id`, `accounts.bucket_id` | The item's bucket, nullable |
+| `goal_years` | `year` (unique among live), `net_worth_target`, `rent_target`, `rent_actual` (all optional), `deleted_at` |
+| `goal_amounts` | `year`, `bucket_id`, `target`, `actual` (optional; unique live per year and bucket), `deleted_at` |
+| `settings` rows | `goals_income_rate`, `goals_withdrawal_rate` |
+
+Money is exact decimal text, in CAD. The new tables are in the JSON export (bump its format version). Merging accounts keeps the target account's bucket. Old backups restore with no buckets.
+
+Deleting a bucket is refused while any year has a target or stored actual for it (rename it, or clear those first). Otherwise its items become unsorted.
+
+### Screens
+
+The sidebar gains **Goals**, after Allocation. With no buckets the screen says what a bucket is and offers **Edit buckets**.
+
+The Goals screen, top to bottom:
+
+1. A banner when anything with a value today is unsorted: how many items and their total, with **Sort holdings**.
+2. **This year and next:** rows are buckets under their groups; columns are this year's target, actual today and gap, then next year's target and still to go. A group row shows its totals and "N% of net worth, target M%". Then "Not in a bucket yet" (when not zero) and net worth.
+3. **Yearly income:** rent left over, the income rate line, the withdrawal rate line and retirement income; this year's target, today, gap, and next year's target.
+4. **Past years** (only when a finished year has figures): the same rows with target, actual and gap per year, newest first, scrolling sideways.
+5. **Further out:** years after next, with net worth target and still to go.
+6. **What is in each bucket:** each bucket's items with a value today, each with a dropdown to move it (including "No bucket").
+
+**Edit buckets:** add, rename, reorder and delete buckets; for each, its group (typed, with existing groups offered), a few words on what belongs in it, and how it counts toward income. The two rates are edited here. Groups appear in the order of their first bucket.
+
+**Edit targets:** pick a year or add one. A field per bucket for its target, the rent target, and, when there are no bucket targets, a net worth total. For this year, today's rent. For a finished year, also a stored actual per bucket and the rent actual. Empty means no figure. Save writes the year at once.
+
+### Sorting
+
+**Sort holdings** shows, on one page:
+
+1. The buckets, with a link to Edit buckets.
+2. **Copy prompt.** The prompt names the buckets (name, group, description) and lists the unsorted items, numbered. A security gives its name, symbol, kind and asset class. An account gives its name, institution, account type and account group, marked as cash when it has holdings. It never contains amounts, units, ownership or account numbers; the screen says so.
+3. **Paste its answer:** a JSON list, `[{"item": 1, "name": "Example dividend fund", "bucket": "Income stocks"}]`. Text around the list is ignored, as in spec 020. Bucket names match ignoring case. A wrong number, a name that doesn't match the numbered item (the list changed since copying) or an unknown bucket leaves that item unfilled, with the reason shown.
+4. **Check and save:** every unsorted item with its accounts and a bucket dropdown, filled from the answer. The dropdowns work without any paste. Save writes the chosen ones in one write; the rest stay unsorted.
+
+### Past figures from the spreadsheet
+
+`newt-cli import-goals <file.toml> --db <path> [--dry-run]`, run by an agent for the owner. The file is private and never committed.
+
+```toml
+[[bucket]]
+name = "Bonds"
+group = "Investments"
+income = "withdrawal"
+
+[[year]]
+year = 2025
+rent_target = "6000.00"
+rent_actual = "6000.00"
+net_worth_target = "900000.00"   # only for a year with no bucket targets
+
+[year.buckets]
+"Bonds" = { target = "70000.00", actual = "60000.00" }
+```
+
+It creates buckets that don't exist (existing ones, matched by name, are left as they are) and replaces the figures of each year listed, in one write, after a safety backup. An `actual` for this year or later is refused.
+
+## Acceptance criteria
+
+- [ ] For any date, the buckets plus "Not in a bucket yet" equal net worth, with securities held in two accounts, cash, a money market fund, a debt, partial ownership and two currencies.
+- [ ] A finished year shows stored actuals if any, else its last snapshot with today's sorting, else blank.
+- [ ] Gaps, still to go, group shares and income match worked examples with made-up round numbers.
+- [ ] The prompt contains no amount, units or account number; a bad answer (not JSON, unknown bucket, wrong number or name) saves nothing and says why.
+- [ ] Buckets and targets can be edited; a bucket with figures can't be deleted.
+- [ ] `import-goals` brings in a made-up file; `--dry-run` writes nothing.
+- [ ] The sample database has made-up buckets and targets.
+- [ ] `cargo fmt`, `cargo clippy -- -D warnings`, `cargo test --workspace`, `npm run check`, `npm run test` and the flow tests pass.
+- [ ] Docs updated (ARCHITECTURE, DECISIONS, NEXT_STEPS, AGENTS.md command table).
+
+Manual check by the owner: compare the Goals screen with the spreadsheet's Goals tab for this year, next year, a past year and a far-off year.
+
+## Open questions
+
+None.
+
+## Lesson
+
+None for now (lessons are paused).
