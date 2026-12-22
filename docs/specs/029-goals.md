@@ -33,7 +33,7 @@ There are two kinds of item:
 | Item | Covers |
 | --- | --- |
 | A **security** (not a currency security or a general one) | That security's value in every account, including money market funds |
-| An **account** | Everything else in it: its cash, or, for an account without holdings, its whole balance. Debts and property are accounts like any other |
+| An **account** | Everything else in it: its cash and any general balance, or, for an account without holdings, its whole balance. Debts and property are accounts like any other |
 
 An item has one bucket or none. Sorting is remembered, so more of a sorted security goes to the same bucket in any account. A mortgage follows its property by being put in the same bucket; there is no special rule.
 

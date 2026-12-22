@@ -555,7 +555,7 @@ fn classification_note(
 /// Every live security as a choice for a holdings table.
 #[tauri::command]
 fn security_choices(db: State<'_, Database>) -> Result<Vec<SecurityChoice>, ScreenError> {
-    db.with(|db| screens::security_choices(db))
+    db.with(|db| screens::security_choices(db, newt_core::Currency::CAD))
 }
 
 /// What an entry's parts will be from the holdings typed so far.

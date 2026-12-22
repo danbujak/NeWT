@@ -509,7 +509,7 @@ fn the_classification_note_reads_right_for_each_rule() {
     // Neither a class nor a default.
     assert_eq!(
         classification_note(&db, &input).unwrap(),
-        "No class: entries without holdings show as Unclassified, except their cash, which counts as Cash. Entries with holdings are split by each holding's class."
+        "No class: entries without holdings show as Unclassified, except their cash, which counts as Cash. Entries with holdings are split by each security's class (a General Invested or Cash row counts like a balance)."
     );
     input.classify_by_holdings = false;
     assert_eq!(
@@ -525,7 +525,7 @@ fn the_classification_note_reads_right_for_each_rule() {
     input.classify_by_holdings = true;
     assert_eq!(
         classification_note(&db, &input).unwrap(),
-        "Entries with holdings are split by each holding's class. Entries without holdings count in Equities."
+        "Entries with holdings are split by each security's class (a General Invested or Cash row counts like a balance). Entries without holdings count in Equities."
     );
     // The type's default.
     input.asset_class_id.clear();
@@ -533,7 +533,7 @@ fn the_classification_note_reads_right_for_each_rule() {
     save_account_type(&mut db, &t).unwrap();
     assert_eq!(
         classification_note(&db, &input).unwrap(),
-        "Entries with holdings are split by each holding's class. Entries without holdings count in Equities (its type's default class)."
+        "Entries with holdings are split by each security's class (a General Invested or Cash row counts like a balance). Entries without holdings count in Equities (its type's default class)."
     );
     // A liability.
     let card = AccountInput {

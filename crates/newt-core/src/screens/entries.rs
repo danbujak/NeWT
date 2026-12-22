@@ -103,6 +103,8 @@ pub struct EntryForm {
     /// `invested`): a new entry asks how to enter holdings even when the
     /// account has never had any.
     pub holdings_first: bool,
+    /// The entry being edited lists real holdings, which can be taken off it.
+    pub tracks_holdings: bool,
     pub security_choices: Vec<SecurityChoice>,
     /// Empty balances (the latest entry's kinds and currencies, or the
     /// type's default kind in the account's currency when that entry has
@@ -146,8 +148,83 @@ pub fn entry_input(e: &Entry) -> EntryInput {
     }
 }
 
-/// Every live security as a choice, ordered by class then name.
-pub fn security_choices(db: &Db) -> ScreenResult<Vec<SecurityChoice>> {
+const GENERAL: &str = "general:";
+
+/// How the form names a general balance, such as `general:cash:CAD`: the
+/// security behind it may not exist until the entry is saved.
+pub(super) fn general_id(kind: PartKind, currency: Currency) -> String {
+    format!("{GENERAL}{kind}:{currency}")
+}
+
+fn parse_general(id: &str) -> Option<(PartKind, Currency)> {
+    let (kind, currency) = id.trim().strip_prefix(GENERAL)?.split_once(':')?;
+    Some((PartKind::parse(kind).ok()?, Currency::new(currency).ok()?))
+}
+
+pub(super) fn general_name(kind: PartKind) -> &'static str {
+    match kind {
+        PartKind::Cash => "Cash",
+        PartKind::Invested => "General Invested",
+        PartKind::Other => "General Other",
+    }
+}
+
+fn general_choice(kind: PartKind, currency: Currency) -> SecurityChoice {
+    SecurityChoice {
+        id: general_id(kind, currency),
+        label: format!("{} ({currency})", general_name(kind)),
+        currency: currency.to_string(),
+        kind: "general".to_string(),
+    }
+}
+
+/// The entry with its general holdings named as the form names them.
+fn form_input(db: &Db, e: &Entry) -> ScreenResult<EntryInput> {
+    let general = db.general_securities()?;
+    let mut input = entry_input(e);
+    for (row, h) in input.holdings.iter_mut().zip(&e.holdings) {
+        if let Some((kind, currency)) = general.get(&h.security_id) {
+            row.security_id = general_id(*kind, *currency);
+        }
+    }
+    Ok(input)
+}
+
+/// On an investment account a plain balance is typed as holdings too: one
+/// general row for each of its balances.
+fn balances_as_holdings(form: &mut EntryForm) {
+    if !form.holdings_first {
+        return;
+    }
+    for b in std::mem::take(&mut form.input.balances) {
+        let (Ok(kind), Ok(currency)) = (PartKind::parse(&b.kind), Currency::new(&b.currency))
+        else {
+            continue;
+        };
+        form.input.holdings.push(HoldingInput {
+            security_id: general_id(kind, currency),
+            value: b.amount,
+            quantity: String::new(),
+        });
+    }
+    form.mode = "holdings".to_string();
+}
+
+/// Adds a choice for each general row the standard ones don't cover, such as
+/// a General Other or one in another currency.
+pub(super) fn add_general_choices(choices: &mut Vec<SecurityChoice>, rows: &[HoldingInput]) {
+    for row in rows {
+        if let Some((kind, currency)) = parse_general(&row.security_id)
+            && !choices.iter().any(|c| c.id == row.security_id)
+        {
+            choices.insert(0, general_choice(kind, currency));
+        }
+    }
+}
+
+/// The general balances, for `account_currency`, CAD and USD, then every live
+/// security, ordered by class then name.
+pub fn security_choices(db: &Db, account_currency: Currency) -> ScreenResult<Vec<SecurityChoice>> {
     let classes = db.asset_classes()?;
     let order: std::collections::HashMap<_, _> = class_choices(&classes)
         .into_iter()
@@ -164,9 +241,17 @@ pub fn security_choices(db: &Db) -> ScreenResult<Vec<SecurityChoice>> {
             s.name.to_lowercase(),
         )
     });
-    Ok(securities
-        .into_iter()
-        .map(|s| SecurityChoice {
+    let mut currencies = vec![account_currency];
+    for c in [Currency::CAD, Currency::USD] {
+        if c != account_currency {
+            currencies.push(c);
+        }
+    }
+    let general = currencies
+        .iter()
+        .flat_map(|c| [PartKind::Invested, PartKind::Cash].map(|kind| general_choice(kind, *c)));
+    Ok(general
+        .chain(securities.into_iter().map(|s| SecurityChoice {
             id: s.id.to_string(),
             label: match (&s.symbol, s.kind) {
                 (_, crate::model::SecurityKind::Currency) => s.name.clone(),
@@ -175,7 +260,7 @@ pub fn security_choices(db: &Db) -> ScreenResult<Vec<SecurityChoice>> {
             },
             currency: s.currency.to_string(),
             kind: s.kind.as_str().to_string(),
-        })
+        }))
         .collect())
 }
 
@@ -211,6 +296,7 @@ pub fn entry_form(
             amount: String::new(),
         }],
     };
+    let mut tracks_holdings = false;
     let input = match entry_id {
         Some(id) => {
             let e = db.entry(super::accounts::entry_id(id)?)?;
@@ -219,25 +305,25 @@ pub fn entry_form(
                     "that entry belongs to another account",
                 ));
             }
-            entry_input(&e)
+            tracks_holdings = !e.holdings.is_empty();
+            form_input(db, &e)?
         }
         None => {
             let latest = latest_entry;
             // A new entry starts from the latest entry's holdings, with empty
             // values, as balances start with empty amounts.
-            let holdings: Vec<HoldingInput> = latest
-                .as_ref()
-                .map(|e| {
-                    e.holdings
-                        .iter()
-                        .map(|h| HoldingInput {
-                            security_id: h.security_id.to_string(),
-                            value: String::new(),
-                            quantity: String::new(),
-                        })
-                        .collect()
-                })
-                .unwrap_or_default();
+            let holdings: Vec<HoldingInput> = match &latest {
+                Some(e) => form_input(db, e)?
+                    .holdings
+                    .into_iter()
+                    .map(|h| HoldingInput {
+                        value: String::new(),
+                        quantity: String::new(),
+                        ..h
+                    })
+                    .collect(),
+                None => Vec::new(),
+            };
             let balances = if holdings.is_empty() {
                 default_balances.clone()
             } else {
@@ -256,7 +342,7 @@ pub fn entry_form(
         }
     };
     let asset = account_type.category == Category::Asset;
-    Ok(EntryForm {
+    let mut form = EntryForm {
         mode: if input.holdings.is_empty() {
             "balance"
         } else {
@@ -271,11 +357,15 @@ pub fn entry_form(
         holdings_first: asset && account_type.default_part_kind == PartKind::Invested,
         default_balances,
         security_choices: if asset {
-            security_choices(db)?
+            security_choices(db, account.currency)?
         } else {
             Vec::new()
         },
-    })
+        tracks_holdings,
+    };
+    balances_as_holdings(&mut form);
+    add_general_choices(&mut form.security_choices, &form.input.holdings);
+    Ok(form)
 }
 
 /// The entry form opened by Update (spec 026): dated `today` and started from
@@ -297,7 +387,9 @@ pub fn entry_form_from_update(
         .filter(|e| e.date <= today)
         .max_by_key(|e| e.date);
     if let Some(latest) = latest {
-        let mut input = entry_input(&latest);
+        let mut input = form_input(db, &latest)?;
+        form.tracks_holdings =
+            !input.id.is_empty() && !latest.holdings.is_empty() && latest.date == today;
         if latest.date != today {
             input.id = String::new();
             input.date = today.to_string();
@@ -311,11 +403,23 @@ pub fn entry_form_from_update(
         .to_string();
         form.input = input;
     }
-    if let (Some(typed), [balance]) = (amount, form.input.balances.as_mut_slice())
-        && !typed.trim().is_empty()
-    {
-        balance.amount = typed.trim().to_string();
+    if let Some(typed) = amount.map(str::trim).filter(|t| !t.is_empty()) {
+        match (
+            form.input.balances.as_mut_slice(),
+            form.input.holdings.as_mut_slice(),
+        ) {
+            ([balance], []) => balance.amount = typed.to_string(),
+            ([], [row]) if parse_general(&row.security_id).is_some() => {
+                row.value = typed.to_string()
+            }
+            _ => {}
+        }
     }
+    // An empty new-entry form was turned into rows already.
+    if !form.input.balances.is_empty() {
+        balances_as_holdings(&mut form);
+    }
+    add_general_choices(&mut form.security_choices, &form.input.holdings);
     Ok(form)
 }
 
@@ -395,14 +499,18 @@ pub fn statement_check(
     let currency = account.currency;
     let mut sums: std::collections::BTreeMap<Currency, Decimal> = Default::default();
     for row in holdings {
-        let security = row
-            .security_id
-            .trim()
-            .parse::<crate::ids::SecurityId>()
-            .ok()
-            .and_then(|id| db.security(id).ok());
-        if let (Some(security), Ok(value)) = (security, parse_amount("value", &row.value)) {
-            *sums.entry(security.currency).or_default() += value;
+        let typed_in = match parse_general(&row.security_id) {
+            Some((_, currency)) => Some(currency),
+            None => row
+                .security_id
+                .trim()
+                .parse::<crate::ids::SecurityId>()
+                .ok()
+                .and_then(|id| db.security(id).ok())
+                .map(|s| s.currency),
+        };
+        if let (Some(currency), Ok(value)) = (typed_in, parse_amount("value", &row.value)) {
+            *sums.entry(currency).or_default() += value;
         }
     }
     if sums.is_empty() {
@@ -504,7 +612,7 @@ pub fn statement_check(
 /// Saving balances over an entry that had holdings removes the holdings in the
 /// same write (spec 027), so the form can switch an entry either way.
 pub fn save_entry(db: &mut Db, input: &EntryInput) -> ScreenResult<String> {
-    let entry = build_entry(db, input)?;
+    let (entry, general) = build_entry(db, input)?;
     let drops_holdings = entry.holdings.is_empty()
         && !input.id.trim().is_empty()
         && !db.entry(entry.id)?.holdings.is_empty();
@@ -512,25 +620,37 @@ pub fn save_entry(db: &mut Db, input: &EntryInput) -> ScreenResult<String> {
         if drops_holdings {
             w.drop_holdings(entry.id)?;
         }
+        let mut entry = entry.clone();
+        // Beside real holdings, a general balance is a holding of its own.
+        if !entry.holdings.is_empty() {
+            entry.parts.clear();
+            for part in &general {
+                let security = w.ensure_general(part.kind, part.value.currency)?;
+                entry
+                    .holdings
+                    .push(crate::model::Holding::new(security, part.value.amount));
+            }
+        }
         w.save_entry(&entry)
     })?;
     Ok(id.to_string())
 }
 
 /// Reads and checks an entry form into the core entry it saves, without
-/// writing.
-fn build_entry(db: &Db, input: &EntryInput) -> ScreenResult<Entry> {
+/// writing. The second value is the general rows typed beside real holdings,
+/// whose securities are made when saving.
+fn build_entry(db: &Db, input: &EntryInput) -> ScreenResult<(Entry, Vec<EntryPart>)> {
     let account = db.account(parse_id::<AccountId>("account_id", &input.account_id)?)?;
     let date = parse_date("date", &input.date)?;
     let ownership = parse_percent("ownership", &input.ownership)?;
     let book_value = optional_amount("book_value", &input.book_value)?;
-    let holdings = parse_holdings(db, &input.holdings)?;
-    if input.balances.is_empty() && holdings.is_empty() {
+    let (holdings, general) = parse_holdings(db, &input.holdings)?;
+    if input.balances.is_empty() && holdings.is_empty() && general.is_empty() {
         return Err(ScreenError::field("balances", "enter a balance"));
     }
     let mut parts = Vec::with_capacity(input.balances.len());
     // With holdings, they are the balance.
-    let typed = if holdings.is_empty() {
+    let typed = if holdings.is_empty() && general.is_empty() {
         &input.balances[..]
     } else {
         &[]
@@ -546,6 +666,16 @@ fn build_entry(db: &Db, input: &EntryInput) -> ScreenResult<Entry> {
         let amount = parse_amount(&format!("balances.{i}.amount"), &p.amount)?;
         parts.push(EntryPart::new(kind, Money::new(amount, currency)));
     }
+    // General rows alone are the plain balance.
+    if holdings.is_empty() {
+        parts.extend(general.iter().cloned());
+    }
+    // Real holdings get their parts from the core, general rows included.
+    let general = if holdings.is_empty() {
+        Vec::new()
+    } else {
+        general
+    };
 
     let same_day = db.entry_on(account.id, date)?;
     let existing: Option<crate::ids::EntryId> = optional_id("id", &input.id)?;
@@ -590,18 +720,50 @@ fn build_entry(db: &Db, input: &EntryInput) -> ScreenResult<Entry> {
         holdings,
         ..entry
     };
-    Ok(entry)
+    Ok((entry, general))
 }
 
 /// Parses the holdings rows: a security on every row and none twice, a value
 /// in each, and units that are not negative and not on cash.
-fn parse_holdings(db: &Db, rows: &[HoldingInput]) -> ScreenResult<Vec<crate::model::Holding>> {
+fn parse_holdings(
+    db: &Db,
+    rows: &[HoldingInput],
+) -> ScreenResult<(Vec<crate::model::Holding>, Vec<EntryPart>)> {
+    let mut general: Vec<EntryPart> = Vec::new();
+    let stored = db.general_securities()?;
     let mut seen = std::collections::HashSet::new();
     let mut out = Vec::with_capacity(rows.len());
     for (i, row) in rows.iter().enumerate() {
         let field = |name: &str| format!("holdings.{i}.{name}");
         if row.security_id.trim().is_empty() {
             return Err(ScreenError::field(field("security"), "choose a security"));
+        }
+        let typed_general = parse_general(&row.security_id).or_else(|| {
+            let id = row.security_id.trim().parse().ok()?;
+            stored.get(&id).copied()
+        });
+        if let Some((kind, currency)) = typed_general {
+            if general
+                .iter()
+                .any(|p| p.kind == kind && p.value.currency == currency)
+            {
+                return Err(ScreenError::field(
+                    field("security"),
+                    format!(
+                        "{} ({currency}) is listed twice: combine its holdings",
+                        general_name(kind)
+                    ),
+                ));
+            }
+            if !row.quantity.trim().is_empty() {
+                return Err(ScreenError::field(
+                    field("quantity"),
+                    "a general balance has no units",
+                ));
+            }
+            let value = parse_amount(&field("value"), &row.value)?;
+            general.push(EntryPart::new(kind, Money::new(value, currency)));
+            continue;
         }
         let id: crate::ids::SecurityId = parse_id(&field("security"), &row.security_id)?;
         let security = db
@@ -630,7 +792,7 @@ fn parse_holdings(db: &Db, rows: &[HoldingInput]) -> ScreenResult<Vec<crate::mod
         holding.quantity = quantity;
         out.push(holding);
     }
-    Ok(out)
+    Ok((out, general))
 }
 
 /// What the entry's balance will be from the typed holdings, using the same
@@ -643,21 +805,33 @@ pub fn holdings_preview(
 ) -> ScreenResult<HoldingsPreview> {
     let _account = db.account(parse_id::<AccountId>("account_id", account_id)?)?;
     let mut complete = Vec::new();
+    let mut sums: std::collections::BTreeMap<(PartKind, Currency), Decimal> = Default::default();
     let mut incomplete = 0;
     for row in rows {
+        let value = parse_amount("value", &row.value).ok();
+        if let Some((key, value)) = parse_general(&row.security_id).zip(value) {
+            *sums.entry(key).or_default() += value;
+            continue;
+        }
         let usable = row
             .security_id
             .trim()
             .parse::<crate::ids::SecurityId>()
             .ok()
             .filter(|id| db.security(*id).is_ok())
-            .zip(parse_amount("value", &row.value).ok());
+            .zip(value);
         match usable {
             Some((id, value)) => complete.push(crate::model::Holding::new(id, value)),
             None => incomplete += 1,
         }
     }
-    let parts = crate::holdings::parts_from_holdings(db, &complete)?;
+    for p in crate::holdings::parts_from_holdings(db, &complete)? {
+        *sums.entry((p.kind, p.value.currency)).or_default() += p.value.amount;
+    }
+    let parts: Vec<EntryPart> = sums
+        .into_iter()
+        .map(|((kind, currency), amount)| EntryPart::new(kind, Money::new(amount, currency)))
+        .collect();
     let kind_label = |k: PartKind| match k {
         PartKind::Cash => "Cash",
         PartKind::Invested => "Invested",

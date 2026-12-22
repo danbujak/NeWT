@@ -232,8 +232,10 @@ pub(crate) fn has_ever_had_asset_class(conn: &Connection) -> Result<bool> {
     )
 }
 
-/// The live real holdings of the live entries matching `filter` (an `AND ...`
-/// clause on `e`), by entry, ordered by security name.
+/// The live holdings of the live entries matching `filter` (an `AND ...`
+/// clause on `e`) that list at least one real security, by entry, ordered by
+/// security name. Such an entry's general holdings are listed with the rest;
+/// an entry of general holdings only is a plain balance.
 pub(crate) fn load_holdings(
     conn: &Connection,
     filter: &str,
@@ -246,7 +248,11 @@ pub(crate) fn load_holdings(
             "SELECT h.entry_id, h.id, h.security_id, h.value, h.quantity
              FROM entry_holdings h JOIN entries e ON e.id = h.entry_id
              JOIN securities s ON s.id = h.security_id
-             WHERE h.deleted_at IS NULL AND e.deleted_at IS NULL AND s.general = 0 {filter}
+             WHERE h.deleted_at IS NULL AND e.deleted_at IS NULL
+               AND (s.general = 0 OR EXISTS (SELECT 1 FROM entry_holdings r
+                    JOIN securities rs ON rs.id = r.security_id
+                    WHERE r.entry_id = h.entry_id AND r.deleted_at IS NULL AND rs.general = 0))
+               {filter}
              ORDER BY s.name, h.id"
         ),
         params,
@@ -275,6 +281,21 @@ pub(crate) fn security_keys(
             Ok((r.parse(0)?, (kind.part_kind(), r.parse(2)?)))
         })
         .collect()
+}
+
+/// The kind and currency of every general security.
+pub(crate) fn general_keys(conn: &Connection) -> Result<HashMap<SecurityId, (PartKind, Currency)>> {
+    rows(
+        conn,
+        "SELECT id, kind, currency FROM securities WHERE general = 1",
+        [],
+    )?
+    .iter()
+    .map(|r| {
+        let kind = SecurityKind::parse(&r.text(1)?).map_err(corrupt)?;
+        Ok((r.parse(0)?, (kind.part_kind(), r.parse(2)?)))
+    })
+    .collect()
 }
 
 /// [`parts_from_holdings`] for securities already read.
@@ -356,9 +377,16 @@ pub(crate) fn parts_from_holdings(
     holdings: &[Holding],
 ) -> Result<Vec<EntryPart>> {
     let mut sums: BTreeMap<(PartKind, Currency), Decimal> = BTreeMap::new();
+    let general = q.general_securities()?;
     for h in holdings {
-        let s = q.security(h.security_id)?;
-        *sums.entry((s.kind.part_kind(), s.currency)).or_default() += h.value;
+        let key = match general.get(&h.security_id) {
+            Some(key) => *key,
+            None => {
+                let s = q.security(h.security_id)?;
+                (s.kind.part_kind(), s.currency)
+            }
+        };
+        *sums.entry(key).or_default() += h.value;
     }
     let mut parts: Vec<EntryPart> = sums
         .into_iter()
@@ -760,6 +788,17 @@ impl Writer<'_> {
         if entry.holdings.is_empty() {
             return self.clear_holdings(entry_id);
         }
+        let general = self.general_securities()?;
+        if entry
+            .holdings
+            .iter()
+            .all(|h| general.contains_key(&h.security_id))
+        {
+            // Only general balances are left: keep them as a plain balance.
+            let parts = self.parts_from_holdings(&entry.holdings)?;
+            self.drop_holdings(entry_id)?;
+            return self.save_balances(entry_id, &parts);
+        }
         entry.parts.clear();
         self.save_entry(&entry)?;
         Ok(())
@@ -948,7 +987,20 @@ impl Writer<'_> {
             ));
         }
         let mut seen = HashSet::new();
+        let general = self.general_securities()?;
         for h in &e.holdings {
+            if general.contains_key(&h.security_id) {
+                if !seen.insert(h.security_id) {
+                    return Err(Error::invalid(
+                        "holdings",
+                        "a general balance is listed twice: combine its holdings",
+                    ));
+                }
+                if h.quantity.is_some() {
+                    return Err(Error::invalid("holdings", "a general balance has no units"));
+                }
+                continue;
+            }
             let security = self
                 .security(h.security_id)
                 .map_err(|_| Error::invalid("holdings", "a holding's security doesn't exist"))?;

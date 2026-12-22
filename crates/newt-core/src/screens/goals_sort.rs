@@ -213,15 +213,16 @@ fn unsorted_items(db: &Db, today: NaiveDate) -> Result<Vec<Found>, Error> {
                 let Some(a) = accounts.iter().find(|a| a.id == *id) else {
                     continue;
                 };
-                let cash = ledger
-                    .latest_entry(*id, today)
-                    .is_some_and(|e| !e.holdings.is_empty());
+                let rest = ledger.holds_beside_cash(*id, today);
                 let hint = a.number_hint.as_deref();
-                let mut facts = vec![if cash {
-                    "the cash in an account".to_string()
-                } else {
-                    "an account".to_string()
-                }];
+                let mut facts = vec![
+                    match rest {
+                        Some(true) => "the cash in an account",
+                        Some(false) => "the part of an account not in a security",
+                        None => "an account",
+                    }
+                    .to_string(),
+                ];
                 if let Some(i) = &a.institution {
                     facts.push(format!("institution: {}", without_numbers(i, hint)));
                 }
@@ -231,11 +232,21 @@ fn unsorted_items(db: &Db, today: NaiveDate) -> Result<Vec<Found>, Error> {
                 if let Some(g) = groups.iter().find(|g| Some(g.id) == a.group_id) {
                     facts.push(format!("account group: {}", without_numbers(&g.name, hint)));
                 }
-                let detail = [a.institution.clone(), cash.then(|| "cash only".to_string())]
-                    .into_iter()
-                    .flatten()
-                    .collect::<Vec<_>>()
-                    .join(", ");
+                let detail = [
+                    a.institution.clone(),
+                    rest.map(|cash| {
+                        if cash {
+                            "cash only"
+                        } else {
+                            "not in a security"
+                        }
+                        .to_string()
+                    }),
+                ]
+                .into_iter()
+                .flatten()
+                .collect::<Vec<_>>()
+                .join(", ");
                 (
                     ItemKind::Account,
                     id.to_string(),

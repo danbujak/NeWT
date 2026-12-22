@@ -611,8 +611,11 @@ impl Ledger {
             })
             .collect();
         let sum: Decimal = split.iter().map(|(_, v)| *v).sum();
-        // Any rounding residue goes to the line's last piece.
-        if let Some(last) = split.last_mut() {
+        // A general balance beside the securities is the account's. Otherwise
+        // any rounding residue goes to the line's last piece.
+        if self.has_general(line, date) {
+            split.push((account, line.net.amount - sum));
+        } else if let Some(last) = split.last_mut() {
             last.1 += line.net.amount - sum;
         }
         split

@@ -31,7 +31,7 @@ handlers.entry_form_from_update = () => {
 };
 handlers.entry_form = ({ entryId }) => {
   const old = state.entries.find((e) => e.id === entryId);
-  const base = { book_value_allowed: true, account_name: 'Example Brokerage', account_currency: 'CAD', can_use_holdings: true, holdings_first: true, default_balances: [{ kind: 'cash', currency: 'CAD', amount: '' }],
+  const base = { book_value_allowed: true, account_name: 'Example Brokerage', account_currency: 'CAD', can_use_holdings: true, default_balances: [{ kind: 'cash', currency: 'CAD', amount: '' }],
     security_choices: securities.map(({ id, label, currency, kind }) => ({ id, label, currency, kind })) };
   const input = old ? { id: old.id, account_id: 'acc-1', date: old.date, ownership: '100', book_value: '', notes: '', balances: old.holdings.length ? [] : old.balances.map((p) => ({ kind: p.kind, currency: p.amount.currency, amount: p.amount.amount })), holdings: old.holdings }
     : { id: '', account_id: 'acc-1', date: '2026-12-20', ownership: '100', book_value: '', notes: '', balances: [{ kind: 'cash', currency: 'CAD', amount: '' }], holdings: [] };
@@ -39,7 +39,7 @@ handlers.entry_form = ({ entryId }) => {
   const last = state.entries[0];
   if (!entryId && last && last.holdings.length) return { ...base, mode: 'holdings',
     input: { ...input, balances: [], holdings: last.holdings.map((h) => ({ ...h, value: '' })) } };
-  return { ...base, input, mode: old && old.holdings.length ? 'holdings' : 'balance' };
+  return { ...base, input, tracks_holdings: !!(old && old.holdings.length), mode: old && old.holdings.length ? 'holdings' : 'balance' };
 };
 handlers.holdings_preview = ({ holdings }) => {
   const done = holdings.filter((h) => h.security_id && h.value.trim());
@@ -77,9 +77,7 @@ test('enter holdings from the account screen, edit them, and stop tracking', asy
 
 	await page.getByRole('button', { name: 'Add entry' }).click();
 	const form = page.getByRole('form', { name: 'New entry' });
-	// An investment account with no holdings yet opens on the two ways in.
-	await expect(page.getByRole('button', { name: 'JSON input' })).toBeVisible();
-	await expect(page.getByRole('button', { name: 'Enter one balance instead' })).toBeVisible();
+	await form.getByRole('button', { name: 'Use holdings instead' }).click();
 	await page.getByRole('button', { name: 'Manual input' }).click();
 	await form.getByLabel('Security 1').selectOption({ label: 'EXA · Example US Equity ETF (USD)' });
 	await form.getByLabel('Value 1').fill('14,000');

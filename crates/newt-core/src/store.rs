@@ -482,7 +482,17 @@ impl Writer<'_> {
         let e = if e.holdings.is_empty() {
             e
         } else {
-            derived = self.entry_with_holding_parts(e)?;
+            let mut checked = self.entry_with_holding_parts(e)?;
+            // General balances alone are a plain balance, not holdings.
+            let general = self.general_securities()?;
+            if checked
+                .holdings
+                .iter()
+                .all(|h| general.contains_key(&h.security_id))
+            {
+                checked.holdings.clear();
+            }
+            derived = checked;
             &derived
         };
         let account = self
@@ -552,6 +562,9 @@ impl Writer<'_> {
             }
             Some(old) => {
                 let id = old.id;
+                // General rows listed beside real holdings are matched with
+                // them; otherwise they are the plain balance.
+                let mixed = !old.holdings.is_empty() && !e.holdings.is_empty();
                 let mut new = e.clone();
                 new.id = id;
                 self.update_row(
@@ -561,7 +574,9 @@ impl Writer<'_> {
                     &entry_columns(&old),
                     &entry_columns(&new),
                 )?;
-                self.save_balances(id, balances)?;
+                if !mixed {
+                    self.save_balances(id, balances)?;
+                }
                 self.save_holdings(id, &old.holdings, &e.holdings)?;
                 Ok(id)
             }
@@ -1108,6 +1123,14 @@ pub trait Queries: sealed::Connected {
 
     fn asset_class(&self, id: AssetClassId) -> Result<AssetClass> {
         crate::holdings::asset_class(self.connection(), id)
+    }
+
+    /// The kind and currency of each general security (spec 027), which
+    /// [`Self::securities`] leaves out.
+    fn general_securities(
+        &self,
+    ) -> Result<std::collections::HashMap<SecurityId, (PartKind, crate::Currency)>> {
+        crate::holdings::general_keys(self.connection())
     }
 
     /// Every live security, ordered by name.

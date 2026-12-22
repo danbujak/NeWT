@@ -619,7 +619,8 @@ fn read(
     let cash = cash_class(&classes);
     let (merged, unreadable) = match_lines(&securities, &pasted);
     let by_id: HashMap<SecurityId, &Security> = securities.iter().map(|s| (s.id, s)).collect();
-    let choices = security_choices(db)?;
+    let mut choices = security_choices(db, account.currency)?;
+    super::entries::add_general_choices(&mut choices, current);
 
     let mut lines: Vec<(u32, PasteLine, Option<usize>)> = Vec::new();
     for (i, m) in merged.iter().enumerate() {
@@ -769,10 +770,17 @@ fn read(
                 .find(|c| c.id == h.security_id)
                 .map(|c| c.label.clone())
                 .unwrap_or_else(|| "Unknown security".into()),
-            value: by_id
-                .get(&h.security_id.parse::<SecurityId>().unwrap_or_default())
+            value: choices
+                .iter()
+                .find(|c| c.id == h.security_id)
+                .and_then(|c| Currency::new(&c.currency).ok())
+                .or_else(|| {
+                    by_id
+                        .get(&h.security_id.parse::<SecurityId>().unwrap_or_default())
+                        .map(|s| s.currency)
+                })
                 .zip(read_amount(&h.value))
-                .map(|(s, v)| Amount::new(Money::new(v, s.currency))),
+                .map(|(currency, v)| Amount::new(Money::new(v, currency))),
         })
         .collect();
 
@@ -960,7 +968,11 @@ pub fn apply_pasted_holdings(
         .collect();
     Ok(PasteApplied {
         holdings,
-        security_choices: security_choices(db)?,
+        security_choices: security_choices(
+            db,
+            db.account(parse_id::<AccountId>("account_id", account_id)?)?
+                .currency,
+        )?,
         statement_total: reading.review.statement_total.map(|t| t.amount),
     })
 }

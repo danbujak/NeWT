@@ -208,6 +208,7 @@ test('Stop tracking holdings asks in place, calls the core, and reopens in parts
 	let cleared = false;
 	const saved = {
 		...holdingsEntry,
+		tracks_holdings: true,
 		input: { ...holdingsEntry.input, id: 'ent-1' }
 	};
 	const calls = fakeCore({
@@ -404,7 +405,7 @@ test("a statement total the core can't read shows beside its field", async () =>
 	expect(screen.getByLabelText('Statement total')).toHaveAttribute('aria-invalid', 'true');
 });
 
-const todays = { ...holdingsEntry, input: { ...holdingsEntry.input, id: 'ent-today', notes: 'n' } };
+const todays = { ...holdingsEntry, tracks_holdings: true, input: { ...holdingsEntry.input, id: 'ent-today', notes: 'n' } };
 
 test("changing the date of today's entry, opened by Add entry, makes a new entry", async () => {
 	const { calls, onSaved } = setupWith({ entry_form: todays, entry_form_from_update: todays });
@@ -449,57 +450,49 @@ test("Use holdings instead starts from the latest entry and edits today's", asyn
 	expect(saved.id).toBe('ent-today');
 });
 
-const investment = { ...newEntry, holdings_first: true };
-const todaysBalance = {
-	...investment,
+const generalChoices = [
+	{ id: 'general:invested:USD', label: 'General Invested (USD)', currency: 'USD', kind: 'general' },
+	{ id: 'general:cash:USD', label: 'Cash (USD)', currency: 'USD', kind: 'general' },
+	{ id: 'sec-usd', label: 'USD cash', currency: 'USD', kind: 'currency' },
+	...newEntry.security_choices
+];
+const investment = {
+	...holdingsEntry,
+	holdings_first: true,
+	security_choices: generalChoices,
 	input: {
-		...investment.input,
+		...holdingsEntry.input,
 		id: 'ent-today',
-		ownership: '50',
-		balances: [{ kind: 'invested', currency: 'USD', amount: '900' }]
+		holdings: [
+			{ security_id: 'general:cash:USD', value: '100', quantity: '' },
+			{ security_id: 'general:invested:USD', value: '900', quantity: '' }
+		]
 	}
 };
 
-test('an investment account with no holdings yet opens on the two ways in', async () => {
+test('an investment account types its two totals as general rows, with no one-balance link', async () => {
 	const { calls, onSaved } = setupWith({
 		entry_form: investment,
-		entry_form_from_update: todaysBalance
+		entry_form_from_update: investment
 	});
 	expect(await screen.findByRole('button', { name: 'JSON input' })).toBeInTheDocument();
-	expect(screen.queryByRole('form')).toBeNull();
 	await pickManual();
-	// The first holdings edit today's entry and carry its ownership over.
-	expect(screen.getByLabelText('Ownership %')).toHaveValue('50');
-	await fireEvent.input(screen.getByLabelText('Value 1'), { target: { value: '7' } });
+	expect(screen.getByLabelText('Value 1')).toHaveValue('100');
+	expect(screen.getByLabelText('Value 2')).toHaveValue('900');
+	expect(screen.queryByLabelText(/^Units/)).toBeNull();
+	expect(screen.queryByRole('button', { name: /one balance/ })).toBeNull();
+	expect(screen.queryByRole('button', { name: /Stop tracking/ })).toBeNull();
+	// The general Cash stands for the currency's cash security.
+	const options = within(screen.getByLabelText('Security 2')).getAllByRole('option');
+	expect(options.map((o) => o.textContent)).toContain('Cash (USD)');
+	expect(options.map((o) => o.textContent)).not.toContain('USD cash');
 	await fireEvent.click(screen.getByRole('button', { name: 'Save entry' }));
 	await vi.waitFor(() => expect(onSaved).toHaveBeenCalled());
-	const saved = calls.find((c) => c.cmd === 'save_entry')!.args.input as typeof newEntry.input;
-	expect([saved.id, saved.ownership, saved.balances]).toEqual(['ent-today', '50', []]);
-	expect(saved.holdings.map((h) => h.value)).toEqual(['7']);
-});
-
-test('one balance is still possible there, with empty amounts', async () => {
-	const { calls } = setupWith({ entry_form: investment, entry_form_from_update: todaysBalance });
-	await fireEvent.click(
-		await screen.findByRole('button', { name: 'Enter one balance instead' })
-	);
-	expect(balanceFields()).toHaveLength(2);
-	expect(balanceFields()[0]).toHaveValue('');
-	expect(screen.getByLabelText('Ownership %')).toHaveValue('100');
-	expect(calls.some((c) => c.cmd === 'entry_form_from_update')).toBe(false);
-});
-
-test('Cancel on the first question closes the form; from the form it goes back', async () => {
-	fakeCore({ entry_form: investment, form_choices: choices });
-	const onCancel = vi.fn();
-	render(EntryForm, { accountId: 'acc-broker', onSaved: vi.fn(), onCancel });
-	await fireEvent.click(await screen.findByRole('button', { name: 'Cancel' }));
-	expect(onCancel).toHaveBeenCalled();
-	await fireEvent.click(screen.getByRole('button', { name: 'Enter one balance instead' }));
-	await fireEvent.click(screen.getByRole('button', { name: 'Use holdings instead' }));
-	await fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
-	expect(balanceFields()).toHaveLength(2);
-	expect(onCancel).toHaveBeenCalledTimes(1);
+	const saved = calls.find((c) => c.cmd === 'save_entry')!.args.input as typeof investment.input;
+	expect(saved.holdings.map((h) => h.security_id)).toEqual([
+		'general:cash:USD',
+		'general:invested:USD'
+	]);
 });
 
 function setupWith(extra: Record<string, unknown>) {

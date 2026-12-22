@@ -523,8 +523,13 @@ pub struct HoldingRow {
 /// The holdings of `entry` as screen rows, ordered by security name.
 pub(super) fn holding_rows(db: &Db, entry: &Entry) -> ScreenResult<Vec<HoldingRow>> {
     let classes = db.asset_classes()?;
+    let general = db.general_securities()?;
     let mut rows = Vec::with_capacity(entry.holdings.len());
     for h in &entry.holdings {
+        if let Some((kind, currency)) = general.get(&h.security_id).copied() {
+            rows.push(general_row(db, entry, &classes, kind, currency, h.value)?);
+            continue;
+        }
         let s = db.security(h.security_id)?;
         rows.push(HoldingRow {
             security_id: s.id.to_string(),
@@ -538,6 +543,45 @@ pub(super) fn holding_rows(db: &Db, entry: &Entry) -> ScreenResult<Vec<HoldingRo
     }
     rows.sort_by_cached_key(|r| r.name.to_lowercase());
     Ok(rows)
+}
+
+/// A general balance listed beside real holdings. It counts in its account's
+/// class, as a balance does.
+fn general_row(
+    db: &Db,
+    entry: &Entry,
+    classes: &[crate::model::AssetClass],
+    kind: crate::model::PartKind,
+    currency: crate::Currency,
+    value: rust_decimal::Decimal,
+) -> ScreenResult<HoldingRow> {
+    let account = db.account(entry.account_id)?;
+    let class = match account
+        .asset_class_id
+        .or(db.account_type(account.type_id)?.default_asset_class_id)
+    {
+        Some(class) => Some(class),
+        None if kind == crate::model::PartKind::Cash => db
+            .securities()?
+            .into_iter()
+            .find(|s| s.kind == crate::model::SecurityKind::Currency && s.currency == currency)
+            .map(|s| s.asset_class_id),
+        None => None,
+    };
+    Ok(HoldingRow {
+        security_id: super::entries::general_id(kind, currency),
+        symbol: String::new(),
+        name: super::entries::general_name(kind).to_string(),
+        class_label: class.map_or_else(|| "Unclassified".to_string(), |c| class_label(classes, c)),
+        kind_label: match kind {
+            crate::model::PartKind::Cash => "Cash",
+            crate::model::PartKind::Invested => "Investment",
+            crate::model::PartKind::Other => "Other",
+        }
+        .to_string(),
+        value: Amount::new(Money::new(value, currency)),
+        quantity: None,
+    })
 }
 
 /// One kind of value in an entry, in its own currency.
@@ -820,14 +864,14 @@ fn note_text(
     };
     Ok(match (class, split) {
         (Some(c), true) => format!(
-            "Entries with holdings are split by each holding's class. Entries without holdings count in {}{inherited}.",
+            "Entries with holdings are split by each security's class (a General Invested or Cash row counts like a balance). Entries without holdings count in {}{inherited}.",
             name(c)
         ),
         (Some(c), false) => format!(
             "The whole account counts in {}{inherited}, even for entries that list holdings.",
             name(c)
         ),
-        (None, true) => "No class: entries without holdings show as Unclassified, except their cash, which counts as Cash. Entries with holdings are split by each holding's class.".to_string(),
+        (None, true) => "No class: entries without holdings show as Unclassified, except their cash, which counts as Cash. Entries with holdings are split by each security's class (a General Invested or Cash row counts like a balance).".to_string(),
         (None, false) => "No class: entries show as Unclassified, except their cash, which counts as Cash.".to_string(),
     })
 }

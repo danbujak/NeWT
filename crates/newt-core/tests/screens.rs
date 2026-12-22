@@ -566,11 +566,11 @@ fn a_new_entry_form_copies_parts_but_not_amounts() {
     assert_eq!(empty.input.ownership, "100");
     assert!(empty.book_value_allowed);
     assert_eq!(
-        empty.input.balances,
-        [BalanceInput {
-            kind: "invested".into(),
-            currency: "USD".into(),
-            amount: String::new()
+        empty.input.holdings,
+        [HoldingInput {
+            security_id: "general:invested:USD".into(),
+            value: String::new(),
+            quantity: String::new()
         }]
     );
 
@@ -580,13 +580,16 @@ fn a_new_entry_form_copies_parts_but_not_amounts() {
         &[("cash", "CAD", "5"), ("invested", "USD", "10")],
     );
     let next = entry_form(&app.db, &broker, None, d(TODAY)).unwrap();
-    let parts: Vec<_> = next
+    let rows: Vec<_> = next
         .input
-        .balances
+        .holdings
         .iter()
-        .map(|p| (p.kind.as_str(), p.currency.as_str(), p.amount.as_str()))
+        .map(|h| (h.security_id.as_str(), h.value.as_str()))
         .collect();
-    assert_eq!(parts, [("cash", "CAD", ""), ("invested", "USD", "")]);
+    assert_eq!(
+        rows,
+        [("general:cash:CAD", ""), ("general:invested:USD", "")]
+    );
 
     let card = app.account("Card", "Credit card", "", "CAD");
     assert!(

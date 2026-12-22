@@ -721,6 +721,8 @@ export type EntryForm = {
 	 *  account has never had any.
 	 */
 	holdings_first: boolean,
+	/**  The entry being edited lists real holdings, which can be taken off it. */
+	tracks_holdings: boolean,
 	security_choices: SecurityChoice[],
 	/**
 	 *  Empty balances (the latest entry's kinds and currencies, or the
