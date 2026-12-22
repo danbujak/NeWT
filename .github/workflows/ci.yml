@@ -20,8 +20,41 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  # Decides whether the app checks are needed. A PR whose every changed file is
+  # a Markdown file in docs/ or at the top level (README.md, AGENTS.md, ...)
+  # can't change the app, so the heavy jobs below are skipped. Anything else,
+  # and every push to main, runs everything. Nothing in docs/ is read by the
+  # code or the tests; if that ever changes, narrow the pattern below.
+  changes:
+    name: Changed files
+    runs-on: ubuntu-latest
+    outputs:
+      docs_only: ${{ steps.diff.outputs.docs_only }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - id: diff
+        shell: bash
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          docs_only=false
+          if [ "$EVENT" = "pull_request" ]; then
+            files=$(git diff --name-only "$BASE_SHA...$HEAD_SHA")
+            echo "$files"
+            if [ -n "$files" ] && ! echo "$files" | grep -vqE '^(docs/.*|[A-Za-z_]+)\.md$'; then
+              docs_only=true
+            fi
+          fi
+          echo "docs_only=$docs_only" >> "$GITHUB_OUTPUT"
+
   rust:
     name: Rust (${{ matrix.os }})
+    needs: changes
+    if: needs.changes.outputs.docs_only != 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -46,6 +79,8 @@ jobs:
 
   ui:
     name: UI checks and tests
+    needs: changes
+    if: needs.changes.outputs.docs_only != 'true'
     runs-on: macos-latest
     defaults:
       run:
@@ -71,6 +106,8 @@ jobs:
 
   app:
     name: App build (${{ matrix.os }})
+    needs: changes
+    if: needs.changes.outputs.docs_only != 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -108,3 +145,22 @@ jobs:
             target/release/bundle/dmg/*.dmg
             target/release/bundle/msi/*.msi
             target/release/bundle/nsis/*.exe
+
+  # The one check to require on the main branch if branch protection is ever
+  # turned on. It always runs, passes when the jobs above passed or were
+  # skipped as docs-only, and fails otherwise. (Requiring the matrix jobs
+  # directly would hang on a skipped run, because their names are never
+  # reported.)
+  ci-result:
+    name: CI result
+    if: always()
+    needs: [changes, rust, ui, app]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check every job passed or was skipped
+        shell: bash
+        run: |
+          echo '${{ toJSON(needs.*.result) }}'
+          if echo '${{ toJSON(needs.*.result) }}' | grep -qE 'failure|cancelled'; then
+            exit 1
+          fi
