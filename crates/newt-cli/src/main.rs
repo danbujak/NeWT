@@ -6,7 +6,7 @@
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use chrono::NaiveDate;
+use chrono::{Datelike, NaiveDate};
 use clap::{Parser, Subcommand};
 use newt_core::calc::RollupBy;
 use newt_core::calc::RollupKey;
@@ -162,6 +162,20 @@ enum Command {
     RenameAccounts {
         /// The rename file (TOML).
         file: PathBuf,
+        #[command(flatten)]
+        db: DbArg,
+    },
+    /// Bring in goal targets and past actuals from a file (after a safety
+    /// backup). The listed years' figures are replaced.
+    ImportGoals {
+        /// The goals file (TOML). Keep it outside the repository.
+        file: PathBuf,
+        /// Also create the buckets the file names that aren't there.
+        #[arg(long)]
+        create_buckets: bool,
+        /// Show what would change without saving anything.
+        #[arg(long)]
+        dry_run: bool,
         #[command(flatten)]
         db: DbArg,
     },
@@ -352,6 +366,12 @@ fn main() -> ExitCode {
             &db,
         ),
         Some(Command::RenameAccounts { file, db }) => rename_accounts(&file, &db),
+        Some(Command::ImportGoals {
+            file,
+            create_buckets,
+            dry_run,
+            db,
+        }) => import_goals(&file, create_buckets, dry_run, &db),
         Some(Command::Fx { action }) => fx(action),
         Some(Command::Backup { file, daily, db }) => backup(file.as_deref(), daily, &db),
         Some(Command::Restore { file, yes, db }) => restore(&file, yes, &db),
@@ -802,6 +822,88 @@ fn rename_accounts(file: &Path, db: &DbArg) -> Result<(), String> {
         "Renamed {} accounts ({} already had their new name).",
         report.renamed, report.unchanged
     );
+    Ok(())
+}
+
+fn import_goals(
+    file: &Path,
+    create_buckets: bool,
+    dry_run: bool,
+    db: &DbArg,
+) -> Result<(), String> {
+    use newt_core::goals_import::plan_goals;
+    let text =
+        std::fs::read_to_string(file).map_err(|e| format!("can't read {}: {e}", file.display()))?;
+    let mut db = db.open()?;
+    let this_year = newt_core::screens::today().year();
+    let plan = plan_goals(&db, &text, this_year).map_err(|e| e.to_string())?;
+    if dry_run {
+        println!("Dry run.");
+    }
+    let quoted = |names: &mut dyn Iterator<Item = &str>| {
+        let all: Vec<String> = names.map(|n| format!("\"{n}\"")).collect();
+        if all.is_empty() {
+            "none".to_string()
+        } else {
+            all.join(", ")
+        }
+    };
+    println!(
+        "Buckets matched by name: {}.",
+        quoted(&mut plan.matched.iter().map(String::as_str))
+    );
+    println!(
+        "In the file but not in NeWT: {}.",
+        quoted(&mut plan.missing.iter().map(|b| b.name.as_str()))
+    );
+    println!(
+        "In NeWT but not in the file: {}.",
+        quoted(&mut plan.unnamed.iter().map(String::as_str))
+    );
+    for difference in &plan.differences {
+        println!("Left as it is: {difference}.");
+    }
+    let figure = |amount: Option<Decimal>| amount.map_or("nothing".to_string(), money_text);
+    for c in &plan.changes {
+        println!(
+            "  {}  {}: {} -> {}",
+            c.year,
+            c.what,
+            figure(c.old),
+            figure(c.new)
+        );
+    }
+    println!("{} figures to change.", plan.changes.len());
+    let refused = !plan.missing.is_empty() && !create_buckets;
+    if dry_run {
+        if refused {
+            println!(
+                "Without --create-buckets this import would be refused. Rename the buckets so they match, or pass it to create them."
+            );
+        }
+        println!("Nothing was saved.");
+        return Ok(());
+    }
+    if refused {
+        return Err(
+            "nothing was saved: some buckets aren't in NeWT. Rename them so they match, or pass --create-buckets to create them."
+                .to_string(),
+        );
+    }
+    if plan.is_empty() {
+        println!("Nothing to change.");
+        return Ok(());
+    }
+    let copy = newt_core::backup::write_safety_copy(
+        &db,
+        "before-goals-import",
+        newt_core::screens::now_local(),
+    )
+    .map_err(|e| e.to_string())?;
+    println!("Safety backup: {}", copy.display());
+    db.write(|w| w.import_goals(&plan, create_buckets))
+        .map_err(|e| e.to_string())?;
+    println!("Saved.");
     Ok(())
 }
 

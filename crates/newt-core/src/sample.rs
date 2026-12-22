@@ -394,6 +394,29 @@ pub fn fill(db: &mut Db, today: NaiveDate) -> Result<()> {
         goal.net_worth_target = Some(dec(total));
         goals.push(goal);
     }
+    // Two finished years: one with stored actuals, and last year, which is
+    // worked out from its snapshot.
+    for ago in [2, 1] {
+        let mut goal = GoalYear::new(year - ago);
+        for (name, stored) in [
+            ("Bonds", "22000"),
+            ("Income stocks", "31000"),
+            ("Growth stocks", "70000"),
+            ("Emergency fund", "25000"),
+            ("House fund", "6000"),
+            ("Home", "215000"),
+        ] {
+            if let Some(bucket) = ids.iter().find(|b| b.name == name) {
+                let figure = dec(stored);
+                let figures = BucketFigures {
+                    target: Some(figure + dec("5000")),
+                    actual: (ago == 2).then_some(figure),
+                };
+                goal.buckets.insert(bucket.id, figures);
+            }
+        }
+        goals.push(goal);
+    }
     db.write(|w| goals.iter().try_for_each(|g| w.save_goal_year(g)))?;
 
     let lines = [

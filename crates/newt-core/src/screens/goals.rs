@@ -94,9 +94,11 @@ pub struct FurtherYear {
 pub struct BucketTarget {
     pub bucket_id: String,
     pub target: String,
+    /// The stored actual. Read and saved for finished years only.
+    pub actual: String,
 }
 
-/// One year's targets, as typed: what Edit targets reads and sends.
+/// One year's figures, as typed: what Edit targets reads and sends.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct TargetsForm {
@@ -105,7 +107,8 @@ pub struct TargetsForm {
     pub net_worth_target: String,
     /// Rent left over in the year.
     pub rent_target: String,
-    /// Rent left over now. Read and saved for this year only.
+    /// Rent left over, now or in a finished year. Read and saved for this year
+    /// and earlier ones.
     pub rent_actual: String,
     pub buckets: Vec<BucketTarget>,
 }
@@ -174,6 +177,8 @@ pub struct GoalsScreen {
     pub missing_rate: Option<String>,
     /// Empty without buckets, or when a rate is missing.
     pub rows: Vec<GoalRow>,
+    /// Empty without a finished year that has figures, and when `rows` is.
+    pub past: Option<PastYears>,
     /// Empty when `rows` is.
     pub income: Vec<IncomeRow>,
     /// Whether any bucket counts toward retirement income.
@@ -284,13 +289,13 @@ fn income_rows(
     rows
 }
 
-fn whole(amount: Decimal) -> String {
+pub(super) fn whole(amount: Decimal) -> String {
     let rounded = amount.round_dp_with_strategy(0, RoundingStrategy::MidpointAwayFromZero);
     let text = money_text(rounded);
     text.strip_suffix(".00").unwrap_or(&text).to_string()
 }
 
-fn signed_whole(amount: Decimal) -> String {
+pub(super) fn signed_whole(amount: Decimal) -> String {
     let text = whole(amount);
     if text.starts_with('-') {
         text
@@ -343,16 +348,17 @@ fn targets_form(goal: &GoalYear) -> TargetsForm {
         buckets: goal
             .buckets
             .iter()
-            .filter(|(_, f)| f.target.is_some())
+            .filter(|(_, f)| f.target.is_some() || f.actual.is_some())
             .map(|(id, f)| BucketTarget {
                 bucket_id: id.to_string(),
                 target: typed(f.target),
+                actual: typed(f.actual),
             })
             .collect(),
     }
 }
 
-fn same_group(a: &Bucket, b: &Bucket) -> bool {
+pub(super) fn same_group(a: &Bucket, b: &Bucket) -> bool {
     a.group.to_lowercase() == b.group.to_lowercase()
 }
 
@@ -411,6 +417,7 @@ pub fn goals_screen(db: &Db, today: NaiveDate) -> ScreenResult<GoalsScreen> {
         currency: Currency::CAD.to_string(),
         missing_rate: None,
         rows: Vec::new(),
+        past: None,
         income: Vec::new(),
         has_income_buckets: list.iter().any(|b| b.income != Income::None),
         rates: rates_input(rates(db)?),
@@ -506,6 +513,7 @@ pub fn goals_screen(db: &Db, today: NaiveDate) -> ScreenResult<GoalsScreen> {
             next_net_target,
         ));
         screen.income = income_rows(&list, &totals, rates(db)?, now, next);
+        screen.past = past_years(db, &ledger, &list, &sorted, &goals, this_year)?;
     }
 
     let accounts = db.accounts()?;
@@ -683,9 +691,9 @@ pub fn save_goal_rates(db: &mut Db, input: &RatesInput) -> ScreenResult<()> {
     Ok(())
 }
 
-/// Saves one year's figures in one write. Stored bucket actuals, which this
-/// form doesn't hold, are left as they are, and so is the rent actual of any
-/// year but `today`'s.
+/// Saves one year's figures in one write. The stored bucket actuals are read
+/// only for a year before `today`'s, and the rent actual only up to it; the
+/// others are left as they are.
 pub fn save_goal_targets(db: &mut Db, form: &TargetsForm, today: NaiveDate) -> ScreenResult<()> {
     let year: i32 = form
         .year
@@ -699,7 +707,8 @@ pub fn save_goal_targets(db: &mut Db, form: &TargetsForm, today: NaiveDate) -> S
         .find(|g| g.year == year)
         .unwrap_or_else(|| GoalYear::new(year));
     goal.rent_target = goal_amount("rent_target", &form.rent_target)?;
-    if year == today.year() {
+    let finished = year < today.year();
+    if year <= today.year() {
         goal.rent_actual = goal_amount("rent_actual", &form.rent_actual)?;
     }
     for figures in goal.buckets.values_mut() {
@@ -708,7 +717,11 @@ pub fn save_goal_targets(db: &mut Db, form: &TargetsForm, today: NaiveDate) -> S
     for b in &form.buckets {
         let id: BucketId = parse_id("buckets", &b.bucket_id)?;
         let target = goal_amount(&format!("buckets.{}", b.bucket_id), &b.target)?;
-        goal.buckets.entry(id).or_default().target = target;
+        let figures = goal.buckets.entry(id).or_default();
+        figures.target = target;
+        if finished {
+            figures.actual = goal_amount(&format!("actuals.{}", b.bucket_id), &b.actual)?;
+        }
     }
     // The total counts only while no bucket has a target.
     goal.net_worth_target = if goal.buckets.values().any(|f| f.target.is_some()) {

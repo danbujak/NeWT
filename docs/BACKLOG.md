@@ -56,3 +56,4 @@ A running list of ideas and later work, with a first take on each. Add new items
 | 48 | Group totals for far-off goal years | 2026-12-22 | Backlog | Spec 029 keeps only a net worth total for a year without bucket targets. The spreadsheet also has a total per group for those years. |
 | 49 | Remember which bucket an item was in over time | 2026-12-22 | Backlog | Spec 029 sorts finished years with today's buckets. Dating each choice would keep old years as they were. |
 | 50 | Keep a whole account in one goal bucket | 2026-12-22 | Backlog | An education or similar account with holdings could go to one bucket as a whole, instead of by security (spec 029). |
+| 51 | Sort things that are gone | 2026-12-22 | Backlog | A holding sold or an account emptied before it was put in a bucket can't be sorted, so past goal years show it as not in a bucket (spec 029). |

@@ -8,7 +8,7 @@
 use std::collections::{BTreeMap, HashMap};
 
 use chrono::NaiveDate;
-use rusqlite::OptionalExtension;
+use rusqlite::{Connection, OptionalExtension};
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 
@@ -238,9 +238,14 @@ fn amount(text: Option<String>) -> Result<Option<Decimal>> {
 /// Every year with a figure, oldest first. Figures of deleted buckets are left
 /// out.
 pub fn goal_years(db: &Db) -> Result<Vec<GoalYear>> {
+    read_goal_years(db.conn())
+}
+
+/// [`goal_years`] on any connection, so a write can read them too.
+pub(crate) fn read_goal_years(conn: &Connection) -> Result<Vec<GoalYear>> {
     let mut years: BTreeMap<i32, GoalYear> = BTreeMap::new();
     for r in rows(
-        db.conn(),
+        conn,
         "SELECT year, net_worth_target, rent_target, rent_actual FROM goal_years
          WHERE deleted_at IS NULL",
         [],
@@ -252,7 +257,7 @@ pub fn goal_years(db: &Db) -> Result<Vec<GoalYear>> {
         entry.rent_actual = amount(r.opt_text(3)?)?;
     }
     for r in rows(
-        db.conn(),
+        conn,
         "SELECT a.year, a.bucket_id, a.target, a.actual FROM goal_amounts a
          JOIN goal_buckets b ON b.id = a.bucket_id AND b.deleted_at IS NULL
          WHERE a.deleted_at IS NULL",
