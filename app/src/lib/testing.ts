@@ -701,15 +701,52 @@ function dashboardIn(currency: string): DashboardScreen {
 				points: [{ date: '2026-12-01', value: a('+51,000.00'), since: '2025-12-01' }]
 			}
 		],
-		extra_charts: { yoy: null, appreciation: null, allocation_pie: null, allocation_time: null },
+		extra_charts: {
+			yoy: {
+				bars: [
+					{ date: '2025-12-01', percent: '-4.0', text: '-4.0%', change: a('-3,000.00'), positive: false },
+					{ date: '2026-12-01', percent: '12.3', text: '+12.3%', change: a('+33,000.00'), positive: true }
+				],
+				summary: '12.3% over the year before the last snapshot'
+			},
+			appreciation: {
+				points: [
+					{ date: '2025-12-01', book_value: a('400,000.00'), appreciation: a('+40,000.00'), total: a('440,000.00') },
+					{ date: '2026-12-01', book_value: a('400,000.00'), appreciation: a('+50,000.00'), total: a('450,000.00') }
+				],
+				summary: `Worth 450,000.00 ${currency} now: 400,000.00 book value and 50,000.00 appreciation.`
+			},
+			allocation_pie: {
+				currency,
+				total: a('451,000.00'),
+				slices: [
+					{ label: 'Real estate', amount: a('450,000.00'), share: '0.9978', share_text: '99.8%', color_index: 1 },
+					{ label: 'Unclassified', amount: a('1,000.00'), share: '0.0022', share_text: '0.2%', color_index: null }
+				],
+				excluded: `Not shown: Equities (-12,000.00 ${currency}), because its debts exceed its assets.`,
+				missing_rate: null
+			},
+			allocation_time: {
+				classes: [
+					{ label: 'Real estate', color_index: 1 },
+					{ label: 'Unclassified', color_index: null }
+				],
+				columns: [
+					{ date: '2025-12-01', shares: ['0.99', '0.01'], share_texts: ['99.0%', '1.0%'], amounts: [a('440,000.00'), a('1,000.00')] },
+					{ date: '2026-12-01', shares: ['0.9978', '0.0022'], share_texts: ['99.8%', '0.2%'], amounts: [a('450,000.00'), a('1,000.00')] }
+				],
+				left_out: 0,
+				summary: 'At the last snapshot, 2026-12-01: Real estate 99.8%, Unclassified 0.2%'
+			}
+		},
 		chart_choices: [
 			{ key: 'type:cash', title: 'Cash', shown: true, has_data: true },
 			{ key: 'debt', title: 'Total debt', shown: true, has_data: true },
 			{ key: 'snapshot-changes', title: 'Change at each snapshot', shown: true, has_data: true },
-			{ key: 'yoy', title: 'Year-over-year growth', shown: true, has_data: false },
-			{ key: 'appreciation', title: 'Assets and appreciation', shown: true, has_data: false },
-			{ key: 'allocation-pie', title: 'Allocation by class', shown: true, has_data: false },
-			{ key: 'allocation-time', title: 'Allocation over time', shown: true, has_data: false }
+			{ key: 'yoy', title: 'Year-over-year growth', shown: true, has_data: true },
+			{ key: 'appreciation', title: 'Assets and appreciation', shown: true, has_data: true },
+			{ key: 'allocation-pie', title: 'Allocation by class', shown: true, has_data: true },
+			{ key: 'allocation-time', title: 'Allocation over time', shown: true, has_data: true }
 		],
 		missing_rates: [],
 		notes: []

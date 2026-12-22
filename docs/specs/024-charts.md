@@ -1,6 +1,6 @@
 # 024: Charts and choosing the dashboard's charts
 
-Status: Ready
+Status: Done
 Phase: 2
 Depends on: [spec 011](011-dashboard.md) (dashboard and Trends), [spec 005](005-calculations.md) (growth, book value and appreciation), [spec 022](022-allocation-tab.md) and [spec 023](023-set-targets.md) (allocation in the core)
 Last updated: 2026-12-22

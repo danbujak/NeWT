@@ -166,7 +166,15 @@ test('shows a card for each trend, and the buttons and arrow keys scroll them', 
 		within(car)
 			.getAllByRole('heading', { level: 3 })
 			.map((h) => h.textContent)
-	).toEqual(['Cash', 'Total debt', 'Change at each snapshot']);
+	).toEqual([
+		'Cash',
+		'Total debt',
+		'Change at each snapshot',
+		'Year-over-year growth',
+		'Assets and appreciation',
+		'Allocation by class',
+		'Allocation over time'
+	]);
 	expect(within(car).getByText(/1,000.00 CAD now/)).toBeInTheDocument();
 	await fireEvent.click(screen.getByRole('button', { name: 'Next charts' }));
 	expect(scrollBy).toHaveBeenCalledTimes(1);
@@ -259,11 +267,29 @@ test('marking the rest unchanged in the panel reloads the dashboard', async () =
 		snapshot_check: snapshotCheck({
 			unchanged_count: 2,
 			stale: [
-				{ id: 'a1', name: 'Chequing', number_hint: null, institution: null, last_on: '2026-09-30', has_balance: true },
-				{ id: 'a2', name: 'Brokerage', number_hint: null, institution: null, last_on: '2026-09-30', has_balance: true }
+				{
+					id: 'a1',
+					name: 'Chequing',
+					number_hint: null,
+					institution: null,
+					last_on: '2026-09-30',
+					has_balance: true
+				},
+				{
+					id: 'a2',
+					name: 'Brokerage',
+					number_hint: null,
+					institution: null,
+					last_on: '2026-09-30',
+					has_balance: true
+				}
 			]
 		}),
-		mark_unchanged: { entry_ids: ['e1', 'e2'], account_ids: ['a1', 'a2'], check: after }
+		mark_unchanged: {
+			entry_ids: ['e1', 'e2'],
+			account_ids: ['a1', 'a2'],
+			check: after
+		}
 	});
 	render(Dashboard);
 	await screen.findByRole('button', { name: /Record snapshot/ });
@@ -272,5 +298,100 @@ test('marking the rest unchanged in the panel reloads the dashboard', async () =
 	const before = loads;
 	await fireEvent.click(await within(panel).findByRole('button', { name: 'Mark 2 unchanged' }));
 	await waitFor(() => expect(loads).toBeGreaterThan(before));
-	expect(calls.find((c) => c.cmd === 'mark_unchanged')!.args).toMatchObject({ skip: [] });
+	expect(calls.find((c) => c.cmd === 'mark_unchanged')!.args).toMatchObject({
+		skip: []
+	});
+});
+
+test("the new cards show the core's summaries, the pie note and a table for each", async () => {
+	core();
+	render(Dashboard);
+	const car = await screen.findByLabelText('Trend charts');
+	expect(within(car).getByText('12.3% over the year before the last snapshot')).toBeInTheDocument();
+	expect(within(car).getByText(/Worth 450,000.00 CAD now/)).toBeInTheDocument();
+	expect(within(car).getByText(/Not shown: Equities/)).toBeInTheDocument();
+	expect(within(car).getByText(/At the last snapshot, 2026-12-01/)).toBeInTheDocument();
+	// The pie's slices and the columns are also listed as tables.
+	expect(within(car).getAllByText('Unclassified').length).toBeGreaterThan(0);
+	expect(within(car).getAllByText('Show as a table')).toHaveLength(2);
+	for (const label of [
+		'Year-over-year growth at each snapshot',
+		'Book value and appreciation over time',
+		'Allocation by asset class today',
+		'Allocation by asset class at each snapshot'
+	]) {
+		expect(within(car).getByRole('img', { name: label })).toBeInTheDocument();
+	}
+});
+
+test('a missing rate today shows the note on the pie card and no pie', async () => {
+	const base = dashboardScreen;
+	core({
+		dashboard_screen: {
+			...base,
+			extra_charts: {
+				...base.extra_charts,
+				allocation_pie: {
+					...base.extra_charts.allocation_pie!,
+					slices: [],
+					excluded: null,
+					missing_rate: 'No USD to CAD rate on or before 2026-12-20.'
+				}
+			}
+		}
+	});
+	render(Dashboard);
+	const car = await screen.findByLabelText('Trend charts');
+	expect(within(car).getByText('No USD to CAD rate on or before 2026-12-20.')).toBeInTheDocument();
+	expect(within(car).queryByRole('img', { name: 'Allocation by asset class today' })).toBeNull();
+	// The other cards are unaffected.
+	expect(within(car).getByRole('img', { name: 'Cash over time' })).toBeInTheDocument();
+});
+
+test('Choose charts lists every card, marks those without data and saves each tick', async () => {
+	const hidden: string[][] = [];
+	const base = dashboardScreen;
+	core({
+		set_dashboard_hidden_charts: (args: Record<string, unknown>) => {
+			hidden.push(args.hidden as string[]);
+			return null;
+		},
+		dashboard_screen: {
+			...base,
+			chart_choices: base.chart_choices.map((c) =>
+				c.key === 'yoy' ? { ...c, has_data: false } : c
+			)
+		}
+	});
+	render(Dashboard);
+	await fireEvent.click(await screen.findByRole('button', { name: 'Choose charts' }));
+	const panel = screen.getByRole('dialog', { name: 'Choose charts' });
+	expect(within(panel).getAllByRole('checkbox')).toHaveLength(7);
+	expect(within(panel).getByText('No data yet')).toBeInTheDocument();
+	await fireEvent.click(within(panel).getByRole('checkbox', { name: /^Total debt/ }));
+	await waitFor(() => expect(hidden).toEqual([['debt']]));
+	// Done closes the panel.
+	await fireEvent.click(within(panel).getByRole('button', { name: 'Done' }));
+	expect(screen.queryByRole('dialog')).toBeNull();
+});
+
+test('hiding every card says so and keeps the button', async () => {
+	const base = dashboardScreen;
+	core({
+		dashboard_screen: {
+			...base,
+			trends: [],
+			extra_charts: {
+				yoy: null,
+				appreciation: null,
+				allocation_pie: null,
+				allocation_time: null
+			},
+			chart_choices: base.chart_choices.map((c) => ({ ...c, shown: false }))
+		}
+	});
+	render(Dashboard);
+	expect(await screen.findByText('No charts chosen.')).toBeInTheDocument();
+	expect(screen.getByRole('button', { name: 'Choose charts' })).toBeInTheDocument();
+	expect(screen.queryByLabelText('Trend charts')).toBeNull();
 });

@@ -26,14 +26,14 @@ In:
 - The headline card: net worth today, the change since the last snapshot, and the four growth figures.
 - "What it's made of": a ring chart of assets by type and a list of every type with its amount, adding up to net worth.
 - "Net worth over time": one large chart stacked by type with net worth as a line, the 1Y, 3Y, 5Y and All ranges, a tooltip, and "Show as a table".
-- Trends: a carousel of single-total charts (one per asset type, total debt, and the change at each snapshot), with arrow buttons, arrow keys and swipe.
+- Trends: a carousel of single-total charts (one per asset type, total debt, and the change at each snapshot), with arrow buttons, arrow keys and swipe. [Spec 024](024-charts.md) adds four more cards after these and a Choose charts button that hides cards on this computer.
 - The CAD / USD switch, remembered on this computer.
 - The Record snapshot button (spec 010's component).
 - The account screen's chart: the account's value over time in its own currency, with book value as a dashed line when it has one.
 - An ECharts wrapper component used by every chart.
 
 Out (and where it goes instead):
-- "Choose charts" (picking which trends show): [BACKLOG.md](../BACKLOG.md) #7, now [spec 024](024-charts.md), which also adds four more cards to the Trends carousel. The button isn't shown until it works.
+- "Choose charts" (picking which trends show): [BACKLOG.md](../BACKLOG.md) #7, now [spec 024](024-charts.md), which also adds four more cards to the Trends carousel. Built there: the Trends section has the button and the extra cards.
 - A list of past snapshots with Delete ([BACKLOG.md](../BACKLOG.md) #15): not here. The dashboard only reads, and deleting an imported snapshot needs a rule for the entries that still point at it, which is a question about the owner's data. It stays a small spec of its own, once real snapshots have been made.
 - The assistant side panel: phase 4. The layout leaves room for it, as in spec 007.
 - Contributions versus growth, target allocation, holdings: later phases.
@@ -172,7 +172,7 @@ Recorded here because the mockups predate spec 010's rework:
 1. "Check-in" is called "snapshot" everywhere on screen, as in spec 010.
 2. The headline adds "since the last snapshot", since balances now change between snapshots, and the four growth figures are labelled as being at the last snapshot. The mockup computed them the same way (between check-ins) without saying so.
 3. Trend cards are one per asset type with a value, instead of a fixed list (Cash, Investments, Property, Vehicles), because the type list is editable.
-4. "Choose charts" is not shown until backlog #7 is built.
+4. "Choose charts" was left out of this spec and is built in [spec 024](024-charts.md), which also adds four cards to the carousel (yearly growth, assets and appreciation, allocation by class, allocation over time).
 5. The "Assistant" button isn't shown (phase 4).
 
 ### Decisions made in this spec
