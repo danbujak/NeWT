@@ -89,7 +89,7 @@ One chart, about 400 px high:
 
 - **Points.** One point per date in the chosen range that is: a date with a live entry, a check-in date, or today; plus the range's start date when there is history before it, so a 1Y chart starts exactly a year ago. No point is before the first entry or after today. Each point is the valuation on that date, carrying every account's latest balance forward (spec 005).
 - **Ranges.** 1Y, 3Y, 5Y and All, a segmented switch. A range of N years starts on today's calendar date N years earlier (29 February becomes 28 February). All starts at the first entry. The default is All.
-- **Series.** One stacked area per account type that has a value other than zero at some point in the range, in the type list's order, assets stacked above zero and liabilities below. Net worth is a thick line on top. Each type keeps its colour from the accounts list (`typeColor` in `app/src/lib/api.ts`).
+- **Series.** One stacked area per account type that has a value other than zero at some point in the range, in the type list's order, assets stacked above zero and liabilities below. Net worth is a thick line on top. Each type has its own colour, the same as on the accounts list ([spec 013](013-list-editing.md), Colours).
 - **Tooltip.** Hovering shows the date, net worth and each type's value at that point, using the core's display text.
 - **Legend** under the chart: net worth, then each type shown.
 - **Show as a table** (a collapsed `<details>`): one row per point, newest first, with the date, net worth and each type's value. This is also how the numbers can be read without the chart.

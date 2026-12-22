@@ -36,6 +36,7 @@ export const commands = {
 	saveGroup: (input: GroupInput, options?: InvokeOptions) => __TAURI_INVOKE<string>("save_group", { input }, options),
 	/** Deletes a group no account is in. */
 	deleteGroup: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("delete_group", { id }, options),
+	typeColours: (options?: InvokeOptions) => __TAURI_INVOKE<TypeColour[]>("type_colours", undefined, options),
 	listsScreen: (options?: InvokeOptions) => __TAURI_INVOKE<ListsScreen>("lists_screen", undefined, options),
 	saveAccountType: (input: TypeInput, options?: InvokeOptions) => __TAURI_INVOKE<string>("save_account_type", { input }, options),
 	deleteAccountType: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("delete_account_type", { id }, options),
@@ -1367,6 +1368,13 @@ export type TypeChoice = {
 	 *  when it has none (spec 019).
 	 */
 	default_class_label: string,
+};
+
+/**  The colour of one account type, as a place in the UI's palette. */
+export type TypeColour = {
+	name: string,
+	/**  From 0 to [`TYPE_COLOURS`] - 1. */
+	colour: number,
 };
 
 /**  The type form's fields, as typed. */

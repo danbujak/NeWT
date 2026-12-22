@@ -28,7 +28,7 @@ In:
 
 Out (and where it goes instead):
 - Merging two types, or moving every account of one type to another in one step: not needed for a handful of accounts; an account's type is changed on its Edit account form (spec 007). Add to the backlog if it comes up.
-- A colour per type. Chart and list colours are picked by the starting type names in the UI (`typeColor` in `app/src/lib/api.ts`), so a renamed or added type shows in the neutral colour. Backlog #23.
+- Picking a type's colour by hand: colours are given automatically (see Colours).
 - Editing the account groups list: already on its own screen (spec 007).
 - Editing the import map when a type or tax treatment is renamed or deleted: the map is the owner's private file (spec 006); this spec only warns about it on the screen. Making `newt-cli import-map` draft from the live lists instead of the starting names: backlog #24.
 - Undoing a delete: a deleted item can be added again with the same name, since names are unique only among live rows.
@@ -106,8 +106,17 @@ One per core function, each a single call into `newt_core::screens` with the man
 
 - The account form, accounts list and dashboard read the lists afresh each time they load, so a change shows the next time those screens open. Nothing to change in them.
 - **Import map.** The spreadsheet import (spec 006) finds types and tax treatments by exact name, and `newt-cli import-map` drafts a map using the starting names (Cash, Investment, Property, Vehicle, TFSA, RRSP). After renaming or deleting an item, a map that still uses the old name fails with an unknown type or tax treatment error until the map is edited. The Lists screen says so once, under its opening line: "Renaming or deleting an item? The spreadsheet import map refers to types and tax treatments by name, so update it too if you import again."
-- **Colours.** A renamed or added type shows in the neutral colour on the accounts list and dashboard (see Out).
+- **Colours.** A renamed or added type has a colour of its own on every screen (see Colours).
 - **Backups and exports** (spec 008) already include both tables; nothing to change.
+
+### Colours
+
+Each account type has one colour, the same on the accounts list, the dashboard and its charts, and shown beside its name on the Lists screen.
+
+- There are twelve colours, each with a light and a dark mode shade (`--s-type-1` to `--s-type-12` in `app/src/app.css`), chosen to stay apart for colour-blind readers. Every chart and list also names the type, so colour is never the only cue.
+- `newt_core::screens::type_colours` gives each live type a colour by its place in the order the types were created (their IDs are UUIDv7), counting deleted types. Renaming, moving or deleting a type therefore changes no colour. Nothing is stored.
+- The starting types take the first nine: Cash teal, Investment blue, Property orange, Vehicle wine, Other asset periwinkle, Mortgage red, Loan violet, Line of credit brown, Credit card pink. A thirteenth type starts again at the first colour.
+- The UI reads the colours on each page change (the `type_colours` command).
 
 ### Decisions made in this spec
 
@@ -132,6 +141,7 @@ Recorded here and in [DECISIONS.md](../DECISIONS.md):
 - [x] A Playwright flow adds a type, renames it, moves it up and deletes it, using the fakes.
 - [x] No business logic in Svelte or in Tauri commands; labels come from the core.
 - [x] `cargo fmt`, `cargo clippy -- -D warnings`, `cargo test`, `npm run check`, `npm run test` and `npm run test:e2e` pass, and the generated bindings are current.
+- [x] Each type keeps its colour through rename, move and delete, and new types get the next one (core test).
 - [ ] Manual check at the next milestone check: open Settings, Edit lists; add a type "Test type", rename it, move it up twice, check it shows in that place in the account form's Type choice, delete it; try to delete Cash and check the message gives the number of accounts.
 - [x] Docs updated (DECISIONS, BACKLOG #14 and #23, NEXT_STEPS, ARCHITECTURE if the screens list changes, specs index, PHASE_1_PLAN).
 

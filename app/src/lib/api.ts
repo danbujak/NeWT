@@ -32,26 +32,17 @@ export function fieldErrors(error: unknown): Record<string, string> {
 	return { [e.field ?? '']: e.message };
 }
 
-/** The colour of an account type (a CSS variable), as in the mockups. */
+/** Each account type's place in the palette, as the core gave it. */
+let typeColours = new Map<string, number>();
+
+export function setTypeColours(colours: { name: string; colour: number }[]) {
+	typeColours = new Map(colours.map((c) => [c.name, c.colour]));
+}
+
+/** The colour of an account type (a CSS variable), the same on every screen. */
 export function typeColor(typeName: string | null | undefined): string {
-	switch (typeName) {
-		case 'Cash':
-			return 'var(--s-cash)';
-		case 'Investment':
-			return 'var(--s-inv)';
-		case 'Property':
-			return 'var(--s-oth)';
-		case 'Vehicle':
-			return 'var(--s-veh)';
-		case 'Mortgage':
-		case 'Loan':
-		case 'Line of credit':
-			return 'var(--s-debt)';
-		case 'Credit card':
-			return 'var(--s-cc)';
-		default:
-			return 'var(--line)';
-	}
+	const colour = typeColours.get(typeName ?? '');
+	return colour === undefined ? 'var(--line)' : `var(--s-type-${colour + 1})`;
 }
 
 /** "cash" → "Cash". */

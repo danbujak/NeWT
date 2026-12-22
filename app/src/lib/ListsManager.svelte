@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { commands, type ListsScreen } from './bindings.ts';
-	import { screenError } from './api.ts';
+	import { screenError, setTypeColours, typeColor } from './api.ts';
 	import ListCard, { type ListField, type ListRow } from './ListCard.svelte';
 
 	// The Lists screen (spec 013): edit the account type and tax treatment
@@ -16,7 +16,9 @@
 
 	async function load() {
 		try {
-			screen = await commands.listsScreen();
+			const lists = await commands.listsScreen();
+			setTypeColours(await commands.typeColours());
+			screen = lists;
 			loadError = null;
 		} catch (e) {
 			loadError = screenError(e).message;
@@ -26,6 +28,7 @@
 	const typeRows = $derived<ListRow[]>(
 		(screen?.types ?? []).map((t) => ({
 			...t,
+			swatch: typeColor(t.name),
 			values: {
 				category: t.category,
 				default_part_kind: t.default_part_kind,
