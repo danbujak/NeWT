@@ -167,3 +167,20 @@ fn the_list_says_which_accounts_a_box_can_edit_and_which_updated_today() {
     let o = overview(&f, "2026-12-19");
     assert!(!find(&o, "Chequing").updated_today);
 }
+
+#[test]
+fn a_single_part_in_another_currency_is_not_inline_editable() {
+    let mut f = fixture();
+    let chequing = f.chequing.clone();
+    let mut e = Entry::new(
+        &chequing,
+        today_date(),
+        vec![EntryPart::new(PartKind::Cash, usd(dec!(10)))],
+    );
+    e.checkin_id = None;
+    f.db.write(|w| w.save_entry(&e)).unwrap();
+    let row = find(&overview(&f, TODAY), "Chequing");
+    assert!(!row.inline_editable);
+    assert_eq!(row.edit_amount, None);
+    assert!(save(&mut f, &chequing, "5").is_err());
+}

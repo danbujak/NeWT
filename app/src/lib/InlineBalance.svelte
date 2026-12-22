@@ -7,11 +7,13 @@
 	type Props = {
 		value: string;
 		name: string;
+		/** A debt: type the positive amount owed. */
+		owed?: boolean;
 		error?: string | null;
 		onaccept: () => void;
 		oncancel: () => void;
 	};
-	let { value = $bindable(), name, error = null, onaccept, oncancel }: Props = $props();
+	let { value = $bindable(), name, owed = false, error = null, onaccept, oncancel }: Props = $props();
 
 	function focusAndSelect(node: HTMLInputElement) {
 		node.focus();
@@ -40,6 +42,7 @@
 	onkeydown={keydown}
 	{@attach focusAndSelect}
 />
+{#if owed}<span class="owed">owed</span>{/if}
 {#if error}<div class="err" role="alert">{error}</div>{/if}
 
 <style>
@@ -55,6 +58,11 @@
 	}
 	.box[aria-invalid='true'] {
 		border-color: var(--down);
+	}
+	.owed {
+		margin-left: 4px;
+		font-size: 13px;
+		color: var(--ink2);
 	}
 	.err {
 		color: var(--down);

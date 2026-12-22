@@ -37,7 +37,13 @@ pub fn save_inline_balance(
     let context = Context::load(db, "", today, display_currency)?;
     let account = context.account(account_id)?;
     let latest = account.latest.as_ref();
-    if latest.is_some_and(|e| e.parts.len() > 1 || !e.holdings.is_empty()) {
+    if latest.is_some_and(|e| {
+        e.parts.len() > 1
+            || !e.holdings.is_empty()
+            || e.parts
+                .iter()
+                .any(|p| p.value.currency != account.account.currency)
+    }) {
         return Err(ScreenError::general(
             "this account has several parts or holdings: use its page",
         ));

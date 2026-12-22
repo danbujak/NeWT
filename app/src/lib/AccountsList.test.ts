@@ -278,3 +278,26 @@ test('Record snapshot on the list skips rows with an edited box', async () => {
 		'acc-chequing',
 	]);
 });
+
+test('an account with no entry gets a box for its first entry, and a debt box says owed', async () => {
+	const calls = fakeCore({
+		accounts_overview: overview,
+		save_inline_balance: { saved: true, undo }
+	});
+	render(AccountsList);
+	await screen.findByText('Chequing');
+	await fireEvent.click(screen.getByRole('button', { name: 'Update Second mortgage' }));
+	const box = screen.getByRole('textbox', { name: 'New balance for Second mortgage' });
+	expect(box).toHaveValue('');
+	expect(screen.queryByText('No entries yet')).toBeNull();
+	expect(screen.getByText('owed')).toBeInTheDocument();
+	await fireEvent.input(box, { target: { value: '0' } });
+	await fireEvent.click(screen.getByRole('button', { name: /^Accept and record/ }));
+	await waitFor(() =>
+		expect(calls.find((c) => c.cmd === 'save_inline_balance')?.args).toEqual({
+			accountId: 'acc-new',
+			amount: '0',
+			displayCurrency: 'CAD'
+		})
+	);
+});

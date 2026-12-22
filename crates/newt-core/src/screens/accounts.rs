@@ -269,9 +269,17 @@ pub fn accounts_overview_on(
             closed_on: closed.map(|c| c.to_string()),
             updated_today: counted.is_some_and(|e| e.date == today),
             inline_editable: closed.is_none()
-                && counted.is_none_or(|e| e.parts.len() <= 1 && e.holdings.is_empty()),
+                && counted.is_none_or(|e| {
+                    e.holdings.is_empty()
+                        && e.parts.len() <= 1
+                        && e.parts.iter().all(|p| p.value.currency == account.currency)
+                }),
             edit_amount: counted
-                .filter(|e| e.parts.len() == 1 && e.holdings.is_empty())
+                .filter(|e| {
+                    e.parts.len() == 1
+                        && e.holdings.is_empty()
+                        && e.parts[0].value.currency == account.currency
+                })
                 .map(|e| e.parts[0].value.amount.normalize().to_string()),
             has_entries: latest.is_some(),
             first_entry_on: match latest {

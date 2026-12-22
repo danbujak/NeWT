@@ -73,7 +73,6 @@
 		try {
 			const saved = await commands.saveInlineBalance(a.id, box.value, DISPLAY_CURRENCY);
 			if (saved.saved && saved.undo) undos[a.id] = saved.undo;
-			else delete undos[a.id];
 			closeBox(a.id);
 			await load(grouping, showClosed);
 		} catch (e) {
@@ -210,18 +209,19 @@
 										<td class="n">
 											{#if a.closed_on}
 												&nbsp;
-											{:else if !a.has_entries}
-												<span class="muted"
-													>{a.first_entry_on ? `First entry ${a.first_entry_on}` : 'No entries yet'}</span
-												>
 											{:else if boxes[a.id]}
 												<InlineBalance
 													bind:value={boxes[a.id].value}
 													name={a.name}
+													owed={a.category === 'liability'}
 													error={boxes[a.id].error}
 													onaccept={() => accept(a)}
 													oncancel={() => closeBox(a.id)}
 												/>
+											{:else if !a.has_entries}
+												<span class="muted"
+													>{a.first_entry_on ? `First entry ${a.first_entry_on}` : 'No entries yet'}</span
+												>
 											{:else}
 												<Amount value={a.balance} />
 												{#if undos[a.id]}

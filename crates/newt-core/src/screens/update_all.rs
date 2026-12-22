@@ -643,7 +643,7 @@ impl Context {
             .find(|a| a.account.id.to_string() == account_id)
             .ok_or_else(|| {
                 ScreenError::general(format!(
-                    "this account isn't open on {}: reload Update all",
+                    "this account isn't open on {}: reload the page",
                     self.date
                 ))
             })
