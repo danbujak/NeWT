@@ -70,14 +70,21 @@
 		await load();
 	}
 
-	async function setHidden(hidden: string[]) {
-		try {
-			await commands.setDashboardHiddenCharts(hidden);
-		} catch (e) {
-			error = screenError(e).message;
-			return;
-		}
-		await load();
+	/** Saves one after another, so quick ticks can't land out of order. */
+	let saving: Promise<unknown> = Promise.resolve();
+	function setHidden(hidden: string[]): Promise<boolean> {
+		const next = saving.then(async () => {
+			try {
+				await commands.setDashboardHiddenCharts(hidden);
+			} catch (e) {
+				error = screenError(e).message;
+				return false;
+			}
+			await load();
+			return true;
+		});
+		saving = next;
+		return next;
 	}
 
 	function pickRange(key: string) {
@@ -324,9 +331,11 @@
 					</div>
 				</div>
 				{#if cardCount === 0}
-					{#if screen.chart_choices.every((c) => !c.shown)}
-						<p class="muted">No charts chosen.</p>
-					{/if}
+					<p class="muted">
+						{screen.chart_choices.every((c) => !c.shown)
+							? 'No charts chosen.'
+							: 'None of the chosen charts has data yet.'}
+					</p>
 				{:else}
 					<!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
 					<div
@@ -363,6 +372,20 @@
 									label="Year-over-year growth at each snapshot"
 									height={220}
 								/>
+								<details>
+									<summary>Show as a table</summary>
+									<table>
+										<tbody>
+											{#each [...yoy.bars].reverse() as b (b.date)}
+												<tr>
+													<td>{b.date}</td>
+													<td class="n">{b.text}</td>
+													<td class="n muted">{b.change.text} {b.change.currency}</td>
+												</tr>
+											{/each}
+										</tbody>
+									</table>
+								</details>
 							</div>
 						{/if}
 						{#if app}
@@ -374,6 +397,31 @@
 									label="Book value and appreciation over time"
 									height={220}
 								/>
+								<details>
+									<summary>Show as a table</summary>
+									<div class="scroll">
+										<table>
+											<thead>
+												<tr>
+													<th>Date</th>
+													<th class="n">Book value</th>
+													<th class="n">Appreciation</th>
+													<th class="n">Together</th>
+												</tr>
+											</thead>
+											<tbody>
+												{#each [...app.points].reverse() as p (p.date)}
+													<tr>
+														<td>{p.date}</td>
+														<td class="n">{p.book_value.text}</td>
+														<td class="n">{p.appreciation.text}</td>
+														<td class="n">{p.total.text}</td>
+													</tr>
+												{/each}
+											</tbody>
+										</table>
+									</div>
+								</details>
 							</div>
 						{/if}
 						{#if pie}
@@ -393,7 +441,7 @@
 										<summary>Show as a table</summary>
 										<table>
 											<tbody>
-												{#each pie.slices as s (s.label)}
+												{#each pie.slices as s, i (i)}
 													<tr>
 														<td><i class="dot" style="background:{classColor(s.color_index)}"></i>{s.label}</td>
 														<td class="n">{s.amount.text} {s.amount.currency}</td>
@@ -422,14 +470,18 @@
 											<thead>
 												<tr>
 													<th>Date</th>
-													{#each hist.classes as c (c.label)}<th class="n">{c.label}</th>{/each}
+													{#each hist.classes as c, i (i)}<th class="n"
+														><i class="dot" style="background:{classColor(c.color_index)}"></i>{c.label}</th
+													>{/each}
 												</tr>
 											</thead>
 											<tbody>
 												{#each [...hist.columns].reverse() as col (col.date)}
 													<tr>
 														<td>{col.date}</td>
-														{#each col.share_texts as t, i (i)}<td class="n">{t}</td>{/each}
+														{#each col.share_texts as t, i (i)}<td class="n"
+														>{t} <span class="muted">{col.amounts[i].text} {col.amounts[i].currency}</span></td
+													>{/each}
 													</tr>
 												{/each}
 											</tbody>

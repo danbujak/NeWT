@@ -714,7 +714,7 @@ function dashboardIn(currency: string): DashboardScreen {
 					{ date: '2025-12-01', book_value: a('400,000.00'), appreciation: a('+40,000.00'), total: a('440,000.00') },
 					{ date: '2026-12-01', book_value: a('400,000.00'), appreciation: a('+50,000.00'), total: a('450,000.00') }
 				],
-				summary: `Worth 450,000.00 ${currency} now: 400,000.00 book value and 50,000.00 appreciation.`
+				summary: `Worth 450,000.00 ${currency} now.`
 			},
 			allocation_pie: {
 				currency,
@@ -736,7 +736,7 @@ function dashboardIn(currency: string): DashboardScreen {
 					{ date: '2026-12-01', shares: ['0.9978', '0.0022'], share_texts: ['99.8%', '0.2%'], amounts: [a('450,000.00'), a('1,000.00')] }
 				],
 				left_out: 0,
-				summary: 'At the last snapshot, 2026-12-01: Real estate 99.8%, Unclassified 0.2%'
+				summary: 'Largest at the last snapshot, 2026-12-01: Real estate 99.8%'
 			}
 		},
 		chart_choices: [

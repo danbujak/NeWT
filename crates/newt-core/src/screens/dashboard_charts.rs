@@ -225,15 +225,13 @@ pub(super) fn appreciation_chart(
         .collect();
     let last = rows.last()?;
     let summary = format!(
-        "Worth {} {}: {} book value and {} appreciation.",
+        "Worth {} {}.",
         with_currency(&last.total),
         if last.date == today.to_string() {
             "now".to_string()
         } else {
             format!("on {}", last.date)
         },
-        last.book_value.text,
-        last.appreciation.text.trim_start_matches('+'),
     );
     Some(AppreciationChart {
         points: rows,
@@ -438,15 +436,9 @@ pub(super) fn class_history(
         })
         .collect();
     parts.sort_by_key(|p| std::cmp::Reverse(p.0));
-    let summary = format!(
-        "At the last snapshot, {}: {}",
-        last.date,
-        parts
-            .into_iter()
-            .map(|(_, t)| t)
-            .collect::<Vec<_>>()
-            .join(", ")
-    );
+    // One short line: the largest class at the last snapshot.
+    let largest = parts.into_iter().next().map(|(_, t)| t).unwrap_or_default();
+    let summary = format!("Largest at the last snapshot, {}: {largest}", last.date);
     Ok(Some(ClassHistory {
         classes: classes
             .iter()

@@ -308,12 +308,12 @@ test("the new cards show the core's summaries, the pie note and a table for each
 	render(Dashboard);
 	const car = await screen.findByLabelText('Trend charts');
 	expect(within(car).getByText('12.3% over the year before the last snapshot')).toBeInTheDocument();
-	expect(within(car).getByText(/Worth 450,000.00 CAD now/)).toBeInTheDocument();
+	expect(within(car).getByText('Worth 450,000.00 CAD now.')).toBeInTheDocument();
 	expect(within(car).getByText(/Not shown: Equities/)).toBeInTheDocument();
-	expect(within(car).getByText(/At the last snapshot, 2026-12-01/)).toBeInTheDocument();
+	expect(within(car).getByText(/Largest at the last snapshot, 2026-12-01/)).toBeInTheDocument();
 	// The pie's slices and the columns are also listed as tables.
 	expect(within(car).getAllByText('Unclassified').length).toBeGreaterThan(0);
-	expect(within(car).getAllByText('Show as a table')).toHaveLength(2);
+	expect(within(car).getAllByText('Show as a table')).toHaveLength(4);
 	for (const label of [
 		'Year-over-year growth at each snapshot',
 		'Book value and appreciation over time',
@@ -394,4 +394,85 @@ test('hiding every card says so and keeps the button', async () => {
 	expect(await screen.findByText('No charts chosen.')).toBeInTheDocument();
 	expect(screen.getByRole('button', { name: 'Choose charts' })).toBeInTheDocument();
 	expect(screen.queryByLabelText('Trend charts')).toBeNull();
+});
+
+test('quick ticks keep each other, and a failed save puts the box back', async () => {
+	const saved: string[][] = [];
+	let fail = false;
+	core({
+		set_dashboard_hidden_charts: (args: Record<string, unknown>) => {
+			if (fail) throw { field: null, message: 'Could not save.' };
+			saved.push(args.hidden as string[]);
+			return null;
+		}
+	});
+	render(Dashboard);
+	await fireEvent.click(await screen.findByRole('button', { name: 'Choose charts' }));
+	const panel = screen.getByRole('dialog', { name: 'Choose charts' });
+	// Two ticks before the first save has finished.
+	await fireEvent.click(within(panel).getByRole('checkbox', { name: /^Total debt/ }));
+	await fireEvent.click(within(panel).getByRole('checkbox', { name: /^Cash/ }));
+	await waitFor(() => expect(saved).toHaveLength(2));
+	expect(saved[1].sort()).toEqual(['debt', 'type:cash']);
+	// A failed save shows the error and leaves the box as the screen has it.
+	fail = true;
+	const yoy = within(panel).getByRole('checkbox', { name: /^Year-over-year/ });
+	await fireEvent.click(yoy);
+	expect(await screen.findByRole('alert')).toHaveTextContent('Could not save.');
+	await waitFor(() => expect(yoy).toBeChecked());
+});
+
+test('Escape closes the chooser and ticking a card back on saves it', async () => {
+	const saved: string[][] = [];
+	const base = dashboardScreen;
+	core({
+		set_dashboard_hidden_charts: (args: Record<string, unknown>) => {
+			saved.push(args.hidden as string[]);
+			return null;
+		},
+		dashboard_screen: {
+			...base,
+			chart_choices: base.chart_choices.map((c) => (c.key === 'debt' ? { ...c, shown: false } : c))
+		}
+	});
+	render(Dashboard);
+	const open = await screen.findByRole('button', { name: 'Choose charts' });
+	await fireEvent.click(open);
+	const panel = screen.getByRole('dialog', { name: 'Choose charts' });
+	await fireEvent.click(within(panel).getByRole('checkbox', { name: /^Total debt/ }));
+	await waitFor(() => expect(saved).toEqual([[]]));
+	await fireEvent.keyDown(panel, { key: 'Escape' });
+	expect(screen.queryByRole('dialog')).toBeNull();
+	expect(open).toHaveFocus();
+});
+
+test('a card without data is not in the carousel, and the message says so when none is left', async () => {
+	const base = dashboardScreen;
+	core({
+		dashboard_screen: {
+			...base,
+			trends: [],
+			extra_charts: { yoy: null, appreciation: null, allocation_pie: null, allocation_time: null },
+			chart_choices: base.chart_choices.map((c, i) => ({ ...c, shown: i === 0, has_data: false }))
+		}
+	});
+	render(Dashboard);
+	expect(await screen.findByText('None of the chosen charts has data yet.')).toBeInTheDocument();
+	expect(screen.queryByLabelText('Trend charts')).toBeNull();
+});
+
+test('the CAD / USD switch changes the new cards', async () => {
+	core();
+	render(Dashboard);
+	const car = await screen.findByLabelText('Trend charts');
+	expect(within(car).getByText('Worth 450,000.00 CAD now.')).toBeInTheDocument();
+	await fireEvent.click(screen.getByRole('button', { name: 'USD' }));
+	await waitFor(() =>
+		expect(
+			within(screen.getByLabelText('Trend charts')).getByText('Worth 450,000.00 USD now.')
+		).toBeInTheDocument()
+	);
+	expect(
+		within(screen.getByLabelText('Trend charts')).getByText(/\(-12,000.00 USD\)/)
+	).toBeInTheDocument();
 });
