@@ -435,9 +435,11 @@ export type Call = { cmd: string; args: Record<string, unknown> };
 export function fakeCore(
 	given: Record<string, unknown | ((args: Record<string, unknown>) => unknown)>
 ): Call[] {
-	// The account screen also asks for its chart; most tests don't care.
+	// The account screen also asks for its chart, and the Lists screen for the
+	// type colours; most tests don't care.
 	const answers: Record<string, unknown> = {
 		account_chart: noAccountChart,
+		type_colours: [],
 		...given
 	};
 	const calls: Call[] = [];
