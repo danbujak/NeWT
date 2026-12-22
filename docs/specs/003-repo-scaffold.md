@@ -150,6 +150,10 @@ Rust builds are cached between runs (`Swatinem/rust-cache`), as are npm download
 
 `tauri.conf.json` sets `bundle.macOS.signingIdentity` to `"-"`, so every macOS build, in CI and locally, is ad-hoc signed: `codesign` signs the whole app with no certificate. It costs nothing and needs no secrets. An ad-hoc signature proves the app hasn't changed since it was built, but not who built it, so it is not notarized and macOS still treats a downloaded copy as coming from an unidentified developer. The difference is what the user sees: without any signature, macOS calls a downloaded app "damaged" and offers only to move it to the Trash, which can be fixed only with `xattr` in Terminal; with an ad-hoc signature, macOS blocks the first launch with its normal warning, and the user allows it once under System Settings > Privacy & Security > **Open Anyway**. Steps are in AGENTS.md, "Trying a PR's build". Windows builds stay unsigned.
 
+### Content Security Policy
+
+`tauri.conf.json` sets `app.security.csp`, so the app window runs only the app's own scripts and styles and loads nothing from another site. The only connection the page may make is Tauri's IPC to the Rust side; exchange rates are fetched in `newt-core`, outside the window, so the policy doesn't affect them. Inline `style` attributes are allowed (`style-src-attr`), because Svelte markup and ECharts tooltips use them. Tauri adds the hashes of the page's own inline scripts when it builds. `devCsp` is the same policy loosened for the dev server: inline scripts and styles, and its live-reload socket. `app/tests/csp.spec.ts` runs the dashboard under the built app's policy. A change that needs a new source must widen the policy here and in that file.
+
 ### AGENTS.md
 
 Replace "Build and run commands will be added here once the workspace exists" with a short section: prerequisites (Rust via rustup, Node LTS, plus Xcode Command Line Tools on macOS or the Visual Studio C++ build tools and WebView2 on Windows, linking to Tauri's prerequisites page), and the commands above.
@@ -166,6 +170,7 @@ Replace "Build and run commands will be added here once the workspace exists" wi
 - [x] No business logic in the shell or the UI: the command only calls the core.
 - [x] `cargo fmt`, `cargo clippy -- -D warnings`, `cargo test` and `svelte-check` pass.
 - [x] Docs updated: AGENTS.md (build and run), ARCHITECTURE.md (data folder names, layout if it changed), README status, NEXT_STEPS, specs index, a DECISIONS row for the bundle identifier and tool choices.
+- [x] The app window has a Content Security Policy that blocks other sites; the built app and `npm run tauri dev` both show the dashboard with its charts.
 
 ## Open questions
 
