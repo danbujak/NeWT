@@ -698,6 +698,15 @@ fn set_dashboard_currency(db: State<'_, Database>, currency: String) -> Result<(
     db.with(|db| screens::set_dashboard_currency(db, &currency))
 }
 
+/// Remembers which dashboard chart cards are hidden on this computer.
+#[tauri::command]
+fn set_dashboard_hidden_charts(
+    db: State<'_, Database>,
+    hidden: Vec<String>,
+) -> Result<(), ScreenError> {
+    db.with(|db| screens::set_dashboard_hidden_charts(db, &hidden))
+}
+
 /// What recording a snapshot on `date` would do.
 #[tauri::command]
 fn snapshot_check(
@@ -1014,6 +1023,7 @@ fn specta_builder() -> Builder<tauri::Wry> {
             account_chart,
             dashboard_currency,
             set_dashboard_currency,
+            set_dashboard_hidden_charts,
             snapshot_check,
             record_snapshot,
             undo_snapshot,

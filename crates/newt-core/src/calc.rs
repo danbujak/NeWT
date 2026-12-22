@@ -941,6 +941,32 @@ impl Ledger {
         Ok(rows)
     }
 
+    /// Net worth at check-in `date` against a year earlier: the change and its
+    /// fraction, as in [`HistoryRow`]. `None` when the year-earlier date is
+    /// before the first check-in. Needs rates on only these two dates, so an
+    /// old missing rate doesn't stop later check-ins.
+    pub fn yearly_change(
+        &self,
+        date: NaiveDate,
+        currency: Currency,
+    ) -> Result<Option<(Money, Option<Decimal>)>> {
+        let Some(&start) = self.checkin_dates.first() else {
+            return Ok(None);
+        };
+        let Some(year_ago) = years_before(date, 1).filter(|d| *d >= start) else {
+            return Ok(None);
+        };
+        let now = self.net_worth(date, currency)?.net_worth;
+        let then = self.net_worth(year_ago, currency)?.net_worth;
+        let change = now - then;
+        let percent = if then.amount.abs() < NEGLIGIBLE {
+            None
+        } else {
+            change.amount.checked_div(then.amount)
+        };
+        Ok(Some((change, percent)))
+    }
+
     /// The history row for the latest check-in on or before `date`, if any.
     pub fn growth(&self, date: NaiveDate, currency: Currency) -> Result<Option<HistoryRow>> {
         let cutoff = self.checkin_dates.partition_point(|d| *d <= date);
