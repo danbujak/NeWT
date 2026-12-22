@@ -78,6 +78,19 @@
 			return true;
 		});
 
+	/** Closes the database; the start screen shows. */
+	async function close() {
+		busy = true;
+		error = null;
+		try {
+			await commands.closeDatabase();
+			window.location.assign('/');
+		} catch (e) {
+			error = screenError(e).message;
+			busy = false;
+		}
+	}
+
 	const openRecent = (path: string) =>
 		run(async () => {
 			await commands.openDatabaseFile(path);
@@ -127,6 +140,7 @@
 	{#if info.notice}<p class="err" role="alert">{info.notice}</p>{/if}
 	<div class="actions">
 		<button class="btn" type="button" disabled={busy} onclick={saveAs}>Save as…</button>
+		<button class="btn" type="button" disabled={busy} onclick={close}>Close database</button>
 		<button class="btn" type="button" disabled={busy} onclick={openFile}>Open database…</button>
 		<button class="btn" type="button" disabled={busy} onclick={newFile}>New database…</button>
 		<button class="btn" type="button" disabled={busy} onclick={loadSample}>Load Sample…</button>

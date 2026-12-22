@@ -1,3 +1,15 @@
 // The app has no server: every page is rendered in the Tauri window, and the
 // static build's `index.html` is the entry point for every route.
+import { redirect } from '@sveltejs/kit';
+import { commands } from '#lib/bindings.ts';
+
 export const ssr = false;
+
+// Spec 025: with no database open, every route but the start screen sends you
+// there; with one open, the start screen sends you to the dashboard.
+export async function load({ url }) {
+	const info = await commands.databaseInfo();
+	if (!info.open && url.pathname !== '/') redirect(307, '/');
+	if (info.open && url.pathname === '/') redirect(307, '/dashboard');
+	return { info };
+}
