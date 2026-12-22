@@ -104,7 +104,7 @@
 							<th class="n">Yours</th>
 							<th class="n">Balance</th>
 							<th class="n">Your share ({overview.display_currency})</th>
-							<th>Updated</th>
+							<th class="nowrap">Updated</th>
 						</tr>
 					</thead>
 					<tbody>
@@ -144,7 +144,7 @@
 										<td class="n">
 											{#if !a.closed_on && a.has_entries}<Amount value={a.share} />{/if}
 										</td>
-										<td class="muted">{a.updated_on ?? ''}</td>
+										<td class="muted nowrap">{a.updated_on ?? ''}</td>
 									</tr>
 								{/each}
 							{/each}
