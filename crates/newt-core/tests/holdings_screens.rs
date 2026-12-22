@@ -453,7 +453,7 @@ fn the_account_screen_says_how_the_account_is_classified() {
 }
 
 #[test]
-fn holdings_mode_keeps_the_date_rules_and_offers_default_balances() {
+fn holdings_mode_keeps_the_date_rules() {
     let mut a = app();
     a.save("2027-03-31", a.broker_rows());
     let later = a.save("2027-04-30", a.broker_rows());
@@ -466,10 +466,6 @@ fn holdings_mode_keeps_the_date_rules_and_offers_default_balances() {
     dup.date = "2027-03-31".into();
     let e = save_entry(&mut a.db, &dup).unwrap_err();
     assert_eq!(e.field.as_deref(), Some("date"));
-    // Default parts for going back to parts mode: the account's currency.
-    let form = entry_form(&a.db, &a.account, None, d(TODAY)).unwrap();
-    assert_eq!(form.default_balances.len(), 4);
-    assert!(form.default_balances.iter().all(|p| p.amount.is_empty()));
 }
 
 // ---------------------------------------------------------------------------
@@ -565,10 +561,10 @@ fn the_statement_check_matches_is_short_or_over_and_never_blocks() {
         check(&a, "2027-03-31", "19,700.004").unwrap().state,
         "matches"
     );
-    assert_eq!(
-        check(&a, "2027-03-31", "").unwrap(),
-        StatementCheck::default()
-    );
+    // No statement total: the holdings' total alone.
+    let none = check(&a, "2027-03-31", "").unwrap();
+    assert_eq!((none.state.as_str(), none.message.as_str()), ("none", ""));
+    assert_eq!(none.total.unwrap().text, "19,700.00");
     let bad = check(&a, "2027-03-31", "abc").unwrap_err();
     assert_eq!(bad.field.as_deref(), Some("statement_total"));
 }
@@ -580,6 +576,13 @@ fn the_statement_check_needs_a_rate_only_when_usd_holdings_are_in_the_sum() {
     let none = check(&a, "2026-12-20", "19,700").unwrap();
     assert_eq!(none.state, "needs_rate");
     assert_eq!(none.message, "Needs a USD to CAD rate to compare");
+    assert_eq!(none.total, None);
+    let by_currency: Vec<_> = none
+        .totals_by_currency
+        .iter()
+        .map(|t| format!("{} {}", t.text, t.currency))
+        .collect();
+    assert_eq!(by_currency, ["5,000.00 CAD", "10,500.00 USD"]);
     // CAD-only holdings compare without one.
     let rows = vec![row(&a.exc, "4,000"), row(&a.cad, "1,000")];
     let cad_only = statement_check(&a.db, &a.account, &rows, "2026-12-20", "5,000").unwrap();
@@ -587,6 +590,43 @@ fn the_statement_check_needs_a_rate_only_when_usd_holdings_are_in_the_sum() {
     // No readable holdings: nothing to compare.
     let empty = statement_check(&a.db, &a.account, &[], "2026-12-20", "5,000").unwrap();
     assert_eq!(empty, StatementCheck::default());
+}
+
+#[test]
+fn foreign_holdings_match_within_half_a_percent_of_the_statement() {
+    let a = app();
+    // The holdings come to 19,700.00 CAD. 0.5% of 19,798 is 98.99.
+    let inside = check(&a, "2027-03-31", "19,798").unwrap();
+    assert_eq!(inside.state, "matches");
+    assert_eq!(
+        inside.message,
+        "Matches the statement: 98.00 CAD apart, which exchange rates can explain"
+    );
+    assert_eq!(inside.difference.unwrap().text, "98.00");
+    assert_eq!(check(&a, "2027-03-31", "19,800").unwrap().state, "short");
+    // Over: 0.5% of 19,602 is 98.01, and it is 98.00 apart.
+    assert_eq!(check(&a, "2027-03-31", "19,602").unwrap().state, "matches");
+    assert_eq!(check(&a, "2027-03-31", "19,601").unwrap().state, "over");
+    // One currency: to the cent.
+    let rows = vec![row(&a.exc, "4,000"), row(&a.cad, "1,000")];
+    let check_cad = |total| {
+        statement_check(&a.db, &a.account, &rows, "2027-03-31", total)
+            .unwrap()
+            .state
+    };
+    assert_eq!(check_cad("5,000.009"), "matches");
+    assert_eq!(check_cad("5,000.01"), "short");
+    assert_eq!(check_cad("4,999.99"), "over");
+}
+
+#[test]
+fn switching_back_from_holdings_offers_one_balance() {
+    let mut a = app();
+    a.save("2026-09-30", a.broker_rows());
+    let form = entry_form(&a.db, &a.account, None, d(TODAY)).unwrap();
+    assert_eq!(form.default_balances.len(), 1);
+    assert_eq!(form.default_balances[0].currency, form.account_currency);
+    assert!(form.default_balances[0].amount.is_empty());
 }
 
 #[test]

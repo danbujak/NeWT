@@ -2,7 +2,7 @@
 	import {
 		commands,
 		type EntryInput,
-		type FormChoices,
+		type HoldingInput,
 		type HoldingsPreview,
 		type BalanceInput,
 		type PasteApplied,
@@ -10,10 +10,13 @@
 		type StatementCheck
 	} from './bindings.ts';
 	import HoldingsEditor from './HoldingsEditor.svelte';
+	import PasteHoldings from './PasteHoldings.svelte';
 	import { fieldErrors, kindLabel } from './api.ts';
 
 	// The form for one entry (one balance on one date), new or existing. The
 	// core fills it in, checks it and saves it; this only edits the text.
+	// A new entry on an account with holdings first asks how to type them,
+	// by hand or from pasted JSON (spec 027); both lead to the same form.
 
 	let {
 		accountId,
@@ -38,20 +41,23 @@
 
 	let input = $state<EntryInput | null>(null);
 	let bookValueAllowed = $state(false);
-	let choices = $state<FormChoices | null>(null);
+	let accountCurrency = $state('');
+	/** The form itself, the question of how to type holdings, or the paste box. */
+	let step = $state<'form' | 'choose' | 'paste'>('form');
 	let errors = $state<Record<string, string>>({});
 	let saving = $state(false);
 	/** `balance` or `holdings`: which way this entry is typed. */
 	let mode = $state<'balance' | 'holdings'>('balance');
 	let canUseHoldings = $state(false);
 	let securityChoices = $state<SecurityChoice[]>([]);
-	/** Which in-place question is open, if any. */
-	let asking = $state<'to-holdings' | 'paste-to-holdings' | 'stop-tracking' | null>(null);
+	let askingStop = $state(false);
 	let pasteOpen = $state(false);
 	let hadHoldings = $state(false);
 	let defaultBalances = $state<BalanceInput[]>([]);
-	/** The balances typed before switching to holdings, put back on switching back. */
-	let savedBalances: BalanceInput[] | null = null;
+	/** What was typed one way, put back on switching back. A non-null value
+	 * also means Save will replace it. */
+	let savedBalances = $state<BalanceInput[] | null>(null);
+	let savedHoldings = $state<HoldingInput[] | null>(null);
 	let preview = $state<HoldingsPreview | null>(null);
 	let asked = 0;
 	/** The statement's total, typed to check the holdings against; never saved. */
@@ -65,24 +71,30 @@
 	});
 
 	async function load(account: string, entry: string | null, update: boolean, typed: string) {
+		const fromLatest = () =>
+			commands.entryFormFromUpdate(account, typed.trim() ? typed : null);
 		try {
-			const [form, lists] = await Promise.all([
-				update && !entry
-					? commands.entryFormFromUpdate(account, typed.trim() ? typed : null)
-					: commands.entryForm(account, entry),
-				commands.formChoices()
-			]);
+			let form = await (update && !entry ? fromLatest() : commands.entryForm(account, entry));
+			const ask = !entry && form.mode === 'holdings';
+			// Both ways of typing holdings start from the latest entry's.
+			if (ask && !update) form = await fromLatest();
 			input = form.input;
+			if (input.balances.length === 0 && input.holdings.length === 0) {
+				input.balances = structuredClone(form.default_balances);
+			}
+			accountCurrency = form.account_currency;
 			bookValueAllowed = form.book_value_allowed;
 			canUseHoldings = form.can_use_holdings;
 			securityChoices = form.security_choices;
 			defaultBalances = form.default_balances;
 			savedBalances = null;
+			savedHoldings = null;
 			mode = form.mode === 'holdings' ? 'holdings' : 'balance';
 			hadHoldings = form.mode === 'holdings' && !!(entry || form.input.id);
-			choices = lists;
+			step = ask ? 'choose' : 'form';
 			errors = {};
-			asking = null;
+			askingStop = false;
+			pasteOpen = false;
 			statementTotal = '';
 			refreshPreview();
 		} catch (e) {
@@ -109,25 +121,31 @@
 			});
 	}
 
-	/** Asks the core how the holdings compare with the typed statement total. */
+	/** Asks the core for the holdings' total and how it compares with the
+	 * typed statement total. */
 	function refreshStatement() {
 		const n = ++statementAsked;
-		if (!input || mode !== 'holdings' || !statementTotal.trim()) {
+		if (!input || mode !== 'holdings') {
 			statement = null;
 			statementError = '';
 			return;
 		}
-		commands
-			.statementCheck(accountId, $state.snapshot(input.holdings), input.date, statementTotal)
+		const holdings = $state.snapshot(input.holdings);
+		const date = input.date;
+		const ask = (total: string) =>
+			commands.statementCheck(accountId, holdings, date, total);
+		ask(statementTotal)
 			.then((check) => {
 				if (n !== statementAsked) return;
 				statement = check;
 				statementError = '';
 			})
-			.catch((e) => {
+			.catch(async (e) => {
 				if (n !== statementAsked) return;
-				statement = null;
 				statementError = fieldErrors(e).statement_total ?? '';
+				// The holdings' total still shows beside an unreadable statement total.
+				const alone = await ask('').catch(() => null);
+				if (n === statementAsked) statement = alone;
 			});
 	}
 
@@ -135,19 +153,48 @@
 		securityChoices = (await commands.entryForm(accountId, entryId)).security_choices;
 	}
 
-	function switchToHoldings(thenPaste = false) {
+	function switchToHoldings() {
 		if (!input) return;
 		savedBalances = $state.snapshot(input.balances);
 		input.balances = [];
-		input.holdings = [{ security_id: '', value: '', quantity: '' }];
+		input.holdings = savedHoldings ?? [{ security_id: '', value: '', quantity: '' }];
+		savedHoldings = null;
 		mode = 'holdings';
-		asking = null;
-		pasteOpen = thenPaste;
 		refreshPreview();
+	}
+
+	function switchToBalance() {
+		if (!input) return;
+		pasteOpen = false;
+		const rows = $state.snapshot(input.holdings);
+		savedHoldings = rows.some((h) => h.security_id || h.value.trim()) ? rows : null;
+		input.holdings = [];
+		input.balances = savedBalances ?? $state.snapshot(defaultBalances);
+		savedBalances = null;
+		mode = 'balance';
+		asked++;
+		preview = null;
+		statementTotal = '';
+		refreshStatement();
+	}
+
+	/** Manual input, chosen for holdings. */
+	function typeByHand() {
+		if (mode === 'balance') switchToHoldings();
+		step = 'form';
+	}
+
+	function cancelChoice() {
+		// Asked from the one-balance form: go back to it. Otherwise this was
+		// the first thing shown.
+		if (mode === 'balance') step = 'form';
+		else onCancel();
 	}
 
 	function pasted(applied: PasteApplied) {
 		if (!input) return;
+		if (mode === 'balance') switchToHoldings();
+		step = 'form';
 		input.holdings = applied.holdings;
 		errors = Object.fromEntries(
 			Object.entries(errors).filter(([field]) => !field.startsWith('holdings'))
@@ -155,18 +202,6 @@
 		securityChoices = applied.security_choices;
 		if (applied.statement_total) statementTotal = applied.statement_total;
 		refreshPreview();
-	}
-
-	function switchToBalances() {
-		if (!input) return;
-		pasteOpen = false;
-		input.holdings = [];
-		input.balances = savedBalances ?? $state.snapshot(defaultBalances);
-		mode = 'balance';
-		asked++;
-		preview = null;
-		statementTotal = '';
-		refreshStatement();
 	}
 
 	async function stopTracking() {
@@ -178,19 +213,39 @@
 			onHoldingsCleared?.();
 		} catch (e) {
 			errors = fieldErrors(e);
-			asking = null;
+			askingStop = false;
 		}
 	}
 
-	function addBalance() {
-		if (!input) return;
-		const last = input.balances[input.balances.length - 1];
-		input.balances.push({ kind: 'cash', currency: last?.currency ?? 'CAD', amount: '' });
-	}
+	const balanceLabel = (b: BalanceInput) =>
+		input && input.balances.length > 1
+			? `${kindLabel(b.kind)} (${b.currency})`
+			: `Balance (${b.currency})`;
 
-	function removeBalance(index: number) {
-		input?.balances.splice(index, 1);
-	}
+	/** The typed or stored amounts that switching to holdings would replace. */
+	const replaced = $derived(
+		(savedBalances ?? [])
+			.filter((b) => b.amount.trim())
+			.map((b) => `${kindLabel(b.kind)} ${b.amount} ${b.currency}`)
+			.join(', ')
+	);
+
+	/** Green, red, or yellow while there is nothing to compare. */
+	const tone = $derived(
+		statement?.state === 'matches'
+			? 'green'
+			: statement?.state === 'short' || statement?.state === 'over'
+				? 'red'
+				: 'yellow'
+	);
+	const verdict = $derived(
+		statementError
+			? ''
+			: statement?.message ||
+					(statementTotal.trim()
+						? 'Add a holding to compare'
+						: 'No statement total entered yet')
+	);
 
 	async function save(event: SubmitEvent) {
 		event.preventDefault();
@@ -215,13 +270,35 @@
 		if (field === 'holdings') return mode === 'holdings';
 		if (/^holdings\.\d+\.(security|value|quantity)$/.test(field)) return mode === 'holdings';
 		if (field === 'book_value') return bookValueAllowed;
-		return /^balances\.\d+\.(kind|currency|amount)$/.test(field);
+		return /^balances\.\d+\.amount$/.test(field);
 	}
 </script>
 
 {#if errors['']}<p class="alert" role="alert">{errors['']}</p>{/if}
 
-{#if input && choices}
+{#if input && step === 'choose'}
+	<div role="group" aria-label="How to enter the holdings">
+		<p>How do you want to enter the holdings?</p>
+		<div class="actions">
+			<button class="btn" type="button" onclick={typeByHand}>Manual input</button>
+			<button class="btn" type="button" onclick={() => (step = 'paste')}>JSON input</button>
+			<button class="btn" type="button" onclick={cancelChoice}>Cancel</button>
+		</div>
+		<p class="muted">
+			Manual input lists your last holdings, ready to change. JSON input takes what your LLM made
+			from a statement.
+		</p>
+	</div>
+{:else if input && step === 'paste'}
+	<PasteHoldings
+		{accountId}
+		current={mode === 'holdings' ? input.holdings : []}
+		date={input.date}
+		showTotal
+		onfilled={pasted}
+		oncancel={() => (step = 'choose')}
+	/>
+{:else if input}
 	<form class="form" onsubmit={save} aria-label={entryId || input.id ? 'Edit entry' : 'New entry'}>
 		{#if !entryId && input.id}
 			<p class="muted wide">Today already has an entry for this account; saving edits it.</p>
@@ -266,12 +343,13 @@
 		{/if}
 
 		{#if mode === 'holdings'}
-			<fieldset class="wide parts">
+			<fieldset class="wide box">
 				<legend>Holdings</legend>
 				<HoldingsEditor
 					bind:rows={input.holdings}
 					bind:pasteOpen
 					{accountId}
+					defaultCurrency={accountCurrency}
 					date={input.date}
 					onpaste={pasted}
 					pasteTotal
@@ -280,108 +358,98 @@
 					onchange={refreshPreview}
 					onsecuritycreated={reloadChoices}
 				/>
-				<div class="field">
-					<label class="f"
-						>Statement total (optional)
-						<input
-							type="text"
-							inputmode="decimal"
-							bind:value={statementTotal}
-							oninput={refreshStatement}
-							aria-invalid={statementError ? 'true' : undefined}
-						/>
-					</label>
-					{#if statementError}<span class="err" role="alert">{statementError}</span>{/if}
-					{#if statement && statement.state !== 'none'}
-						<span class={['stmt', statement.state]} data-testid="statement-check"
-							>{statement.message}</span
-						>
-					{/if}
-				</div>
-				{#if preview?.summary}<p data-testid="holdings-preview"><b>{preview.summary}</b></p>{/if}
 				{#if preview?.note}<p class="muted">{preview.note}</p>{/if}
+				<div class="totals">
+					<div class="total">
+						<span>Holdings total</span>
+						<output data-testid="holdings-total">
+							{#if statement?.total}
+								{statement.total.text} {statement.total.currency}
+							{:else if statement?.totals_by_currency.length}
+								{statement.totals_by_currency.map((t) => `${t.text} ${t.currency}`).join(' + ')}
+							{:else}
+								–
+							{/if}
+						</output>
+					</div>
+					<div class={['field', 'check', tone]}>
+						<label class="f"
+							>Statement total
+							<input
+								type="text"
+								inputmode="decimal"
+								bind:value={statementTotal}
+								oninput={refreshStatement}
+								aria-describedby="{formId}-explain"
+								aria-invalid={statementError ? 'true' : undefined}
+							/>
+						</label>
+					</div>
+				</div>
+				<p class="muted" id="{formId}-explain">
+					Enter the total from your statement to check that nothing is missing.
+				</p>
+				{#if statementError}<p class="err" role="alert">{statementError}</p>{/if}
+				{#if verdict}<p class={['verdict', tone]} data-testid="statement-check">{verdict}</p>{/if}
+				{#if savedBalances}
+					<p class="muted">
+						{replaced
+							? `Saving replaces the balance (${replaced}) with the total of these holdings.`
+							: 'Saving records these holdings in place of one balance.'}
+					</p>
+				{/if}
 				{#if hadHoldings}
-					{#if asking === 'stop-tracking'}
+					{#if askingStop}
 						<p class="confirm">
 							The entry keeps its balance but no longer lists what it holds. Continue?
 							<button class="btn danger" type="button" onclick={stopTracking}>Continue</button>
-							<button class="btn" type="button" onclick={() => (asking = null)}>Cancel</button>
+							<button class="btn" type="button" onclick={() => (askingStop = false)}>Cancel</button>
 						</p>
 					{:else}
-						<button class="link" type="button" onclick={() => (asking = 'stop-tracking')}
+						<button class="link" type="button" onclick={() => (askingStop = true)}
 							>Stop tracking holdings for this entry</button
 						>
 					{/if}
 				{:else}
-					<button class="link" type="button" onclick={switchToBalances}>Enter as parts instead</button>
+					<button class="link" type="button" onclick={switchToBalance}>Use one balance instead</button>
 				{/if}
 			</fieldset>
 		{:else}
-		<fieldset class="wide parts">
-			<legend>Parts</legend>
-			{#each input.balances as part, i (i)}
-				<div class="part">
-					<label class="f"
-						>Kind
-						<select bind:value={part.kind} aria-invalid={errors[`balances.${i}.kind`] ? 'true' : undefined}>
-							{#each choices.part_kinds as kind (kind)}
-								<option value={kind}>{kindLabel(kind)}</option>
-							{/each}
-						</select>
-					</label>
-					<label class="f"
-						>Currency
-						<input
-							type="text"
-							list="{formId}-currencies"
-							bind:value={part.currency}
-							size="5"
-							aria-invalid={errors[`balances.${i}.currency`] ? 'true' : undefined}
-						/>
-					</label>
-					<label class="f"
-						>Amount
-						<input
-							type="text"
-							inputmode="decimal"
-							bind:value={part.amount}
-							aria-invalid={errors[`balances.${i}.amount`] ? 'true' : undefined}
-						/>
-					</label>
-					{#if input.balances.length > 1}
-						<button class="link" type="button" onclick={() => removeBalance(i)}>Remove</button>
-					{/if}
-					{#each ['kind', 'currency', 'amount'] as f (f)}
-						{#if errors[`balances.${i}.${f}`]}
-							<span class="err wide" role="alert">{errors[`balances.${i}.${f}`]}</span>
+			<div class="wide">
+				{#each input.balances as balance, i (i)}
+					<div class="balance">
+						<label class="f"
+							>{balanceLabel(balance)}
+							<input
+								type="text"
+								inputmode="decimal"
+								bind:value={balance.amount}
+								aria-invalid={errors[`balances.${i}.amount`] ? 'true' : undefined}
+							/>
+						</label>
+						{#if input.balances.length > 1}
+							<button
+								class="link"
+								type="button"
+								aria-label="Remove {balanceLabel(balance)}"
+								onclick={() => input?.balances.splice(i, 1)}>Remove</button
+							>
 						{/if}
-					{/each}
-				</div>
-			{/each}
-			<datalist id="{formId}-currencies">
-				{#each choices.currencies as c (c)}<option value={c}></option>{/each}
-			</datalist>
-			<button class="link" type="button" onclick={addBalance}>+ Add part</button>
-			{#if errors.balances}<p class="err" role="alert">{errors.balances}</p>{/if}
-			{#if canUseHoldings}
-				{#if asking === 'to-holdings' || asking === 'paste-to-holdings'}
-					<p class="confirm">
-						Enter holdings instead? The balance will be their total, replacing the amount typed above.
-						<button class="btn" type="button" onclick={() => switchToHoldings(asking === 'paste-to-holdings')}
-							>Use holdings</button
-						>
-						<button class="btn" type="button" onclick={() => (asking = null)}>Cancel</button>
-					</p>
-				{:else}
-					<button class="link" type="button" onclick={() => (asking = 'to-holdings')}
-						>Enter as holdings instead</button
-					>
-					<button class="link" type="button" onclick={() => (asking = 'paste-to-holdings')}
-						>Paste holdings</button
+						{#if errors[`balances.${i}.amount`]}
+							<span class="err" role="alert">{errors[`balances.${i}.amount`]}</span>
+						{/if}
+					</div>
+				{/each}
+				{#if errors.balances}<p class="err" role="alert">{errors.balances}</p>{/if}
+				{#if savedHoldings}
+					<p class="muted">Saving replaces the holdings with this balance.</p>
+				{/if}
+				{#if canUseHoldings}
+					<button class="link" type="button" onclick={() => (step = 'choose')}
+						>Use holdings instead</button
 					>
 				{/if}
-			{/if}
-		</fieldset>
+			</div>
 		{/if}
 
 		<label class="f wide"
@@ -402,7 +470,7 @@
 {/if}
 
 <style>
-	.parts {
+	.box {
 		border: 1px solid var(--line);
 		border-radius: 10px;
 		padding: 10px 14px;
@@ -411,27 +479,52 @@
 		font-size: 13px;
 		color: var(--ink2);
 	}
-	.part {
+	.balance {
 		display: flex;
 		flex-wrap: wrap;
 		gap: 8px 12px;
 		align-items: flex-end;
 		margin-bottom: 8px;
 	}
-	.stmt {
+	.actions {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 8px;
+	}
+	.totals {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 12px 32px;
+		align-items: flex-end;
+		border-top: 1px solid var(--line);
+		padding-top: 10px;
+		margin-top: 10px;
+	}
+	.total span {
+		display: block;
 		font-size: 13px;
 		color: var(--ink2);
 	}
-	.stmt.matches {
-		color: var(--accent-dark, #0b6b3a);
+	.total output {
+		display: block;
+		font-weight: 600;
+		font-variant-numeric: tabular-nums;
+		padding: 6px 0;
 	}
-	.stmt.short,
-	.stmt.over,
-	.stmt.needs_rate,
-	.stmt.cannot_compare {
-		color: var(--warn, #a15c00);
+	.yellow {
+		--tone: light-dark(#8f6200, #e8b84a);
 	}
-	.part .wide {
-		flex-basis: 100%;
+	.green {
+		--tone: var(--up);
+	}
+	.red {
+		--tone: var(--down);
+	}
+	.check input {
+		border: 2px solid var(--tone);
+	}
+	.verdict {
+		color: var(--tone);
+		font-weight: 600;
 	}
 </style>

@@ -101,8 +101,9 @@ pub struct EntryForm {
     pub can_use_holdings: bool,
     pub security_choices: Vec<SecurityChoice>,
     /// Empty balances (the latest entry's kinds and currencies, or the
-    /// type's default kind in the account's currency), for switching an
-    /// entry from holdings back to balances.
+    /// type's default kind in the account's currency when that entry has
+    /// holdings or there is none), for switching an entry from holdings back
+    /// to one balance.
     pub default_balances: Vec<BalanceInput>,
 }
 
@@ -191,7 +192,7 @@ pub fn entry_form(
         .into_iter()
         .max_by_key(|e| e.date);
     let default_balances: Vec<BalanceInput> = match &latest_entry {
-        Some(e) if !e.parts.is_empty() => e
+        Some(e) if !e.parts.is_empty() && e.holdings.is_empty() => e
             .parts
             .iter()
             .map(|p| BalanceInput {
@@ -313,19 +314,25 @@ pub fn entry_form_from_update(
     Ok(form)
 }
 
-/// The typed statement total against the holdings typed on the entry form
-/// (spec 019). Never blocks a save: it only says "Matches the statement",
-/// "short", "over", or why it can't compare.
+/// The holdings typed on the entry form, added up in the account's currency,
+/// and how the typed statement total compares (specs 019 and 027). Never
+/// blocks a save.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct StatementCheck {
     /// `none`, `matches`, `short`, `over`, `needs_rate` or `cannot_compare`.
     pub state: String,
-    /// How far apart, in the account's currency, for `short` and `over`.
+    /// How far apart, in the account's currency, for `short` and `over`, and
+    /// for `matches` when foreign holdings are a little apart.
     pub difference: Option<Amount>,
     /// What to show: "Matches the statement", "Holdings are 200.00 CAD short
     /// of the statement", and so on; empty for `none`.
     pub message: String,
+    /// The holdings' total in the account's currency; `None` with no readable
+    /// holding, or when one can't be converted.
+    pub total: Option<Amount>,
+    /// The total in each currency, filled only when `total` can't be.
+    pub totals_by_currency: Vec<Amount>,
 }
 
 impl Default for StatementCheck {
@@ -334,6 +341,8 @@ impl Default for StatementCheck {
             state: "none".to_string(),
             difference: None,
             message: String::new(),
+            total: None,
+            totals_by_currency: Vec::new(),
         }
     }
 }
@@ -357,9 +366,14 @@ pub(super) fn convert_usd_cad(
     }
 }
 
-/// Checks `statement_total` (in the account's currency) against the holdings
-/// typed so far, converting with the USD to CAD rate in force on `date`.
-/// Holdings without a readable security and value are left out of the sum.
+/// Adds up the holdings typed so far in the account's currency, converting
+/// with the USD to CAD rate in force on `date`, and checks `statement_total`
+/// (in the same currency) against it. An empty statement total gives the
+/// total alone. Holdings without a readable security and value are left out.
+///
+/// The statement matches when it is less than 0.01 away, or, when a holding
+/// is in another currency than the account's (the statement's exchange rate
+/// can differ a little from ours), within 0.5% of the statement total.
 pub fn statement_check(
     db: &Db,
     account_id: &str,
@@ -368,11 +382,11 @@ pub fn statement_check(
     statement_total: &str,
 ) -> ScreenResult<StatementCheck> {
     let account = db.account(parse_id::<AccountId>("account_id", account_id)?)?;
-    if statement_total.trim().is_empty() {
-        return Ok(StatementCheck::default());
-    }
-    let typed = parse_amount("statement_total", statement_total)?;
-    let day = parse_date("date", date)?;
+    let typed = if statement_total.trim().is_empty() {
+        None
+    } else {
+        Some(parse_amount("statement_total", statement_total)?)
+    };
     let currency = account.currency;
     let mut sums: std::collections::BTreeMap<Currency, Decimal> = Default::default();
     for row in holdings {
@@ -389,9 +403,15 @@ pub fn statement_check(
     if sums.is_empty() {
         return Ok(StatementCheck::default());
     }
-    let rate = db
-        .fx_rate_in_force(day, Currency::USD, Currency::CAD)?
-        .map(|r| r.rate);
+    let foreign = sums.keys().any(|c| *c != currency);
+    // A date half typed only matters once a rate is needed.
+    let rate = if foreign {
+        db.fx_rate_in_force(parse_date("date", date)?, Currency::USD, Currency::CAD)?
+            .map(|r| r.rate)
+    } else {
+        None
+    };
+    let amount = |value: Decimal, c: Currency| Amount::new(crate::Money::new(value, c));
     let converted: Option<Decimal> = sums
         .iter()
         .map(|(c, v)| convert_usd_cad(*v, *c, currency, rate))
@@ -402,30 +422,53 @@ pub fn statement_check(
                 && (*c == Currency::USD || *c == Currency::CAD)
                 && (currency == Currency::USD || currency == Currency::CAD)
         });
-        return Ok(if pair && rate.is_none() {
-            StatementCheck {
-                state: "needs_rate".into(),
-                difference: None,
-                message: "Needs a USD to CAD rate to compare".to_string(),
+        let (state, message) = match typed {
+            None => ("none", ""),
+            Some(_) if pair && rate.is_none() => {
+                ("needs_rate", "Needs a USD to CAD rate to compare")
             }
-        } else {
-            StatementCheck {
-                state: "cannot_compare".into(),
-                difference: None,
-                message: "Can't compare: the holdings are in a currency other than the account's"
-                    .to_string(),
-            }
+            Some(_) => (
+                "cannot_compare",
+                "Can't compare: the holdings are in a currency other than the account's",
+            ),
+        };
+        return Ok(StatementCheck {
+            state: state.into(),
+            message: message.into(),
+            totals_by_currency: sums.iter().map(|(c, v)| amount(*v, *c)).collect(),
+            ..Default::default()
+        });
+    };
+    let total = Some(amount(sum, currency));
+    let Some(typed) = typed else {
+        return Ok(StatementCheck {
+            total,
+            ..Default::default()
         });
     };
     let difference = typed - sum;
-    if difference.abs() < Decimal::new(1, 2) {
+    let cent = Decimal::new(1, 2);
+    let close = difference.abs() < cent;
+    // 0.5% of the statement total.
+    let within_rate = foreign && difference.abs() <= typed.abs() * Decimal::new(5, 3);
+    let shown = amount(difference.abs(), currency);
+    if close || within_rate {
+        let message = if close {
+            "Matches the statement".to_string()
+        } else {
+            format!(
+                "Matches the statement: {} {} apart, which exchange rates can explain",
+                shown.text, shown.currency
+            )
+        };
         return Ok(StatementCheck {
             state: "matches".into(),
-            difference: None,
-            message: "Matches the statement".into(),
+            difference: (!close).then_some(shown),
+            message,
+            total,
+            ..Default::default()
         });
     }
-    let shown = Amount::new(crate::Money::new(difference.abs(), currency));
     let (state, word) = if difference > Decimal::ZERO {
         ("short", "short of")
     } else {
@@ -438,6 +481,8 @@ pub fn statement_check(
             shown.text, shown.currency
         ),
         difference: Some(shown),
+        total,
+        ..Default::default()
     })
 }
 
