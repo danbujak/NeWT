@@ -6,6 +6,7 @@ import type {
 	AccountDetail,
 	AccountInput,
 	AccountsOverview,
+	AllocationScreen,
 	Amount,
 	DashboardScreen,
 	EntryForm,
@@ -908,3 +909,48 @@ export const pasteApplied: PasteApplied = {
 	],
 	statement_total: '6200'
 };
+
+// --- Allocation (spec 022) --------------------------------------------------
+
+export function allocationIn(
+	currency: string,
+	date = "2026-12-20",
+): AllocationScreen {
+	const a = (text: string) => amount(text, currency);
+	const line = (
+		label: string,
+		depth: number,
+		parent: string | null,
+		text: string,
+		share: string | null,
+		shareText: string | null,
+	) => ({
+		label,
+		depth,
+		parent_label: parent,
+		amount: a(text),
+		share,
+		share_text: shareText,
+	});
+	return {
+		date,
+		is_today: date === "2026-12-20",
+		currency,
+		dates: [
+			{ value: "", label: "Today" },
+			{ value: "2026-09-30", label: "2026-09-30" },
+		],
+		net_worth: a("1,000.00"),
+		rows: [
+			line("Equities", 0, null, "700.00", "0.7", "70.0%"),
+			line("Canadian equity", 1, "Equities", "175.00", "0.25", "25.0%"),
+			line("US equity", 1, "Equities", "525.00", "0.75", "75.0%"),
+			line("Cash", 0, null, "250.00", "0.25", "25.0%"),
+			line("Unclassified", 0, null, "50.00", "0.05", "5.0%"),
+		],
+		has_unclassified: true,
+	};
+}
+
+export const allocationScreen: AllocationScreen = allocationIn("CAD");
+export const allocationScreenUsd: AllocationScreen = allocationIn("USD");

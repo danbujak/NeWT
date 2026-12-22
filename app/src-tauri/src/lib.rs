@@ -10,13 +10,13 @@ use newt_core::Db;
 use newt_core::fx::BankOfCanada;
 use newt_core::recent::RecentEntry;
 use newt_core::screens::{
-    self, AccountChart, AccountDetail, AccountInput, AccountsOverview, ClassInput, DashboardScreen,
-    DatabaseInfo, EntryForm, EntryInput, FormChoices, GroupInput, GroupRow, Grouping, HoldingInput,
-    HoldingsPreview, ListsScreen, MarkedUnchanged, PasteApplied, PasteApply, PasteReview, RateBox,
-    RateView, RestorePreview, RowCheck, RowInput, RowSaved, RowUndo, RowUndone, ScreenError,
-    ScreenResult, SecuritiesScreen, SecurityChoice, SecurityInput, SettingsScreen, SnapshotCheck,
-    SnapshotInput, SnapshotRecorded, SnapshotsScreen, SuggestedPaths, TaxTreatmentInput, TypeInput,
-    UpdateAllScreen,
+    self, AccountChart, AccountDetail, AccountInput, AccountsOverview, AllocationScreen,
+    ClassInput, DashboardScreen, DatabaseInfo, EntryForm, EntryInput, FormChoices, GroupInput,
+    GroupRow, Grouping, HoldingInput, HoldingsPreview, ListsScreen, MarkedUnchanged, PasteApplied,
+    PasteApply, PasteReview, RateBox, RateView, RestorePreview, RowCheck, RowInput, RowSaved,
+    RowUndo, RowUndone, ScreenError, ScreenResult, SecuritiesScreen, SecurityChoice, SecurityInput,
+    SettingsScreen, SnapshotCheck, SnapshotInput, SnapshotRecorded, SnapshotsScreen,
+    SuggestedPaths, TaxTreatmentInput, TypeInput, UpdateAllScreen,
 };
 use specta_typescript::Typescript;
 use tauri::{Manager, State};
@@ -607,6 +607,19 @@ fn dashboard_screen(
     db.with(|db| screens::dashboard_screen(db, &range, &display_currency, screens::today()))
 }
 
+/// The allocation tab: net worth by asset class on `date` (`None` is today)
+/// in `display_currency` (CAD or USD).
+#[tauri::command]
+fn allocation_screen(
+    db: State<'_, Database>,
+    date: Option<String>,
+    display_currency: String,
+) -> Result<AllocationScreen, ScreenError> {
+    db.with(|db| {
+        screens::allocation_screen(db, date.as_deref(), &display_currency, screens::today())
+    })
+}
+
 /// The value-over-time chart of one account.
 #[tauri::command]
 fn account_chart(db: State<'_, Database>, id: String) -> Result<AccountChart, ScreenError> {
@@ -899,6 +912,7 @@ fn specta_builder() -> Builder<tauri::Wry> {
             rate_view,
             fetch_update_rate,
             dashboard_screen,
+            allocation_screen,
             account_chart,
             dashboard_currency,
             set_dashboard_currency,

@@ -85,6 +85,11 @@ export const commands = {
 	fetchUpdateRate: (date: string, rate: RateBox, options?: InvokeOptions) => __TAURI_INVOKE<RateView>("fetch_update_rate", { date, rate }, options),
 	/** The dashboard, charting `range` in `display_currency` (CAD or USD). */
 	dashboardScreen: (range: string, displayCurrency: string, options?: InvokeOptions) => __TAURI_INVOKE<DashboardScreen>("dashboard_screen", { range, displayCurrency }, options),
+	/**
+	 * The allocation tab: net worth by asset class on `date` (`None` is today)
+	 * in `display_currency` (CAD or USD).
+	 */
+	allocationScreen: (date: string | null, displayCurrency: string, options?: InvokeOptions) => __TAURI_INVOKE<AllocationScreen>("allocation_screen", { date, displayCurrency }, options),
 	/** The value-over-time chart of one account. */
 	accountChart: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<AccountChart>("account_chart", { id }, options),
 	/** The currency the dashboard opens in. */
@@ -325,6 +330,37 @@ export type AccountsOverview = {
 	sections: AccountSection[],
 };
 
+export type AllocationLine = {
+	/**  A class name, "(not split)" or "Unclassified". */
+	label: string,
+	/**  0 for a top-level class, 1 for a second-level class. */
+	depth: number,
+	/**  The top-level class a second-level line sits under. */
+	parent_label?: string | null,
+	amount: Amount,
+	/**  The exact fraction as a decimal string; `None` when it is not shown. */
+	share?: string | null,
+	/**  "62.5%", rounded to one decimal here; `None` when it is not shown. */
+	share_text?: string | null,
+};
+
+/**  Everything the allocation tab shows. */
+export type AllocationScreen = {
+	/**  The date shown. */
+	date: string,
+	is_today: boolean,
+	currency: string,
+	/**  Today first, then snapshot dates newest first. */
+	dates: DateChoice[],
+	/**  `None` when a rate is missing on the date (see `missing_rate`). */
+	net_worth?: Amount | null,
+	/**  The message naming the missing rates; then there are no rows. */
+	missing_rate?: string | null,
+	/**  Each top-level class followed by its second-level classes, Unclassified last. */
+	rows: AllocationLine[],
+	has_unclassified: boolean,
+};
+
 /**  An amount of money for display. */
 export type Amount = {
 	/**  The exact amount, as a decimal string (`-1234.5`). */
@@ -454,6 +490,12 @@ export type DatabaseInfo = {
 	name: string,
 	/**  Why the remembered file wasn't opened at start, if it wasn't. */
 	notice?: string | null,
+};
+
+export type DateChoice = {
+	/**  `""` for Today, otherwise `YYYY-MM-DD`. */
+	value: string,
+	label: string,
 };
 
 /**  The entry form, filled in, and what it should show. */
