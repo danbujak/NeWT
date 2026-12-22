@@ -45,9 +45,9 @@ fn json_export_matches_the_expected_file() {
     assert!(!dir.path().join("out.json.partial").exists());
 
     // Amounts stay exact text; the deleted entry and `deleted_at` are absent.
-    assert!(text.contains("\"amount\": \"0.10\""));
+    assert!(text.contains("\"value\": \"0.10\""));
     assert!(!text.contains("deleted_at"));
-    assert!(!text.contains("\"amount\": \"5\""));
+    assert!(!text.contains("\"value\": \"5\""));
     let parsed: serde_json::Value = serde_json::from_str(&text).unwrap();
     assert_eq!(parsed["format"], "newt-export");
     assert_eq!(parsed["exported_at"], "2026-12-20T14:30:00Z");

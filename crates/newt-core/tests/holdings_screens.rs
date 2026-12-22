@@ -248,7 +248,7 @@ fn the_form_opens_in_the_mode_the_entry_has_and_starts_from_the_last_holdings() 
 }
 
 #[test]
-fn editing_one_value_writes_one_holding_and_one_part() {
+fn editing_one_value_writes_one_holding() {
     let mut a = app();
     let id = a.save("2027-03-31", a.broker_rows());
     let before = a.db.changes().unwrap().len();
@@ -269,12 +269,7 @@ fn editing_one_value_writes_one_holding_and_one_part() {
         1,
         "{tables:?}"
     );
-    assert_eq!(
-        tables.iter().filter(|t| **t == "entry_parts").count(),
-        1,
-        "{tables:?}"
-    );
-    assert_eq!(new.len(), 2, "{tables:?}");
+    assert_eq!(new.len(), 1, "{tables:?}");
 }
 
 #[test]
@@ -327,11 +322,9 @@ fn a_plain_entry_can_be_switched_to_holdings_and_back_off_keeping_its_parts() {
         &detail.entries[0],
         &[("invested", "CAD", "300"), ("cash", "CAD", "20")],
     );
-    assert_eq!(
-        a.db.changes().unwrap().len(),
-        n + 2,
-        "one delete per holding"
-    );
+    // Two holdings deleted, the balance written as two general holdings, and
+    // the general security for invested CAD made for the first time.
+    assert_eq!(a.db.changes().unwrap().len(), n + 5);
     // The form then opens in parts mode, so the parts can be edited.
     let form = entry_form(&a.db, &a.account, Some(&id), d(TODAY)).unwrap();
     assert_eq!(form.mode, "parts");

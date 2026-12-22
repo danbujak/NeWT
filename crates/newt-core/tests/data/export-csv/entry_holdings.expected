@@ -1,1 +1,6 @@
 ﻿id,entry_id,security_id,value,quantity
+id1,id2,id3,1000,
+id4,id5,id6,100,
+id7,id5,id8,900,
+id9,id10,id11,600000,
+id12,id13,id3,0.10,

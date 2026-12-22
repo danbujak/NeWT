@@ -23,6 +23,7 @@ const MIGRATIONS: &[(i64, &str)] = &[
     (1, include_str!("../migrations/0001_initial.sql")),
     (2, include_str!("../migrations/0002_drop_checkin_draft.sql")),
     (3, include_str!("../migrations/0003_holdings.sql")),
+    (4, include_str!("../migrations/0004_general_securities.sql")),
 ];
 
 /// The newest schema version this code knows.
@@ -36,34 +37,65 @@ pub struct Db {
     path: Option<PathBuf>,
 }
 
+/// The last schema version whose balances are still in `entry_parts`.
+const LAST_PARTS_VERSION: i64 = 3;
+
 impl Db {
     /// Opens (or creates) the database file at `path` and brings its schema up
     /// to date. A new database is filled with the starting account types and
     /// tax treatments.
     pub fn open(path: &Path) -> Result<Db> {
-        let mut db = Db::from_connection(Connection::open(path)?)?;
-        db.path = Some(path.to_path_buf());
-        Ok(db)
+        Db::from_connection(Connection::open(path)?, Some(path), true)
+    }
+
+    /// [`Db::open`] for a throwaway copy of a backup (spec 008): a conversion
+    /// writes no safety backup, because the backup itself is one.
+    pub(crate) fn open_copy(path: &Path) -> Result<Db> {
+        Db::from_connection(Connection::open(path)?, Some(path), false)
     }
 
     /// A database that lives only in memory, for tests and previews.
     pub fn open_in_memory() -> Result<Db> {
-        Db::from_connection(Connection::open_in_memory()?)
+        Db::from_connection(Connection::open_in_memory()?, None, false)
     }
 
-    fn from_connection(mut conn: Connection) -> Result<Db> {
+    fn from_connection(mut conn: Connection, path: Option<&Path>, backup: bool) -> Result<Db> {
         conn.pragma_update(None, "foreign_keys", true)?;
         conn.pragma_update(None, "journal_mode", "WAL")?;
-        migrate(&mut conn)?;
+        // A database whose balances are still parts is converted (spec 027):
+        // first a safety backup, then everything from here on in one write.
+        let convert = crate::convert::is_needed(&conn)?;
+        if convert
+            && backup
+            && let Some(path) = path
+        {
+            crate::backup::write_conversion_backup(
+                &conn,
+                path,
+                chrono::Local::now().naive_local(),
+            )?;
+        }
+        migrate(
+            &mut conn,
+            if convert {
+                LAST_PARTS_VERSION
+            } else {
+                SCHEMA_VERSION
+            },
+        )?;
         let device_id = device_id(&conn)?;
         let clock = Cell::new(Hlc::resume(&conn)?);
         let mut db = Db {
             conn,
             device_id,
             clock,
-            path: None,
+            path: path.map(Path::to_path_buf),
         };
-        if is_empty(db.conn())? {
+        if convert {
+            // If the check fails, none of this is kept, and an older NeWT can
+            // still open the file.
+            db.write(crate::convert::run)?;
+        } else if is_empty(db.conn())? {
             db.write(crate::seed::seed_lists)?;
         } else if !db.has_ever_had_asset_class()? {
             // A database made before phase 2: add the starting classes once.
@@ -132,8 +164,8 @@ impl Db {
     }
 }
 
-/// Brings the schema up to date.
-fn migrate(conn: &mut Connection) -> Result<()> {
+/// Brings the schema up to date, as far as version `upto`.
+fn migrate(conn: &mut Connection, upto: i64) -> Result<()> {
     conn.execute_batch(
         "CREATE TABLE IF NOT EXISTS schema_migrations (
              version    INTEGER PRIMARY KEY NOT NULL,
@@ -147,14 +179,28 @@ fn migrate(conn: &mut Connection) -> Result<()> {
             known: SCHEMA_VERSION,
         });
     }
-    for (version, sql) in MIGRATIONS.iter().filter(|(v, _)| *v > found) {
+    for (version, sql) in MIGRATIONS.iter().filter(|(v, _)| *v > found && *v <= upto) {
         let tx = conn.transaction()?;
-        tx.execute_batch(sql)?;
-        tx.execute(
-            "INSERT INTO schema_migrations (version, applied_at) VALUES (?1, ?2)",
-            params![version, now_timestamp()],
-        )?;
+        apply(&tx, *version, sql)?;
         tx.commit()?;
+    }
+    Ok(())
+}
+
+fn apply(conn: &Connection, version: i64, sql: &str) -> Result<()> {
+    conn.execute_batch(sql)?;
+    conn.execute(
+        "INSERT INTO schema_migrations (version, applied_at) VALUES (?1, ?2)",
+        params![version, now_timestamp()],
+    )?;
+    Ok(())
+}
+
+/// Runs the migrations not yet applied inside the caller's transaction.
+pub(crate) fn migrate_within(conn: &Connection) -> Result<()> {
+    let found = current_version(conn)?;
+    for (version, sql) in MIGRATIONS.iter().filter(|(v, _)| *v > found) {
+        apply(conn, *version, sql)?;
     }
     Ok(())
 }

@@ -102,6 +102,8 @@ pub(super) fn security_kind_label(kind: SecurityKind) -> &'static str {
         SecurityKind::Invested => "Investment",
         SecurityKind::CashLike => "Cash-like (counts as cash)",
         SecurityKind::Currency => "Cash",
+        // Only general securities are of this kind, and they are never listed.
+        SecurityKind::Other => "Other",
     }
 }
 

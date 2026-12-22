@@ -610,14 +610,17 @@ fn saving_an_entry_logs_the_entry_and_each_part() {
         new,
         vec![
             ("entries", ChangeOp::Insert),
-            ("entry_parts", ChangeOp::Insert),
-            ("entry_parts", ChangeOp::Insert),
+            ("securities", ChangeOp::Insert),
+            ("entry_holdings", ChangeOp::Insert),
+            ("securities", ChangeOp::Insert),
+            ("entry_holdings", ChangeOp::Insert),
         ]
     );
-    let part = json_of(&changes[before + 2].new_values);
-    assert_eq!(part["amount"], json!("48000.00"));
-    assert_eq!(part["kind"], json!("invested"));
-    assert_eq!(part["entry_id"], json!(entry.id.to_string()));
+    let holding = json_of(&changes[before + 4].new_values);
+    assert_eq!(holding["value"], json!("48000.00"));
+    assert_eq!(holding["entry_id"], json!(entry.id.to_string()));
+    let general = json_of(&changes[before + 3].new_values);
+    assert_eq!(general["name"], json!("Invested (CAD)"));
 }
 
 #[test]
