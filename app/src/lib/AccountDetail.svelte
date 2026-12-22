@@ -236,7 +236,7 @@
 					<thead>
 						<tr>
 							<th>Date</th>
-							<th>Parts</th>
+							<th>Balance</th>
 							<th class="n">Total ({detail.currency})</th>
 							<th class="n">Yours</th>
 							<th class="n">Your share ({detail.display_currency})</th>

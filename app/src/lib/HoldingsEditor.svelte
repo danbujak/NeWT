@@ -22,6 +22,7 @@
 		disabled = false,
 		accountId = '',
 		date = '',
+		defaultCurrency = '',
 		pasteOpen = $bindable(false),
 		pasteTotal = false,
 		onchange,
@@ -38,6 +39,8 @@
 		accountId?: string;
 		/** The date of the entry or screen being filled, for the paste's date check. */
 		date?: string;
+		/** Filled into the currency of a new security. */
+		defaultCurrency?: string;
 		/** Whether the Paste holdings panel is open. */
 		pasteOpen?: boolean;
 		/** Whether the paste fills a Statement total on this screen. */
@@ -93,7 +96,7 @@
 		rows[i].security_id = '';
 		onchange?.();
 		freshErrors = {};
-		fresh = { kind: 'invested', symbol: '', exchange: '', name: '', currency: '', class_id: '', notes: '' };
+		fresh = { kind: 'invested', symbol: '', exchange: '', name: '', currency: defaultCurrency, class_id: '', notes: '' };
 		creating = i;
 		if (!setup) {
 			try {
@@ -110,8 +113,14 @@
 		if (fresh.kind === 'invested' && fresh.class_id === cash) fresh.class_id = '';
 	}
 
-	async function createSecurity(event: SubmitEvent) {
+	/** Enter adds the security, and never submits the form around it. */
+	function newSecurityKey(event: KeyboardEvent) {
+		if (event.key !== 'Enter' || !(event.target instanceof HTMLInputElement)) return;
 		event.preventDefault();
+		createSecurity();
+	}
+
+	async function createSecurity() {
 		if (creating === null || busy) return;
 		const target = creating;
 		busy = true;
@@ -222,7 +231,10 @@
 			>
 		</div>
 		{#if creating === i}
-			<form class="hrow newsec" onsubmit={createSecurity} aria-label="New security">
+			<!-- Not a <form>: it sits inside the entry's form, whose Save it would
+			     otherwise also set off. -->
+			<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+			<div class="hrow newsec" role="form" aria-label="New security" onkeydown={newSecurityKey}>
 				<label class="f"
 					>Kind
 					<select bind:value={fresh.kind} onchange={kindChanged}>
@@ -267,9 +279,11 @@
 					{#if freshErrors.class}<span class="err" role="alert">{freshErrors.class}</span>{/if}
 				</div>
 				{#if freshErrors['']}<span class="err" role="alert">{freshErrors['']}</span>{/if}
-				<button class="btn pri" type="submit" disabled={busy}>Add security</button>
+				<button class="btn pri" type="button" disabled={busy} onclick={createSecurity}
+					>Add security</button
+				>
 				<button class="btn" type="button" onclick={() => (creating = null)}>Cancel</button>
-			</form>
+			</div>
 		{/if}
 	{/each}
 	{#if !disabled}

@@ -78,7 +78,7 @@ test('update a balance, undo, cancel, and keep the boxes through the entry form'
 	await expect(page).toHaveURL(/\/accounts\/acc-1\?entry=new/);
 	await expect(page.getByRole('form', { name: 'New entry' })).toBeVisible();
 	// The form starts from the last values, with the typed amount carried in.
-	await expect(page.getByLabel('Amount')).toHaveValue('abc');
+	await expect(page.getByLabel('Balance (CAD)')).toHaveValue('abc');
 	// Back on the list, still updating, with the typed text kept.
 	await page.getByRole('link', { name: 'Accounts', exact: true }).first().click();
 	await expect(box).toHaveValue('abc');

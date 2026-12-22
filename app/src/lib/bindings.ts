@@ -663,8 +663,9 @@ export type EntryForm = {
 	security_choices: SecurityChoice[],
 	/**
 	 *  Empty balances (the latest entry's kinds and currencies, or the
-	 *  type's default kind in the account's currency), for switching an
-	 *  entry from holdings back to balances.
+	 *  type's default kind in the account's currency when that entry has
+	 *  holdings or there is none), for switching an entry from holdings back
+	 *  to one balance.
 	 */
 	default_balances: BalanceInput[],
 };
@@ -1235,20 +1236,30 @@ export type StaleAccount = {
 };
 
 /**
- *  The typed statement total against the holdings typed on the entry form
- *  (spec 019). Never blocks a save: it only says "Matches the statement",
- *  "short", "over", or why it can't compare.
+ *  The holdings typed on the entry form, added up in the account's currency,
+ *  and how the typed statement total compares (specs 019 and 027). Never
+ *  blocks a save.
  */
 export type StatementCheck = {
 	/**  `none`, `matches`, `short`, `over`, `needs_rate` or `cannot_compare`. */
 	state: string,
-	/**  How far apart, in the account's currency, for `short` and `over`. */
+	/**
+	 *  How far apart, in the account's currency, for `short` and `over`, and
+	 *  for `matches` when foreign holdings are a little apart.
+	 */
 	difference?: Amount | null,
 	/**
 	 *  What to show: "Matches the statement", "Holdings are 200.00 CAD short
 	 *  of the statement", and so on; empty for `none`.
 	 */
 	message: string,
+	/**
+	 *  The holdings' total in the account's currency; `None` with no readable
+	 *  holding, or when one can't be converted.
+	 */
+	total?: Amount | null,
+	/**  The total in each currency, filled only when `total` can't be. */
+	totals_by_currency: Amount[],
 };
 
 /**  Where the save dialogs should start. */

@@ -90,7 +90,7 @@ The screen has the Group by switch and a "Show closed" checkbox (both inside the
 `account_detail(id, display_currency, today)` returns the account's fields for display (type, tax treatment, institution, main currency, default ownership, group, account number hint, credit limit, opened, closed, notes) and its entries newest first. Each entry row has:
 
 - the date (the "not in a check-in" mark was removed by [spec 010](010-update-all.md), since an entry made outside a snapshot is now the normal case);
-- each part with its kind and amount, in its own currency;
+- each balance with its kind and amount, in its own currency;
 - the total in the account's currency (all parts converted at the entry's date), before ownership, as a positive amount;
 - ownership %;
 - your share in the display currency at the entry's date (negative for a debt);
@@ -134,17 +134,17 @@ Amounts may be typed with thousands separators and spaces (`12,500.00`); the cor
 Fields (`save_entry`):
 
 - **Date**, today by default for a new entry.
-- [Spec 027](027-holdings-only-balances.md#the-entry-form) redesigns this form, including what **Add entry** starts with on an account with holdings.
-- **Parts**: one row per part, each with a kind (cash, invested, other), a currency and an amount. "+ Add part" adds a row, "Remove" removes one (at least one must stay). A new entry starts with the kinds and currencies of the account's latest entry, with the amounts empty so an old balance can't be saved by accident; an account with no entries starts with one part of its type's default kind in its main currency. Two parts can't have the same kind and currency (core rule).
+- **Balance**: one amount, labelled with its currency. A new entry takes the kinds and currencies of the account's latest entry (else its type's default kind in its main currency), with the amounts empty so an old balance can't be saved by accident. An older entry with several balances (for example cash and invested) lists each one, editable or removable, with no way to add another.
+- **Holdings** instead of a balance, on asset accounts: see [spec 027, "The entry form"](027-holdings-only-balances.md#the-entry-form).
 - **Ownership %**, the account's default for a new entry.
 - **Book value**, shown for asset accounts only, optional.
 - **Notes**.
 
-A new entry made here has no check-in. Editing an entry keeps its check-in, its ID and the IDs of parts whose kind and currency didn't change (spec 004). The core rejects:
+A new entry made here has no check-in. Editing an entry keeps its check-in, its ID and the IDs of balances whose kind and currency didn't change (spec 004). The core rejects:
 
 - a date on or after the account's closing date;
 - a new entry on a date that already has one ("This account already has an entry on 2026-03-31: edit that one instead"), or moving an entry onto such a date. The core's write path would otherwise merge them silently, which a form shouldn't do;
-- an empty or unreadable amount, naming the part (`balances.0.amount`).
+- an empty or unreadable amount, naming the balance (`balances.0.amount`).
 
 ### Groups
 

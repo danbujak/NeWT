@@ -60,7 +60,7 @@ test('record one balance off cycle from the account screen', async ({ page }) =>
 	await form.getByRole('button', { name: 'Save entry' }).click();
 	await expect(form.getByRole('alert')).toHaveText('enter an amount');
 
-	await form.getByLabel('Amount').fill('1,250.00');
+	await form.getByLabel('Balance (CAD)').fill('1,250.00');
 	await form.getByLabel('Notes').fill('Payday');
 	await form.getByRole('button', { name: 'Save entry' }).click();
 	await expect(form).toBeHidden();

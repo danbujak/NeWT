@@ -31,6 +31,7 @@ handlers.entry_form = ({ entryId }) => {
     : { id: '', account_id: 'acc-1', date: '2026-12-20', ownership: '100', book_value: '', notes: '', balances: [{ kind: 'cash', currency: 'CAD', amount: '' }], holdings: [] };
   return { ...base, input, mode: old && old.holdings.length ? 'holdings' : 'balance' };
 };
+handlers.entry_form_from_update = () => handlers.entry_form({});
 handlers.holdings_preview = ({ holdings }) => {
   const done = holdings.filter((h) => h.security_id && h.value.trim());
   const sum = (id) => done.filter((h) => h.security_id === id).reduce((n, h) => n + Number(h.value.replace(/,/g, '')), 0);
@@ -48,6 +49,8 @@ handlers.save_entry = ({ input }) => {
   state.entries.unshift(entry);
   return id;
 };
+handlers.statement_check = () => ({ state: 'none', message: '', difference: null,
+  total: amount('15000.00', 'CAD'), totals_by_currency: [] });
 handlers.holdings_paste_prompt = () => 'THE PROMPT';
 handlers.read_pasted_holdings = ({ text }) => {
   if (!text.includes('newt_holdings')) return { lines: [], as_of: null, as_of_note: '', statement_total: null, statement_total_note: '', removed: [],
@@ -72,25 +75,24 @@ test('paste holdings into a new entry, pick a class, fill and save', async ({ pa
 	await page.goto('/accounts/acc-1');
 	await page.getByRole('button', { name: 'Add entry' }).click();
 	const form = page.getByRole('form', { name: 'New entry' });
-	await form.getByRole('button', { name: 'Paste holdings' }).click();
-	await form.getByRole('button', { name: 'Use holdings' }).click();
+	await form.getByRole('button', { name: 'Use holdings instead' }).click();
+	await page.getByRole('button', { name: 'JSON input' }).click();
 
-	await form.getByLabel('Pasted holdings').fill('not json');
-	await form.getByRole('button', { name: 'Read it' }).click();
-	await expect(form.getByRole('alert')).toContainText('No JSON was found');
+	const paste = page.getByRole('group', { name: 'Paste holdings' });
+	await paste.getByLabel('Pasted holdings').fill('not json');
+	await paste.getByRole('button', { name: 'Read it' }).click();
+	await expect(paste.getByRole('alert')).toContainText('No JSON was found');
 
-	await form.getByLabel('Pasted holdings').fill('{"newt_holdings": 1}');
-	await form.getByRole('button', { name: 'Read it' }).click();
-	const fill = form.getByRole('button', { name: 'Fill the holdings' });
+	await paste.getByLabel('Pasted holdings').fill('{"newt_holdings": 1}');
+	await paste.getByRole('button', { name: 'Read it' }).click();
+	const fill = paste.getByRole('button', { name: 'Fill the holdings' });
 	await expect(fill).toBeDisabled();
-	await form.getByLabel('Class for line 2').selectOption({ label: 'Cash' });
+	await paste.getByLabel('Class for line 2').selectOption({ label: 'Cash' });
 	await fill.click();
 
 	await expect(form.getByLabel('Value 1')).toHaveValue('14000');
 	await expect(form.getByLabel('Security 2')).toHaveValue('s-mm');
-	await expect(form.getByTestId('holdings-preview')).toHaveText(
-		'Balance: Invested 14,000.00 USD'
-	);
+	await expect(form.getByTestId('holdings-total')).toHaveText('15000.00 CAD');
 	await form.getByRole('button', { name: 'Save entry' }).click();
 	await expect(form).toBeHidden();
 	await expect(page.getByRole('row').nth(1)).toContainText('Holdings (2)');

@@ -85,10 +85,10 @@ New `newt_core::screens::accounts` additions, using spec 010's functions:
 
 Entry form (spec 007, 019, 020):
 
-[Spec 027](027-holdings-only-balances.md#the-entry-form) redesigns the form for accounts with holdings: the pencil, and Update on such an account, offer **Manual input** and **JSON input**, and the Statement total is coloured by whether it matches.
+On an account with holdings the pencil, and Update, first offer **Manual input** and **JSON input** ([spec 027](027-holdings-only-balances.md#the-entry-form)).
 
-- Opened from a pencil in update mode, the form is dated today and **starts from the account's latest entry** (its parts, holdings, ownership and book value), because the owner asked to update the account. An **Add entry** from the account page keeps starting empty (spec 007 decision 3), so an old balance can't be saved by accident on a new date. A typed amount carried by the pencil replaces the single part's amount.
-- Holdings mode gets Update all's optional **Statement total** field and the same check ("Matches the statement", "short", "over", "needs a USD to CAD rate"), as in spec 019, computed by the core and never blocking Save. Spec 020's `statement_total` now fills it on the entry form too.
+- Opened from a pencil in update mode, the form is dated today and **starts from the account's latest entry** (its balances, holdings, ownership and book value), because the owner asked to update the account. An **Add entry** from the account page keeps starting empty (spec 007 decision 3), so an old balance can't be saved by accident on a new date. A typed amount carried by the pencil replaces the amount of a single balance.
+- Holdings mode has a **Statement total** check ([spec 027](027-holdings-only-balances.md#the-entry-form)), computed by the core and never blocking Save. Spec 020's `statement_total` fills it.
 
 ### The Updated column
 
