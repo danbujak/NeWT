@@ -40,37 +40,49 @@ handlers.entry_form_from_update = ({ amount: typed }) => ({ input: { id: '', acc
   account_name: 'Example Chequing', account_currency: 'CAD', mode: 'parts', can_use_holdings: false, security_choices: [], default_parts: [] });
 `;
 
-test('update a balance, see Updated turn green, undo, cancel, and open the entry form', async ({
+test('update a balance, undo, cancel, and keep the boxes through the entry form', async ({
 	page
 }) => {
 	await fakeTauri(page, {}, core);
 	await page.goto('/accounts');
 	const row = page.getByRole('row', { name: /Example Chequing/ });
+	const box = page.getByRole('textbox', { name: 'New balance for Example Chequing' });
 
-	await row.getByRole('button', { name: 'Update Example Chequing' }).click();
-	await page.getByRole('textbox', { name: 'New balance for Example Chequing' }).fill('1,250.00');
+	await page.getByRole('button', { name: 'Update', exact: true }).click();
+	await expect(box).toBeFocused();
+	await box.fill('1,250.00');
 	await page.keyboard.press('Enter');
 	await expect(row).toContainText('1,250.00 CAD');
 	await expect(row.getByText('2026-12-20 today')).toBeVisible();
 
+	// Undo puts the old balance back and opens the box again.
 	await row.getByRole('button', { name: 'Undo the update of Example Chequing' }).click();
-	await expect(row).toContainText('1,000.00 CAD');
+	await expect(box).toHaveValue('1000.00');
 	await expect(row.getByText('today')).toBeHidden();
 
-	await row.getByRole('button', { name: 'Update Example Chequing' }).click();
-	await page.getByRole('textbox').fill('999');
+	await box.fill('999');
 	await row.getByRole('button', { name: /^Cancel the update/ }).click();
 	await expect(row).toContainText('1,000.00 CAD');
+	await page.getByRole('button', { name: 'Done' }).click();
 
-	await row.getByRole('button', { name: 'Update Example Chequing' }).click();
-	await page.getByRole('textbox').fill('abc');
+	await page.getByRole('button', { name: 'Update', exact: true }).click();
+	await box.fill('abc');
 	await row.getByRole('button', { name: /^Accept and record/ }).click();
 	await expect(page.getByRole('alert')).toHaveText('"abc" is not a number');
+
+	await page.getByRole('button', { name: 'Done' }).click();
+	await expect(page.getByRole('button', { name: 'Drop and finish' })).toBeVisible();
+	await page.getByRole('button', { name: 'Keep updating' }).click();
+
 	await row.getByRole('button', { name: /^Open the entry form/ }).click();
 	await expect(page).toHaveURL(/\/accounts\/acc-1\?entry=new/);
 	await expect(page.getByRole('form', { name: 'New entry' })).toBeVisible();
 	// The form starts from the last values, with the typed amount carried in.
 	await expect(page.getByLabel('Amount')).toHaveValue('abc');
+	// Back on the list, still updating, with the typed text kept.
+	await page.getByRole('link', { name: 'Accounts', exact: true }).first().click();
+	await expect(box).toHaveValue('abc');
+	await expect(page.getByRole('button', { name: 'Done' })).toBeVisible();
 });
 
 test('Record snapshot opens from the Accounts list', async ({ page }) => {

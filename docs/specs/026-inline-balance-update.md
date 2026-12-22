@@ -1,15 +1,15 @@
 # 026: Update a balance from the Accounts page
 
-Status: Done (PR A: inline update, Updated column, Record snapshot on the list; PR B: entry form from the last values, Statement total, the rate box on the list, Update all removed). The manual check is pending.
+Status: Done (inline update, Updated column, entry form from the last values, Update all removed, one Update button for the whole list). The manual check is pending.
 Phase: 2
 Depends on: [007 accounts screens](007-accounts-screens.md), [010 Update all and Record snapshot](010-update-all.md), [019 holdings screens](019-holdings-screens.md), [020 paste holdings](020-paste-holdings.md), [009 FX fetch](009-fx-fetch.md)
 Last updated: 2026-12-22
 
 ## Goal
 
-Replace the Update all page with an **Update** button on each row of the Accounts list. Pressing it turns the row's balance into a text box with three small buttons: a green check to accept and record, a red x to cancel, and a yellow pencil that opens the account's own page for the full entry form. The **Updated** column turns green when the account was updated today.
+Replace the Update all page with one **Update** button on the Accounts page. Pressing it turns the balance of every open account into a text box, each with three small buttons: a green check to accept and record, a red x to cancel, and a yellow pencil that opens the account's own page for the full entry form. The **Updated** column turns green when the account was updated today.
 
-Updating one balance becomes a one-step action from the list you already look at, and the separate page, its rate box, its progress bar and its row-by-row layout go away.
+Updating balances happens on the list you already look at, and the separate page, its rate box, its progress bar and its row-by-row layout go away.
 
 ## Background
 
@@ -19,48 +19,55 @@ Updating one balance becomes a one-step action from the list you already look at
 ## Scope
 
 In:
-- An **Update** button on each open account's row in the Accounts list, and the inline editor it opens.
+- One **Update** button on the Accounts page, the update mode it switches on, and the inline editors.
 - The Updated column's green "updated today" state.
 - Where every job of the Update all page goes (the table below), including accounts a single box can't represent.
 - Removing the Update all page and its sidebar link, and the core code and commands only it used.
 - Two additions to the entry form so nothing from Update all is lost: it can start from the last balance and holdings, and its holdings mode gets the optional **Statement total** check.
-- A **Record snapshot** button on the Accounts page, and the USD to CAD rate box moving to the Accounts list's missing-rate note.
+- A **Record snapshot** button on the Accounts page, beside Update, Manage groups and Add account, and the USD to CAD rate box moving to the Accounts list's missing-rate note.
 
 Out:
-- Updating several accounts in one keystroke flow beyond Enter and Escape in the box. A "next account" shortcut can follow if wanted.
+- Saving several accounts in one action. Each account is accepted on its own.
 - Changing how entries, snapshots or staleness are stored or counted: unchanged from spec 010.
 
 ## What happens to each part of Update all
 
 | Update all did | Now |
 | --- | --- |
-| Type a balance for an account and **Save** | **Update**, type, green check. Same entry as before: dated today, no check-in, keeps the account's ownership and book value |
+| Type a balance for an account and **Save** | **Update**, type, green check (or Enter). Same entry as before: dated today, no check-in, keeps the account's ownership and book value |
 | **Balance unchanged** | Press the green check with the box left as it was. If the account is stale, this saves the last balance again, dated today (spec 010's Balance unchanged). If it was already updated since the last snapshot, the check does nothing and the box closes |
 | **Mark the rest unchanged** and **Record snapshot** | The Record snapshot panel (spec 010), now also opened from a **Record snapshot** button on the Accounts page (it is already on the dashboard). Mark the rest unchanged stays inside it. Rows with a box open and unsaved are skipped, as unsaved rows were |
 | **Undo** after a save | A small "Saved · Undo" beside the row's balance until the page is left or the list is reloaded by a change; same undo as before |
 | Screen date (back-dating) | Dropped from the list: Update always records today. Another date is entered with the entry form (the pencil, or Add entry on the account page), which already has a date |
 | "6 of 9 accounts updated" bar, "Change since the last snapshot" bar | Dropped. The Record snapshot panel already lists the accounts not updated since the last snapshot and the change; the Updated column shows each account's date and green for today |
 | USD to CAD rate box (fetch, type, tag) | An account in its own currency never needed it. For the list's net worth, the existing missing-rate note under the list header gets the same box: the stored rate with its tag, a field to type one, and **Fetch rate** |
-| Several parts or holdings on a row, **Enter holdings** | See below: these accounts' Update button opens their account page's entry form |
+| Several parts or holdings on a row, **Enter holdings** | See below: these accounts show only the pencil, which opens their account page's entry form |
 | **Paste holdings** and the statement check on a holdings row | On the entry form's holdings mode (Paste holdings is already there; the Statement total check is added, see below) |
 | Net worth bar at the bottom | The Accounts list header already shows net worth; nothing added |
 | Sidebar link | Removed. The Accounts page's **Update all** button is removed too |
 
 ## Design
 
-### The Update button and the inline editor
+### Update mode
 
-The Accounts list's row gets an **Update** button in a new last column (after Updated). Closed accounts have none. Behaviour, per row:
+The top of the Accounts page holds, side by side: **Update**, **Record snapshot**, **Manage groups** and **Add account**. Update and Record snapshot show when there is at least one open account. Rows have no Update button of their own.
 
-1. **Update** replaces the Balance cell's text with a text box starting at the account's current balance in its own currency (the whole account, before ownership, as the Balance column shows it; for an account with no entry it starts empty). The Update button is replaced by the three small buttons: green check (accept), red x (cancel), yellow pencil (full entry). The text box is focused and its text selected. **Enter** accepts and **Escape** cancels.
-2. **Green check** sends the typed amount to the core, which saves the entry dated today (below). On success the box closes and the row shows its new balance, its Updated date turns green, and a small "Saved · Undo" appears. On a problem (an amount that doesn't read, a closed account) the core's message shows under the box and the box stays open.
-3. **Red x** closes the box and drops what was typed.
-4. **Yellow pencil** opens the account's entry form on the account page for today ([spec 007](007-accounts-screens.md)), carrying the typed amount into the main part when it is a single-part account. It saves nothing by itself.
-5. Any number of boxes may be open at once, each row independent, and the Record snapshot panel skips them (see above).
+Pressing **Update** switches the list into update mode and saves nothing. The button reads **Done** while it is on. A column appears at the right of the table for each row's small buttons.
+
+1. Every open account that one amount can describe (below) gets a text box in its Balance cell, holding its current balance in its own currency (the whole account, before ownership, as the Balance column shows it; empty for an account with no entry), with a green check (accept), a red x (cancel) and a yellow pencil (full entry). The first box is focused, and a box's text is selected when it gets the focus.
+2. **Green check** or **Enter** sends the box's text to the core, which saves the entry dated today (below). On success the box closes and the row shows its new balance, its Updated date turns green, and a small "Saved · Undo" appears. On a problem (an amount that doesn't read, a closed account) the core's message shows under the box and the box stays open. **Enter** also moves to the next box down the list, so a run of balances can be typed without the mouse.
+3. **Red x** or **Escape** closes that row's box and drops what was typed. Escape also moves to the next box.
+4. **Yellow pencil** opens the account's entry form on the account page for today ([spec 007](007-accounts-screens.md)), carrying the box's amount into the main part when it is a single-part account. It saves nothing by itself.
+5. **Undo** puts the previous state back and, while update mode is on, opens the row's box again.
+6. An account one box can't describe (below) shows only the pencil.
+
+**Done** leaves update mode. If any open box holds text that differs from the stored amount, nothing closes yet: a note names those accounts, with **Drop and finish** and **Keep updating**. An untouched box is dropped without a warning.
+
+Update mode, the typed text and which rows were accepted or cancelled are kept while the app shows other pages, so coming back from a pencil (or any page) finds the list still updating. A box whose account was saved in the meantime shows the newly stored amount instead of the old text. None of this is stored: closing the app, or switching or restoring a database, ends update mode. The Record snapshot panel skips rows with unsaved typing (see below).
 
 The text box takes the amount as the entry form does: a debt is entered as the positive amount owed and shown labelled "owed", and the list keeps showing debts as negative. Amounts are strings; the UI does no arithmetic.
 
-An account whose latest entry has **more than one part** (for example cash and invested in the same currency, or several currencies) or has **holdings**, or whose type is an asset with holdings tracking on, can't be one box. Its **Update** button goes straight to the entry form (the same destination as the pencil) instead of opening a box. The core says which accounts these are with one flag per row, `inline_editable`.
+An account whose latest entry has **more than one part** (for example cash and invested in the same currency, or several currencies) or has **holdings**, or whose type is an asset with holdings tracking on, can't be one box. The core says which accounts these are with one flag per row, `inline_editable`.
 
 ### Core
 
@@ -78,7 +85,7 @@ New `newt_core::screens::accounts` additions, using spec 010's functions:
 
 Entry form (spec 007, 019, 020):
 
-- Opened from the pencil or from an **Update** on a multi-part or holdings account, the form is dated today and **starts from the account's latest entry** (its parts, holdings, ownership and book value), because the owner pressed Update on purpose. An **Add entry** from the account page keeps starting empty (spec 007 decision 3), so an old balance can't be saved by accident on a new date. A typed amount carried by the pencil replaces the single part's amount.
+- Opened from a pencil in update mode, the form is dated today and **starts from the account's latest entry** (its parts, holdings, ownership and book value), because the owner asked to update the account. An **Add entry** from the account page keeps starting empty (spec 007 decision 3), so an old balance can't be saved by accident on a new date. A typed amount carried by the pencil replaces the single part's amount.
 - Holdings mode gets Update all's optional **Statement total** field and the same check ("Matches the statement", "short", "over", "needs a USD to CAD rate"), as in spec 019, computed by the core and never blocking Save. Spec 020's `statement_total` now fills it on the entry form too.
 
 ### The Updated column
@@ -87,7 +94,7 @@ The cell shows the date as now. When `updated_today` is true the cell is green (
 
 ### Record snapshot on the Accounts page
 
-A **Record snapshot** button sits beside Add account and opens the existing `RecordSnapshot.svelte` panel in place, starting at today. Its `skip` prop is the rows whose box is open with a typed value that differs from the stored one. After it marks accounts unchanged or records and undoes, the list reloads its rows. The dashboard's copy is unchanged.
+A **Record snapshot** button sits beside Update and opens the existing `RecordSnapshot.svelte` panel below the header buttons, starting at today. Its `skip` prop is the rows whose box is open with a typed value that differs from the stored one. After it marks accounts unchanged or records and undoes, the list reloads its rows. The dashboard's copy is unchanged.
 
 ### Removals
 
@@ -114,19 +121,24 @@ The Update all route, the `UpdateAll.svelte` component and its tests, the sideba
 2. **Accepting an untouched box is "Balance unchanged".** It needs no separate button, and it records the account as checked today, which is what the Updated column and Record snapshot count.
 3. **Today only.** Back-dating is rarer than updating now and the entry form has a date field. Dropping the screen date also drops its confirmation prompt about unsaved rows.
 4. **Multi-part and holdings accounts go to their page.** One box can't express them without guessing which part is meant.
-5. **The entry form starts from the last values only when you came from Update.** This is the one thing the form borrows from the Update all page, so the brokerage-statement workflow (open, paste holdings, check the total, save) is as quick as before.
+5. **The entry form starts from the last values only when you came from a pencil in update mode.** This is the one thing the form borrows from the Update all page, so the brokerage-statement workflow (open, paste holdings, check the total, save) is as quick as before.
 6. **Backlog #38 (compact holdings rows on Update all)** has no page left to apply to. Its wording is changed to the entry form's holdings editor, which has the same tall rows.
 7. **The rate box moves to the missing-rate note.** It is only needed when the list can't show net worth, so it appears only then.
+8. **One Update button for the whole list.** A button on every row made updating many accounts two presses each. One button opens all the boxes, and each account is still accepted or cancelled on its own, so pressing Update can't save anything by accident.
+9. **Done warns before dropping typed amounts**, in the page rather than in a system dialog. Leaving the page instead keeps them, so no warning is needed there.
+10. **The pencil leaves update mode on.** Its account's box keeps its text until that account is saved.
 
 ## Acceptance criteria
 
-- [ ] Every open account's row has an Update button; a closed account's does not.
-- [ ] Update turns the Balance cell into a focused text box with a green check, a red x and a yellow pencil; Enter accepts, Escape cancels (component test).
+- [ ] The Accounts page has one Update button, beside Record snapshot, Manage groups and Add account; no row has its own. It turns into Done (component test).
+- [ ] Update gives every open account that one amount describes a text box with a green check, a red x and a yellow pencil, and focuses the first; a closed account gets none; Enter accepts and moves to the next box, Escape cancels that row (component test).
+- [ ] Done with an edited box warns and names the account; an untouched box closes without a warning; neither saves (component test).
+- [ ] Update mode and typed text survive leaving the list and returning; a box whose stored amount changed shows the new one (component and flow tests).
 - [ ] The check saves an entry dated today with no check-in, with the account's ownership and book value, updates a same-day entry keeping its notes, shows the new balance and a green Updated cell, and "Saved · Undo" puts the previous state back (core tests with hand-worked numbers; component test).
 - [ ] The check with an unchanged amount on a stale account saves one "Balance unchanged" entry; on an account already updated since the last snapshot it saves nothing and closes the box (core tests).
 - [ ] An account with no entry takes a first entry, including 0 (core test).
 - [ ] The red x drops what was typed and saves nothing; the pencil opens the account's entry form for today with the typed amount carried in and saves nothing (component tests).
-- [ ] An account with several parts or holdings has `inline_editable` false, and its Update button opens the entry form started from its latest entry (core test; component test).
+- [ ] An account with several parts or holdings has `inline_editable` false, shows only the pencil in update mode, and the pencil opens the entry form started from its latest entry (core test; component test).
 - [ ] `updated_today` is true exactly when the latest entry is dated today; the Updated cell is green and says "today" then, and plain otherwise (core test; component test).
 - [ ] A refused save (amount that doesn't read, closed account, account not editable inline) writes nothing and shows its message under the box.
 - [ ] The entry form's holdings mode shows Statement total and the check; Paste holdings fills it; a typed total never blocks Save (core and component tests).

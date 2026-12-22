@@ -166,7 +166,7 @@ Recorded here rather than in DECISIONS.md, because none changes an earlier decis
 
 1. Screen-shaped reads and form parsing go in a new core module (`screens`) rather than in the Tauri commands or the UI, following "all rules live in `newt-core`".
 2. The core gets an optional `specta` feature so the screen structs can be exported to TypeScript directly, instead of copying each struct into the Tauri crate.
-3. A new entry's amounts start empty, not filled with the last balance, so an unchanged old balance can't be saved by mistake on a new date. (An entry opened from the Update button or its pencil, spec 026, does start from the last values, because the owner pressed Update on purpose.)
+3. A new entry's amounts start empty, not filled with the last balance, so an unchanged old balance can't be saved by mistake on a new date. (An entry opened from a pencil in update mode, spec 026, does start from the last values, because the owner pressed Update on purpose.)
 4. The entry form refuses to merge into an existing entry on the same date, although the core's `save_entry` would.
 5. Dashboard and Update all show in the sidebar as "Coming soon" so the layout matches the mockups from the start; the app opened on Accounts until the dashboard existed; spec 011 now opens it on the dashboard.
 6. Typed amounts may contain thousands separators and spaces; the core strips them. `parse_decimal` itself stays strict.

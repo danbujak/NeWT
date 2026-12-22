@@ -2,9 +2,13 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/sve
 import { clearMocks } from '@tauri-apps/api/mocks';
 import { afterEach, expect, test } from 'vitest';
 import AccountsList from './AccountsList.svelte';
+import { endUpdate } from './updateMode.svelte.ts';
 import { fakeCore, overview } from './testing.ts';
 
-afterEach(() => clearMocks());
+afterEach(() => {
+	clearMocks();
+	endUpdate();
+});
 
 test('lists accounts by type then institution, with totals from the core', async () => {
 	const calls = fakeCore({ accounts_overview: overview });
@@ -178,44 +182,74 @@ test('grouped by institution then type, the type is a column, not a separator ro
 	expect(screen.queryByRole('columnheader', { name: 'Institution' })).toBeNull();
 });
 
-// --- Update button (spec 026) ---------------------------------------------
+// --- Update mode (spec 026) -------------------------------------------------
 
 const undo = { entry_id: 'e1', previous: null };
 
-test('Update turns the balance into a focused box with three buttons; Escape and the red x cancel', async () => {
-	fakeCore({ accounts_overview: overview });
+const box = (name: string) => screen.getByRole('textbox', { name: `New balance for ${name}` });
+const queryBox = (name: string) =>
+	screen.queryByRole('textbox', { name: `New balance for ${name}` });
+
+async function update() {
+	await screen.findByText('Chequing');
+	await fireEvent.click(screen.getByRole('button', { name: 'Update' }));
+	await screen.findByRole('button', { name: 'Done' });
+}
+
+test('one Update button opens a box on every open account that one amount describes', async () => {
+	const rows = structuredClone(overview);
+	rows.sections[0].subsections[0].accounts[0].inline_editable = true;
+	fakeCore({ accounts_overview: rows });
 	render(AccountsList);
 	await screen.findByText('Chequing');
-
-	await fireEvent.click(
-		screen.getByRole('button', { name: 'Update Chequing' }),
-	);
-	const box = screen.getByRole('textbox', { name: 'New balance for Chequing' });
-	expect(box).toHaveValue('1000');
-	expect(box).toHaveFocus();
-	expect(
-		screen.getByRole('button', { name: /^Accept and record/ }),
-	).toBeInTheDocument();
-	expect(
-		screen.getByRole('button', { name: /^Open the entry form/ }),
-	).toBeInTheDocument();
-
-	await fireEvent.keyDown(box, { key: 'Escape' });
 	expect(screen.queryByRole('textbox')).toBeNull();
+	expect(screen.getAllByRole('button', { name: /^Update/ })).toHaveLength(1);
 
-	await fireEvent.click(
-		screen.getByRole('button', { name: 'Update Chequing' }),
-	);
-	await fireEvent.input(screen.getByRole('textbox'), {
-		target: { value: '5' },
-	});
-	await fireEvent.click(
-		screen.getByRole('button', { name: /^Cancel the update/ }),
-	);
+	await update();
+	expect(box('Chequing')).toHaveValue('1000');
+	expect(box('Chequing')).toHaveFocus();
+	expect(box('Second mortgage')).toHaveValue('');
+	expect(
+		screen.getByRole('button', { name: 'Accept and record the balance of Chequing' })
+	).toBeInTheDocument();
+
+	await fireEvent.click(screen.getByRole('button', { name: 'Done' }));
 	expect(screen.queryByRole('textbox')).toBeNull();
 });
 
-test('the green check and Enter send the typed text to the core and reload the list', async () => {
+test('Enter saves the box and moves to the next; Escape and the red x close one box each', async () => {
+	const calls = fakeCore({
+		accounts_overview: overview,
+		save_inline_balance: { saved: true, undo }
+	});
+	render(AccountsList);
+	await update();
+	const names = screen
+		.getAllByRole('textbox')
+		.map((b) => b.getAttribute('aria-label')!.replace('New balance for ', ''));
+	expect(names.length).toBeGreaterThan(2);
+
+	await fireEvent.input(box(names[0]), { target: { value: '1,250.50' } });
+	await fireEvent.keyDown(box(names[0]), { key: 'Enter' });
+	expect(box(names[1])).toHaveFocus();
+	await waitFor(() => expect(queryBox(names[0])).toBeNull());
+	expect(calls.find((c) => c.cmd === 'save_inline_balance')?.args).toMatchObject({
+		amount: '1,250.50'
+	});
+
+	await fireEvent.keyDown(box(names[1]), { key: 'Escape' });
+	expect(queryBox(names[1])).toBeNull();
+	expect(box(names[2])).toHaveFocus();
+
+	await fireEvent.click(
+		screen.getByRole('button', { name: `Cancel the update of ${names[2]}` })
+	);
+	expect(queryBox(names[2])).toBeNull();
+	expect(screen.getByRole('button', { name: 'Done' })).toBeInTheDocument();
+	expect(calls.filter((c) => c.cmd === 'save_inline_balance')).toHaveLength(1);
+});
+
+test('a save turns Updated green, and Undo puts it back with its box', async () => {
 	let rows = overview;
 	const calls = fakeCore({
 		accounts_overview: () => rows,
@@ -228,35 +262,76 @@ test('the green check and Enter send the typed text to the core and reload the l
 		undo_inline_balance: () => {
 			rows = overview;
 			return null;
-		},
+		}
 	});
 	render(AccountsList);
-	await screen.findByText('Chequing');
+	await update();
 	await fireEvent.click(
-		screen.getByRole('button', { name: 'Update Chequing' }),
+		screen.getByRole('button', { name: 'Accept and record the balance of Chequing' })
 	);
-	const box = screen.getByRole('textbox');
-	await fireEvent.input(box, { target: { value: '1,250.50' } });
-	await fireEvent.keyDown(box, { key: 'Enter' });
+	expect(await screen.findByText('2026-12-20 today')).toHaveClass('today');
+	await waitFor(() => expect(queryBox('Chequing')).toBeNull());
 
-	expect(
-		await screen.findByText('Saved ·', { exact: false }),
-	).toBeInTheDocument();
-	expect(calls.find((c) => c.cmd === 'save_inline_balance')?.args).toEqual({
-		accountId: 'acc-chequing',
-		amount: '1,250.50',
-		displayCurrency: 'CAD',
-	});
-	expect(screen.queryByRole('textbox')).toBeNull();
-	const cell = screen.getByText('2026-12-20 today');
-	expect(cell).toHaveClass('today');
-
-	const undoButton = screen.getByRole('button', { name: 'Undo the update of Chequing' });
-	await waitFor(() => expect(undoButton).toBeEnabled());
-	await fireEvent.click(undoButton);
-	await waitFor(() => expect(screen.queryByText('2026-12-20 today')).toBeNull());
+	await fireEvent.click(screen.getByRole('button', { name: 'Undo the update of Chequing' }));
+	await waitFor(() => expect(box('Chequing')).toHaveValue('1000'));
+	expect(screen.queryByText('2026-12-20 today')).toBeNull();
 	expect(calls.find((c) => c.cmd === 'undo_inline_balance')?.args).toEqual({ undo });
-	expect(screen.queryByText('Saved ·', { exact: false })).toBeNull();
+});
+
+test('Done warns before dropping typed amounts, and saves nothing', async () => {
+	const calls = fakeCore({ accounts_overview: overview });
+	render(AccountsList);
+	await update();
+	await fireEvent.input(box('Chequing'), { target: { value: '5' } });
+
+	await fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+	expect(screen.getByRole('alert')).toHaveTextContent('Not saved yet: Chequing.');
+	await fireEvent.click(screen.getByRole('button', { name: 'Keep updating' }));
+	expect(box('Chequing')).toHaveValue('5');
+
+	await fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+	await fireEvent.click(screen.getByRole('button', { name: 'Drop and finish' }));
+	expect(screen.queryByRole('textbox')).toBeNull();
+	expect(calls.some((c) => c.cmd === 'save_inline_balance')).toBe(false);
+
+	await update();
+	expect(box('Chequing')).toHaveValue('1000');
+});
+
+test('update mode and typed text survive leaving the list and coming back', async () => {
+	let rows = overview;
+	fakeCore({ accounts_overview: () => rows });
+	const first = render(AccountsList);
+	await update();
+	await fireEvent.input(box('Chequing'), { target: { value: '5' } });
+	first.unmount();
+
+	const second = render(AccountsList);
+	await screen.findByRole('button', { name: 'Done' });
+	await waitFor(() => expect(box('Chequing')).toHaveValue('5'));
+	second.unmount();
+
+	// Saved on the account's own page in the meantime: the box shows what is stored.
+	rows = structuredClone(overview);
+	rows.sections[0].subsections[0].accounts[0].edit_amount = '2000';
+	render(AccountsList);
+	await screen.findByRole('button', { name: 'Done' });
+	await waitFor(() => expect(box('Chequing')).toHaveValue('2000'));
+});
+
+test('an account one box cannot describe shows only the pencil', async () => {
+	const rows = structuredClone(overview);
+	rows.sections[0].subsections[0].accounts[0].inline_editable = false;
+	fakeCore({ accounts_overview: rows });
+	render(AccountsList);
+	await update();
+	expect(queryBox('Chequing')).toBeNull();
+	expect(
+		screen.getByRole('button', { name: 'Open the entry form for Chequing' })
+	).toBeInTheDocument();
+	expect(
+		screen.queryByRole('button', { name: 'Accept and record the balance of Chequing' })
+	).toBeNull();
 });
 
 test('a refused save shows the core message under the box and keeps it open', async () => {
@@ -264,39 +339,27 @@ test('a refused save shows the core message under the box and keeps it open', as
 		accounts_overview: overview,
 		save_inline_balance: () => {
 			throw { message: '"abc" is not a number', field: 'amount' };
-		},
+		}
 	});
 	render(AccountsList);
-	await screen.findByText('Chequing');
+	await update();
+	await fireEvent.input(box('Chequing'), { target: { value: 'abc' } });
 	await fireEvent.click(
-		screen.getByRole('button', { name: 'Update Chequing' }),
+		screen.getByRole('button', { name: 'Accept and record the balance of Chequing' })
 	);
-	await fireEvent.input(screen.getByRole('textbox'), {
-		target: { value: 'abc' },
-	});
-	await fireEvent.click(
-		screen.getByRole('button', { name: /^Accept and record/ }),
-	);
-	expect(await screen.findByRole('alert')).toHaveTextContent(
-		'"abc" is not a number',
-	);
-	expect(screen.getByRole('textbox')).toBeInTheDocument();
+	expect(await screen.findByRole('alert')).toHaveTextContent('"abc" is not a number');
+	expect(box('Chequing')).toHaveValue('abc');
 });
 
-test('only open accounts get an Update button; the Updated cell is plain unless today', async () => {
+test('a closed account gets no box; the Updated cell is plain unless today', async () => {
 	const closed = structuredClone(overview);
-	const row = closed.sections[0].subsections[0].accounts[0];
-	row.closed_on = '2026-12-01';
+	closed.sections[0].subsections[0].accounts[0].closed_on = '2026-12-01';
 	fakeCore({ accounts_overview: closed });
 	render(AccountsList);
-	await screen.findByText('Chequing');
-	expect(screen.queryByRole('button', { name: 'Update Chequing' })).toBeNull();
-	expect(
-		screen.getByRole('button', { name: 'Update Mortgage' }),
-	).toBeInTheDocument();
-	expect(screen.getAllByText('2026-12-01', { selector: 'td' })[0]).not.toHaveClass(
-		'today',
-	);
+	await update();
+	expect(queryBox('Chequing')).toBeNull();
+	expect(box('Mortgage')).toBeInTheDocument();
+	expect(screen.getAllByText('2026-12-01', { selector: 'td' })[0]).not.toHaveClass('today');
 });
 
 test('Record snapshot on the list skips rows with an edited box', async () => {
@@ -314,41 +377,31 @@ test('Record snapshot on the list skips rows with an edited box', async () => {
 			change: null,
 			snapshot_on_date: false,
 			message: '',
-			unchanged_count: 0,
-		},
+			unchanged_count: 0
+		}
 	});
 	render(AccountsList);
-	await screen.findByText('Chequing');
-	await fireEvent.click(
-		screen.getByRole('button', { name: 'Update Chequing' }),
-	);
-	await fireEvent.input(screen.getByRole('textbox'), {
-		target: { value: '1111' },
-	});
-	await fireEvent.click(
-		screen.getByRole('button', { name: /Record snapshot/ }),
-	);
+	await update();
+	await fireEvent.input(box('Chequing'), { target: { value: '1111' } });
+	await fireEvent.click(screen.getByRole('button', { name: /Record snapshot/ }));
 	await screen.findByRole('group', { name: 'Record snapshot' });
 	const check = calls.filter((c) => c.cmd === 'snapshot_check').at(-1);
-	expect(check?.args.skipAccountIds ?? check?.args.skip).toEqual([
-		'acc-chequing',
-	]);
+	expect(check?.args.skipAccountIds ?? check?.args.skip).toEqual(['acc-chequing']);
 });
 
-test('an account with no entry gets a box for its first entry, and a debt box says owed', async () => {
+test('an account with no entry takes a first entry from its box, and a debt box says owed', async () => {
 	const calls = fakeCore({
 		accounts_overview: overview,
 		save_inline_balance: { saved: true, undo }
 	});
 	render(AccountsList);
-	await screen.findByText('Chequing');
-	await fireEvent.click(screen.getByRole('button', { name: 'Update Second mortgage' }));
-	const box = screen.getByRole('textbox', { name: 'New balance for Second mortgage' });
-	expect(box).toHaveValue('');
+	await update();
 	expect(screen.queryByText('No entries yet')).toBeNull();
-	expect(screen.getByText('owed')).toBeInTheDocument();
-	await fireEvent.input(box, { target: { value: '0' } });
-	await fireEvent.click(screen.getByRole('button', { name: /^Accept and record/ }));
+	expect(box('Second mortgage').closest('td')).toHaveTextContent('owed');
+	await fireEvent.input(box('Second mortgage'), { target: { value: '0' } });
+	await fireEvent.click(
+		screen.getByRole('button', { name: 'Accept and record the balance of Second mortgage' })
+	);
 	await waitFor(() =>
 		expect(calls.find((c) => c.cmd === 'save_inline_balance')?.args).toEqual({
 			accountId: 'acc-new',
