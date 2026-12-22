@@ -140,14 +140,14 @@ test('switching a parts entry to holdings asks first and drops the typed parts',
 	});
 	await fireEvent.click(screen.getByRole('button', { name: 'Enter as holdings instead' }));
 	expect(
-		screen.getByText('The balance will come from the holdings you enter. Change?')
+		screen.getByText('Enter holdings instead? The balance will be their total, replacing the amount typed above.')
 	).toBeInTheDocument();
 	await fireEvent.click(
-		within(screen.getByText(/The balance will come from/)).getByRole('button', { name: 'Cancel' })
+		within(screen.getByText(/Enter holdings instead\?/)).getByRole('button', { name: 'Cancel' })
 	);
 	expect(screen.getAllByLabelText('Amount')).toHaveLength(2);
 	await fireEvent.click(screen.getByRole('button', { name: 'Enter as holdings instead' }));
-	await fireEvent.click(screen.getByRole('button', { name: 'Change' }));
+	await fireEvent.click(screen.getByRole('button', { name: 'Use holdings' }));
 	await screen.findByLabelText('Value 1');
 	expect(screen.queryByLabelText('Amount')).toBeNull();
 	await fireEvent.click(screen.getByRole('button', { name: 'Enter as parts instead' }));
@@ -225,7 +225,7 @@ test('switching to holdings and back puts the typed parts back', async () => {
 	await screen.findByRole('form', { name: 'Edit entry' });
 	await fireEvent.input(screen.getAllByLabelText('Amount')[0], { target: { value: '5' } });
 	await fireEvent.click(screen.getByRole('button', { name: 'Enter as holdings instead' }));
-	await fireEvent.click(screen.getByRole('button', { name: 'Change' }));
+	await fireEvent.click(screen.getByRole('button', { name: 'Use holdings' }));
 	await screen.findByLabelText('Value 1');
 	await fireEvent.click(screen.getByRole('button', { name: 'Enter as parts instead' }));
 	const amounts = screen.getAllByLabelText('Amount');
@@ -265,10 +265,10 @@ test('Paste holdings in parts mode asks first, then opens the panel in holdings 
 	await screen.findByRole('form');
 	await fireEvent.click(screen.getByRole('button', { name: 'Paste holdings' }));
 	expect(
-		screen.getByText('The balance will come from the holdings you enter. Change?')
+		screen.getByText('Enter holdings instead? The balance will be their total, replacing the amount typed above.')
 	).toBeInTheDocument();
 	expect(screen.queryByLabelText('Pasted holdings')).not.toBeInTheDocument();
-	await fireEvent.click(screen.getByRole('button', { name: 'Change' }));
+	await fireEvent.click(screen.getByRole('button', { name: 'Use holdings' }));
 	expect(await screen.findByLabelText('Pasted holdings')).toBeInTheDocument();
 	expect(screen.getByText('Holdings')).toBeInTheDocument();
 });
