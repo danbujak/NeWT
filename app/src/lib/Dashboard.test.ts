@@ -118,15 +118,79 @@ test('lists every type and gives the ring only the positive assets', async () =>
 test('changing the range asks the core again and redraws the charts', async () => {
 	const calls = core();
 	render(Dashboard);
-	await screen.findByRole('button', { name: '3Y' });
-	await fireEvent.click(screen.getByRole('button', { name: '3Y' }));
+	const chart = await screen.findByRole('group', { name: 'Time range' });
+	await fireEvent.click(within(chart).getByRole('button', { name: '3Y' }));
 	await waitFor(() =>
 		expect(calls.filter((c) => c.cmd === 'dashboard_screen').at(-1)?.args).toEqual({
 			range: '3y',
+			trendsRange: 'all',
 			displayCurrency: 'CAD'
 		})
 	);
-	expect(screen.getByRole('button', { name: '3Y' })).toHaveAttribute('aria-pressed', 'true');
+	expect(within(chart).getByRole('button', { name: '3Y' })).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('the Trends have their own range, apart from the large chart', async () => {
+	const calls = core();
+	render(Dashboard);
+	const trends = await screen.findByRole('group', { name: 'Trends time range' });
+	const chart = screen.getByRole('group', { name: 'Time range' });
+	expect(within(trends).getByRole('button', { name: 'All' })).toHaveAttribute(
+		'aria-pressed',
+		'true'
+	);
+	await fireEvent.click(within(trends).getByRole('button', { name: '1Y' }));
+	await waitFor(() =>
+		expect(calls.filter((c) => c.cmd === 'dashboard_screen').at(-1)?.args).toEqual({
+			range: 'all',
+			trendsRange: '1y',
+			displayCurrency: 'CAD'
+		})
+	);
+	expect(within(trends).getByRole('button', { name: '1Y' })).toHaveAttribute(
+		'aria-pressed',
+		'true'
+	);
+	expect(within(chart).getByRole('button', { name: 'All' })).toHaveAttribute(
+		'aria-pressed',
+		'true'
+	);
+});
+
+test('each trend card has its chart and one short line', async () => {
+	core();
+	render(Dashboard);
+	const car = await screen.findByLabelText('Trend charts');
+	expect(within(car).getByText('1,000.00 CAD now')).toBeInTheDocument();
+	expect(within(car).getByText('150,000.00 CAD now')).toBeInTheDocument();
+	expect(car.textContent).not.toMatch(/over this range/);
+	expect(car.textContent).not.toMatch(/Today, by top-level asset class/);
+});
+
+test('the arrows wrap round at either end of the row', async () => {
+	core();
+	const scrollBy = vi.fn();
+	const scrollTo = vi.fn();
+	Element.prototype.scrollBy = scrollBy;
+	Element.prototype.scrollTo = scrollTo;
+	render(Dashboard);
+	const car = await screen.findByLabelText('Trend charts');
+	// jsdom lays nothing out, so give the row a width: 900 shown of 2100.
+	Object.defineProperty(car, 'scrollWidth', { value: 2100 });
+	Object.defineProperty(car, 'clientWidth', { value: 900 });
+	// At the start, back goes to the end.
+	await fireEvent.click(screen.getByRole('button', { name: 'Previous charts' }));
+	expect(scrollTo.mock.calls.at(-1)?.[0].left).toBe(1200);
+	// At the end, next goes to the start.
+	car.scrollLeft = 1200;
+	await fireEvent.keyDown(car, { key: 'ArrowRight' });
+	expect(scrollTo.mock.calls.at(-1)?.[0].left).toBe(0);
+	// In between, both step by a card.
+	car.scrollLeft = 600;
+	await fireEvent.click(screen.getByRole('button', { name: 'Next charts' }));
+	await fireEvent.keyDown(car, { key: 'ArrowLeft' });
+	expect(scrollBy).toHaveBeenCalledTimes(2);
+	expect(scrollTo).toHaveBeenCalledTimes(2);
 });
 
 test('the USD switch saves the choice and shows every amount in USD', async () => {
@@ -142,6 +206,7 @@ test('the USD switch saves the choice and shows every amount in USD', async () =
 	});
 	expect(calls.filter((c) => c.cmd === 'dashboard_screen').at(-1)?.args).toEqual({
 		range: 'all',
+		trendsRange: 'all',
 		displayCurrency: 'USD'
 	});
 	const text = document.body.textContent ?? '';
@@ -322,6 +387,22 @@ test("the new cards show the core's summaries, the pie note and a table for each
 	]) {
 		expect(within(car).getByRole('img', { name: label })).toBeInTheDocument();
 	}
+});
+
+test('the pie card says what it shows when no class is left out', async () => {
+	const pie = dashboardScreen.extra_charts.allocation_pie!;
+	core({
+		dashboard_screen: {
+			...dashboardScreen,
+			extra_charts: {
+				...dashboardScreen.extra_charts,
+				allocation_pie: { ...pie, excluded: null }
+			}
+		}
+	});
+	render(Dashboard);
+	const car = await screen.findByLabelText('Trend charts');
+	expect(within(car).getByText('Today, by top-level asset class')).toBeInTheDocument();
 });
 
 test('a missing rate today shows the note on the pie card and no pie', async () => {

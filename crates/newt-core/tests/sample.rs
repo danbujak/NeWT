@@ -46,7 +46,7 @@ fn the_sample_fills_every_screen_and_logs_every_write() {
     // Every write went through the logged write path.
     assert!(db.changes().unwrap().len() > db.entries().unwrap().len());
 
-    let screen = screens::dashboard_screen(&db, "all", "CAD", today()).unwrap();
+    let screen = screens::dashboard_screen(&db, "all", "all", "CAD", today()).unwrap();
     assert!(screen.has_entries);
     assert!(screen.net_worth.is_some());
     assert!(screen.missing_rates.is_empty());

@@ -84,8 +84,11 @@ export const commands = {
 	 * keep working while it waits (spec 010).
 	 */
 	fetchUpdateRate: (date: string, rate: RateBox, options?: InvokeOptions) => __TAURI_INVOKE<RateView>("fetch_update_rate", { date, rate }, options),
-	/** The dashboard, charting `range` in `display_currency` (CAD or USD). */
-	dashboardScreen: (range: string, displayCurrency: string, options?: InvokeOptions) => __TAURI_INVOKE<DashboardScreen>("dashboard_screen", { range, displayCurrency }, options),
+	/**
+	 * The dashboard in `display_currency` (CAD or USD), with the large chart over
+	 * `range` and the Trends cards over `trends_range`.
+	 */
+	dashboardScreen: (range: string, trendsRange: string, displayCurrency: string, options?: InvokeOptions) => __TAURI_INVOKE<DashboardScreen>("dashboard_screen", { range, trendsRange, displayCurrency }, options),
 	/**
 	 * The allocation tab: net worth by asset class on `date` (`None` is today)
 	 * in `display_currency` (CAD or USD).
@@ -562,8 +565,10 @@ export type CompositionRow = {
 export type DashboardScreen = {
 	today: string,
 	display_currency: string,
-	/**  `1y`, `3y`, `5y` or `all`, as asked. */
+	/**  The large chart's range: `1y`, `3y`, `5y` or `all`, as asked. */
 	range: string,
+	/**  The range of the Trends cards, chosen apart from `range`. */
+	trends_range: string,
 	/**  Any live account, open or closed. */
 	has_accounts: boolean,
 	/**  Any live entry on or before today. */
@@ -1342,8 +1347,8 @@ export type Trend = {
 	kind: string,
 	/**  For the colour; `None` for total debt and bars. */
 	type_name?: string | null,
-	/**  `None` for bars. */
-	summary?: TrendSummary | null,
+	/**  The value at the last point; `None` for bars. */
+	latest?: Amount | null,
 	points: TrendPoint[],
 };
 
@@ -1353,12 +1358,6 @@ export type TrendPoint = {
 	value: Amount,
 	/**  Bars only: the snapshot before. */
 	since?: string | null,
-};
-
-export type TrendSummary = {
-	latest: Amount,
-	/**  Signed: the last point minus the first. */
-	change: Amount,
 };
 
 /**  An account type, with what the forms need to know about it. */

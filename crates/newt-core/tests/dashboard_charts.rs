@@ -79,7 +79,7 @@ fn build() -> Db {
 }
 
 fn screen(db: &Db, range: &str, currency: &str) -> DashboardScreen {
-    dashboard_screen(db, range, currency, d(TODAY)).unwrap()
+    dashboard_screen(db, range, range, currency, d(TODAY)).unwrap()
 }
 
 fn key_of(db: &Db, type_name: &str) -> String {
