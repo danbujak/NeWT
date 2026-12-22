@@ -1,6 +1,6 @@
 # Backlog and ideas
 
-Last updated: 21 Dec 2026.
+Last updated: 22 Dec 2026.
 
 A running list of ideas and later work, with a first take on each. Add new items at the bottom with the next number. When an idea is settled, it moves to [DECISIONS.md](DECISIONS.md) and, if it adds a requirement, to [REQUIREMENTS.md](REQUIREMENTS.md).
 
@@ -42,3 +42,4 @@ A running list of ideas and later work, with a first take on each. Add new items
 | 34 | A chart of one security's value over time on the account screen | 2026-12-21 | Backlog | [Spec 019](specs/019-holdings-screens.md) lists each entry's holdings but doesn't chart a single holding's history. Once holdings have been entered for a few dates, a small chart per security (value by statement date) on the account screen would show how each position moved. Charts in general are phase 2 step 7 (spec 024). |
 | 35 | Paste several accounts' holdings in one go | 2026-12-21 | Backlog | [Spec 020](specs/020-paste-holdings.md) fills one account's holdings per paste. A statement covering several accounts (for example a TFSA and an RRSP at one brokerage) could carry an account name or last 4 digits per group, with NeWT matching each group to an account and filling all of them. |
 | 36 | Put the owner's securities in the paste prompt | 2026-12-21 | Backlog | The prompt from [spec 020](specs/020-paste-holdings.md) could optionally include the securities NeWT already has (ticker, name, kind, currency), so the LLM reuses them exactly and fewer lines come back as New. Off by default because it sends the owner's holdings list to the LLM along with the statement. |
+| 37 | Save the open database as a new file | 2026-12-22 | Backlog | A "Save as" in Settings: choose a file name and folder, write a full copy of the open database there, and say where it went. Unlike the backup in [spec 008](specs/008-backup-and-export.md), which goes to the backup folder with a dated name, this is a one-off copy the owner places anywhere (for example to start a separate scenario or share a sample). Open questions for its spec: whether NeWT then keeps working on the original or switches to the copy (the Open database screen from [spec 021](specs/021-open-database-and-sample.md) already switches files), and whether the copy keeps this device's local settings (device id, update-all draft). Reuse the SQLite online backup used for backups so a copy made while the app is open is consistent. |
