@@ -264,7 +264,7 @@
 										{e.date}
 									</td>
 									<td>
-										{#each e.parts as p, i (i)}
+										{#each e.balances as p, i (i)}
 											<span class="chip">{kindLabel(p.kind)} {p.amount.text} {p.amount.currency}</span>
 										{/each}
 										{#if e.holdings.length > 0}

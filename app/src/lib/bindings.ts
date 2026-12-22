@@ -451,6 +451,21 @@ export type BackupSummaryView = {
 	checkins: number,
 };
 
+/**  One plain balance of the entry form. */
+export type BalanceInput = {
+	/**  `cash`, `invested` or `other`. */
+	kind: string,
+	currency: string,
+	amount: string,
+};
+
+/**  One kind of value in an entry, in its own currency. */
+export type BalanceRow = {
+	/**  `cash`, `invested` or `other`. */
+	kind: string,
+	amount: Amount,
+};
+
 /**  One card of the Trends carousel, for the Choose charts panel. */
 export type ChartChoice = {
 	/**
@@ -641,17 +656,17 @@ export type EntryForm = {
 	book_value_allowed: boolean,
 	account_name: string,
 	account_currency: string,
-	/**  `parts` or `holdings`: how the form opens (spec 019). */
+	/**  `balance` or `holdings`: how the form opens (specs 019 and 027). */
 	mode: string,
 	/**  True for asset accounts: a liability's entries never have holdings. */
 	can_use_holdings: boolean,
 	security_choices: SecurityChoice[],
 	/**
-	 *  Empty part rows (the latest entry's kinds and currencies, or the
+	 *  Empty balances (the latest entry's kinds and currencies, or the
 	 *  type's default kind in the account's currency), for switching an
-	 *  entry from holdings back to parts.
+	 *  entry from holdings back to balances.
 	 */
-	default_parts: PartInput[],
+	default_balances: BalanceInput[],
 };
 
 /**  The entry form's fields, as typed. */
@@ -665,11 +680,16 @@ export type EntryInput = {
 	/**  Asset accounts only; empty for none. */
 	book_value: string,
 	notes: string,
-	/**  At least one, unless the entry is entered as holdings. */
-	parts: PartInput[],
+	/**
+	 *  The entry as plain balances (spec 027): one for "one balance", several
+	 *  only for an older entry that has, say, cash and invested. At least one
+	 *  unless `holdings` is used.
+	 */
+	balances: BalanceInput[],
 	/**
 	 *  What the account held, for an entry in holdings mode (spec 019). When
-	 *  not empty, `parts` is ignored: the core writes the parts from these.
+	 *  not empty, `balances` is ignored: the holdings are the balance. Saving
+	 *  holdings over balances, or balances over holdings, replaces them.
 	 */
 	holdings: HoldingInput[],
 };
@@ -678,9 +698,9 @@ export type EntryInput = {
 export type EntryRow = {
 	id: string,
 	date: string,
-	parts: PartRow[],
+	balances: BalanceRow[],
 	/**
-	 *  All parts in the account's currency at the entry's date, before
+	 *  All balances in the account's currency at the entry's date, before
 	 *  ownership. `None` when an FX rate is missing.
 	 */
 	total?: Amount | null,
@@ -851,15 +871,15 @@ export type HoldingRow = {
 	quantity?: string | null,
 };
 
-/**  One part of the preview. */
-export type HoldingsPartPreview = {
+/**  One kind of value in the preview. */
+export type HoldingsBalancePreview = {
 	kind_label: string,
 	amount: Amount,
 };
 
-/**  What an entry's parts will be, worked out from typed holdings. */
+/**  What an entry's balance will be, worked out from typed holdings. */
 export type HoldingsPreview = {
-	parts: HoldingsPartPreview[],
+	balances: HoldingsBalancePreview[],
 	/**
 	 *  "Balance: Invested 14,000.00 USD, Cash 1,000.00 CAD", or empty when no
 	 *  row is complete yet.
@@ -923,21 +943,6 @@ export type NetWorthChart = {
 	points: ChartPoint[],
 	/**  Dates left out for missing rates. */
 	left_out: number,
-};
-
-/**  One part row of the entry form. */
-export type PartInput = {
-	/**  `cash`, `invested` or `other`. */
-	kind: string,
-	currency: string,
-	amount: string,
-};
-
-/**  One part of an entry, in its own currency. */
-export type PartRow = {
-	/**  `cash`, `invested` or `other`. */
-	kind: string,
-	amount: Amount,
 };
 
 /**  The lines to put in the form. */
@@ -1072,7 +1077,7 @@ export type RowUndo = {
 export type ScreenError = {
 	/**
 	 *  The form field the message belongs beside, for example `name` or
-	 *  `parts.1.amount`. `None` for an error about the whole form or screen.
+	 *  `balances.1.amount`. `None` for an error about the whole form or screen.
 	 */
 	field?: string | null,
 	message: string,

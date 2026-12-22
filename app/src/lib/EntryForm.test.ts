@@ -32,7 +32,7 @@ test('starts with the parts the core suggests, and saves what is typed', async (
 
 	await vi.waitFor(() => expect(onSaved).toHaveBeenCalledWith('ent-new'));
 	const saved = calls.find((c) => c.cmd === 'save_entry')!.args.input as typeof newEntry.input;
-	expect(saved.parts.map((p) => p.amount)).toEqual(['150.25', '1,200']);
+	expect(saved.balances.map((p) => p.amount)).toEqual(['150.25', '1,200']);
 	expect(saved.account_id).toBe('acc-broker');
 	expect(saved.id).toBe('');
 });
@@ -48,7 +48,7 @@ test('parts can be added and removed', async () => {
 
 test("shows the core's message beside the part it names", async () => {
 	const { onSaved } = setup(() => {
-		throw { field: 'parts.1.amount', message: 'enter an amount' };
+		throw { field: 'balances.1.amount', message: 'enter an amount' };
 	});
 	await screen.findByRole('form', { name: 'New entry' });
 	await fireEvent.click(screen.getByRole('button', { name: 'Save entry' }));
@@ -128,7 +128,7 @@ test('a form that opens in holdings mode shows the holdings table, the live bala
 	await fireEvent.click(screen.getByRole('button', { name: 'Save entry' }));
 	await vi.waitFor(() => expect(onSaved).toHaveBeenCalledWith('ent-new'));
 	const saved = calls.find((c) => c.cmd === 'save_entry')!.args.input as typeof holdingsEntry.input;
-	expect(saved.parts).toEqual([]);
+	expect(saved.balances).toEqual([]);
 	expect(saved.holdings.map((h) => h.security_id)).toEqual(['sec-exa', 'sec-cad']);
 });
 

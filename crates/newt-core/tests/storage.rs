@@ -173,7 +173,7 @@ fn a_database_from_a_newer_version_is_refused() {
 fn rule_1_an_entry_needs_at_least_one_part() {
     let (mut db, account) = db_with_account();
     let entry = Entry::new(&account, date("2026-10-01"), vec![]);
-    assert_rejected(&mut db, "parts", |w| w.save_entry(&entry));
+    assert_rejected(&mut db, "balances", |w| w.save_entry(&entry));
 }
 
 #[test]
@@ -187,7 +187,7 @@ fn rule_1_no_two_parts_share_kind_and_currency() {
             EntryPart::new(PartKind::Cash, cad(dec!(50))),
         ],
     );
-    assert_rejected(&mut db, "parts", |w| w.save_entry(&entry));
+    assert_rejected(&mut db, "balances", |w| w.save_entry(&entry));
     // The same kind in two currencies is fine.
     let ok = Entry::new(
         &account,

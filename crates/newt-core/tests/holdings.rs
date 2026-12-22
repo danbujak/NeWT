@@ -618,7 +618,7 @@ fn rule_5_parts_must_match_holdings_and_removing_holdings_is_delete_holding() {
     let cad = ensure_cash(&mut db, Currency::CAD);
     let mut e = entry_with(&a, "2027-03-31", vec![holding(&exc, dec!(4000))]);
     e.parts = vec![EntryPart::new(PartKind::Invested, cad_money(dec!(3999)))];
-    let message = rejected(&mut db, "parts", |w| w.save_entry(&e));
+    let message = rejected(&mut db, "balances", |w| w.save_entry(&e));
     assert!(message.contains("comes from its holdings"));
     // Matching parts are accepted.
     e.parts = vec![EntryPart::new(PartKind::Invested, cad_money(dec!(4000)))];

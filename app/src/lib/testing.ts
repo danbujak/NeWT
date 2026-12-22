@@ -150,7 +150,7 @@ export const detail: AccountDetail = {
 		{
 			id: 'ent-2',
 			date: '2026-12-01',
-			parts: [
+			balances: [
 				{ kind: 'cash', amount: amount('100.00', 'USD') },
 				{ kind: 'invested', amount: amount('900.00', 'USD') }
 			],
@@ -165,7 +165,7 @@ export const detail: AccountDetail = {
 		{
 			id: 'ent-1',
 			date: '2026-09-30',
-			parts: [{ kind: 'invested', amount: amount('800.00', 'USD') }],
+			balances: [{ kind: 'invested', amount: amount('800.00', 'USD') }],
 			total: amount('800.00', 'USD'),
 			ownership_percent: '100',
 			share: amount('1,100.00'),
@@ -218,7 +218,7 @@ export const newEntry: EntryForm = {
 		ownership: '100',
 		book_value: '',
 		notes: '',
-		parts: [
+		balances: [
 			{ kind: 'cash', currency: 'USD', amount: '' },
 			{ kind: 'invested', currency: 'USD', amount: '' }
 		],
@@ -227,9 +227,9 @@ export const newEntry: EntryForm = {
 	book_value_allowed: true,
 	account_name: 'Example Brokerage',
 	account_currency: 'USD',
-	mode: 'parts',
+	mode: 'balance',
 	can_use_holdings: true,
-	default_parts: [{ kind: 'cash', currency: 'USD', amount: '' }],
+	default_balances: [{ kind: 'cash', currency: 'USD', amount: '' }],
 	security_choices: [
 		{
 			id: 'sec-exa',
@@ -246,7 +246,7 @@ export const holdingsEntry: EntryForm = {
 	mode: 'holdings',
 	input: {
 		...newEntry.input,
-		parts: [],
+		balances: [],
 		holdings: [
 			{ security_id: 'sec-exa', value: '', quantity: '' },
 			{ security_id: 'sec-cad', value: '', quantity: '' }
@@ -255,7 +255,7 @@ export const holdingsEntry: EntryForm = {
 };
 
 export const holdingsPreview: HoldingsPreview = {
-	parts: [],
+	balances: [],
 	summary: 'Balance: Invested 14,000.00 USD, Cash 1,000.00 CAD',
 	note: ''
 };
