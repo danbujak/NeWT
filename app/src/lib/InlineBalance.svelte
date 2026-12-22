@@ -11,19 +11,20 @@
 		/** A debt: type the positive amount owed. */
 		owed?: boolean;
 		error?: string | null;
+		/** A save is running: the text can't change and Escape can't cancel. */
+		busy?: boolean;
 		onaccept: (from: HTMLInputElement) => void;
 		oncancel: (from: HTMLInputElement) => void;
 	};
-	let { value = $bindable(), name, owed = false, error = null, onaccept, oncancel }: Props = $props();
+	let { value = $bindable(), name, owed = false, error = null, busy = false, onaccept, oncancel }: Props = $props();
 
 	function keydown(e: KeyboardEvent & { currentTarget: HTMLInputElement }) {
-		if (e.key === 'Enter') {
-			e.preventDefault();
-			onaccept(e.currentTarget);
-		} else if (e.key === 'Escape') {
-			e.preventDefault();
-			oncancel(e.currentTarget);
-		}
+		if (e.key !== 'Enter' && e.key !== 'Escape') return;
+		e.preventDefault();
+		// A held key must not run down the list, saving or dropping row after row.
+		if (e.repeat) return;
+		if (e.key === 'Enter') onaccept(e.currentTarget);
+		else if (!busy) oncancel(e.currentTarget);
 	}
 </script>
 
@@ -35,6 +36,7 @@
 	aria-label="New balance for {name}"
 	aria-invalid={error ? 'true' : undefined}
 	bind:value
+	readonly={busy}
 	onkeydown={keydown}
 	onfocus={(e) => e.currentTarget.select()}
 />

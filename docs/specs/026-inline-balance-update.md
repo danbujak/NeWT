@@ -56,14 +56,14 @@ Pressing **Update** switches the list into update mode and saves nothing. The bu
 
 1. Every open account that one amount can describe (below) gets a text box in its Balance cell, holding its current balance in its own currency (the whole account, before ownership, as the Balance column shows it; empty for an account with no entry), with a green check (accept), a red x (cancel) and a yellow pencil (full entry). The first box is focused, and a box's text is selected when it gets the focus.
 2. **Green check** or **Enter** sends the box's text to the core, which saves the entry dated today (below). On success the box closes and the row shows its new balance, its Updated date turns green, and a small "Saved · Undo" appears. On a problem (an amount that doesn't read, a closed account) the core's message shows under the box and the box stays open. **Enter** also moves to the next box down the list, so a run of balances can be typed without the mouse.
-3. **Red x** or **Escape** closes that row's box and drops what was typed. Escape also moves to the next box.
+3. **Red x** or **Escape** closes that row's box and drops what was typed. Escape also moves to the next box. A held Enter or Escape acts once, so it can't run down the list; while a row is saving its text can't be changed or cancelled.
 4. **Yellow pencil** opens the account's entry form on the account page for today ([spec 007](007-accounts-screens.md)), carrying the box's amount into the main part when it is a single-part account. It saves nothing by itself.
 5. **Undo** puts the previous state back and, while update mode is on, opens the row's box again.
 6. An account one box can't describe (below) shows only the pencil.
 
 **Done** leaves update mode. If any open box holds text that differs from the stored amount, nothing closes yet: a note names those accounts, with **Drop and finish** and **Keep updating**. An untouched box is dropped without a warning.
 
-Update mode, the typed text and which rows were accepted or cancelled are kept while the app shows other pages, so coming back from a pencil (or any page) finds the list still updating. A box whose account was saved in the meantime shows the newly stored amount instead of the old text. None of this is stored: closing the app, or switching or restoring a database, ends update mode. The Record snapshot panel skips rows with unsaved typing (see below).
+Update mode, the typed text and which rows were accepted or cancelled are kept while the app shows other pages, so coming back from a pencil (or any page) finds the list still updating. A box whose account was saved in the meantime shows the newly stored amount instead of the old text, even if the save left the amount as it was. None of this is stored: closing the app, or switching or restoring a database, ends update mode. The Record snapshot panel skips rows with unsaved typing (see below).
 
 The text box takes the amount as the entry form does: a debt is entered as the positive amount owed and shown labelled "owed", and the list keeps showing debts as negative. Amounts are strings; the UI does no arithmetic.
 

@@ -249,6 +249,19 @@ test('Enter saves the box and moves to the next; Escape and the red x close one 
 	expect(calls.filter((c) => c.cmd === 'save_inline_balance')).toHaveLength(1);
 });
 
+test('a held Enter or Escape acts on one box only', async () => {
+	const calls = fakeCore({
+		accounts_overview: overview,
+		save_inline_balance: { saved: true, undo }
+	});
+	render(AccountsList);
+	await update();
+	await fireEvent.keyDown(box('Chequing'), { key: 'Enter', repeat: true });
+	await fireEvent.keyDown(box('Chequing'), { key: 'Escape', repeat: true });
+	expect(box('Chequing')).toHaveFocus();
+	expect(calls.some((c) => c.cmd === 'save_inline_balance')).toBe(false);
+});
+
 test('a save turns Updated green, and Undo puts it back with its box', async () => {
 	let rows = overview;
 	const calls = fakeCore({

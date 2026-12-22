@@ -31,8 +31,14 @@
 	/** Counts the loads, so an older answer never overwrites a newer one. */
 	let loads = 0;
 
-	async function load(g: Grouping, closed: boolean) {
-		const mine = ++loads;
+	let latest: Promise<void>;
+
+	/** Resolves once the newest load has answered, even if this one was overtaken. */
+	function load(g: Grouping, closed: boolean): Promise<void> {
+		return (latest = fetchAccounts(g, closed, ++loads));
+	}
+
+	async function fetchAccounts(g: Grouping, closed: boolean, mine: number) {
 		try {
 			const result = await commands.accountsOverview(DISPLAY_CURRENCY, g, closed);
 			// Ignore an answer for settings that changed while it was coming.
@@ -43,6 +49,7 @@
 		} catch (e) {
 			if (mine === loads && g === grouping && closed === showClosed) error = screenError(e).message;
 		}
+		if (mine !== loads) await latest;
 	}
 
 	// Update mode (spec 026): one button opens a box on every open account that
@@ -77,7 +84,9 @@
 
 	/** Accounts with a box whose text differs from what is stored. */
 	const unsaved = $derived(
-		accounts.filter((a) => hasBox(a) && boxValue(a).trim() !== (a.edit_amount ?? ''))
+		accounts.filter(
+			(a) => hasBox(a) && !busy[a.id] && boxValue(a).trim() !== (a.edit_amount ?? '')
+		)
 	);
 	const skip = $derived(unsaved.map((a) => a.id));
 
@@ -342,6 +351,7 @@
 													name={a.name}
 													owed={a.category === 'liability'}
 													error={errors[a.id]}
+													busy={busy[a.id]}
 													onaccept={(from) => {
 														focusNext(from);
 														accept(a);
