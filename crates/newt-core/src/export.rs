@@ -2,6 +2,7 @@
 //! a spreadsheet or another tool. Exports hold live rows only; a backup file is
 //! the complete record.
 
+use std::collections::HashMap;
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -12,16 +13,17 @@ use serde::ser::{Serialize, SerializeMap, Serializer};
 
 use crate::db::Db;
 use crate::error::{Error, Result};
+use crate::model::EntryPart;
+use crate::store::Queries;
 
 /// The tables exported, in order. `changes` and `local_settings` are left out.
-pub const TABLES: [&str; 15] = [
+pub const TABLES: [&str; 14] = [
     "account_types",
     "tax_treatments",
     "account_groups",
     "accounts",
     "checkins",
     "entries",
-    "entry_parts",
     "asset_classes",
     "securities",
     "entry_holdings",
@@ -31,6 +33,10 @@ pub const TABLES: [&str; 15] = [
     "annotations",
     "settings",
 ];
+
+/// The layout of the JSON export. 2 has no `entry_parts`: balances are in
+/// `entry_holdings` and `securities` (spec 027).
+const FORMAT_VERSION: u32 = 2;
 
 /// A UTF-8 byte order mark, so Excel reads accented names correctly.
 const BOM: &[u8] = "\u{FEFF}".as_bytes();
@@ -160,7 +166,7 @@ pub fn write_json(db: &Db, path: &Path, now: DateTime<Utc>) -> Result<()> {
     let document = Document {
         header: vec![
             ("format".into(), "newt-export".into()),
-            ("format_version".into(), 1.into()),
+            ("format_version".into(), FORMAT_VERSION.into()),
             ("schema_version".into(), db.schema_version()?.into()),
             (
                 "exported_at".into(),
@@ -211,15 +217,16 @@ fn csv_error(path: &Path) -> impl FnOnce(csv::Error) -> Error + '_ {
     }
 }
 
-const BALANCES_SQL: &str = "SELECT e.date, a.name, a.institution, t.name, x.name, p.kind,
-        p.currency, p.amount, e.ownership
-    FROM entry_parts p
-    JOIN entries e ON e.id = p.entry_id AND e.deleted_at IS NULL
+/// One row per live entry of a live account; `balances.csv` has one row for
+/// each kind and currency in each of them.
+const BALANCES_SQL: &str = "SELECT e.id, e.date, a.name, a.institution, t.name, x.name,
+        e.ownership
+    FROM entries e
     JOIN accounts a ON a.id = e.account_id AND a.deleted_at IS NULL
     JOIN account_types t ON t.id = a.type_id
     LEFT JOIN tax_treatments x ON x.id = a.tax_treatment_id
-    WHERE p.deleted_at IS NULL
-    ORDER BY e.date, a.name, p.kind, p.currency";
+    WHERE e.deleted_at IS NULL
+    ORDER BY e.date, a.name, e.account_id";
 
 const BALANCES_HEADER: [&str; 9] = [
     "date",
@@ -253,13 +260,41 @@ fn write_csv_files(db: &Db, folder: &Path) -> Result<()> {
     writer
         .write_record(BALANCES_HEADER)
         .map_err(csv_error(&path))?;
+    let parts: HashMap<String, Vec<EntryPart>> = db
+        .entries()?
+        .into_iter()
+        .map(|e| (e.id.to_string(), e.parts))
+        .collect();
     let mut stmt = db.conn().prepare(BALANCES_SQL)?;
     let mut rows = stmt.query([])?;
     while let Some(row) = rows.next()? {
-        let cells = (0..BALANCES_HEADER.len())
+        let id: String = row.get(0)?;
+        let cells = (1..7)
             .map(|i| row.get::<_, Value>(i).map(|v| csv_cell(&v)))
             .collect::<rusqlite::Result<Vec<String>>>()?;
-        writer.write_record(&cells).map_err(csv_error(&path))?;
+        for part in parts.get(&id).into_iter().flatten() {
+            let (kind, currency, amount) = (
+                part.kind.to_string(),
+                part.value.currency.to_string(),
+                part.value.amount.to_string(),
+            );
+            let [date, account, institution, account_type, tax, ownership] = &cells[..] else {
+                continue;
+            };
+            writer
+                .write_record([
+                    date,
+                    account,
+                    institution,
+                    account_type,
+                    tax,
+                    &kind,
+                    &currency,
+                    &amount,
+                    ownership,
+                ])
+                .map_err(csv_error(&path))?;
+        }
     }
     writer.flush().map_err(io_error(&path))
 }

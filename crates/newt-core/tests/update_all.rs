@@ -57,7 +57,7 @@ fn balance_unchanged_copies_the_latest_entry_with_new_part_ids_and_no_rate() {
     assert!(
         new_changes
             .iter()
-            .all(|c| c.table_name == "entries" || c.table_name == "entry_parts")
+            .all(|c| c.table_name == "entries" || c.table_name == "entry_holdings")
     );
     assert!(!new_changes.is_empty());
     assert_eq!(undo.entry_id, entry.id.to_string());

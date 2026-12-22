@@ -345,9 +345,7 @@ pub fn undo_update_row(db: &mut Db, undo: &RowUndo) -> ScreenResult<()> {
             if previous.holdings.is_empty() && !now.holdings.is_empty() {
                 let entry = super::entries::build_entry(db, previous)?;
                 db.write(|w| {
-                    for h in &now.holdings {
-                        w.soft_delete_row("entry_holdings", &h.id.to_string())?;
-                    }
+                    w.clear_holdings(now.id)?;
                     w.save_entry(&entry)
                 })
                 .map_err(row_write_error)?;

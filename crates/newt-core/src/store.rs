@@ -6,7 +6,7 @@
 //! broken. Reads are methods of the [`Queries`] trait, which both [`Db`] and
 //! [`Writer`] implement, so a write can read its own transaction's rows.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 use std::str::FromStr;
 
 use chrono::NaiveDate;
@@ -18,7 +18,7 @@ use crate::db::{Columns, Db, Val, Writer};
 use crate::error::{Error, Result};
 use crate::ids::*;
 use crate::model::*;
-use crate::money::{Currency, Money, Ownership, parse_decimal};
+use crate::money::{Currency, Ownership, parse_decimal};
 
 // ---------------------------------------------------------------------------
 // Columns of each record (everything but `id` and `deleted_at`).
@@ -96,15 +96,6 @@ fn unsigned_zero(mut d: Decimal) -> Decimal {
         d.set_sign_positive(true);
     }
     d
-}
-
-fn part_columns(entry_id: EntryId, p: &EntryPart) -> Columns {
-    vec![
-        ("entry_id", Val::text(entry_id)),
-        ("kind", Val::text(p.kind)),
-        ("currency", Val::text(p.value.currency)),
-        ("amount", Val::text(unsigned_zero(p.value.amount))),
-    ]
 }
 
 fn fx_columns(r: &FxRate) -> Columns {
@@ -214,6 +205,7 @@ impl Writer<'_> {
             let with_holdings: i64 = self.conn().query_row(
                 "SELECT COUNT(*) FROM entry_holdings h
                  JOIN entries e ON e.id = h.entry_id JOIN accounts a ON a.id = e.account_id
+                 JOIN securities s ON s.id = h.security_id AND s.general = 0
                  WHERE a.type_id = ?1 AND a.deleted_at IS NULL
                    AND e.deleted_at IS NULL AND h.deleted_at IS NULL",
                 [t.id.to_string()],
@@ -358,6 +350,7 @@ impl Writer<'_> {
             }
             let with_holdings: i64 = self.conn().query_row(
                 "SELECT COUNT(*) FROM entry_holdings h JOIN entries e ON e.id = h.entry_id
+                 JOIN securities s ON s.id = h.security_id AND s.general = 0
                  WHERE e.account_id = ?1 AND e.deleted_at IS NULL AND h.deleted_at IS NULL",
                 [a.id.to_string()],
                 |row| row.get(0),
@@ -471,7 +464,7 @@ impl Writer<'_> {
 
     // --- entries -----------------------------------------------------------
 
-    /// Saves an entry and its parts, and returns the ID it was saved under.
+    /// Saves an entry and its balance, and returns the ID it was saved under.
     ///
     /// - If `e.id` is a live entry, that entry is updated (its date may move,
     ///   unless another live entry already has that account and date).
@@ -480,9 +473,10 @@ impl Writer<'_> {
     ///   of the first, and the first entry's ID is returned.
     /// - Otherwise a new entry is inserted with `e.id`.
     ///
-    /// Parts are matched to the stored ones by kind and currency: a match
-    /// keeps its ID and has its amount updated, a new kind and currency is
-    /// inserted, and a stored part that is missing from `e.parts` is deleted.
+    /// The balance is stored as holdings (spec 027): `e.holdings` when it has
+    /// any, else one general holding for each of `e.parts`. Either kind
+    /// replaces what was stored, except that a plain balance can't be written
+    /// over real holdings.
     pub fn save_entry(&mut self, e: &Entry) -> Result<EntryId> {
         let derived;
         let e = if e.holdings.is_empty() {
@@ -547,17 +541,12 @@ impl Writer<'_> {
             return Err(Error::invalid("holdings", FROM_HOLDINGS));
         }
 
+        // With real holdings, they are the balance and there are no general ones.
+        let balances: &[EntryPart] = if e.holdings.is_empty() { &e.parts } else { &[] };
         match existing {
             None => {
                 self.insert_row("entries", "id", &e.id.to_string(), entry_columns(e))?;
-                for part in &e.parts {
-                    self.insert_row(
-                        "entry_parts",
-                        "id",
-                        &part.id.to_string(),
-                        part_columns(e.id, part),
-                    )?;
-                }
+                self.save_balances(e.id, balances)?;
                 self.save_holdings(e.id, &[], &e.holdings)?;
                 Ok(e.id)
             }
@@ -572,60 +561,37 @@ impl Writer<'_> {
                     &entry_columns(&old),
                     &entry_columns(&new),
                 )?;
-                let mut stored: HashMap<(PartKind, Currency), EntryPart> = old
-                    .parts
-                    .iter()
-                    .cloned()
-                    .map(|p| ((p.kind, p.value.currency), p))
-                    .collect();
-                for part in &e.parts {
-                    match stored.remove(&(part.kind, part.value.currency)) {
-                        Some(old_part) => {
-                            self.update_row(
-                                "entry_parts",
-                                "id",
-                                &old_part.id.to_string(),
-                                &part_columns(id, &old_part),
-                                &part_columns(id, part),
-                            )?;
-                        }
-                        None => {
-                            self.insert_row(
-                                "entry_parts",
-                                "id",
-                                &part.id.to_string(),
-                                part_columns(id, part),
-                            )?;
-                        }
-                    }
-                }
-                let mut leftover: Vec<EntryPart> = stored.into_values().collect();
-                leftover.sort_by_key(|p| p.id);
-                for gone in leftover {
-                    self.soft_delete_row("entry_parts", &gone.id.to_string())?;
-                }
+                self.save_balances(id, balances)?;
                 self.save_holdings(id, &old.holdings, &e.holdings)?;
                 Ok(id)
             }
         }
     }
 
-    /// Deletes an entry and its parts and holdings. They all get the same
+    /// Deletes an entry and its holdings. They all get the same
     /// delete mark, so [`Self::restore_entry`] can bring back exactly them.
     pub fn delete_entry(&mut self, id: EntryId) -> Result<()> {
-        let entry = self.entry(id)?;
+        self.entry(id)?;
         let mark = crate::db::now_timestamp();
-        for holding in &entry.holdings {
-            self.soft_delete_row_at("entry_holdings", &holding.id.to_string(), mark.clone())?;
-        }
-        for part in &entry.parts {
-            self.soft_delete_row_at("entry_parts", &part.id.to_string(), mark.clone())?;
+        for holding in self.live_holding_ids(id)? {
+            self.soft_delete_row_at("entry_holdings", &holding, mark.clone())?;
         }
         self.soft_delete_row_at("entries", &id.to_string(), mark)
     }
 
+    /// Every live holding of an entry, real and general.
+    fn live_holding_ids(&self, id: EntryId) -> Result<Vec<String>> {
+        let mut stmt = self.conn().prepare(
+            "SELECT id FROM entry_holdings WHERE entry_id = ?1 AND deleted_at IS NULL ORDER BY id",
+        )?;
+        let ids = stmt
+            .query_map([id.to_string()], |r| r.get::<_, String>(0))?
+            .collect::<std::result::Result<Vec<_>, _>>()?;
+        Ok(ids)
+    }
+
     /// Undoes [`Self::delete_entry`]: makes the entry live again with the
-    /// parts and holdings deleted along with it (those carrying the same
+    /// holdings deleted along with it (those carrying the same
     /// delete mark; ones removed earlier by an edit stay deleted). A snapshot
     /// link to a check-in that is no longer live is cleared.
     ///
@@ -656,19 +622,31 @@ impl Writer<'_> {
                 format!("the account already has an entry on {date}"),
             ));
         }
-        let mut children: Vec<(&'static str, String)> = Vec::new();
-        for table in ["entry_parts", "entry_holdings"] {
-            let mut stmt = self.conn().prepare(&format!(
-                "SELECT id FROM {table} WHERE entry_id = ?1 AND deleted_at = ?2 ORDER BY id"
-            ))?;
-            let ids = stmt
-                .query_map([&key, &mark], |r| r.get::<_, String>(0))?
-                .collect::<std::result::Result<Vec<_>, _>>()?;
-            children.extend(ids.into_iter().map(|c| (table, c)));
+        let children: Vec<String> = {
+            let mut stmt = self.conn().prepare(
+                "SELECT id FROM entry_holdings WHERE entry_id = ?1 AND deleted_at = ?2 ORDER BY id",
+            )?;
+            stmt.query_map([&key, &mark], |r| r.get::<_, String>(0))?
+                .collect::<std::result::Result<Vec<_>, _>>()?
+        };
+        for child in &children {
+            let gone: bool = self.conn().query_row(
+                "SELECT EXISTS (SELECT 1 FROM entry_holdings h
+                 JOIN securities s ON s.id = h.security_id
+                 WHERE h.id = ?1 AND s.deleted_at IS NOT NULL)",
+                [child],
+                |r| r.get(0),
+            )?;
+            if gone {
+                return Err(Error::invalid(
+                    "holdings",
+                    "a security this entry holds has since been deleted",
+                ));
+            }
         }
         self.restore_row("entries", &key)?;
-        for (table, child) in children {
-            self.restore_row(table, &child)?;
+        for child in children {
+            self.restore_row("entry_holdings", &child)?;
         }
         let stale_link = match checkin {
             Some(c) => !c
@@ -1148,7 +1126,7 @@ pub trait Queries: sealed::Connected {
             .rfind(|t| t.effective_on <= date))
     }
 
-    /// True when `entry_holdings` has any row, live or deleted.
+    /// True when `entry_holdings` has any row of a real security, live or deleted.
     fn has_any_holding_row(&self) -> Result<bool> {
         crate::holdings::has_any_holding_row(self.connection())
     }
@@ -1423,8 +1401,8 @@ fn read_fx(r: &Raw) -> Result<FxRate> {
 }
 
 /// Loads live entries matching `filter` (an `AND ...` clause on `e`), each
-/// with its live parts.
-fn load_entries(
+/// with its live holdings and the balance they add up to.
+pub(crate) fn load_entries(
     conn: &Connection,
     filter: &str,
     params: impl Params + Clone,
@@ -1454,28 +1432,16 @@ fn load_entries(
     })
     .collect::<Result<_>>()?;
 
-    let mut parts: HashMap<EntryId, Vec<EntryPart>> = HashMap::new();
-    for r in rows(
-        conn,
-        &format!(
-            "SELECT p.entry_id, p.id, p.kind, p.currency, p.amount
-             FROM entry_parts p JOIN entries e ON e.id = p.entry_id
-             WHERE p.deleted_at IS NULL AND e.deleted_at IS NULL {filter}
-             ORDER BY p.kind, p.currency"
-        ),
-        params.clone(),
-    )? {
-        let entry_id: EntryId = r.parse(0)?;
-        parts.entry(entry_id).or_default().push(EntryPart {
-            id: r.parse(1)?,
-            kind: PartKind::parse(&r.text(2)?).map_err(corrupt)?,
-            value: Money::new(r.decimal(4)?, r.parse(3)?),
-        });
-    }
+    let mut balances = crate::holdings::load_balances(conn, filter, params.clone())?;
     let mut holdings = crate::holdings::load_holdings(conn, filter, params)?;
+    let securities = crate::holdings::security_keys(conn)?;
     for entry in &mut entries {
-        entry.parts = parts.remove(&entry.id).unwrap_or_default();
         entry.holdings = holdings.remove(&entry.id).unwrap_or_default();
+        entry.parts = if entry.holdings.is_empty() {
+            balances.remove(&entry.id).unwrap_or_default()
+        } else {
+            crate::holdings::parts_of(&securities, &entry.holdings)?
+        };
     }
     Ok(entries)
 }

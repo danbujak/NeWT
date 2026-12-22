@@ -199,8 +199,9 @@ impl Checkin {
     }
 }
 
-/// The balance of one account on one date, split into parts. Its value is the
-/// sum of its parts; nothing derived is stored.
+/// The balance of one account on one date. It is stored as holdings only
+/// (spec 027): either the real holdings in `holdings`, or one general holding
+/// for each of its `parts`. Its value is the sum of its parts.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Entry {
     pub id: EntryId,
@@ -211,11 +212,13 @@ pub struct Entry {
     /// Purchase or book value, in the account's currency. Appreciation is
     /// value minus book value.
     pub book_value: Option<Decimal>,
-    /// At least one, and no two with the same kind and currency.
+    /// The balance by kind and currency, worked out from what is stored. At
+    /// least one, and no two with the same kind and currency.
     pub parts: Vec<EntryPart>,
     pub notes: Option<String>,
-    /// What the account held on `date`, from its statement. When not empty,
-    /// the core writes `parts` from it (spec 017).
+    /// What the account held on `date`, from its statement: real securities
+    /// only, never general ones. When not empty, `parts` comes from it (spec
+    /// 017); when empty, `parts` is the balance itself.
     pub holdings: Vec<Holding>,
 }
 
@@ -237,7 +240,8 @@ impl Entry {
     }
 }
 
-/// A slice of an entry, such as the cash inside a brokerage account.
+/// The total of one kind and currency in an entry, such as the cash inside a
+/// brokerage account.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct EntryPart {
     pub id: EntryPartId,
@@ -264,6 +268,9 @@ text_enum!(
         CashLike = "cash_like",
         /// Everything else.
         Invested = "invested",
+        /// Neither cash nor an investment, such as a house or a debt. Only
+        /// general securities have it (spec 027).
+        Other = "other",
     }
 );
 
@@ -273,6 +280,7 @@ impl SecurityKind {
         match self {
             SecurityKind::Currency | SecurityKind::CashLike => PartKind::Cash,
             SecurityKind::Invested => PartKind::Invested,
+            SecurityKind::Other => PartKind::Other,
         }
     }
 }

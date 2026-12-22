@@ -54,7 +54,7 @@ These apply to every table.
 | Fractions (ownership) | `TEXT` decimal string between 0 and 1, for example `"0.5"` | Exact, same reason as money |
 | Deletes | `deleted_at` timestamp column, `NULL` when live | Soft delete, so a deletion can be synced |
 
-No table uses auto-increment integer keys, and no stored column holds a value that can be derived from other rows (for example an entry's total), so there is nothing that can fall out of step. (Phase 2 makes one recorded exception: an entry's parts are written from its holdings, see [spec 017](017-holdings-model.md).)
+No table uses auto-increment integer keys, and no stored column holds a value that can be derived from other rows (for example an entry's total), so there is nothing that can fall out of step. Since [spec 027](027-holdings-only-balances.md), balances are stored as holdings only: `entry_parts` below is empty and unread, and an entry's "parts" are the sums of its holdings by kind and currency, worked out on load.
 
 ### Tables
 
@@ -175,6 +175,8 @@ Unique: one live entry per (`account_id`, `date`). Saving a second one for the s
 The entry has no total column. Its value is the sum of its parts.
 
 #### `entry_parts`
+
+> No longer read or written ([spec 027](027-holdings-only-balances.md)). The table stays so that an older database or backup can be converted. The rules about parts now describe an entry's balance, stored as general or real holdings.
 
 | Column | Type | Notes |
 | --- | --- | --- |
