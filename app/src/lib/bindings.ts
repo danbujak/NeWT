@@ -100,6 +100,12 @@ export const commands = {
 	moveBucket: (id: string, direction: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("move_bucket", { id, direction }, options),
 	/** Puts a security or account in a goal bucket (empty for none). */
 	setItemBucket: (kind: ItemKind, id: string, bucketId: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_item_bucket", { kind, id, bucketId }, options),
+	/** The Sort holdings page as of today. */
+	sortScreen: (options?: InvokeOptions) => __TAURI_INVOKE<SortScreen>("sort_screen", undefined, options),
+	/** Reads an AI chat's sorting answer. Writes nothing. */
+	readSortAnswer: (text: string, options?: InvokeOptions) => __TAURI_INVOKE<SortReading>("read_sort_answer", { text }, options),
+	/** Saves the chosen buckets in one write. */
+	saveSorting: (choices: SortChoice[], options?: InvokeOptions) => __TAURI_INVOKE<number>("save_sorting", { choices }, options),
 	/**
 	 * The allocation tab: net worth by asset class on `date` (`None` is today)
 	 * in `display_currency` (CAD or USD).
@@ -1307,6 +1313,59 @@ export type SnapshotsScreen = {
 	rows: SnapshotRow[],
 	/**  Pairs missing for any row, each once. */
 	missing_rates: string[],
+};
+
+/**  What the answer says about one item. */
+export type SortAnswer = {
+	kind: ItemKind,
+	id: string,
+	/**  Empty when the item couldn't be filled. */
+	bucket_id: string,
+	/**  Why it wasn't filled, else empty. */
+	note: string,
+};
+
+/**  One dropdown as saved. An empty `bucket_id` leaves the item unsorted. */
+export type SortChoice = {
+	kind: ItemKind,
+	id: string,
+	bucket_id: string,
+};
+
+/**  An item with a value today that is in no bucket. */
+export type SortItem = {
+	/**  Its number in the prompt, from 1. */
+	number: number,
+	kind: ItemKind,
+	id: string,
+	label: string,
+	/**
+	 *  A security's symbol, or an account's institution and whether this is
+	 *  only its cash.
+	 */
+	detail: string,
+	/**  The accounts it is in: "TFSA, RRSP". */
+	accounts: string,
+};
+
+export type SortReading = {
+	/**  Why nothing could be read, else `None`. */
+	error?: string | null,
+	/**  Lines of the answer that belong to no item. */
+	problems: string[],
+	/**  The items the answer mentions. */
+	answers: SortAnswer[],
+};
+
+export type SortScreen = {
+	/**  Why nothing can be listed, when a rate is missing. */
+	missing_rate?: string | null,
+	buckets: BucketRow[],
+	/**  Group names in use, offered when editing a bucket. */
+	groups: string[],
+	items: SortItem[],
+	/**  The text to copy. Empty without buckets or items. */
+	prompt: string,
 };
 
 /**  An account that hasn't been updated since the last snapshot. */

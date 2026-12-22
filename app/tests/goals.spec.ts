@@ -40,3 +40,36 @@ test('add a bucket on Goals and put an account in it', async ({ page }) => {
 	const table = page.getByRole('table', { name: 'Buckets today' });
 	await expect(table.getByRole('row', { name: 'House fund 500' })).toBeVisible();
 });
+
+const sorting = `
+state.buckets = [];
+const bucket = { id: 'bkt-1', name: 'House fund', group: '', description: '', first: true, last: true };
+handlers.sort_screen = () => ({
+  missing_rate: null, buckets: [bucket], groups: [],
+  items: state.of ? [] : [{ number: 1, kind: 'account', id: 'acc-1', label: 'Savings', detail: 'Example Bank', accounts: 'Savings' }],
+  prompt: state.of ? '' : 'Sort the items below.'
+});
+handlers.goals_screen = () => ({
+  currency: 'CAD', missing_rate: null,
+  rows: [{ kind: 'net_worth', label: 'Net worth', indented: false, amount: '500', share: null }],
+  unsorted: state.of ? null : { count: 1, total: '500' },
+  buckets: [bucket], groups: [], items: []
+});
+handlers.read_sort_answer = () => ({ error: null, problems: [], answers: [{ kind: 'account', id: 'acc-1', bucket_id: 'bkt-1', note: '' }] });
+handlers.save_sorting = ({ choices }) => { state.of = choices[0].bucket_id; return 1; };
+`;
+
+test("sort holdings by pasting an answer", async ({ page }) => {
+  await fakeTauri(page, {}, sorting);
+  await page.goto("/goals");
+  await page.getByRole("link", { name: "Sort holdings" }).click();
+  await expect(page).toHaveURL(/\/goals\/sort$/);
+  await page.getByLabel("Pasted answer").fill('[{"item": 1}]');
+  await page.getByRole("button", { name: "Read answer" }).click();
+  await expect(
+    page.getByRole("combobox", { name: "Bucket for Savings (Example Bank)" }),
+  ).toHaveValue("bkt-1");
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page).toHaveURL(/\/goals$/);
+  await expect(page.getByRole("status")).toHaveCount(0);
+});

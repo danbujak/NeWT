@@ -144,13 +144,13 @@ struct Pasted {
     lines: Vec<Result<Parsed, Unreadable>>,
 }
 
-type Fields = std::collections::HashMap<String, Box<RawValue>>;
+pub(super) type Fields = std::collections::HashMap<String, Box<RawValue>>;
 
 /// Finds the JSON in whatever was pasted (fences and chat around it are
 /// ignored) and returns it unparsed. A bare list is used only when it really
 /// is a list of objects; otherwise the object starts at the first `{`. What
 /// follows the JSON value is ignored.
-fn extract_json(text: &str) -> Result<Box<RawValue>, String> {
+pub(super) fn extract_json(text: &str) -> Result<Box<RawValue>, String> {
     let none =
         || "No JSON was found in the paste. Ask the LLM to return only the JSON.".to_string();
     let object = text.find('{');
@@ -185,7 +185,7 @@ fn json_error(text: &str, start: usize, e: &serde_json::Error) -> String {
 
 /// A field's text: a string trimmed, or a number exactly as written (never
 /// turned into a float). `None` when absent, empty or another kind of value.
-fn field_text(object: &Fields, key: &str) -> Option<String> {
+pub(super) fn field_text(object: &Fields, key: &str) -> Option<String> {
     let raw = object.get(key)?.get().trim();
     if raw.starts_with('"') {
         let t: String = serde_json::from_str(raw).ok()?;

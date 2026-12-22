@@ -104,7 +104,7 @@
 					>
 					({screen.unsorted.total} {screen.currency}). They count in net worth, but in no bucket.</span
 				>
-				<a class="btn pri" href="#in-buckets">Sort holdings</a>
+				<a class="btn pri" href="/goals/sort">Sort holdings</a>
 			</div>
 		{/if}
 
@@ -128,7 +128,7 @@
 			</table>
 		</div>
 
-		<div class="card" id="in-buckets">
+		<div class="card">
 			<h2>What is in each bucket</h2>
 			{#if moveError}<p class="err" role="alert">{moveError}</p>{/if}
 			{#if inBuckets.length === 0}

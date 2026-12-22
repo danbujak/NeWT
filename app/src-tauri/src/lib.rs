@@ -17,8 +17,9 @@ use newt_core::screens::{
     HoldingsPreview, InlineSaved, ItemKind, ListsScreen, MarkedUnchanged, PasteApplied, PasteApply,
     PasteReview, RateBox, RateView, RestorePreview, RowUndo, ScreenError, ScreenResult,
     SecuritiesScreen, SecurityChoice, SecurityInput, SettingsScreen, SnapshotCheck, SnapshotInput,
-    SnapshotRecorded, SnapshotsScreen, StatementCheck, SuggestedPaths, TargetEditor, TargetsCheck,
-    TargetsInput, TaxTreatmentInput, TypeColour, TypeInput,
+    SnapshotRecorded, SnapshotsScreen, SortChoice, SortReading, SortScreen, StatementCheck,
+    SuggestedPaths, TargetEditor, TargetsCheck, TargetsInput, TaxTreatmentInput, TypeColour,
+    TypeInput,
 };
 use specta_typescript::Typescript;
 use tauri::{Manager, State};
@@ -746,6 +747,24 @@ fn goals_screen(db: State<'_, Database>) -> Result<GoalsScreen, ScreenError> {
     db.with(|db| screens::goals_screen(db, screens::today()))
 }
 
+/// The Sort holdings page as of today.
+#[tauri::command]
+fn sort_screen(db: State<'_, Database>) -> Result<SortScreen, ScreenError> {
+    db.with(|db| screens::sort_screen(db, screens::today()))
+}
+
+/// Reads an AI chat's sorting answer. Writes nothing.
+#[tauri::command]
+fn read_sort_answer(db: State<'_, Database>, text: String) -> Result<SortReading, ScreenError> {
+    db.with(|db| screens::read_sort_answer(db, screens::today(), &text))
+}
+
+/// Saves the chosen buckets in one write.
+#[tauri::command]
+fn save_sorting(db: State<'_, Database>, choices: Vec<SortChoice>) -> Result<u32, ScreenError> {
+    db.with(|db| screens::save_sorting(db, &choices))
+}
+
 /// Adds or changes a goal bucket; returns its ID.
 #[tauri::command]
 fn save_bucket(db: State<'_, Database>, input: BucketInput) -> Result<String, ScreenError> {
@@ -1109,6 +1128,9 @@ fn specta_builder() -> Builder<tauri::Wry> {
             delete_bucket,
             move_bucket,
             set_item_bucket,
+            sort_screen,
+            read_sort_answer,
+            save_sorting,
             allocation_screen,
             target_editor,
             check_targets,
