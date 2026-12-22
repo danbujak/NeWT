@@ -45,5 +45,6 @@ A spec describes one piece of work well enough that someone (a person or an AI a
 | 022 | [The allocation tab](022-allocation-tab.md) (net worth by asset class today and at each snapshot, both levels, amounts and shares, Unclassified; read only); [build plan](022-allocation-tab-plan.md) | 2 | Done |
 | 023 | [Set targets](023-set-targets.md) (Set targets on the allocation tab saves a dated set of target shares; the table shows target and amount to move from the set in force on each date; target history; [build plan](023-set-targets-plan.md)) | 2 | Ready |
 | 025 | [Databases as documents](025-databases-as-documents.md) (every database is an ordinary file with its own name: open, close, save as, rename, recent list, Load Sample; no sample special case); [build plan](025-databases-as-documents-plan.md) | 2 | Ready |
+| 026 | [Update a balance from the Accounts page](026-inline-balance-update.md) (an Update button on each account row with a text box, accept, cancel and pencil; Updated column green for today; replaces the Update all page); [build plan](026-inline-balance-update-plan.md) | 2 | Ready |
 
 Specs 003 to 016 are the phase 1 build. What each adds, the order they are built in and how each is tested are in [PHASE_1_PLAN.md](../PHASE_1_PLAN.md). Spec 017 starts phase 2; the steps and the specs that build it are in [PHASE_2_PLAN.md](../PHASE_2_PLAN.md).
