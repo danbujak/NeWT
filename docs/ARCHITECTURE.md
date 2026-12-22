@@ -190,4 +190,4 @@ The database, the spreadsheet and any statements stay outside the repository. `.
 
 In: accounts, entries with parts, stored FX rates, net worth and rollups, growth metrics, the four core screens, net worth and breakdown charts, spreadsheet import, CSV/JSON export, export to a backup file and restore from it, and an automatic daily backup copy of `newt.db`.
 
-Not yet: sync, phone, LLM, holdings, the localhost server mode, and signed installers for friends. Phase 1 must build and run on macOS and Windows; CI builds and tests on both for every PR. Ubuntu is not a target for now.
+Not yet: sync, phone, LLM, holdings, the localhost server mode, and signed installers for friends. Phase 1 must build and run on macOS and Windows; CI tests Windows on every PR and macOS nightly (spec 003). Ubuntu is not a target for now.
