@@ -23,6 +23,17 @@ test('highlights Dashboard on its screen', () => {
 	expect(screen.getByRole('link', { name: 'Dashboard' })).toHaveAttribute('aria-current', 'page');
 });
 
+test('has an Allocation link between Accounts and Update all, highlighted on its screen', () => {
+	fakeCore({ app_version: '9.9.9' });
+	render(Sidebar, { path: '/allocation' });
+	const links = screen.getAllByRole('link').map((a) => a.textContent);
+	expect(links.indexOf('Allocation')).toBe(links.indexOf('Accounts') + 1);
+	expect(links.indexOf('Update all')).toBe(links.indexOf('Allocation') + 1);
+	expect(screen.getByRole('link', { name: 'Allocation' })).toHaveAttribute('href', '/allocation');
+	expect(screen.getByRole('link', { name: 'Allocation' })).toHaveAttribute('aria-current', 'page');
+	expect(screen.getByRole('link', { name: 'Accounts' })).not.toHaveAttribute('aria-current');
+});
+
 test('highlights Update all on its screen', () => {
 	fakeCore({ app_version: '9.9.9' });
 	render(Sidebar, { path: '/update-all' });

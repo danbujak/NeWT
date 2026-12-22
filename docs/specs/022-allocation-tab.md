@@ -1,6 +1,6 @@
 # 022: The allocation tab
 
-Status: Ready (no open questions)
+Status: Done
 Phase: 2
 Depends on: [spec 017](017-holdings-model.md) (allocation rules), [spec 018](018-holdings-core.md) (`Ledger::allocation`), [spec 019](019-holdings-screens.md) (classes on accounts), [spec 011](011-dashboard.md) (the display currency switch), [spec 014](014-snapshots-list.md) (snapshots)
 Last updated: 2026-12-22
@@ -102,17 +102,17 @@ A Tauri command `allocation_screen(date: Option<String>, display_currency: Strin
 
 ## Acceptance criteria
 
-- [ ] `allocation_screen` for a made-up ledger returns rows whose top-level amounts add up exactly to `net_worth`, with children's amounts adding up to their parent's amount.
-- [ ] Each worked example in [spec 017](017-holdings-model.md) that has allocation numbers (a brokerage with holdings, a money market fund, real estate as equity, before holdings were recorded) gives its stated amounts on the screen.
-- [ ] Shares are a fraction of net worth at the top level and of the parent at the second level, rounded to one decimal in `share_text`; they are `None` when the base is zero or negative.
-- [ ] A past snapshot date shows that date's allocation, including a class that had value then and none now (and the reverse).
-- [ ] A future date is refused with a field error; a missing FX rate gives the dashboard's error and no table.
-- [ ] The date list holds Today and every snapshot date newest first, none in the future.
-- [ ] Unclassified shows last and only when it has value, with the hint; "(not split)" shows only where the core returns it.
-- [ ] The currency switch is shared with the dashboard, and switching reloads the table in the new currency.
-- [ ] Component tests for the table (indentation, negative amounts, dashes for missing shares, Unclassified hint, empty state, error state) and for the date and currency controls; a Playwright flow: open Allocation, pick a snapshot, switch currency.
-- [ ] `cargo fmt`, `cargo clippy -- -D warnings` and `cargo test` pass; `npm run check` and the UI tests pass; `bindings.ts` is current.
-- [ ] Docs updated: specs index, PHASE_2_PLAN (step 5 spec link and status), ARCHITECTURE (route and screen), REQUIREMENTS if needed, BACKLOG (#40, #41).
+- [x] `allocation_screen` for a made-up ledger returns rows whose top-level amounts add up exactly to `net_worth`, with children's amounts adding up to their parent's amount.
+- [x] Each worked example in [spec 017](017-holdings-model.md) that has allocation numbers (a brokerage with holdings, a money market fund, real estate as equity, before holdings were recorded) gives its stated amounts on the screen.
+- [x] Shares are a fraction of net worth at the top level and of the parent at the second level, rounded to one decimal in `share_text`; they are `None` when the base is zero or negative.
+- [x] A past snapshot date shows that date's allocation, including a class that had value then and none now (and the reverse).
+- [x] A future date is refused with a field error; a missing FX rate gives the dashboard's error and no table.
+- [x] The date list holds Today and every snapshot date newest first, none in the future.
+- [x] Unclassified shows last and only when it has value, with the hint; "(not split)" shows only where the core returns it.
+- [x] The currency switch is shared with the dashboard, and switching reloads the table in the new currency.
+- [x] Component tests for the table (indentation, negative amounts, dashes for missing shares, Unclassified hint, empty state, error state) and for the date and currency controls; a Playwright flow: open Allocation, pick a snapshot, switch currency.
+- [x] `cargo fmt`, `cargo clippy -- -D warnings` and `cargo test` pass; `npm run check` and the UI tests pass; `bindings.ts` is current.
+- [x] Docs updated: specs index, PHASE_2_PLAN (step 5 spec link and status), ARCHITECTURE (route and screen), REQUIREMENTS if needed, BACKLOG (#40, #41).
 
 ## Decisions made while writing this spec
 

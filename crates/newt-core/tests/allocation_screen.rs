@@ -1,0 +1,339 @@
+//! Spec 022: the allocation tab's read. All data is made up.
+//!
+//! Today is 2027-06-30 in these tests; 1 USD = 1.40 CAD from 2027-03-31.
+
+mod support;
+
+use newt_core::model::*;
+use newt_core::screens::*;
+use newt_core::{Currency, Db, Money, Queries};
+use rust_decimal::{Decimal, dec};
+use support::fixture::*;
+use support::holdings::*;
+
+const TODAY: &str = "2027-06-30";
+
+fn account(db: &mut Db, name: &str, type_name: &str, currency: Currency) -> Account {
+    let a = Account::new(name, type_id(db, type_name), currency);
+    db.write(|w| w.create_account(&a)).unwrap();
+    a
+}
+
+fn rate(db: &mut Db) {
+    db.write(|w| {
+        w.save_fx_rate(&FxRate::new(
+            d("2027-03-31"),
+            Currency::USD,
+            Currency::CAD,
+            dec!(1.4),
+            FxSource::Manual,
+        ))
+    })
+    .unwrap();
+}
+
+fn checkin(db: &mut Db, date: &str) {
+    db.write(|w| w.create_checkin(&Checkin::new(d(date))))
+        .unwrap();
+}
+
+fn holdings(db: &mut Db, a: &Account, date: &str, holdings: Vec<Holding>) {
+    let mut e = Entry::new(a, d(date), Vec::new());
+    e.holdings = holdings;
+    db.write(|w| w.save_entry(&e)).unwrap();
+}
+
+fn plain(db: &mut Db, a: &Account, date: &str, kind: PartKind, money: Money) {
+    let e = Entry::new(a, d(date), vec![EntryPart::new(kind, money)]);
+    db.write(|w| w.save_entry(&e)).unwrap();
+}
+
+fn screen(db: &Db, date: Option<&str>, currency: &str) -> ScreenResult<AllocationScreen> {
+    allocation_screen(db, date, currency, d(TODAY))
+}
+
+fn amount_of(s: &AllocationScreen, label: &str) -> Decimal {
+    s.rows
+        .iter()
+        .find(|l| l.label == label)
+        .unwrap_or_else(|| panic!("no row {label}"))
+        .amount
+        .amount
+        .parse()
+        .unwrap()
+}
+
+fn assert_adds_up(s: &AllocationScreen) {
+    let net: Decimal = s.net_worth.amount.parse().unwrap();
+    let mut tops = Decimal::ZERO;
+    let mut kids = Decimal::ZERO;
+    let mut parent: Option<Decimal> = None;
+    let check_kids = |parent: Option<Decimal>, kids: Decimal| {
+        if let Some(p) = parent
+            && !kids.is_zero()
+        {
+            assert_eq!(kids, p, "children add up to their parent");
+        }
+    };
+    for l in &s.rows {
+        let v: Decimal = l.amount.amount.parse().unwrap();
+        if l.depth == 0 {
+            check_kids(parent, kids);
+            tops += v;
+            kids = Decimal::ZERO;
+            parent = Some(v);
+        } else {
+            kids += v;
+        }
+    }
+    check_kids(parent, kids);
+    assert_eq!(tops, net, "top-level rows add up to net worth");
+}
+
+/// A brokerage holding two securities and cash, from spec 017's example.
+fn brokerage() -> Db {
+    let mut db = Db::open_in_memory().unwrap();
+    let a = account(&mut db, "Brokerage TFSA", "Investment", Currency::CAD);
+    let exc = make_security(
+        &mut db,
+        SecurityKind::Invested,
+        "EXC",
+        Currency::CAD,
+        "Canadian equity",
+    );
+    let exa = make_security(
+        &mut db,
+        SecurityKind::Invested,
+        "EXA",
+        Currency::USD,
+        "US equity",
+    );
+    let cash_cad = ensure_cash(&mut db, Currency::CAD);
+    let cash_usd = ensure_cash(&mut db, Currency::USD);
+    rate(&mut db);
+    holdings(
+        &mut db,
+        &a,
+        "2027-03-31",
+        vec![
+            holding(&exc, dec!(4000)),
+            holding(&exa, dec!(10000)),
+            holding(&cash_cad, dec!(1000)),
+            holding(&cash_usd, dec!(500)),
+        ],
+    );
+    db
+}
+
+#[test]
+fn rows_flatten_with_amounts_and_rounded_shares() {
+    let db = brokerage();
+    let s = screen(&db, None, "CAD").unwrap();
+    assert!(s.is_today);
+    assert_eq!(s.date, TODAY);
+    assert_eq!(s.net_worth.amount, "19700");
+    assert_eq!(amount_of(&s, "Equities"), dec!(18000));
+    assert_eq!(amount_of(&s, "Cash"), dec!(1700));
+    assert_eq!(amount_of(&s, "Canadian equity"), dec!(4000));
+    assert_eq!(amount_of(&s, "US equity"), dec!(14000));
+    assert_adds_up(&s);
+    assert!(!s.has_unclassified);
+
+    let text = |label: &str| {
+        s.rows
+            .iter()
+            .find(|l| l.label == label)
+            .unwrap()
+            .share_text
+            .clone()
+    };
+    // Top level is of net worth, second level of the parent.
+    assert_eq!(text("Equities").as_deref(), Some("91.4%"));
+    assert_eq!(text("Cash").as_deref(), Some("8.6%"));
+    assert_eq!(text("Canadian equity").as_deref(), Some("22.2%"));
+    assert_eq!(text("US equity").as_deref(), Some("77.8%"));
+
+    let us = s.rows.iter().find(|l| l.label == "US equity").unwrap();
+    assert_eq!(us.depth, 1);
+    assert_eq!(us.parent_label.as_deref(), Some("Equities"));
+    assert!(us.share.is_some());
+    let eq = s.rows.iter().find(|l| l.label == "Equities").unwrap();
+    assert_eq!(eq.depth, 0);
+    assert_eq!(eq.parent_label, None);
+    // Each child follows its parent.
+    let pos = |label: &str| s.rows.iter().position(|l| l.label == label).unwrap();
+    assert!(pos("Equities") < pos("Canadian equity"));
+    assert!(pos("Equities") < pos("US equity"));
+}
+
+#[test]
+fn the_currency_switch_changes_the_amounts() {
+    let db = brokerage();
+    let s = screen(&db, None, "usd").unwrap();
+    assert_eq!(s.currency, "USD");
+    assert_adds_up(&s);
+    assert_ne!(s.net_worth.amount, "19700");
+}
+
+#[test]
+fn money_market_and_real_estate_follow_the_spec_examples() {
+    let mut db = brokerage();
+    let a = db.accounts().unwrap().remove(0);
+    let mm = make_security(
+        &mut db,
+        SecurityKind::CashLike,
+        "EXMM",
+        Currency::CAD,
+        "Cash",
+    );
+    let mut e = db.entry_on(a.id, d("2027-03-31")).unwrap().unwrap();
+    e.holdings.push(holding(&mm, dec!(2000)));
+    e.parts.clear();
+    db.write(|w| w.save_entry(&e)).unwrap();
+    let s = screen(&db, None, "CAD").unwrap();
+    assert_eq!(amount_of(&s, "Cash"), dec!(3700));
+    assert_adds_up(&s);
+
+    let mut db = Db::open_in_memory().unwrap();
+    let house = account(&mut db, "12 Main St.", "Property", Currency::CAD);
+    let mortgage = account(&mut db, "Mortgage", "Mortgage", Currency::CAD);
+    for (acct, value) in [(&house, dec!(800000)), (&mortgage, dec!(300000))] {
+        let mut e = Entry::new(
+            acct,
+            d("2027-03-31"),
+            vec![EntryPart::new(PartKind::Other, cad(value))],
+        );
+        e.ownership = newt_core::Ownership::new(dec!(0.5)).unwrap();
+        db.write(|w| w.save_entry(&e)).unwrap();
+    }
+    let s = screen(&db, None, "CAD").unwrap();
+    assert_eq!(amount_of(&s, "Real estate"), dec!(250000));
+    assert_eq!(s.net_worth.amount, "250000");
+    assert_adds_up(&s);
+}
+
+#[test]
+fn unclassified_comes_last_with_the_hint_flag() {
+    let mut db = Db::open_in_memory().unwrap();
+    let a = account(&mut db, "Brokerage RRSP", "Investment", Currency::CAD);
+    ensure_cash(&mut db, Currency::CAD);
+    let e = Entry::new(
+        &a,
+        d("2027-03-31"),
+        vec![
+            EntryPart::new(PartKind::Cash, cad(dec!(2000))),
+            EntryPart::new(PartKind::Invested, cad(dec!(3000))),
+        ],
+    );
+    db.write(|w| w.save_entry(&e)).unwrap();
+    let s = screen(&db, None, "CAD").unwrap();
+    assert!(s.has_unclassified);
+    assert_eq!(s.rows.last().unwrap().label, "Unclassified");
+    assert_eq!(amount_of(&s, "Unclassified"), dec!(3000));
+    assert_eq!(amount_of(&s, "Cash"), dec!(2000));
+    assert_adds_up(&s);
+}
+
+#[test]
+fn zero_or_negative_net_worth_shows_no_shares() {
+    let mut db = Db::open_in_memory().unwrap();
+    let mortgage = account(&mut db, "Mortgage", "Mortgage", Currency::CAD);
+    plain(
+        &mut db,
+        &mortgage,
+        "2027-03-31",
+        PartKind::Other,
+        cad(dec!(1000)),
+    );
+    let s = screen(&db, None, "CAD").unwrap();
+    assert_eq!(s.net_worth.amount, "-1000");
+    assert!(!s.rows.is_empty());
+    for l in &s.rows {
+        assert_eq!(l.share, None);
+        assert_eq!(l.share_text, None);
+    }
+    assert_adds_up(&s);
+}
+
+#[test]
+fn a_past_snapshot_shows_that_dates_allocation() {
+    let mut db = Db::open_in_memory().unwrap();
+    let a = account(&mut db, "Brokerage TFSA", "Investment", Currency::CAD);
+    let exc = make_security(
+        &mut db,
+        SecurityKind::Invested,
+        "EXC",
+        Currency::CAD,
+        "Canadian equity",
+    );
+    let exa = make_security(
+        &mut db,
+        SecurityKind::Invested,
+        "EXA",
+        Currency::CAD,
+        "US equity",
+    );
+    holdings(&mut db, &a, "2026-12-31", vec![holding(&exc, dec!(5000))]);
+    holdings(&mut db, &a, "2027-03-31", vec![holding(&exa, dec!(6000))]);
+    checkin(&mut db, "2026-12-31");
+    let past = screen(&db, Some("2026-12-31"), "CAD").unwrap();
+    assert!(!past.is_today);
+    assert_eq!(past.date, "2026-12-31");
+    assert_eq!(amount_of(&past, "Canadian equity"), dec!(5000));
+    assert!(past.rows.iter().all(|l| l.label != "US equity"));
+    let now = screen(&db, None, "CAD").unwrap();
+    assert_eq!(amount_of(&now, "US equity"), dec!(6000));
+    assert!(now.rows.iter().all(|l| l.label != "Canadian equity"));
+}
+
+#[test]
+fn dates_are_today_then_snapshots_newest_first_and_never_future() {
+    let mut db = Db::open_in_memory().unwrap();
+    for date in ["2026-12-31", "2028-01-01", "2027-03-31"] {
+        checkin(&mut db, date);
+    }
+    let s = screen(&db, None, "CAD").unwrap();
+    let got: Vec<(&str, &str)> = s
+        .dates
+        .iter()
+        .map(|c| (c.value.as_str(), c.label.as_str()))
+        .collect();
+    assert_eq!(
+        got,
+        vec![
+            ("", "Today"),
+            ("2027-03-31", "2027-03-31"),
+            ("2026-12-31", "2026-12-31")
+        ]
+    );
+}
+
+#[test]
+fn a_future_or_malformed_date_is_a_field_error() {
+    let db = Db::open_in_memory().unwrap();
+    for bad in ["2027-07-01", "yesterday"] {
+        let e = screen(&db, Some(bad), "CAD").unwrap_err();
+        assert_eq!(e.field.as_deref(), Some("date"));
+    }
+    let e = screen(&db, None, "EUR").unwrap_err();
+    assert_eq!(e.field.as_deref(), Some("display_currency"));
+}
+
+#[test]
+fn a_missing_rate_gives_the_dashboards_wording_and_no_table() {
+    let mut db = Db::open_in_memory().unwrap();
+    let a = account(&mut db, "US Chequing", "Cash", Currency::USD);
+    plain(&mut db, &a, "2027-03-31", PartKind::Cash, usd(dec!(100)));
+    let e = screen(&db, None, "CAD").unwrap_err();
+    assert_eq!(e.field, None);
+    assert_eq!(e.message, "No USD to CAD rate on or before 2027-06-30.");
+}
+
+#[test]
+fn an_empty_database_has_no_rows() {
+    let db = Db::open_in_memory().unwrap();
+    let s = screen(&db, None, "CAD").unwrap();
+    assert!(s.rows.is_empty());
+    assert_eq!(s.net_worth.amount, "0");
+    assert!(!s.has_unclassified);
+}
