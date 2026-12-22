@@ -354,3 +354,114 @@ fn the_sample_has_buckets_with_something_left_unsorted() {
     assert_eq!(screen.buckets.len(), 6);
     assert_eq!(screen.unsorted.unwrap().count, 2);
 }
+
+fn answer(item: u32, name: &str, bucket: &str) -> String {
+    format!(r#"{{"item": {item}, "name": "{name}", "bucket": "{bucket}"}}"#)
+}
+
+#[test]
+fn the_prompt_names_items_and_holds_no_amount_units_or_number() {
+    let mut f = fixture();
+    add(&mut f.db, "Bonds", "Investments");
+    let mut one = f.one.clone();
+    one.name = "Broker one (9876)".into();
+    one.number_hint = Some("9876".into());
+    f.db.write(|w| w.update_account(&one)).unwrap();
+    let screen = screens::sort_screen(&f.db, day("2026-12-31")).unwrap();
+    assert!(!screen.items.is_empty());
+    assert_eq!(
+        screen.items.iter().map(|i| i.number).collect::<Vec<_>>(),
+        (1..=screen.items.len() as u32).collect::<Vec<_>>()
+    );
+    let fund = screen
+        .items
+        .iter()
+        .find(|i| i.label == "Example Fund")
+        .unwrap();
+    assert_eq!(fund.accounts, "Broker one (9876), Broker two");
+    let prompt = screen.prompt;
+    assert!(prompt.contains("\"Bonds\" (group: Investments)"));
+    assert!(prompt.contains("\"Example Fund\"; symbol: EXF"));
+    assert!(prompt.contains("the cash in an account; institution: Example Broker"));
+    assert!(prompt.contains("account type: Investment"));
+    assert!(prompt.contains("\"Broker one\""));
+    assert!(!prompt.contains("9876"));
+    // Every digit left is an item number or the example's "1".
+    let items = prompt.split_once("\nItems:\n").unwrap().1;
+    for (n, line) in (1..).zip(items.lines()) {
+        let rest = line.strip_prefix(&format!("{n}. ")).unwrap();
+        assert!(!rest.chars().any(|c| c.is_ascii_digit()), "{line}");
+    }
+}
+
+#[test]
+fn a_good_answer_fills_and_saving_sorts_in_one_write() {
+    let mut f = fixture();
+    let bonds = add(&mut f.db, "Bonds", "Investments");
+    let today = day("2026-12-31");
+    let items = screens::sort_screen(&f.db, today).unwrap().items;
+    let first = &items[0];
+    let text = format!(
+        "Here you go:\n```json\n[{}]\n```",
+        answer(1, &first.label.to_uppercase(), "bonds")
+    );
+    let reading = screens::read_sort_answer(&f.db, today, &text).unwrap();
+    assert_eq!(reading.error, None);
+    assert!(reading.problems.is_empty());
+    assert_eq!(reading.answers.len(), 1);
+    assert_eq!(reading.answers[0].bucket_id, bonds);
+    assert_eq!(reading.answers[0].note, "");
+    // Reading writes nothing.
+    assert!(assignments(&f.db).unwrap().is_empty());
+
+    let choices: Vec<_> = items
+        .iter()
+        .enumerate()
+        .map(|(i, item)| screens::SortChoice {
+            kind: item.kind,
+            id: item.id.clone(),
+            bucket_id: if i == 0 { bonds.clone() } else { String::new() },
+        })
+        .collect();
+    assert_eq!(screens::save_sorting(&mut f.db, &choices).unwrap(), 1);
+    assert_eq!(assignments(&f.db).unwrap().len(), 1);
+    let after = screens::sort_screen(&f.db, today).unwrap();
+    assert_eq!(after.items.len(), items.len() - 1);
+}
+
+#[test]
+fn a_bad_answer_fills_nothing_and_says_why() {
+    let mut f = fixture();
+    add(&mut f.db, "Bonds", "");
+    let today = day("2026-12-31");
+    let items = screens::sort_screen(&f.db, today).unwrap().items;
+    let read = |text: &str| screens::read_sort_answer(&f.db, today, text).unwrap();
+
+    for text in ["I can't do that.", "[{\"item\": 1,", "{\"item\": 1}"] {
+        let reading = read(text);
+        assert!(reading.error.is_some(), "{text}");
+        assert!(reading.answers.is_empty());
+    }
+
+    let (one, two, three) = (&items[0].label, &items[1].label, &items[2].label);
+    let text = format!(
+        "[{}, {}, {}, {}, {}]",
+        answer(1, one, "Nope"),
+        answer(2, "Something else", "Bonds"),
+        answer(99, "Ghost", "Bonds"),
+        answer(3, three, "Bonds"),
+        answer(3, three, "Nope"),
+    );
+    assert_ne!(two, "Something else");
+    let reading = read(&text);
+    assert_eq!(
+        reading.problems,
+        ["Line 3 of the answer: there is no item 99."]
+    );
+    assert!(reading.answers.iter().all(|a| a.bucket_id.is_empty()));
+    let notes: Vec<&str> = reading.answers.iter().map(|a| a.note.as_str()).collect();
+    assert_eq!(notes[0], "There is no bucket called \"Nope\".");
+    assert!(notes[1].contains("may have changed"));
+    assert_eq!(notes[2], "The answer lists this item twice, differently.");
+    assert!(assignments(&f.db).unwrap().is_empty());
+}

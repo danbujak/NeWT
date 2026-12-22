@@ -13,6 +13,7 @@ import type {
 	DeleteCheck,
 	FormChoices,
 	GoalsScreen,
+	SortScreen,
 	HistoryScreen,
 	GroupRow,
 	HoldingsPreview,
@@ -921,4 +922,15 @@ export const goals: GoalsScreen = {
 		{ kind: 'account', id: 'acc-1', label: 'Chequing', detail: 'Example Bank', amount: '650', bucket_id: '' },
 		{ kind: 'security', id: 'sec-1', label: 'Example Fund', detail: 'EXF', amount: '1,300', bucket_id: 'bkt-bonds' }
 	]
+};
+
+export const sorting: SortScreen = {
+	missing_rate: null,
+	buckets: goals.buckets,
+	groups: goals.groups,
+	items: [
+		{ number: 1, kind: 'account', id: 'acc-1', label: 'Chequing', detail: 'Example Bank', accounts: 'Chequing' },
+		{ number: 2, kind: 'security', id: 'sec-1', label: 'Example Fund', detail: 'EXF', accounts: 'TFSA' }
+	],
+	prompt: 'Sort the items below into my buckets.'
 };
