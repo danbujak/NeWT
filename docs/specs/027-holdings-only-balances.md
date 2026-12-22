@@ -1,6 +1,6 @@
 # 027: Holdings as the only balance record
 
-Status: Draft (the owner sees the plan before any conversion runs on his data)
+Status: Ready (the owner approved the plan 2026-12-22; build after specs 026 part B and 023)
 Phase: 2
 Depends on: [017 holdings model](017-holdings-model.md), [018 holdings core](018-holdings-core.md), [019 holdings screens](019-holdings-screens.md), [026 inline balance update](026-inline-balance-update.md) (its part B changes the same entry form, so this is built after it)
 Last updated: 2026-12-22
