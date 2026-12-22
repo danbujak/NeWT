@@ -127,7 +127,7 @@ export const commands = {
 	/** Deletes a snapshot, keeping its balances. */
 	deleteSnapshot: (id: string, displayCurrency: string, options?: InvokeOptions) => __TAURI_INVOKE<SnapshotsScreen>("delete_snapshot", { id, displayCurrency }, options),
 	/** What the History screen shows (spec 028). */
-	historyScreen: (from: string | null, all: boolean, options?: InvokeOptions) => __TAURI_INVOKE<HistoryScreen>("history_screen", { from, all }, options),
+	historyScreen: (options?: InvokeOptions) => __TAURI_INVOKE<HistoryScreen>("history_screen", undefined, options),
 	/** What deleting these entries would do, without deleting anything. */
 	checkDeleteEntries: (ids: string[], displayCurrency: string, options?: InvokeOptions) => __TAURI_INVOKE<DeleteCheck>("check_delete_entries", { ids, displayCurrency }, options),
 	/** Deletes entries in one write; returns their IDs for Undo. */
@@ -821,10 +821,6 @@ export type HistoryRow = {
 /**  The History screen. */
 export type HistoryScreen = {
 	today: string,
-	/**  The start of the range shown, `None` for all. */
-	from?: string | null,
-	/**  The date of the oldest entry in the database. */
-	earliest?: string | null,
 	/**  Columns, in display order. */
 	accounts: HistoryAccount[],
 	/**  Newest first. */

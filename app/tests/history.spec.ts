@@ -8,7 +8,7 @@ const core = `
 const cell = (id, balance, extra) => ({ entry_id: id, balance, same_as_previous: false, holdings: false, notes: null, linked_to_snapshot: false, ...extra });
 state.deleted = false;
 const screenNow = () => ({
-  today: '2026-12-20', from: '2026-01-01', earliest: '2026-01-05',
+  today: '2026-12-20',
   accounts: [
     { id: 'a1', name: 'Chequing', institution: 'Example Bank', number_hint: null, currency: 'CAD', closed: false },
     { id: 'a2', name: 'Savings', institution: null, number_hint: null, currency: 'CAD', closed: false }
@@ -37,7 +37,7 @@ test('open History, delete a day of unchanged entries, undo', async ({ page }) =
 	expect(await sticky('table.history thead th')).toBe('sticky');
 	expect(await sticky('table.history tbody th.date')).toBe('sticky');
 
-	await page.getByRole('button', { name: 'Select same as previous' }).click();
+	await page.getByRole('button', { name: 'Select same as previous on 2026-12-01' }).click();
 	await expect(page.getByText('2 selected')).toBeVisible();
 	await page.getByRole('button', { name: 'Delete selected' }).click();
 	await expect(page.getByRole('group', { name: 'Confirm delete' })).toContainText('Delete 2 entries');

@@ -1,6 +1,8 @@
 # 028 build plan: the history table
 
-Build notes: the Tauri command is `history_screen(from, all)` and calls the core's `history_for`, which picks the default 12 months (`default_history_from`), so the rule isn't in Svelte; `check_delete_entries` also takes the display currency, as the Snapshots screen's commands do, to compare net worth. `Writer::delete_entry` now gives an entry and its parts and holdings one shared delete mark, which `restore_entry` uses to bring back exactly them.
+Later change: the date range was removed, so the screen always shows all of history (`history_screen` takes no range, and `history_for` and `default_history_from` are gone), and Select same as previous works on one date at a time. Where this plan mentions a range, From or Show all, the spec is right.
+
+Build notes: `check_delete_entries` also takes the display currency, as the Snapshots screen's commands do, to compare net worth. `Writer::delete_entry` now gives an entry and its parts and holdings one shared delete mark, which `restore_entry` uses to bring back exactly them.
 
 How to implement [spec 028](028-history-table.md). The spec is the source of truth for behaviour; this plan says where each piece goes, in the order to build it. One branch, one PR against `main`, squash merged. Paste a short version of this plan into the PR description and link this file. If the build differs from this plan, say how in one line at the top of this file.
 
