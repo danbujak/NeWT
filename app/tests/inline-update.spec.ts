@@ -35,6 +35,9 @@ handlers.form_choices = () => ({ types: [], tax_treatments: [], groups: [], curr
 handlers.entry_form = () => ({ input: { id: '', account_id: 'acc-1', date: '2026-12-20', ownership: '100', book_value: '',
   notes: '', parts: [{ kind: 'cash', currency: 'CAD', amount: '' }], holdings: [] }, book_value_allowed: true,
   account_name: 'Example Chequing', account_currency: 'CAD', mode: 'parts', can_use_holdings: false, security_choices: [], default_parts: [] });
+handlers.entry_form_from_update = ({ amount: typed }) => ({ input: { id: '', account_id: 'acc-1', date: '2026-12-20', ownership: '100',
+  book_value: '', notes: '', parts: [{ kind: 'cash', currency: 'CAD', amount: typed ?? '1000' }], holdings: [] }, book_value_allowed: true,
+  account_name: 'Example Chequing', account_currency: 'CAD', mode: 'parts', can_use_holdings: false, security_choices: [], default_parts: [] });
 `;
 
 test('update a balance, see Updated turn green, undo, cancel, and open the entry form', async ({
@@ -66,6 +69,8 @@ test('update a balance, see Updated turn green, undo, cancel, and open the entry
 	await row.getByRole('button', { name: /^Open the entry form/ }).click();
 	await expect(page).toHaveURL(/\/accounts\/acc-1\?entry=new/);
 	await expect(page.getByRole('form', { name: 'New entry' })).toBeVisible();
+	// The form starts from the last values, with the typed amount carried in.
+	await expect(page.getByLabel('Amount')).toHaveValue('abc');
 });
 
 test('Record snapshot opens from the Accounts list', async ({ page }) => {

@@ -10,7 +10,12 @@
 	// and the actions on it. Every change goes through a core command, then
 	// the screen reloads what the core says is stored.
 
-	let { id, openNew = false }: { id: string; openNew?: boolean } = $props();
+	let {
+		id,
+		openNew = false,
+		fromUpdate = false,
+		amount = ''
+	}: { id: string; openNew?: boolean; fromUpdate?: boolean; amount?: string } = $props();
 
 	let detail = $state<AccountDetail | null>(null);
 	let chart = $state<AccountChart | null>(null);
@@ -18,8 +23,13 @@
 	/** The entry being edited, 'new' for a new one, or null. */
 	let editing = $state<string | null>(null);
 	// The Update pencil on the Accounts list opens the new entry form at once.
+	/** The new-entry form was opened by Update (spec 026), so it starts from the latest entry. */
+	let updateMode = $state(false);
 	$effect(() => {
-		if (openNew) editing = 'new';
+		if (openNew) {
+			editing = 'new';
+			updateMode = fromUpdate;
+		}
 	});
 	/** The entry whose Delete is waiting for confirmation. */
 	let confirmingDelete = $state<string | null>(null);
@@ -76,6 +86,7 @@
 
 	async function saved() {
 		editing = null;
+		updateMode = false;
 		await load(id);
 	}
 
@@ -128,7 +139,10 @@
 				>
 			{:else}
 				<button class="btn" type="button" onclick={startClosing}>Close account</button>
-				<button class="btn pri" type="button" onclick={() => (editing = 'new')}>Add entry</button>
+				<button class="btn pri" type="button" onclick={() => {
+						updateMode = false;
+						editing = 'new';
+					}}>Add entry</button>
 			{/if}
 		</div>
 	</div>
@@ -167,7 +181,16 @@
 	{#if editing === 'new'}
 		<div class="card">
 			<h2>New entry</h2>
-			<EntryForm accountId={id} onSaved={saved} onCancel={() => (editing = null)} />
+			<EntryForm
+				accountId={id}
+				fromUpdate={updateMode}
+				amount={updateMode ? amount : ''}
+				onSaved={saved}
+				onCancel={() => {
+					editing = null;
+					updateMode = false;
+				}}
+			/>
 		</div>
 	{/if}
 

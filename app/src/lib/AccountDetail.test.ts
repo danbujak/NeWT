@@ -211,3 +211,22 @@ test("lists each entry's holdings, open on the newest only, and the asset class 
 	expect(open[0]).toHaveTextContent('1,000.00 USD');
 	expect(open[0]).toHaveTextContent('12.5');
 });
+
+test('Add entry after an Update opens the empty form, not the Update one', async () => {
+	const calls = fakeCore({
+		account_detail: detail,
+		form_choices: choices,
+		entry_form: newEntry,
+		entry_form_from_update: newEntry
+	});
+	render(AccountDetail, { id: 'acc-broker', openNew: true, fromUpdate: true, amount: '5' });
+	await screen.findByRole('form', { name: 'New entry' });
+	expect(calls.some((c) => c.cmd === 'entry_form_from_update')).toBe(true);
+	expect(calls.some((c) => c.cmd === 'entry_form')).toBe(false);
+
+	await fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+	await fireEvent.click(screen.getByRole('button', { name: 'Add entry' }));
+	await screen.findByRole('form', { name: 'New entry' });
+	expect(calls.filter((c) => c.cmd === 'entry_form_from_update')).toHaveLength(1);
+	expect(calls.some((c) => c.cmd === 'entry_form')).toBe(true);
+});

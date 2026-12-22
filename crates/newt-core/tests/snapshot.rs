@@ -31,23 +31,22 @@ fn record(f: &mut Fixture, date: &str, rate: &RateBox) -> Result<SnapshotRecorde
 }
 
 fn update_chequing(f: &mut Fixture, date: &str, amount: &str) {
-    let screen = update_all_screen(&f.db, date, today_date(), CAD).unwrap();
-    let mut input = screen
-        .sections
-        .into_iter()
-        .flat_map(|s| s.accounts)
-        .find(|r| r.name == "Chequing")
-        .unwrap()
-        .start;
-    input.parts[0].amount = amount.into();
-    save_update_row(
-        &mut f.db,
-        date,
-        &input,
-        &RateBox::default(),
-        today_date(),
-        CAD,
-    )
+    let account = f.chequing.clone();
+    let entry = Entry::new(
+        &account,
+        d(date),
+        vec![EntryPart::new(
+            PartKind::Cash,
+            cad(amount.replace(',', "").parse().unwrap()),
+        )],
+    );
+    f.db.write(|w| {
+        let mut entry = entry;
+        if let Some(old) = w.entry_on(account.id, d(date))? {
+            entry.id = old.id;
+        }
+        w.save_entry(&entry)
+    })
     .unwrap();
 }
 

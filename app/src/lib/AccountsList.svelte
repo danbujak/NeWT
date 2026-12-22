@@ -87,7 +87,7 @@
 		if (!u || rowBusy) return;
 		rowBusy = a.id;
 		try {
-			await commands.undoInlineBalance($state.snapshot(u), DISPLAY_CURRENCY);
+			await commands.undoInlineBalance($state.snapshot(u));
 			delete undos[a.id];
 			await load(grouping, showClosed);
 		} catch (e) {
@@ -106,6 +106,53 @@
 			.map((a) => a.id)
 	);
 
+	// The missing-rate note's USD to CAD box (spec 026).
+	let rateText = $state('');
+	let rateTag = $state<string | null>(null);
+	let rateError = $state<string | null>(null);
+	let rateBusy = $state(false);
+	const needsUsdCad = $derived(
+		(overview?.missing_rates ?? []).some((p) => p === 'USD to CAD' || p === 'CAD to USD')
+	);
+
+	async function saveRate(event: SubmitEvent) {
+		event.preventDefault();
+		if (!overview || rateBusy) return;
+		rateBusy = true;
+		try {
+			await commands.saveManualRate(overview.as_of, rateText);
+			rateText = '';
+			rateTag = null;
+			rateError = null;
+			await load(grouping, showClosed);
+		} catch (e) {
+			rateError = screenError(e).message;
+		} finally {
+			rateBusy = false;
+		}
+	}
+
+	async function fetchRate() {
+		if (!overview || rateBusy) return;
+		rateBusy = true;
+		rateError = null;
+		try {
+			const view = await commands.fetchUpdateRate(overview.as_of, {
+				rate: '',
+				typed: false,
+				source: '',
+				rate_date: '',
+				for_date: ''
+			});
+			rateTag = view.tag ?? null;
+			await load(grouping, showClosed);
+		} catch (e) {
+			rateError = screenError(e).message;
+		} finally {
+			rateBusy = false;
+		}
+	}
+
 	const isEmpty = $derived(overview !== null && overview.sections.length === 0);
 </script>
 
@@ -123,7 +170,6 @@
 	<div class="actions">
 		<a class="btn" href="/groups">Manage groups</a>
 		<a class="btn" href="/accounts/new">Add account</a>
-		<a class="btn pri" href="/update-all">Update all</a>
 	</div>
 </div>
 
@@ -158,6 +204,28 @@
 			shares in {overview.display_currency} and net worth can't be worked out. NeWT never guesses a
 			rate.
 		</p>
+		{#if needsUsdCad}
+			<form class="rate" onsubmit={saveRate} aria-label="USD to CAD rate">
+				<label class="f"
+					>1 USD in CAD
+					<input
+						type="text"
+						inputmode="decimal"
+						bind:value={rateText}
+						aria-invalid={rateError ? 'true' : undefined}
+					/>
+				</label>
+				<button class="btn" type="submit" disabled={rateBusy || !rateText.trim()}>Save rate</button>
+				<button class="btn" type="button" onclick={fetchRate} disabled={rateBusy}>
+					{rateBusy ? 'Fetching…' : 'Fetch rate'}
+				</button>
+				{#if rateError}<span class="err" role="alert">{rateError}</span>{/if}
+			</form>
+		{/if}
+	{/if}
+
+	{#if rateTag && !needsUsdCad}
+		<p class="muted" role="status">Rate: {rateTag}</p>
 	{/if}
 
 	{#if isEmpty}
@@ -295,6 +363,13 @@
 {/if}
 
 <style>
+	.rate {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 8px 12px;
+		align-items: flex-end;
+		margin: 0 0 12px;
+	}
 	.today {
 		color: var(--up);
 		background: var(--ok-bg);

@@ -82,7 +82,7 @@
 {#if screen}
 	<div class="card">
 		{#if screen.rows.length === 0}
-			<p class="muted">No snapshots yet. Record one from Update all or the dashboard.</p>
+			<p class="muted">No snapshots yet. Record one from the Accounts page or the dashboard.</p>
 		{:else}
 			<table>
 				<thead>

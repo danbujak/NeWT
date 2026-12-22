@@ -23,7 +23,6 @@
 	const onDashboard = $derived(path.startsWith('/dashboard'));
 	const onAccounts = $derived(path.startsWith('/accounts') || path.startsWith('/groups'));
 	const onAllocation = $derived(path.startsWith('/allocation'));
-	const onUpdateAll = $derived(path.startsWith('/update-all'));
 	const onSnapshots = $derived(path.startsWith('/snapshots'));
 	const onHistory = $derived(path.startsWith('/history'));
 	const onSettings = $derived(path.startsWith('/settings'));
@@ -50,11 +49,6 @@
 		class={["item", { on: onAllocation }]}
 		href="/allocation"
 		aria-current={onAllocation ? 'page' : undefined}>Allocation</a
-	>
-	<a
-		class={["item", { on: onUpdateAll }]}
-		href="/update-all"
-		aria-current={onUpdateAll ? 'page' : undefined}>Update all</a
 	>
 	<a
 		class={["item", { on: onSnapshots }]}

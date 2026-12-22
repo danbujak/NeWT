@@ -34,7 +34,7 @@ Out (and where it goes instead):
 
 ### The screen
 
-Route `/allocation`, sidebar item **Allocation** between Accounts and Update all.
+Route `/allocation`, sidebar item **Allocation** between Accounts and Snapshots.
 
 1. **Header controls.** A date select and the CAD / USD switch.
    - The select lists **Today** first, then every snapshot date newest first, each labelled with the date ("2026-12-31"). Dates after today are not offered. The default is Today.

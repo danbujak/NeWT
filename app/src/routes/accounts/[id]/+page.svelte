@@ -6,5 +6,10 @@
 </script>
 
 {#key id}
-	<AccountDetail {id} openNew={page.url.searchParams.get('entry') === 'new'} />
+	<AccountDetail
+		{id}
+		openNew={page.url.searchParams.get('entry') === 'new'}
+		fromUpdate={page.url.searchParams.get('from') === 'update'}
+		amount={page.url.searchParams.get('amount') ?? ''}
+	/>
 {/key}

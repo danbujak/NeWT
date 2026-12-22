@@ -57,10 +57,10 @@ pub fn save_inline_balance(
                 undo: None,
             });
         }
-        let saved = save_unchanged_row(db, "", account_id, today, display_currency)?;
+        let undo = save_unchanged_row(db, account_id, today, display_currency)?;
         return Ok(InlineSaved {
             saved: true,
-            undo: Some(saved.undo),
+            undo: Some(undo),
         });
     }
     let (kind, currency) = match stored {
@@ -108,11 +108,6 @@ pub fn save_inline_balance(
 }
 
 /// Puts back what [`save_inline_balance`] wrote.
-pub fn undo_inline_balance(
-    db: &mut Db,
-    undo: &RowUndo,
-    today: NaiveDate,
-    display_currency: &str,
-) -> ScreenResult<()> {
-    undo_update_row(db, "", undo, today, display_currency).map(|_| ())
+pub fn undo_inline_balance(db: &mut Db, undo: &RowUndo) -> ScreenResult<()> {
+    undo_update_row(db, undo)
 }
