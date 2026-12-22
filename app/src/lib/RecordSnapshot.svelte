@@ -10,15 +10,15 @@
 	import { DISPLAY_CURRENCY, screenError } from './api.ts';
 	import Amount from './Amount.svelte';
 
-	// Record snapshot (spec 010): a button that opens a panel in place. The
-	// panel asks the core which accounts haven't been updated since the last
+	// Record snapshot (spec 010): a button in the sidebar that opens a panel
+	// beside it. The panel asks the core which accounts haven't been updated since the last
 	// snapshot and what net worth it would record, then records a check-in
-	// for the chosen date. The Accounts page uses it; the dashboard (spec 011)
-	// reuses it. No rules live here: everything shown comes from the core.
+	// for the chosen date. No rules live here: everything shown comes from the
+	// core.
 
 	type Props = {
-		/** The date the panel starts with. */
-		date: string;
+		/** The date the panel starts with; today when left out. */
+		date?: string;
 		/** The USD to CAD box of the screen it sits on; empty on the dashboard. */
 		rate?: RateBox;
 		/** Called after a snapshot is recorded or undone. */
@@ -47,10 +47,27 @@
 			return;
 		}
 		open = true;
-		day = date;
+		day = date ?? today();
 		recorded = null;
 		marked = null;
 		refresh();
+	}
+
+	/** The computer's own date, as YYYY-MM-DD, like the core's today. */
+	function today() {
+		const d = new Date();
+		const two = (n: number) => String(n).padStart(2, '0');
+		return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
+	}
+
+	let button = $state<HTMLButtonElement>();
+
+	// Listens on the window: a clicked button doesn't take the focus in WebKit.
+	// An Escape something else has used (an Accounts balance box) is left alone.
+	function escape(event: KeyboardEvent) {
+		if (!open || event.key !== 'Escape' || event.defaultPrevented) return;
+		open = false;
+		button?.focus();
 	}
 
 	async function refresh() {
@@ -161,8 +178,15 @@
 	}
 </script>
 
+<svelte:window onkeydown={escape} />
+
 <div class="snap">
-	<button class="btn pri" type="button" onclick={toggle} aria-expanded={open}
+	<button
+		class="btn pri"
+		type="button"
+		bind:this={button}
+		onclick={toggle}
+		aria-expanded={open}
 		>Record snapshot</button
 	>
 	{#if open}
@@ -247,13 +271,19 @@
 		display: contents;
 	}
 	.panel {
-		flex-basis: 100%;
+		/* Beside the 220px sidebar, level with the button. */
+		position: fixed;
+		left: 228px;
+		bottom: 12px;
+		width: 360px;
+		max-height: calc(100vh - 24px);
+		overflow-y: auto;
+		box-shadow: 0 8px 30px rgb(0 0 0 / 0.25);
 		background: var(--bg);
 		color: var(--ink);
 		border: 1px solid var(--line);
 		border-radius: 10px;
 		padding: 12px 16px;
-		order: 10;
 	}
 	.panel p {
 		margin: 6px 0;

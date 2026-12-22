@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { onDataChanged } from './dataChanged.svelte.ts';
 	import { onMount } from 'svelte';
 	import { commands, type AllocationScreen, type DateChoice } from './bindings.ts';
 	import { screenError } from './api.ts';
@@ -31,6 +32,8 @@
 		}
 		await load();
 	});
+
+	onDataChanged(load);
 
 	async function load() {
 		const mine = ++sent;

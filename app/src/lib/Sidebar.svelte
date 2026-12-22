@@ -2,6 +2,9 @@
 	import { commands } from './bindings.ts';
 	import { database } from './databaseInfo.svelte.ts';
 	import { screenError } from './api.ts';
+	import RecordSnapshot from './RecordSnapshot.svelte';
+	import { updateMode } from './updateMode.svelte.ts';
+	import { dataChanged, openEntryForm } from './dataChanged.svelte.ts';
 
 	// The fixed sidebar from the mockups. `path` is the current URL path, so
 	// the matching item is highlighted.
@@ -26,6 +29,16 @@
 	const onSnapshots = $derived(path.startsWith('/snapshots'));
 	const onHistory = $derived(path.startsWith('/history'));
 	const onSettings = $derived(path.startsWith('/settings'));
+
+	// Accounts with an amount typed on the Accounts list and not accepted:
+	// Mark the rest unchanged leaves them alone (spec 026).
+	// So is an account whose entry form is open.
+	const skip = $derived([
+		...Object.entries(updateMode.typed)
+			.filter(([id, t]) => !updateMode.closed[id] && t.value.trim() !== t.base)
+			.map(([id]) => id),
+		...(openEntryForm.accountId ? [openEntryForm.accountId] : [])
+	]);
 </script>
 
 <nav aria-label="Main">
@@ -60,8 +73,14 @@
 		href="/history"
 		aria-current={onHistory ? 'page' : undefined}>History</a
 	>
+	<div class="snapshot">
+		<!-- Keyed so that going to another screen closes the panel. -->
+		{#key path}
+			<RecordSnapshot {skip} onchange={dataChanged} />
+		{/key}
+	</div>
 	<a
-		class={["item", "settings", { on: onSettings }]}
+		class={["item", { on: onSettings }]}
 		href="/settings"
 		aria-current={onSettings ? 'page' : undefined}>Settings</a
 	>
@@ -84,6 +103,8 @@
 		gap: 4px;
 		position: sticky;
 		top: 0;
+		/* The Record snapshot panel opens over the screen beside it. */
+		z-index: 10;
 		height: 100vh;
 	}
 	.logo {
@@ -135,8 +156,11 @@
 		color: #04140d;
 		font-weight: 600;
 	}
-	.settings {
+	.snapshot {
 		margin-top: auto;
+		display: flex;
+		flex-direction: column;
+		padding-bottom: 8px;
 	}
 	.foot {
 		font-size: 13px;

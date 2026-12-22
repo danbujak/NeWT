@@ -83,7 +83,7 @@ Each account row carries: name, the last 4 digits of the account number if set, 
 - An open account with no entry yet shows "No entries yet" and no balance. One whose entries are all after today shows "First entry" and that date instead.
 - If a needed FX rate is missing, the list still shows every account. Balances that need the missing rate and every "your share" amount show as unavailable, net worth is unavailable, and a note names the missing pairs ("No USD to CAD rate on or before 2026-12-20"). NeWT never guesses a rate (spec 005).
 
-The screen has the Group by switch, a "Show closed" checkbox, an **Add account** button, a **Manage groups** link and a **Record snapshot** button ([spec 026](026-inline-balance-update.md); the **Update all** button added by spec 010 was removed). Clicking an account name opens its screen. Debts show as negative, as the note under the table says.
+The screen has the Group by switch and a "Show closed" checkbox (both inside the table's card, drawn smaller than the buttons above it), an **Add account** button, and a **Manage groups** link; Record snapshot is in the sidebar ([spec 026](026-inline-balance-update.md); the **Update all** button added by spec 010 was removed). Clicking an account name opens its screen. Debts show as negative, as the note under the table says.
 
 ### Account screen
 
