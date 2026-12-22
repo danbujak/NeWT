@@ -500,6 +500,7 @@ function dashboardIn(currency: string): DashboardScreen {
 		today: '2026-12-20',
 		display_currency: currency,
 		range: 'all',
+		trends_range: 'all',
 		has_accounts: true,
 		has_entries: true,
 		title: 'Your net worth is up 12% over the last year',
@@ -567,7 +568,7 @@ function dashboardIn(currency: string): DashboardScreen {
 				title: 'Cash',
 				kind: 'line',
 				type_name: 'Cash',
-				summary: { latest: a('1,000.00'), change: a('0.00') },
+				latest: a('1,000.00'),
 				points: [
 					{ date: '2025-12-01', value: a('1,000.00'), since: null },
 					{ date: '2026-12-01', value: a('1,000.00'), since: null }
@@ -578,7 +579,7 @@ function dashboardIn(currency: string): DashboardScreen {
 				title: 'Total debt',
 				kind: 'line',
 				type_name: null,
-				summary: { latest: a('150,000.00'), change: a('-1,000.00') },
+				latest: a('150,000.00'),
 				points: [
 					{ date: '2025-12-01', value: a('151,000.00'), since: null },
 					{ date: '2026-12-01', value: a('150,000.00'), since: null }
@@ -589,7 +590,7 @@ function dashboardIn(currency: string): DashboardScreen {
 				title: 'Change at each snapshot',
 				kind: 'bars',
 				type_name: null,
-				summary: null,
+				latest: null,
 				points: [{ date: '2026-12-01', value: a('+51,000.00'), since: '2025-12-01' }]
 			}
 		],

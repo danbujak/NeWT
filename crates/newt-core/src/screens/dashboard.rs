@@ -34,8 +34,10 @@ pub const DASHBOARD_HIDDEN_CHARTS_KEY: &str = "dashboard_hidden_charts";
 pub struct DashboardScreen {
     pub today: String,
     pub display_currency: String,
-    /// `1y`, `3y`, `5y` or `all`, as asked.
+    /// The large chart's range: `1y`, `3y`, `5y` or `all`, as asked.
     pub range: String,
+    /// The range of the Trends cards, chosen apart from `range`.
+    pub trends_range: String,
     /// Any live account, open or closed.
     pub has_accounts: bool,
     /// Any live entry on or before today.
@@ -156,17 +158,9 @@ pub struct Trend {
     pub kind: String,
     /// For the colour; `None` for total debt and bars.
     pub type_name: Option<String>,
-    /// `None` for bars.
-    pub summary: Option<TrendSummary>,
+    /// The value at the last point; `None` for bars.
+    pub latest: Option<Amount>,
     pub points: Vec<TrendPoint>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "specta", derive(specta::Type))]
-pub struct TrendSummary {
-    pub latest: Amount,
-    /// Signed: the last point minus the first.
-    pub change: Amount,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -239,13 +233,13 @@ impl<'a> Valuer<'a> {
     }
 }
 
-fn parse_range(range: &str) -> ScreenResult<Option<u32>> {
+fn parse_range(field: &str, range: &str) -> ScreenResult<Option<u32>> {
     match range {
         "1y" => Ok(Some(1)),
         "3y" => Ok(Some(3)),
         "5y" => Ok(Some(5)),
         "all" => Ok(None),
-        _ => Err(ScreenError::field("range", "Pick 1Y, 3Y, 5Y or All.")),
+        _ => Err(ScreenError::field(field, "Pick 1Y, 3Y, 5Y or All.")),
     }
 }
 
@@ -257,16 +251,77 @@ fn type_value(rollup: &[(RollupKey, Money)], id: AccountTypeId) -> Decimal {
         .unwrap_or(Decimal::ZERO)
 }
 
-/// The dashboard as of `today`, in `display_currency` (CAD or USD), charting
-/// `range` (`1y`, `3y`, `5y` or `all`).
+/// The dates a chart over the last `years` (`None` is all of history) has
+/// points on: entry dates, check-in dates, today and the start of the range.
+fn chart_dates(
+    entry_dates: &BTreeSet<NaiveDate>,
+    checkin_dates: &[NaiveDate],
+    years: Option<u32>,
+    today: NaiveDate,
+) -> BTreeSet<NaiveDate> {
+    let mut dates = BTreeSet::new();
+    let Some(&first) = entry_dates.iter().next() else {
+        return dates;
+    };
+    let start = years.and_then(|n| years_before(today, n));
+    dates.extend(entry_dates.iter().copied());
+    dates.extend(checkin_dates.iter().copied());
+    dates.insert(today);
+    dates.retain(|d| *d >= first && *d <= today);
+    if let Some(start) = start {
+        dates.retain(|d| *d >= start);
+        if first < start {
+            dates.insert(start);
+        }
+    }
+    dates
+}
+
+/// The valuations on the dates that have their rates.
+fn value_dates(
+    valuer: &mut Valuer,
+    dates: &BTreeSet<NaiveDate>,
+) -> ScreenResult<Vec<(NaiveDate, Valuation)>> {
+    let mut points = Vec::new();
+    for &date in dates {
+        if let Some(v) = valuer.on(date)? {
+            points.push((date, v.clone()));
+        }
+    }
+    Ok(points)
+}
+
+/// The account types with a value on some point, in list order.
+fn types_with_value<'a>(
+    types: &'a [crate::model::AccountType],
+    rollups: &[Vec<(RollupKey, Money)>],
+) -> Vec<&'a crate::model::AccountType> {
+    types
+        .iter()
+        .filter(|t| rollups.iter().any(|r| !type_value(r, t.id).is_zero()))
+        .collect()
+}
+
+fn rollups_of(points: &[(NaiveDate, Valuation)]) -> Vec<Vec<(RollupKey, Money)>> {
+    points
+        .iter()
+        .map(|(_, v)| v.rollup(RollupBy::AccountType))
+        .collect()
+}
+
+/// The dashboard as of `today`, in `display_currency` (CAD or USD). `range`
+/// is the large chart's and `trends_range` the Trends cards' (each `1y`,
+/// `3y`, `5y` or `all`).
 pub fn dashboard_screen(
     db: &Db,
     range: &str,
+    trends_range: &str,
     display_currency: &str,
     today: NaiveDate,
 ) -> ScreenResult<DashboardScreen> {
     let currency = dashboard_currency_code("display_currency", display_currency)?;
-    let range_years = parse_range(range)?;
+    let range_years = parse_range("range", range)?;
+    let trends_years = parse_range("trends_range", trends_range)?;
     let ledger = Ledger::load(db)?;
     let mut types = db.account_types()?;
     types.sort_by(|a, b| (a.sort_order, &a.name).cmp(&(b.sort_order, &b.name)));
@@ -356,55 +411,44 @@ pub fn dashboard_screen(
         Err(other) => return Err(other.into()),
     };
 
-    // The chart's dates.
+    // Each range's dates, and the values on them.
     let first_entry = entry_dates.iter().next().copied();
-    let mut dates: BTreeSet<NaiveDate> = BTreeSet::new();
-    if let Some(first) = first_entry {
-        let start = range_years.and_then(|n| years_before(today, n));
-        dates.extend(entry_dates.iter().copied());
-        dates.extend(ledger.checkin_dates().iter().copied());
-        dates.insert(today);
-        dates.retain(|d| *d >= first && *d <= today);
-        if let Some(start) = start {
-            dates.retain(|d| *d >= start);
-            if first < start {
-                dates.insert(start);
-            }
-        }
-    }
+    let checkin_dates = ledger.checkin_dates();
+    let dates = chart_dates(&entry_dates, checkin_dates, range_years, today);
+    let trend_dates = chart_dates(&entry_dates, checkin_dates, trends_years, today);
+    let points = value_dates(&mut valuer, &dates)?;
+    let trend_points = value_dates(&mut valuer, &trend_dates)?;
 
-    // Values at each date.
-    let mut points: Vec<(NaiveDate, Valuation)> = Vec::new();
-    let mut left_out = 0u32;
-    for &date in &dates {
-        match valuer.on(date)? {
-            Some(v) => points.push((date, v.clone())),
-            None => left_out += 1,
+    // One note for the dates either range leaves out.
+    let asked: BTreeSet<NaiveDate> = dates.union(&trend_dates).copied().collect();
+    let mut left_out_of_either = 0u32;
+    for &date in &asked {
+        if valuer.on(date)?.is_none() {
+            left_out_of_either += 1;
         }
     }
-    if left_out > 0 {
+    if left_out_of_either > 0 {
         let clauses: Vec<String> = valuer
             .missing
             .iter()
-            .filter(|(_, d)| dates.contains(d))
+            .filter(|(_, d)| asked.contains(d))
             .map(|((from, to), d)| format!("no {from} to {to} rate on or before {d}"))
             .collect();
         notes.push(format!(
-            "{left_out} {} left out: {}.",
-            if left_out == 1 { "date" } else { "dates" },
+            "{left_out_of_either} {} left out: {}.",
+            if left_out_of_either == 1 {
+                "date"
+            } else {
+                "dates"
+            },
             clauses.join("; ")
         ));
     }
+    let left_out = (dates.len() - points.len()) as u32;
 
-    // Types shown, in list order.
-    let rollups: Vec<Vec<(RollupKey, Money)>> = points
-        .iter()
-        .map(|(_, v)| v.rollup(RollupBy::AccountType))
-        .collect();
-    let shown: Vec<&crate::model::AccountType> = types
-        .iter()
-        .filter(|t| rollups.iter().any(|r| !type_value(r, t.id).is_zero()))
-        .collect();
+    // The large chart, with its types in list order.
+    let rollups = rollups_of(&points);
+    let shown = types_with_value(&types, &rollups);
     let chart_points: Vec<ChartPoint> = points
         .iter()
         .zip(&rollups)
@@ -420,13 +464,15 @@ pub fn dashboard_screen(
 
     // Trends.
     let mut trends = Vec::new();
-    for t in &shown {
+    let trend_rollups = rollups_of(&trend_points);
+    let trend_types = types_with_value(&types, &trend_rollups);
+    for t in &trend_types {
         if t.category != Category::Asset {
             continue;
         }
-        let values: Vec<(NaiveDate, Money)> = points
+        let values: Vec<(NaiveDate, Money)> = trend_points
             .iter()
-            .zip(&rollups)
+            .zip(&trend_rollups)
             .map(|((d, _), r)| (*d, Money::new(type_value(r, t.id), currency)))
             .collect();
         trends.push(line_trend(
@@ -436,13 +482,18 @@ pub fn dashboard_screen(
             &values,
         ));
     }
-    if shown.iter().any(|t| t.category == Category::Liability) {
-        let values: Vec<(NaiveDate, Money)> =
-            points.iter().map(|(d, v)| (*d, v.liabilities())).collect();
+    if trend_types
+        .iter()
+        .any(|t| t.category == Category::Liability)
+    {
+        let values: Vec<(NaiveDate, Money)> = trend_points
+            .iter()
+            .map(|(d, v)| (*d, v.liabilities()))
+            .collect();
         trends.push(line_trend("debt".to_string(), "Total debt", None, &values));
     }
-    let range_start = dates.iter().next().copied();
-    let all_checkins = ledger.checkin_dates();
+    let range_start = trend_dates.iter().next().copied();
+    let all_checkins = checkin_dates;
     let mut bars = Vec::new();
     for (i, &d) in all_checkins.iter().enumerate() {
         if i == 0 || d > today || range_start.is_none_or(|s| d < s) {
@@ -469,18 +520,17 @@ pub fn dashboard_screen(
             title: "Change at each snapshot".to_string(),
             kind: "bars".to_string(),
             type_name: None,
-            summary: None,
+            latest: None,
             points: bars,
         });
     }
 
     // The four extra cards, then which cards the owner has hidden.
     let hidden = hidden_charts(db)?;
-    let range_start = dates.iter().next().copied();
     let mut chart_notes: Vec<String> = Vec::new();
     let mut extra = ExtraCharts {
         yoy: yoy_chart(&ledger, currency, range_start, today, &mut chart_notes)?,
-        appreciation: appreciation_chart(&points, today),
+        appreciation: appreciation_chart(&trend_points, today),
         allocation_pie: if has_entries {
             class_pie(&ledger, currency, today)?
         } else {
@@ -564,6 +614,7 @@ pub fn dashboard_screen(
         today: today.to_string(),
         display_currency: currency.to_string(),
         range: range.to_string(),
+        trends_range: trends_range.to_string(),
         has_accounts,
         has_entries,
         title,
@@ -597,19 +648,12 @@ fn line_trend(
     type_name: Option<String>,
     values: &[(NaiveDate, Money)],
 ) -> Trend {
-    let summary = match (values.first(), values.last()) {
-        (Some((_, first)), Some((_, last))) => Some(TrendSummary {
-            latest: Amount::new(*last),
-            change: signed_amount(*last - *first),
-        }),
-        _ => None,
-    };
     Trend {
         key,
         title: title.to_string(),
         kind: "line".to_string(),
         type_name,
-        summary,
+        latest: values.last().map(|(_, m)| Amount::new(*m)),
         points: values
             .iter()
             .map(|(d, m)| TrendPoint {

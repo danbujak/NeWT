@@ -93,14 +93,18 @@ One chart, about 400 px high:
 - **Tooltip.** Hovering shows the date, net worth and each type's value at that point, using the core's display text.
 - **Legend** under the chart: net worth, then each type shown.
 - **Show as a table** (a collapsed `<details>`): one row per point, newest first, with the date, net worth and each type's value. This is also how the numbers can be read without the chart.
-- **Missing FX rates.** A date whose valuation fails for a missing rate is left out of the chart, the table and the trends, and a note under the chart says so: "2 dates left out: no USD to CAD rate on or before 2013-06-30." (naming each missing pair once, with the latest date it was missing on). No value is guessed (spec 005); leaving out a whole date is not a partial total.
+- **Missing FX rates.** A date whose valuation fails for a missing rate is left out of the chart, the table and the trends, and a note at the top of the dashboard says so (counting the dates either range asks for, each once): "2 dates left out: no USD to CAD rate on or before 2013-06-30." (naming each missing pair once, with the latest date it was missing on). No value is guessed (spec 005); leaving out a whole date is not a partial total.
 
 ### Trends
 
-A row of small cards (about 3 visible on a wide window) that scrolls sideways, with ‹ and › buttons, the left and right arrow keys when the row has focus, and swipe. Each card has a title, a one-line summary and a small chart over the same range as the large chart:
+A row of small cards (about 3 visible on a wide window) that scrolls sideways, with ‹ and › buttons, the left and right arrow keys when the row has focus, and swipe. At either end the buttons and arrow keys wrap: next on the last card goes back to the first, and previous on the first goes to the last (swipe stops at the ends).
 
-1. One **line** card per asset type shown in the large chart, in type order, titled with the type's name ("Cash", "Investment"). Summary: "52,000.00 CAD now, +4,000.00 CAD over this range" (the last point, and the last point minus the first).
-2. **Total debt**, if any liability type is shown: the total owed (positive) at each point. Same summary.
+The section has its own **1Y / 3Y / 5Y / All** switch, default All and not remembered, which sets the range of every card in the row (the pie of [spec 024](024-charts.md) excepted). Changing it leaves the large chart alone, and the large chart's switch leaves the cards alone.
+
+Each card is kept uncluttered: a title, one short summary line and a small chart.
+
+1. One **line** card per asset type with a value other than zero at some point in the Trends range, in type order, titled with the type's name ("Cash", "Investment"). Summary: "52,000.00 CAD now" (the last point).
+2. **Total debt**, if any liability type has a value in the Trends range: the total owed (positive) at each point. Same summary.
 3. **Change at each snapshot**: a bar per check-in date in the range, the net worth on that date minus on the check-in date before it (which may be before the range), green for up and red for down (the app's `--up` and `--down` colours; `--up` is added to `app.css` from the mockups). Hovering shows "+1,200.00 CAD since 2026-09-30". Shown when there is at least one bar. Summary: "Net worth change since the snapshot before".
 
 ### CAD / USD switch
@@ -137,13 +141,13 @@ Spec 007's account screen gets the chart from the mockups, between the account's
 A new module `crates/newt-core/src/screens/dashboard.rs`. It only reads, except for saving the currency choice.
 
 ```rust
-pub fn dashboard_screen(db: &Db, range: &str, display_currency: &str, today: NaiveDate) -> ScreenResult<DashboardScreen>;
+pub fn dashboard_screen(db: &Db, range: &str, trends_range: &str, display_currency: &str, today: NaiveDate) -> ScreenResult<DashboardScreen>;
 pub fn account_chart(db: &Db, id: &str) -> ScreenResult<AccountChart>;
 pub fn dashboard_currency(db: &Db) -> ScreenResult<String>;        // "CAD" or "USD"
 pub fn set_dashboard_currency(db: &mut Db, currency: &str) -> ScreenResult<()>;
 ```
 
-`range` is `1y`, `3y`, `5y` or `all`; anything else is an error on `range`. Both `dashboard_screen` and `set_dashboard_currency` accept only CAD and USD (an error on `display_currency` otherwise).
+`range` (the large chart) and `trends_range` (the Trends cards) are each `1y`, `3y`, `5y` or `all`; anything else is an error on that field. Both `dashboard_screen` and `set_dashboard_currency` accept only CAD and USD (an error on `display_currency` otherwise).
 
 `dashboard_screen` loads one `Ledger` and returns everything the screen shows, already worded and rounded for display: the title, the "as of" and last snapshot dates, the net worth, the signed change since the last snapshot, the growth figures, the composition rows and shares, the chart's types and points, the table rows (the same points), the trends with their summaries, the snapshot bars, and the missing-rate notes. Exact field names are in the build plan.
 
@@ -153,7 +157,7 @@ Chart values cross as `Amount`, like every other amount: the UI draws from `amou
 
 ### Tauri commands
 
-`dashboard_screen(range, display_currency)`, `account_chart(id)`, `dashboard_currency()` and `set_dashboard_currency(currency)`, each one call into the core, following spec 007. The bindings are regenerated.
+`dashboard_screen(range, trends_range, display_currency)`, `account_chart(id)`, `dashboard_currency()` and `set_dashboard_currency(currency)`, each one call into the core, following spec 007. The bindings are regenerated.
 
 ### UI
 
@@ -192,8 +196,8 @@ None changes an earlier decision; the ones someone might question are also in [D
 - [x] Net worth today, the change since the last snapshot and the four growth figures match `newt-cli growth` and `newt-cli networth --as-of` for the same dates on the same database (core tests on made-up data; manual check on real data).
 - [x] The composition rows add up to net worth, the ring shows only positive asset types, and shares are whole percentages of total assets (core test).
 - [x] The chart's points are exactly the entry dates, check-in dates, today and the range start described above, and each point's type values add up to its net worth (core test).
-- [x] 1Y, 3Y, 5Y and All change the points of the large chart, the table and the trends (core test and component test).
-- [x] Trends: one card per asset type shown, total debt, and the snapshot bars, with the right summaries (core test); the carousel scrolls with the buttons and the arrow keys (component test).
+- [x] 1Y, 3Y, 5Y and All above the large chart change its points and the table; the Trends switch changes the cards and leaves the large chart alone (core test and component test).
+- [x] Trends: one card per asset type shown, total debt, and the snapshot bars, with the right summaries (core test); the carousel scrolls with the buttons and the arrow keys and wraps at both ends (component test and Playwright).
 - [x] The CAD / USD switch changes every amount on the dashboard, and the choice survives closing and reopening the app (core test for the setting; component test that every amount comes back in USD).
 - [x] A missing rate on an old date leaves that date out with the note; a missing rate today shows net worth as unavailable with the note; nothing is guessed (core tests).
 - [x] Record snapshot works from the dashboard, and the dashboard updates after it (component test).

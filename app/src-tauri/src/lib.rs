@@ -590,14 +590,24 @@ async fn fetch_update_rate(
     db.with(|db| screens::apply_update_rate(db, &date, &rate, &fetched))
 }
 
-/// The dashboard, charting `range` in `display_currency` (CAD or USD).
+/// The dashboard in `display_currency` (CAD or USD), with the large chart over
+/// `range` and the Trends cards over `trends_range`.
 #[tauri::command]
 fn dashboard_screen(
     db: State<'_, Database>,
     range: String,
+    trends_range: String,
     display_currency: String,
 ) -> Result<DashboardScreen, ScreenError> {
-    db.with(|db| screens::dashboard_screen(db, &range, &display_currency, screens::today()))
+    db.with(|db| {
+        screens::dashboard_screen(
+            db,
+            &range,
+            &trends_range,
+            &display_currency,
+            screens::today(),
+        )
+    })
 }
 
 /// The allocation tab: net worth by asset class on `date` (`None` is today)
