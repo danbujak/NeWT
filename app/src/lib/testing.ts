@@ -869,8 +869,6 @@ const cellOf = (id: string, balance: string, extra: object = {}) => ({
 /** Two accounts and two dates; Chequing's second entry repeats the first. */
 export const historyScreen: HistoryScreen = {
 	today: '2026-12-20',
-	from: '2026-01-01',
-	earliest: '2025-06-01',
 	accounts: [
 		{ id: 'a1', name: 'Chequing', institution: 'Example Bank', number_hint: '1234', currency: 'CAD', closed: false },
 		{ id: 'a2', name: 'Brokerage', institution: null, number_hint: null, currency: 'USD', closed: false },

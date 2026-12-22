@@ -12,7 +12,6 @@ test('shows a column per account, a row per date, empty cells, = marks and the S
 	fakeCore({ history_screen: historyScreen });
 	render(HistoryTable);
 	await screen.findByText('2026-11-01');
-	expect(screen.getByText('Showing from 2026-01-01', { exact: false })).toBeInTheDocument();
 	expect(screen.getByText(/2 dates · 3 accounts/)).toBeInTheDocument();
 	const head = screen.getAllByRole('columnheader').map((h) => h.textContent);
 	expect(head[1]).toContain('Chequing');
@@ -20,6 +19,8 @@ test('shows a column per account, a row per date, empty cells, = marks and the S
 	expect(head[3]).toContain('closed');
 	const newest = screen.getByText('2026-11-01').closest('tr')!;
 	expect(within(newest).getAllByRole('checkbox')).toHaveLength(3); // row box + two cells
+	expect(screen.queryByLabelText('From')).toBeNull();
+	expect(screen.queryByRole('button', { name: 'Show all' })).toBeNull();
 	expect(newest).toHaveTextContent('1,000.00');
 	expect(within(newest).getByTitle('Same as previous')).toBeInTheDocument();
 	expect(within(newest).getByTitle('Holdings')).toBeInTheDocument();
@@ -27,7 +28,7 @@ test('shows a column per account, a row per date, empty cells, = marks and the S
 	expect(within(screen.getByText('2026-09-30').closest('tr')!).getByText('Snapshot')).toBeInTheDocument();
 });
 
-test('row, column and cell boxes select, with a partial state; Select same as previous; Clear', async () => {
+test('row, column and cell boxes select, with a partial state; one date of Select =; Clear', async () => {
 	fakeCore({ history_screen: historyScreen });
 	render(HistoryTable);
 	await screen.findByText('2026-11-01');
@@ -46,7 +47,9 @@ test('row, column and cell boxes select, with a partial state; Select same as pr
 	await fireEvent.click(box('Select all entries of Chequing'));
 	expect(screen.getByText('0 selected')).toBeInTheDocument();
 
-	await fireEvent.click(screen.getByRole('button', { name: 'Select same as previous' }));
+	// Only a date with a repeated balance offers it, and it takes that date alone.
+	expect(screen.getAllByRole('button', { name: /^Select same as previous/ })).toHaveLength(1);
+	await fireEvent.click(screen.getByRole('button', { name: 'Select same as previous on 2026-11-01' }));
 	expect(screen.getByText('1 selected')).toBeInTheDocument();
 	expect(box('Select Chequing on 2026-11-01').checked).toBe(true);
 });
@@ -94,20 +97,6 @@ test('Cancel leaves everything as it was; a refused check shows its message', as
 	await fireEvent.click(screen.getByRole('button', { name: 'Delete selected' }));
 	expect(await screen.findByRole('alert')).toHaveTextContent('this entry no longer exists');
 	expect(calls.some((c) => c.cmd === 'delete_entries')).toBe(false);
-});
-
-test('Show all asks for everything, and the From date asks for that range', async () => {
-	const calls = fakeCore({ history_screen: historyScreen });
-	render(HistoryTable);
-	await screen.findByText('2026-11-01');
-	expect(calls[0]).toEqual({ cmd: 'history_screen', args: { from: null, all: false } });
-	await fireEvent.click(screen.getByRole('button', { name: 'Show all' }));
-	await new Promise((r) => setTimeout(r, 0));
-	expect(calls).toContainEqual({ cmd: 'history_screen', args: { from: null, all: true } });
-	await fireEvent.input(screen.getByLabelText('From'), { target: { value: '2026-06-01' } });
-	await fireEvent.change(screen.getByLabelText('From'));
-	await new Promise((r) => setTimeout(r, 0));
-	expect(calls).toContainEqual({ cmd: 'history_screen', args: { from: '2026-06-01', all: false } });
 });
 
 test('Undo says so when fewer entries came back than were deleted', async () => {
