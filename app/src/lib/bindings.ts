@@ -711,6 +711,12 @@ export type EntryForm = {
 	mode: string,
 	/**  True for asset accounts: a liability's entries never have holdings. */
 	can_use_holdings: boolean,
+	/**
+	 *  True for investment accounts (an asset whose type's balances are
+	 *  `invested`): a new entry asks how to enter holdings even when the
+	 *  account has never had any.
+	 */
+	holdings_first: boolean,
 	security_choices: SecurityChoice[],
 	/**
 	 *  Empty balances (the latest entry's kinds and currencies, or the
