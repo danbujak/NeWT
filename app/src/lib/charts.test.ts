@@ -1,3 +1,4 @@
+import { setTypeColours } from './api.ts';
 import { expect, test } from 'vitest';
 import {
 	accountOption,
@@ -12,6 +13,12 @@ import {
 	yoyOption
 } from './charts.ts';
 import { dashboardScreen, propertyChart } from './testing.ts';
+
+setTypeColours([
+	{ name: 'Cash', colour: 0 },
+	{ name: 'Property', colour: 2 },
+	{ name: 'Mortgage', colour: 5 }
+]);
 
 // A fake resolver that returns the variable name, so tests can see which
 // colour was asked for.
@@ -31,7 +38,7 @@ test('the net worth chart stacks one series per type and ends with a net worth l
 	expect(series.map((s) => s.name)).toEqual(['Cash', 'Property', 'Mortgage', 'Net worth']);
 	expect(series.slice(0, 3).every((s) => s.stack === 'types')).toBe(true);
 	expect(series[3].stack).toBeUndefined();
-	expect(series.map((s) => s.color)).toEqual(['--s-cash', '--s-oth', '--s-debt', '--ink']);
+	expect(series.map((s) => s.color)).toEqual(['--s-type-1', '--s-type-3', '--s-type-6', '--ink']);
 	// Values are the core's exact strings.
 	expect(series[2].data[0]).toEqual(['2025-12-01', '-151000.00']);
 	expect(series[3].data[1]).toEqual(['2026-12-01', '301000.00']);
@@ -44,15 +51,15 @@ test('the ring has the positive asset types and the total in the middle', () => 
 	};
 	expect(o.series[0].type).toBe('pie');
 	expect(o.series[0].data).toEqual([
-		{ name: 'Cash', value: '1000.00', itemStyle: { color: '--s-cash' } },
-		{ name: 'Property', value: '450000.00', itemStyle: { color: '--s-oth' } }
+		{ name: 'Cash', value: '1000.00', itemStyle: { color: '--s-type-1' } },
+		{ name: 'Property', value: '450000.00', itemStyle: { color: '--s-type-3' } }
 	]);
 	expect(o.graphic.style.text).toBe('Assets\n451,000.00');
 });
 
 test('trend lines take their type colour, and total debt the debt colour', () => {
 	const [cash, debt, bars] = dashboardScreen.trends;
-	expect(seriesOf(trendOption(cash, resolve))[0].color).toBe('--s-cash');
+	expect(seriesOf(trendOption(cash, resolve))[0].color).toBe('--s-type-1');
 	expect(seriesOf(trendOption(debt, resolve))[0].color).toBe('--s-debt');
 	expect(seriesOf(trendOption(cash, resolve))[0].data[0]).toEqual(['2025-12-01', '1000.00']);
 	const bar = seriesOf(trendOption(bars, resolve))[0];

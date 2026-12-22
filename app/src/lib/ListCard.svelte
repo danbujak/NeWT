@@ -14,6 +14,8 @@
 		last: boolean;
 		/** The row's stored value for each field key. */
 		values: Record<string, string>;
+		/** A colour shown beside the name. */
+		swatch?: string;
 	};
 	export type ListField = {
 		key: string;
@@ -186,7 +188,11 @@
 					</tr>
 				{:else}
 					<tr>
-						<td><b>{row.name}</b></td>
+						<td>
+							{#if row.swatch}<i class="swatch" style="background: {row.swatch}"></i>{/if}<b
+								>{row.name}</b
+							>
+						</td>
 						{#each fields as f (f.key)}<td>{label(f, row.values[f.key])}</td>{/each}
 						<td class="n">{row.account_count === 0 ? 'None' : row.account_count}</td>
 						<td style="white-space: nowrap">
@@ -272,3 +278,13 @@
 		<div class="actions"><button class="btn pri" type="submit" disabled={busy}>{addButton}</button></div>
 	</form>
 </div>
+
+<style>
+	.swatch {
+		display: inline-block;
+		width: 12px;
+		height: 12px;
+		border-radius: 3px;
+		margin-right: 8px;
+	}
+</style>

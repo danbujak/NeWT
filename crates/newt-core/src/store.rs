@@ -866,6 +866,17 @@ pub trait Queries: sealed::Connected {
         .collect()
     }
 
+    /// Every account type's name in the order the types were created (their
+    /// IDs are UUIDv7), with deleted ones as `None` so they keep their place.
+    fn account_type_names_by_creation(&self) -> Result<Vec<Option<String>>> {
+        let mut statement = self.connection().prepare(
+            "SELECT CASE WHEN deleted_at IS NULL THEN name END
+             FROM account_types ORDER BY id",
+        )?;
+        let names = statement.query_map([], |r| r.get(0))?;
+        Ok(names.collect::<rusqlite::Result<_>>()?)
+    }
+
     fn account_type(&self, id: AccountTypeId) -> Result<AccountType> {
         one(
             rows(
