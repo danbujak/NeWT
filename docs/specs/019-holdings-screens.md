@@ -120,7 +120,7 @@ The Account types card on the Lists screen (spec 013) gains a **Default class** 
 The entry form (spec 007) gains a **holdings mode** for asset accounts. A liability's entry form is unchanged (rule 4 of spec 017).
 
 - **How the form opens.** A new entry opens in holdings mode when the account's latest entry has holdings, and in parts mode otherwise. Editing an entry opens in the mode it has. In parts mode an asset account's form shows a link **Enter as holdings instead**; in holdings mode, for an entry that has no holdings saved yet, **Enter as parts instead**.
-- **Switching modes.** Switching a plain entry to holdings drops its typed parts (the core writes them from the holdings) after asking in place: "The balance will come from the holdings you enter. Change?", with Change and Cancel. Switching an unsaved form back to parts drops the holdings rows.
+- **Switching modes.** Switching a plain entry to holdings drops its typed parts (the core writes them from the holdings) after asking in place: "Enter holdings instead? The balance will be their total, replacing the amount typed above.", with **Use holdings** and **Cancel** (the same wording for Paste holdings). Switching an unsaved form back to parts drops the holdings rows.
 - **Holdings mode fields.** Date, Ownership %, Book value and Notes as before. Instead of **Parts**, a **Holdings** table, one row per holding:
 
 | Part of the row | Input |

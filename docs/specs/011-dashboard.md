@@ -33,7 +33,7 @@ In:
 - An ECharts wrapper component used by every chart.
 
 Out (and where it goes instead):
-- "Choose charts" (picking which trends show): [BACKLOG.md](../BACKLOG.md) #7. The button isn't shown until it works.
+- "Choose charts" (picking which trends show): [BACKLOG.md](../BACKLOG.md) #7, now [spec 024](024-charts.md), which also adds four more cards to the Trends carousel. The button isn't shown until it works.
 - A list of past snapshots with Delete ([BACKLOG.md](../BACKLOG.md) #15): not here. The dashboard only reads, and deleting an imported snapshot needs a rule for the entries that still point at it, which is a question about the owner's data. It stays a small spec of its own, once real snapshots have been made.
 - The assistant side panel: phase 4. The layout leaves room for it, as in spec 007.
 - Contributions versus growth, target allocation, holdings: later phases.

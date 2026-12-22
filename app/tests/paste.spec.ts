@@ -73,7 +73,7 @@ test('paste holdings into a new entry, pick a class, fill and save', async ({ pa
 	await page.getByRole('button', { name: 'Add entry' }).click();
 	const form = page.getByRole('form', { name: 'New entry' });
 	await form.getByRole('button', { name: 'Paste holdings' }).click();
-	await form.getByRole('button', { name: 'Change' }).click();
+	await form.getByRole('button', { name: 'Use holdings' }).click();
 
 	await form.getByLabel('Pasted holdings').fill('not json');
 	await form.getByRole('button', { name: 'Read it' }).click();

@@ -2,6 +2,7 @@
 	import { onMount } from 'svelte';
 	import { commands, type AllocationScreen, type DateChoice } from './bindings.ts';
 	import { screenError } from './api.ts';
+	import TargetsEditor from './TargetsEditor.svelte';
 
 	// The allocation tab (spec 022): net worth split by asset class, today or
 	// at a snapshot. The core works out every amount and share; this screen
@@ -14,6 +15,11 @@
 	/** Kept across a failed load so the date can still be changed back. */
 	let dates = $state<DateChoice[]>([{ value: '', label: 'Today' }]);
 	let error = $state<string | null>(null);
+	/** The Set targets panel: closed (`null`), or open on a date (`''` is today). */
+	let editingOn = $state<string | null>(null);
+	/** The target set whose delete is being confirmed. */
+	let confirming = $state<string | null>(null);
+	let historyError = $state<string | null>(null);
 	/** Counts the loads sent, so an answer to an older request is ignored. */
 	let sent = 0;
 
@@ -58,6 +64,28 @@
 		load();
 	}
 
+	async function removeSet(id: string) {
+		try {
+			await commands.deleteTargets(id);
+			historyError = null;
+		} catch (e) {
+			historyError = screenError(e).message;
+		}
+		confirming = null;
+		await load();
+	}
+
+	function savedTargets() {
+		editingOn = null;
+		load();
+	}
+
+	/** The core's signed amount with an explicit plus for buying. */
+	function moveText(text: string): string {
+		if (text.startsWith('-')) return `−${text.slice(1)}`;
+		return text === '0.00' ? text : `+${text}`;
+	}
+
 	function negative(text: string): boolean {
 		// A sign check on the core's text, not arithmetic.
 		return text.startsWith('-');
@@ -70,6 +98,7 @@
 		<p class="sub">Net worth split by asset class.</p>
 	</div>
 	<div class="actions">
+		<button class="btn pri" type="button" onclick={() => (editingOn = '')}>Set targets</button>
 		<label class="datepick"
 			>Date
 			<select aria-label="Date" value={date} onchange={pickDate}>
@@ -92,6 +121,16 @@
 	<p class="alert" role="alert">{error}</p>
 {/if}
 
+{#if editingOn !== null}
+	{#key editingOn}
+		<TargetsEditor
+			date={editingOn === '' ? null : editingOn}
+			onclose={() => (editingOn = null)}
+			onsaved={savedTargets}
+		/>
+	{/key}
+{/if}
+
 {#if screen}
 	{#if screen.net_worth}
 		<p class="summary">
@@ -107,6 +146,16 @@
 	{:else if screen.rows.length === 0}
 		<div class="card"><p class="muted">Nothing to show on this date.</p></div>
 	{:else}
+		<p class="muted targets-line">
+			{#if screen.targets}
+				Targets in force: set of {screen.targets.effective_on}
+				{#if screen.targets.notes}· {screen.targets.notes}{/if}
+			{:else if screen.target_sets.length === 0}
+				No targets in force on this date. Set targets to compare your allocation with them.
+			{:else}
+				No targets in force on this date.
+			{/if}
+		</p>
 		<div class="card">
 			<table>
 				<thead>
@@ -114,6 +163,10 @@
 						<th>Class</th>
 						<th class="n">Amount</th>
 						<th class="n">Share <span class="muted">of net worth</span></th>
+						{#if screen.targets}
+							<th class="n">Target</th>
+							<th class="n">To move (+ buy, − sell)</th>
+						{/if}
 					</tr>
 				</thead>
 				<tbody>
@@ -138,6 +191,10 @@
 									<span class="muted" aria-label="No share">–</span>
 								{/if}
 							</td>
+							{#if screen.targets}
+								<td class="n">{row.target_share_text ?? ''}</td>
+								<td class="n">{row.to_move ? `${moveText(row.to_move.text)} ${row.to_move.currency}` : ''}</td>
+							{/if}
 						</tr>
 					{/each}
 					{#if screen.net_worth}
@@ -147,11 +204,17 @@
 								>{screen.net_worth.text} {screen.net_worth.currency}</td
 							>
 							<td></td>
+							{#if screen.targets}<td></td><td></td>{/if}
 						</tr>
 					{/if}
 				</tbody>
 			</table>
 		</div>
+		{#if screen.has_untargeted_value}
+			<p class="note" role="status">
+				The amounts to move don't add up to zero because some value has no target.
+			</p>
+		{/if}
 		{#if screen.has_unclassified}
 			<p class="note" role="status">
 				Unclassified is value that no asset class covers yet. Give an account a class on its
@@ -160,11 +223,65 @@
 			</p>
 		{/if}
 	{/if}
+
+	{#if screen.target_sets.length > 0}
+		<div class="card history">
+			<h2>Target history</h2>
+			{#if historyError}<p class="err" role="alert">{historyError}</p>{/if}
+			<table>
+				<tbody>
+					{#each screen.target_sets as set (set.id)}
+						<tr>
+							<td>
+								<b>{set.effective_on}</b>
+								{#if set.in_force_today}<span class="muted"> · In force today</span>{/if}
+							</td>
+							<td>{set.summary}</td>
+							<td>{set.notes ?? ''}</td>
+							<td style="white-space: nowrap">
+								{#if confirming === set.id}
+									<span class="confirm">
+										Delete the targets from {set.effective_on}? Dates after it will be compared with
+										the set before it, or with none.
+										<button class="btn danger" type="button" onclick={() => removeSet(set.id)}
+											>Delete</button
+										>
+										<button class="btn" type="button" onclick={() => (confirming = null)}
+											>Cancel</button
+										>
+									</span>
+								{:else}
+									<button
+										class="link"
+										type="button"
+										aria-label={`Edit the targets of ${set.effective_on}`}
+										onclick={() => (editingOn = set.effective_on)}>Edit</button
+									>
+									<button
+										class="link"
+										type="button"
+										aria-label={`Delete the targets of ${set.effective_on}`}
+										onclick={() => (confirming = set.id)}>Delete</button
+									>
+								{/if}
+							</td>
+						</tr>
+					{/each}
+				</tbody>
+			</table>
+		</div>
+	{/if}
 {:else if !error}
 	<p class="muted">Loading…</p>
 {/if}
 
 <style>
+	.targets-line {
+		margin: 0 0 8px;
+	}
+	.history {
+		margin-top: 16px;
+	}
 	.summary {
 		margin: 0 0 16px;
 	}
