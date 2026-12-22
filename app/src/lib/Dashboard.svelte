@@ -4,7 +4,7 @@
 	import { screenError, typeColor } from './api.ts';
 	import Amount from './Amount.svelte';
 	import Chart from './Chart.svelte';
-	import RecordSnapshot from './RecordSnapshot.svelte';
+	import { onDataChanged } from './dataChanged.svelte.ts';
 	import ChartChooser from './ChartChooser.svelte';
 	import {
 		appreciationOption,
@@ -46,6 +46,8 @@
 		}
 		await load();
 	});
+
+	onDataChanged(load);
 
 	async function load() {
 		const mine = ++sent;
@@ -180,9 +182,6 @@
 					>
 				{/each}
 			</div>
-			{#if screen.has_accounts}
-				<RecordSnapshot date={screen.today} onchange={load} />
-			{/if}
 		</div>
 	</div>
 

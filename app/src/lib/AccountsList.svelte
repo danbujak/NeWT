@@ -3,7 +3,7 @@
 	import { DISPLAY_CURRENCY, screenError, typeColor } from './api.ts';
 	import Amount from './Amount.svelte';
 	import InlineBalance from './InlineBalance.svelte';
-	import RecordSnapshot from './RecordSnapshot.svelte';
+	import { onDataChanged } from './dataChanged.svelte.ts';
 	import { endUpdate, startUpdate, updateMode } from './updateMode.svelte.ts';
 	import { goto } from '$app/navigation';
 	import { tick } from 'svelte';
@@ -27,6 +27,7 @@
 	$effect(() => {
 		load(grouping, showClosed);
 	});
+	onDataChanged(() => load(grouping, showClosed));
 
 	/** Counts the loads, so an older answer never overwrites a newer one. */
 	let loads = 0;
@@ -88,7 +89,6 @@
 			(a) => hasBox(a) && !busy[a.id] && boxValue(a).trim() !== (a.edit_amount ?? '')
 		)
 	);
-	const skip = $derived(unsaved.map((a) => a.id));
 
 	async function start() {
 		startUpdate();
@@ -219,7 +219,7 @@
 	</p>
 {/if}
 
-<!-- One style for all four, in order of use (spec 026). -->
+<!-- One style for all of them (spec 026); Record snapshot is in the sidebar. -->
 <div class="bar">
 	{#if overview && overview.open_count > 0}
 		{#if updateMode.on}
@@ -227,12 +227,6 @@
 		{:else}
 			<button class="btn" type="button" onclick={start}>Update</button>
 		{/if}
-		<RecordSnapshot
-			date={overview.as_of}
-			{skip}
-			primary={false}
-			onchange={() => load(grouping, showClosed)}
-		/>
 	{/if}
 	<a class="btn" href="/groups">Manage groups</a>
 	<a class="btn" href="/accounts/new">Add account</a>

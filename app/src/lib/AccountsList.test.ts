@@ -204,12 +204,11 @@ test('the buttons run from the regular steps to the occasional ones, all in one 
 	const buttons = [...bar.querySelectorAll('.btn')];
 	expect(buttons.map((b) => b.textContent?.trim())).toEqual([
 		'Update',
-		'Record snapshot',
 		'Manage groups',
 		'Add account'
 	]);
 	expect(buttons.map((b) => b.className.replace(/svelte-\S+/, '').trim())).toEqual(
-		Array(4).fill('btn')
+		Array(3).fill('btn')
 	);
 });
 
@@ -390,33 +389,6 @@ test('a closed account gets no box; the Updated cell is plain unless today', asy
 	expect(queryBox('Chequing')).toBeNull();
 	expect(box('Mortgage')).toBeInTheDocument();
 	expect(screen.getAllByText('2026-12-01', { selector: 'td' })[0]).not.toHaveClass('today');
-});
-
-test('Record snapshot on the list skips rows with an edited box', async () => {
-	const calls = fakeCore({
-		accounts_overview: overview,
-		snapshot_check: {
-			date: '2026-12-20',
-			today: '2026-12-20',
-			stale: [],
-			updated: 0,
-			total: 3,
-			net_worth: null,
-			missing_rates: [],
-			last_snapshot: null,
-			change: null,
-			snapshot_on_date: false,
-			message: '',
-			unchanged_count: 0
-		}
-	});
-	render(AccountsList);
-	await update();
-	await fireEvent.input(box('Chequing'), { target: { value: '1111' } });
-	await fireEvent.click(screen.getByRole('button', { name: /Record snapshot/ }));
-	await screen.findByRole('group', { name: 'Record snapshot' });
-	const check = calls.filter((c) => c.cmd === 'snapshot_check').at(-1);
-	expect(check?.args.skipAccountIds ?? check?.args.skip).toEqual(['acc-chequing']);
 });
 
 test('an account with no entry takes a first entry from its box, and a debt box says owed', async () => {

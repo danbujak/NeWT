@@ -2,7 +2,7 @@
 
 Status: Done (first version PR 28, rework PR 31, Balance unchanged PR 35, Mark the rest unchanged: this PR). The manual check waits for milestone M4 (it includes marking the rest unchanged).
 Phase: 1
-Note: the Update all screen described here was **removed** by [spec 026](026-inline-balance-update.md) (its rows, row checks, rate box on the page and progress bars are gone; the sections about them are kept as the design history). Record snapshot, Balance unchanged (now the green check on an untouched box), Mark the rest unchanged and undo stay, called from the Accounts page. The rate fetch is now the Accounts list's missing-rate box.
+Note: the Update all screen described here was **removed** by [spec 026](026-inline-balance-update.md) (its rows, row checks, rate box on the page and progress bars are gone; the sections about them are kept as the design history). Record snapshot (its button is now in the sidebar, on every screen), Balance unchanged (now the green check on an untouched box), Mark the rest unchanged and undo stay, called from the Accounts page. The rate fetch is now the Accounts list's missing-rate box.
 Depends on: [001 data model](001-data-model.md), [002 UI mockups](002-ui-mockups.md), [005 calculations](005-calculations.md), [007 accounts screens](007-accounts-screens.md), [009 FX fetch](009-fx-fetch.md)
 Last updated: 2026-12-20
 

@@ -10,17 +10,15 @@
 	import { DISPLAY_CURRENCY, screenError } from './api.ts';
 	import Amount from './Amount.svelte';
 
-	// Record snapshot (spec 010): a button that opens a panel in place. The
-	// panel asks the core which accounts haven't been updated since the last
+	// Record snapshot (spec 010): a button in the sidebar that opens a panel
+	// beside it. The panel asks the core which accounts haven't been updated since the last
 	// snapshot and what net worth it would record, then records a check-in
-	// for the chosen date. The Accounts page uses it; the dashboard (spec 011)
-	// reuses it. No rules live here: everything shown comes from the core.
+	// for the chosen date. No rules live here: everything shown comes from the
+	// core.
 
 	type Props = {
-		/** The date the panel starts with. */
-		date: string;
-		/** Whether the opening button is filled green; off where it sits among other actions. */
-		primary?: boolean;
+		/** The date the panel starts with; today when left out. */
+		date?: string;
 		/** The USD to CAD box of the screen it sits on; empty on the dashboard. */
 		rate?: RateBox;
 		/** Called after a snapshot is recorded or undone. */
@@ -31,7 +29,7 @@
 		onmarked?: (date: string, accountIds: string[]) => void;
 	};
 	const noRate: RateBox = { rate: '', typed: false, source: '', rate_date: '', for_date: '' };
-	let { date, rate = noRate, onchange, skip = [], onmarked, primary = true }: Props = $props();
+	let { date, rate = noRate, onchange, skip = [], onmarked }: Props = $props();
 
 	let open = $state(false);
 	let day = $state('');
@@ -49,7 +47,8 @@
 			return;
 		}
 		open = true;
-		day = date;
+		// The computer's own date, as YYYY-MM-DD, like the core's today.
+		day = date ?? new Date().toLocaleDateString('en-CA');
 		recorded = null;
 		marked = null;
 		refresh();
@@ -163,8 +162,9 @@
 	}
 </script>
 
-<div class="snap">
-	<button class={['btn', { pri: primary }]} type="button" onclick={toggle} aria-expanded={open}
+<!-- svelte-ignore a11y_no_static_element_interactions -->
+<div class="snap" onkeydown={(e) => e.key === 'Escape' && (open = false)}>
+	<button class="btn pri" type="button" onclick={toggle} aria-expanded={open}
 		>Record snapshot</button
 	>
 	{#if open}
@@ -249,13 +249,19 @@
 		display: contents;
 	}
 	.panel {
-		flex-basis: 100%;
+		/* Beside the 220px sidebar, level with the button. */
+		position: fixed;
+		left: 228px;
+		bottom: 12px;
+		width: 360px;
+		max-height: calc(100vh - 24px);
+		overflow-y: auto;
+		box-shadow: 0 8px 30px rgb(0 0 0 / 0.25);
 		background: var(--bg);
 		color: var(--ink);
 		border: 1px solid var(--line);
 		border-radius: 10px;
 		padding: 12px 16px;
-		order: 10;
 	}
 	.panel p {
 		margin: 6px 0;

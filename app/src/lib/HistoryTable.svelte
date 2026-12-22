@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { onDataChanged } from './dataChanged.svelte.ts';
 	import { commands, type DeleteCheck, type HistoryScreen } from './bindings.ts';
 	import { DISPLAY_CURRENCY, screenError } from './api.ts';
 
@@ -19,6 +20,8 @@
 	let latest = 0;
 
 	load();
+
+	onDataChanged(load);
 
 	async function load() {
 		const mine = ++latest;

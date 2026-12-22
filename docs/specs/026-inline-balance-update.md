@@ -24,7 +24,7 @@ In:
 - Where every job of the Update all page goes (the table below), including accounts a single box can't represent.
 - Removing the Update all page and its sidebar link, and the core code and commands only it used.
 - Two additions to the entry form so nothing from Update all is lost: it can start from the last balance and holdings, and its holdings mode gets the optional **Statement total** check.
-- A **Record snapshot** button on the Accounts page, beside Update, Manage groups and Add account, and the USD to CAD rate box moving to the Accounts list's missing-rate note.
+- A **Record snapshot** button in the sidebar, above Settings, and the USD to CAD rate box moving to the Accounts list's missing-rate note.
 
 Out:
 - Saving several accounts in one action. Each account is accepted on its own.
@@ -36,7 +36,7 @@ Out:
 | --- | --- |
 | Type a balance for an account and **Save** | **Update**, type, green check (or Enter). Same entry as before: dated today, no check-in, keeps the account's ownership and book value |
 | **Balance unchanged** | Press the green check with the box left as it was. If the account is stale, this saves the last balance again, dated today (spec 010's Balance unchanged). If it was already updated since the last snapshot, the check does nothing and the box closes |
-| **Mark the rest unchanged** and **Record snapshot** | The Record snapshot panel (spec 010), now also opened from a **Record snapshot** button on the Accounts page (it is already on the dashboard). Mark the rest unchanged stays inside it. Rows with a box open and unsaved are skipped, as unsaved rows were |
+| **Mark the rest unchanged** and **Record snapshot** | The Record snapshot panel (spec 010), opened from the **Record snapshot** button in the sidebar. Mark the rest unchanged stays inside it. Rows with a box open and unsaved are skipped, as unsaved rows were |
 | **Undo** after a save | A small "Saved · Undo" beside the row's balance until the page is left or the list is reloaded by a change; same undo as before |
 | Screen date (back-dating) | Dropped from the list: Update always records today. Another date is entered with the entry form (the pencil, or Add entry on the account page), which already has a date |
 | "6 of 9 accounts updated" bar, "Change since the last snapshot" bar | Dropped. The Record snapshot panel already lists the accounts not updated since the last snapshot and the change; the Updated column shows each account's date and green for today |
@@ -50,9 +50,7 @@ Out:
 
 ### Update mode
 
-Under the title and net worth line, one row of buttons holds, from the left: **Update**, **Record snapshot**, **Manage groups** and **Add account**. Update and Record snapshot show when there is at least one open account. Rows have no Update button of their own.
-
-All four have the same style, the ordinary bordered button, and none is filled green. The order is by use: Update then Record snapshot are the regular steps, in the order they are done. While update mode is on, Update reads **Done** and keeps the same style. The Record snapshot panel opens under the row, and its confirming button stays green. The dashboard's Record snapshot button is unchanged. The Group by switch and Show closed sit inside the table's card, with a smaller switch, so they don't read as more buttons.
+Under the title and net worth line, one row of buttons holds, from the left: **Update**, **Manage groups** and **Add account**, all in the ordinary bordered style. Update shows when there is at least one open account. Rows have no Update button of their own. While update mode is on, Update reads **Done**. The Group by switch and Show closed sit inside the table's card, with a smaller switch, so they don't read as more buttons. **Record snapshot** is not in this row: it is in the sidebar (below).
 
 Pressing **Update** switches the list into update mode and saves nothing. The button reads **Done** while it is on. A column appears at the right of the table for each row's small buttons.
 
@@ -94,9 +92,9 @@ Entry form (spec 007, 019, 020):
 
 The cell shows the date as now. When `updated_today` is true the cell is green (green text on a light green background, with the word "today" appended so colour is not the only signal), otherwise it is plain. A stale account's date is not coloured; "stale" in the sense of spec 010 stays in the Record snapshot panel.
 
-### Record snapshot on the Accounts page
+### Record snapshot in the sidebar
 
-A **Record snapshot** button sits beside Update and opens the existing `RecordSnapshot.svelte` panel (with `primary` off, so the button is not filled) below the row of buttons, starting at today. Its `skip` prop is the rows whose box is open with a typed value that differs from the stored one. After it marks accounts unchanged or records and undoes, the list reloads its rows. The dashboard's copy is unchanged.
+A green **Record snapshot** button sits at the bottom of the sidebar, just above Settings, on every screen. It is the only one: the Accounts page and the dashboard have none of their own. It opens the `RecordSnapshot.svelte` panel (spec 010) floating beside the sidebar, starting at today's date. Pressing the button again, pressing Escape in the panel or going to another screen closes it. Its `skip` prop is the accounts with an amount typed on the Accounts list and not accepted. After it records, marks accounts unchanged or undoes either, the screen being shown loads again.
 
 ### Removals
 
@@ -132,7 +130,7 @@ The Update all route, the `UpdateAll.svelte` component and its tests, the sideba
 
 ## Acceptance criteria
 
-- [ ] The Accounts page has one row of buttons under its title: Update, Record snapshot, Manage groups and Add account, in that order, all in the same style and none filled green; no account row has its own Update. Update turns into Done (component test).
+- [ ] The Accounts page has one row of buttons under its title: Update, Manage groups and Add account, all in one style; no account row has its own Update. Update turns into Done (component test).
 - [ ] Update gives every open account that one amount describes a text box with a green check, a red x and a yellow pencil, and focuses the first; a closed account gets none; Enter accepts and moves to the next box, Escape cancels that row (component test).
 - [ ] Done with an edited box warns and names the account; an untouched box closes without a warning; neither saves (component test).
 - [ ] Update mode and typed text survive leaving the list and returning; a box whose stored amount changed shows the new one (component and flow tests).
@@ -144,10 +142,10 @@ The Update all route, the `UpdateAll.svelte` component and its tests, the sideba
 - [ ] `updated_today` is true exactly when the latest entry is dated today; the Updated cell is green and says "today" then, and plain otherwise (core test; component test).
 - [ ] A refused save (amount that doesn't read, closed account, account not editable inline) writes nothing and shows its message under the box.
 - [ ] The entry form's holdings mode shows Statement total and the check; Paste holdings fills it; a typed total never blocks Save (core and component tests).
-- [ ] The Record snapshot button on the Accounts page opens the panel, skips rows with an unsaved box, and reloads the list afterwards.
+- [ ] The Record snapshot button above Settings in the sidebar opens the panel, skips accounts with an unaccepted amount, and the screen shown loads again afterwards (component and flow tests).
 - [ ] The missing-rate note shows the rate box (tag, typed field, Fetch rate) and the list's net worth appears once a rate is stored.
 - [ ] The Update all route, component, sidebar link, button and the commands only it used are gone; `cargo test`, `npm run check`, `npm run test` and the Playwright flows pass; `bindings.ts` is regenerated.
-- [ ] Manual check: on the imported database, update one account's balance, press the check on an untouched box, cancel one, open the pencil, update a brokerage account from its entry form with Paste holdings and a statement total, record a snapshot from the Accounts page, and see Updated turn green for today's updates.
+- [ ] Manual check: on the imported database, update one account's balance, press the check on an untouched box, cancel one, open the pencil, update a brokerage account from its entry form with Paste holdings and a statement total, record a snapshot from the sidebar, and see Updated turn green for today's updates.
 
 ## Open questions
 
