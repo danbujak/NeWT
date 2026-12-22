@@ -30,6 +30,8 @@
 
 	let currency = $state('CAD');
 	let range = $state('all');
+	/** The Trends cards' own range, apart from the large chart's. */
+	let trendsRange = $state('all');
 	let screen = $state<DashboardScreen | null>(null);
 	let error = $state<string | null>(null);
 	let car = $state<HTMLDivElement>();
@@ -48,7 +50,7 @@
 	async function load() {
 		const mine = ++sent;
 		try {
-			const next = await commands.dashboardScreen(range, currency);
+			const next = await commands.dashboardScreen(range, trendsRange, currency);
 			if (mine !== sent) return;
 			screen = next;
 			error = null;
@@ -92,6 +94,11 @@
 		load();
 	}
 
+	function pickTrendsRange(key: string) {
+		trendsRange = key;
+		load();
+	}
+
 	function direction(a: AmountT | null | undefined): string {
 		if (!a) return '';
 		// A sign check on the core's text, not arithmetic.
@@ -104,7 +111,16 @@
 		if (!car) return;
 		const card = car.querySelector('.card');
 		const step = card ? card.getBoundingClientRect().width + 20 : 300;
-		car.scrollBy({ left: sign * step, behavior: 'smooth' });
+		// At either end the row wraps round to the other (a pixel or two of
+		// slack, because scroll positions can be fractions when zoomed).
+		const end = car.scrollWidth - car.clientWidth;
+		if (end > 0 && sign > 0 && car.scrollLeft >= end - 2) {
+			car.scrollTo({ left: 0, behavior: 'smooth' });
+		} else if (end > 0 && sign < 0 && car.scrollLeft <= 2) {
+			car.scrollTo({ left: end, behavior: 'smooth' });
+		} else {
+			car.scrollBy({ left: sign * step, behavior: 'smooth' });
+		}
 	}
 
 	function onCarKey(e: KeyboardEvent) {
@@ -313,6 +329,15 @@
 				<div class="top bar">
 					<h2>Trends</h2>
 					<div class="actions">
+						<div class="seg" role="group" aria-label="Trends time range">
+							{#each ranges as [key, label] (key)}
+								<button
+									type="button"
+									aria-pressed={trendsRange === key}
+									onclick={() => pickTrendsRange(key)}>{label}</button
+								>
+							{/each}
+						</div>
 						<ChartChooser choices={screen.chart_choices} onchange={setHidden} />
 						{#if cardCount > 0}
 							<button
@@ -350,12 +375,8 @@
 							<div class="card">
 								<h3>{t.title}</h3>
 								<div class="muted">
-									{#if t.summary}
-										{t.summary.latest.text} {t.summary.latest.currency} now,
-										<span class={direction(t.summary.change)}
-											>{t.summary.change.text} {t.summary.change.currency}</span
-										>
-										over this range
+									{#if t.latest}
+										{t.latest.text} {t.latest.currency} now
 									{:else}
 										Net worth change since the snapshot before
 									{/if}
@@ -430,13 +451,12 @@
 								{#if pie.missing_rate}
 									<p class="muted">{pie.missing_rate}</p>
 								{:else}
-									<div class="muted">Today, by top-level asset class</div>
+									<div class="muted">{pie.excluded ?? 'Today, by top-level asset class'}</div>
 									<Chart
 										option={(r) => classPieOption(pie, r)}
 										label="Allocation by asset class today"
 										height={220}
 									/>
-									{#if pie.excluded}<p class="muted">{pie.excluded}</p>{/if}
 									<details>
 										<summary>Show as a table</summary>
 										<table>
