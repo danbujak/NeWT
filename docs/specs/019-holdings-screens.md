@@ -117,13 +117,9 @@ The Account types card on the Lists screen (spec 013) gains a **Default class** 
 
 ### Entry form with holdings
 
-[Spec 027](027-holdings-only-balances.md#the-entry-form) redesigns this form (Manual input or JSON input, a coloured Statement total, one balance in place of parts). What follows is the form until that is built. In the code, "parts" on the form and the account screen are `balances` (spec 027).
+The entry form is described in [spec 027, "The entry form"](027-holdings-only-balances.md#the-entry-form): when it offers Manual input and JSON input, switching between one balance and holdings, and the holdings total and Statement total. This section describes its holdings table. A liability's form has no holdings (rule 4 of spec 017).
 
-The entry form (spec 007) gains a **holdings mode** for asset accounts. A liability's entry form is unchanged (rule 4 of spec 017).
-
-- **How the form opens.** A new entry opens in holdings mode when the account's latest entry has holdings, and in parts mode otherwise. Editing an entry opens in the mode it has. In parts mode an asset account's form shows a link **Enter as holdings instead**; in holdings mode, for an entry that has no holdings saved yet, **Enter as parts instead**.
-- **Switching modes.** Switching a plain entry to holdings drops its typed parts (the core writes them from the holdings) after asking in place: "Enter holdings instead? The balance will be their total, replacing the amount typed above.", with **Use holdings** and **Cancel** (the same wording for Paste holdings). Switching an unsaved form back to parts drops the holdings rows.
-- **Holdings mode fields.** Date, Ownership %, Book value and Notes as before. Instead of **Parts**, a **Holdings** table, one row per holding:
+- **Holdings fields.** A **Holdings** table, one row per holding:
 
 | Part of the row | Input |
 | --- | --- |
@@ -132,10 +128,10 @@ The entry form (spec 007) gains a **holdings mode** for asset accounts. A liabil
 | Units | optional, not for Cash securities; "for reference, nothing uses it" under the heading |
 | Remove | removes the row |
 
-  **+ Add holding** adds a row. The last row can't be removed ("An entry in holdings mode needs at least one holding."), and the form refuses to save two rows with the same security. A new entry starts with a row for each of the latest entry's holdings, with the values and units empty, as a new entry's amounts start empty in parts mode, so an old statement can't be saved by accident.
-- **Live total.** Under the table the form shows what the entry's parts will be, worked out by the core as the holdings change: "Balance: Invested 14,000.00 USD, Cash 1,000.00 CAD". It is the same grouping the core uses when saving (spec 017), shown so the owner can compare it with the statement. Typing amounts with thousands separators works as everywhere else.
-- **Turn holdings off.** On an entry that has holdings, **Stop tracking holdings for this entry** asks in place ("The entry keeps its balance but no longer lists what it holds. Continue?"), then deletes the entry's holdings in one write, leaving its parts as they are (spec 018: `delete_holding` of the last holding keeps the parts). The form then reopens in parts mode, so the parts can be edited.
-- **Saving** sends the holdings and no parts. Errors from the core show beside the row and field they name (`holdings.2.value`, `holdings.1.security`, `holdings`), or at the top of the form. The existing rules stay (date not on or after the closing date, no second entry on the same date).
+  **+ Add holding** adds a row. The last row can't be removed ("An entry in holdings mode needs at least one holding."), and the form refuses to save two rows with the same security. **New security…** starts with the account's currency, and adding the security never saves the entry.
+- **Incomplete rows.** The form notes how many rows have no security or readable value ("2 holdings are incomplete"); they are left out of the holdings total. Typing amounts with thousands separators works as everywhere else.
+- **Turn holdings off.** On a saved entry that has holdings, **Stop tracking holdings for this entry** asks in place ("The entry keeps its balance but no longer lists what it holds. Continue?"), then replaces the holdings with the matching balances in one write. The form then shows those balances, so they can be edited.
+- **Saving** sends the holdings and no balances. Errors from the core show beside the row and field they name (`holdings.2.value`, `holdings.1.security`, `holdings`), or at the top of the form. The existing rules stay (date not on or after the closing date, no second entry on the same date).
 
 ### Account screen
 
@@ -252,7 +248,7 @@ Open the app on your database (or a copy):
 
 1. Settings, **Securities and asset classes**: check the starting classes are there, add one security (for example one of your funds, with its class) and edit its name.
 2. Edit one investment account: pick its **Asset class**, read the sentence under it, save.
-3. On that account's screen, **Add entry**, choose **Enter as holdings instead**, add two or three holdings from a recent statement (and a cash line), watch the balance line under the table, and save. Open the entry's **Holdings** list.
+3. On that account's screen, **Add entry**, choose **Use holdings instead** and **Manual input**, add two or three holdings from a recent statement (and a cash line), watch the holdings total, and save. Open the entry's **Holdings** list.
 4. Open **Update all**: the account's row shows the same holdings starting at their values. Change one value, type the statement total, and check the message. Save, then Undo.
 5. Try **Stop tracking holdings for this entry** on a test entry and check its balance stays.
 

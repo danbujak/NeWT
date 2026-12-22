@@ -141,11 +141,9 @@ The prompt has the format version in it; changing the format means changing the 
 
 ### Where the panel is
 
-[Spec 027](027-holdings-only-balances.md#the-entry-form) changes this: on a new entry the panel is reached by choosing **JSON input**, before the form. Matching, creating securities and the review stay as below. What follows about buttons and links is the form until that is built.
+On a new entry the panel is reached by choosing **JSON input**, before the form ([spec 027](027-holdings-only-balances.md#the-entry-form)). While the form is open, and when editing an entry, a **Paste holdings** button above the holdings table opens it in place. A liability's form never shows it.
 
-A **Paste holdings** button sits at the top of the holdings table (`HoldingsEditor`, spec 019), so it is on the entry form in holdings mode. It also appears as a link on an asset account's entry form in parts mode ("Paste holdings"); using it there switches the form to holdings mode first (with the same in-place confirmation as spec 019) and then opens the panel. (The Update all rows that also had it were removed by [spec 026](026-inline-balance-update.md).) A liability's form never shows it.
-
-The panel opens in place under the button and has two steps.
+The panel has two steps.
 
 **Step 1, paste.** A large text box, the label "Paste the JSON your LLM gave you", a **Copy the prompt** button with the one-line help "Paste the prompt into your LLM, then your statement under it, then paste its answer here.", and **Read it**. Reading changes nothing.
 
@@ -193,7 +191,7 @@ New securities are created before the entry is saved. If the owner cancels the f
 ### Checks
 
 - **Date.** If `as_of` is present and differs from the date of the entry or the Update all screen date, the review shows the warning above. It never blocks and never changes the date.
-- **Total.** On the entry form the live total ("Balance: …", spec 019) is shown as usual, and `statement_total` fills the form's Statement total field in the account's currency; a total in a different shape than an amount is ignored with a note ("The statement total in the paste couldn't be read, so it wasn't filled in.") and never blocks the fill.
+- **Total.** On the entry form the holdings total (spec 027) is shown as usual, and `statement_total` fills the form's Statement total field in the account's currency; a total in a different shape than an amount is ignored with a note ("The statement total in the paste couldn't be read, so it wasn't filled in.") and never blocks the fill.
 - **Empty or all-problem pastes.** A paste with no readable holdings is refused in step 1 ("No holdings were found in the paste.").
 - **Ownership, book value and notes** are not in the format and aren't touched.
 

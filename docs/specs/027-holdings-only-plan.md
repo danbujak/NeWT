@@ -23,7 +23,7 @@ PR A differs from steps 2 to 4 above, and this PR follows the code as built. `En
 3. `accounts.rs`, `history.rs`, `snapshot.rs` and `inline_balance.rs` read the derived `Entry.parts`, so they needed no change in what they work out.
 4. The entry form and account screen look and behave as before. PR C changes them.
 
-## PR C: the entry form
+## PR C: the entry form (built)
 
 The design is in [spec 027, "The entry form"](027-holdings-only-balances.md#the-entry-form). Build it from there.
 
