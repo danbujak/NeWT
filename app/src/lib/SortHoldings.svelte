@@ -142,6 +142,7 @@
 		<BucketsEditor
 			buckets={screen.buckets}
 			groups={screen.groups}
+			rates={screen.rates}
 			onchange={load}
 			onclose={() => (editing = false)}
 		/>

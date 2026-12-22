@@ -83,6 +83,7 @@
 		<BucketsEditor
 			buckets={screen.buckets}
 			groups={screen.groups}
+			rates={screen.rates}
 			onchange={load}
 			onclose={() => (editing = null)}
 		/>
@@ -166,6 +167,47 @@
 								<td class={['n', row.gap && (negative(row.gap) ? 'down' : 'up')]}>{row.gap}</td>
 								<td class="n next">{row.next_target}</td>
 								<td class="n">{row.still_to_go}</td>
+							</tr>
+						{/each}
+					</tbody>
+				</table>
+			</div>
+		</div>
+
+		<div class="card">
+			<h2>Yearly income these buckets would pay</h2>
+			{#if !screen.has_income_buckets}
+				<p class="muted">
+					No bucket counts toward retirement income yet.
+					<button class="link" type="button" onclick={() => (editing = 'buckets')}
+						>Choose which do</button
+					>
+				</p>
+			{/if}
+			<div class="scroll">
+				<table aria-label="Yearly income">
+					<thead>
+						<tr>
+							<th></th>
+							<th class="year" colspan="3">{screen.this_year}</th>
+							<th class="year next">{screen.next_year}</th>
+						</tr>
+						<tr>
+							<th>{screen.currency} per year</th>
+							<th class="n">Target</th>
+							<th class="n">Today</th>
+							<th class="n">Gap</th>
+							<th class="n next">Target</th>
+						</tr>
+					</thead>
+					<tbody>
+						{#each screen.income as row, i (i)}
+							<tr class={{ tot: row.total }}>
+								<td>{row.label}</td>
+								<td class="n">{row.target}</td>
+								<td class={['n', { down: negative(row.amount) }]}>{row.amount}</td>
+								<td class={['n', row.gap && (negative(row.gap) ? 'down' : 'up')]}>{row.gap}</td>
+								<td class="n next">{row.next_target}</td>
 							</tr>
 						{/each}
 					</tbody>

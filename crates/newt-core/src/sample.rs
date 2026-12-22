@@ -9,7 +9,7 @@ use rust_decimal::Decimal;
 
 use crate::db::Db;
 use crate::error::Result;
-use crate::goals::{Bucket, BucketFigures, GoalYear, Item};
+use crate::goals::{Bucket, BucketFigures, GoalYear, Income, Item};
 use crate::ids::{AssetClassId, SecurityId};
 use crate::model::*;
 use crate::money::{Currency, Money, Ownership};
@@ -349,6 +349,11 @@ pub fn fill(db: &mut Db, today: NaiveDate) -> Result<()> {
         for (n, (group, name, items)) in (1..).zip(sorted) {
             let mut bucket = Bucket::new(name, group);
             bucket.sort_order = n;
+            bucket.income = match name {
+                "Income stocks" => Income::Income,
+                "Bonds" | "Growth stocks" => Income::Withdrawal,
+                _ => Income::None,
+            };
             w.create_bucket(&bucket)?;
             for item in items {
                 w.set_bucket(item, Some(bucket.id))?;
@@ -380,6 +385,10 @@ pub fn fill(db: &mut Db, today: NaiveDate) -> Result<()> {
             }
         }
     }
+    for (goal, rent) in goals.iter_mut().zip(["6000", "8000"]) {
+        goal.rent_target = Some(dec(rent));
+    }
+    goals[0].rent_actual = Some(dec("6000"));
     for (later, total) in [(2, "680000"), (3, "780000")] {
         let mut goal = GoalYear::new(year + later);
         goal.net_worth_target = Some(dec(total));
