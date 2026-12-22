@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { updateMode as listUpdate } from './updateMode.svelte.ts';
 	import { commands, type AccountChart, type AccountDetail } from './bindings.ts';
 	import { DISPLAY_CURRENCY, kindLabel, screenError } from './api.ts';
 	import Amount from './Amount.svelte';
@@ -85,6 +86,8 @@
 	}
 
 	async function saved() {
+		// Spec 026: an amount typed on the Accounts list is out of date once saved here.
+		delete listUpdate.typed[id];
 		editing = null;
 		updateMode = false;
 		await load(id);
