@@ -288,6 +288,27 @@ fn the_trends_range_is_chosen_apart_from_the_charts() {
     assert_eq!(e.field.as_deref(), Some("trends_range"));
 }
 
+// A type emptied before the shorter range has a card only in the longer one.
+#[test]
+fn a_type_emptied_before_the_trends_range_has_no_card() {
+    let mut db = full();
+    let cash = type_id(&db, "Cash");
+    let car = Account::new("Old car", type_id(&db, "Vehicle"), Currency::CAD);
+    db.write(|w| {
+        w.create_account(&car)?;
+        for (date, value) in [("2024-01-01", dec!(5000)), ("2025-01-01", dec!(0))] {
+            let part = EntryPart::new(PartKind::Other, cad(value));
+            w.save_entry(&Entry::new(&car, d(date), vec![part]))?;
+        }
+        Ok(())
+    })
+    .unwrap();
+    let s = dashboard_screen(&db, "all", "1y", "CAD", d(TODAY_DATE)).unwrap();
+    assert!(s.chart.types.iter().any(|t| t.name == "Vehicle"));
+    assert!(!s.trends.iter().any(|t| t.title == "Vehicle"));
+    assert!(s.trends.iter().any(|t| t.key == format!("type:{cash}")));
+}
+
 // A date only the Trends range asks for is still counted in the note.
 #[test]
 fn a_date_left_out_of_the_trends_alone_is_noted() {

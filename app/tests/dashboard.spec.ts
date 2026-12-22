@@ -29,7 +29,7 @@ handlers.dashboard_screen = ({ range, trendsRange, displayCurrency }) => {
       row('Cash', 'asset', 1000, '0%', true), row('Property', 'asset', 450000, '100%', true), row('Mortgage', 'liability', -150000, null, false)] },
     chart: { types: [{ name: 'Cash', category: 'asset' }, { name: 'Property', category: 'asset' }, { name: 'Mortgage', category: 'liability' }], points: pts, left_out: 0 },
     trends: [{ key: 'type:cash', title: 'Cash', kind: 'line', type_name: 'Cash', latest: a(1000),
-      points: pts.map((p) => ({ date: p.date, value: a(1000), since: null })) }].filter((t) => !hiddenCards().includes(t.key)),
+      points: (trendsRange === '1y' ? all.slice(1) : all).map(([date]) => ({ date, value: a(1000), since: null })) }].filter((t) => !hiddenCards().includes(t.key)),
     extra_charts: {
       yoy: hiddenCards().includes('yoy') ? null : { summary: '12.3% over the year before the last snapshot',
         bars: pts.map((p) => ({ date: p.date, percent: '5.0', text: '+5.0%', change: a(1000), positive: true })) },

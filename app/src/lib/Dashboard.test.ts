@@ -389,6 +389,22 @@ test("the new cards show the core's summaries, the pie note and a table for each
 	}
 });
 
+test('the pie card says what it shows when no class is left out', async () => {
+	const pie = dashboardScreen.extra_charts.allocation_pie!;
+	core({
+		dashboard_screen: {
+			...dashboardScreen,
+			extra_charts: {
+				...dashboardScreen.extra_charts,
+				allocation_pie: { ...pie, excluded: null }
+			}
+		}
+	});
+	render(Dashboard);
+	const car = await screen.findByLabelText('Trend charts');
+	expect(within(car).getByText('Today, by top-level asset class')).toBeInTheDocument();
+});
+
 test('a missing rate today shows the note on the pie card and no pie', async () => {
 	const base = dashboardScreen;
 	core({

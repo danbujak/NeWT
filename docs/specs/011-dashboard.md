@@ -103,8 +103,8 @@ The section has its own **1Y / 3Y / 5Y / All** switch, default All and not remem
 
 Each card is kept uncluttered: a title, one short summary line and a small chart.
 
-1. One **line** card per asset type shown in the large chart, in type order, titled with the type's name ("Cash", "Investment"). Summary: "52,000.00 CAD now" (the last point).
-2. **Total debt**, if any liability type is shown: the total owed (positive) at each point. Same summary.
+1. One **line** card per asset type with a value other than zero at some point in the Trends range, in type order, titled with the type's name ("Cash", "Investment"). Summary: "52,000.00 CAD now" (the last point).
+2. **Total debt**, if any liability type has a value in the Trends range: the total owed (positive) at each point. Same summary.
 3. **Change at each snapshot**: a bar per check-in date in the range, the net worth on that date minus on the check-in date before it (which may be before the range), green for up and red for down (the app's `--up` and `--down` colours; `--up` is added to `app.css` from the mockups). Hovering shows "+1,200.00 CAD since 2026-09-30". Shown when there is at least one bar. Summary: "Net worth change since the snapshot before".
 
 ### CAD / USD switch
