@@ -60,7 +60,7 @@ test('enter holdings from the account screen, edit them, and stop tracking', asy
 	await page.getByRole('button', { name: 'Add entry' }).click();
 	const form = page.getByRole('form', { name: 'New entry' });
 	await form.getByRole('button', { name: 'Enter as holdings instead' }).click();
-	await form.getByRole('button', { name: 'Change' }).click();
+	await form.getByRole('button', { name: 'Use holdings' }).click();
 	await form.getByLabel('Security 1').selectOption({ label: 'EXA · Example US Equity ETF (USD)' });
 	await form.getByLabel('Value 1').fill('14,000');
 	await form.getByRole('button', { name: '+ Add holding' }).click();

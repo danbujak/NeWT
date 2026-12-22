@@ -46,7 +46,6 @@
 	}
 	main {
 		padding: 28px clamp(16px, 3vw, 40px) 80px;
-		max-width: 1240px;
 		width: 100%;
 	}
 	main.start {

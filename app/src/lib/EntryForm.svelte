@@ -297,9 +297,9 @@
 			{#if canUseHoldings}
 				{#if asking === 'to-holdings' || asking === 'paste-to-holdings'}
 					<p class="confirm">
-						The balance will come from the holdings you enter. Change?
+						Enter holdings instead? The balance will be their total, replacing the amount typed above.
 						<button class="btn" type="button" onclick={() => switchToHoldings(asking === 'paste-to-holdings')}
-							>Change</button
+							>Use holdings</button
 						>
 						<button class="btn" type="button" onclick={() => (asking = null)}>Cancel</button>
 					</p>
