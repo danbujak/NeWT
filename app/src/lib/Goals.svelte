@@ -215,6 +215,48 @@
 			</div>
 		</div>
 
+		{#if screen.past}
+			<div class="card">
+				<h2>Past years</h2>
+				<div class="scroll">
+					<table aria-label="Past years">
+						<thead>
+							<tr>
+								<th></th>
+								{#each screen.past.years as y, i (y.year)}
+									<th class={['year', { next: i > 0 }]} colspan="3"
+										>{y.year}<span class="muted source">{y.source}</span></th
+									>
+								{/each}
+							</tr>
+							<tr>
+								<th>Bucket ({screen.currency})</th>
+								{#each screen.past.years as y, i (y.year)}
+									<th class={['n', { next: i > 0 }]}>Target</th>
+									<th class="n">Actual</th>
+									<th class="n">Gap</th>
+								{/each}
+							</tr>
+						</thead>
+						<tbody>
+							{#each screen.past.rows as row, i (i)}
+								<tr class={{ tot: row.kind === 'group' || row.kind === 'net_worth' }}>
+									<td class={['name', { indented: row.indented }]}>{row.label}</td>
+									{#each row.cells as cell, j (j)}
+										<td class={['n', { next: j > 0 }]}>{cell.target}</td>
+										<td class={['n', { down: negative(cell.amount) }]}>{cell.amount}</td>
+										<td class={['n', cell.gap && (negative(cell.gap) ? 'down' : 'up')]}
+											>{cell.gap}</td
+										>
+									{/each}
+								</tr>
+							{/each}
+						</tbody>
+					</table>
+				</div>
+			</div>
+		{/if}
+
 		{#if screen.further.length > 0}
 			<div class="card">
 				<h2>Further out</h2>
@@ -313,6 +355,17 @@
 	}
 	.next {
 		border-left: 1px solid var(--line);
+	}
+	.source {
+		display: block;
+		font-size: 13px;
+		font-weight: 400;
+	}
+	.name {
+		white-space: nowrap;
+		position: sticky;
+		left: 0;
+		background: var(--bg);
 	}
 	.indented {
 		padding-left: 24px;

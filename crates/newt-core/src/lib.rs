@@ -13,6 +13,7 @@
 //!   metrics.
 //! - [`fx`]: USD to CAD rates fetched from the Bank of Canada.
 //! - [`goals`]: goal buckets and what is in them (spec 029).
+//! - [`goals_import`]: bringing over past goal figures from a file.
 //! - [`import`]: the spreadsheet history import.
 //! - [`merge`]: folding one account into another (spec 018).
 //! - [`rename`]: renaming accounts in bulk from a file (spec 016).
@@ -32,6 +33,7 @@ pub mod export;
 pub mod files;
 pub mod fx;
 pub mod goals;
+pub mod goals_import;
 mod holdings;
 pub mod ids;
 pub mod import;

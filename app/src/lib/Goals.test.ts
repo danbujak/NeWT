@@ -59,8 +59,8 @@ test('edits a year of targets and shows what the core refuses', async () => {
 				rent_target: '6000',
 				rent_actual: '5500',
 				buckets: [
-					{ bucket_id: 'bkt-bonds', target: '1500' },
-					{ bucket_id: 'bkt-home', target: '900' }
+					{ bucket_id: 'bkt-bonds', target: '1500', actual: '' },
+					{ bucket_id: 'bkt-home', target: '900', actual: '' }
 				]
 			}
 		}
@@ -88,6 +88,32 @@ test('edits a year of targets and shows what the core refuses', async () => {
 	fail = true;
 	await fireEvent.click(within(added).getByRole('button', { name: 'Save 2030' }));
 	expect(await within(added).findByRole('alert')).toHaveTextContent('not a number');
+});
+
+test('shows finished years and saves their actuals', async () => {
+	const calls = fakeCore({ goals_screen: goals, save_goal_targets: null });
+	render(Goals);
+	const table = await screen.findByRole('table', { name: 'Past years' });
+	expect(table).toHaveTextContent('2025');
+	expect(table).toHaveTextContent('Your figures');
+	const row = within(table).getByText('Bonds').closest('tr')!;
+	expect(within(row).getByText('-100')).toHaveClass('down');
+
+	await fireEvent.click(screen.getByRole('button', { name: 'Edit targets' }));
+	await fireEvent.input(screen.getByLabelText('Another year'), { target: { value: '2025' } });
+	await fireEvent.click(screen.getByRole('button', { name: 'Add year' }));
+	await fireEvent.input(screen.getByLabelText('Bonds (Investments) actual'), {
+		target: { value: '900' }
+	});
+	await fireEvent.input(screen.getByLabelText('Rent actually left over in 2025'), {
+		target: { value: '50' }
+	});
+	await fireEvent.click(screen.getByRole('button', { name: 'Save 2025' }));
+	await screen.findByText('Saved.');
+	const sent = calls.find((c) => c.cmd === 'save_goal_targets');
+	expect(sent?.args).toMatchObject({
+		form: { year: '2025', rent_actual: '50', buckets: [{ actual: '900' }, { actual: '' }] }
+	});
 });
 
 test('shows the yearly income the buckets would pay', async () => {
