@@ -15,8 +15,9 @@
 
 	// The form for one entry (one balance on one date), new or existing. The
 	// core fills it in, checks it and saves it; this only edits the text.
-	// A new entry on an account with holdings first asks how to type them,
-	// by hand or from pasted JSON (spec 027); both lead to the same form.
+	// A new entry on an investment account, or on any account with holdings,
+	// first asks how to type the holdings, by hand or from pasted JSON
+	// (spec 027); both lead to the same form.
 
 	let {
 		accountId,
@@ -44,6 +45,11 @@
 	let accountCurrency = $state('');
 	/** The form itself, the question of how to type holdings, or the paste box. */
 	let step = $state<'form' | 'choose' | 'paste'>('form');
+	/** Whether the question was opened from the one-balance form, so Cancel
+	 * goes back there rather than closing. */
+	let askedFromForm = $state(false);
+	/** A chosen way is being prepared; a second click must not start it again. */
+	let choosing = $state(false);
 	let errors = $state<Record<string, string>>({});
 	let saving = $state(false);
 	/** `balance` or `holdings`: which way this entry is typed. */
@@ -77,9 +83,12 @@
 			commands.entryFormFromUpdate(account, typed.trim() ? typed : null);
 		try {
 			let form = await (update && !entry ? fromLatest() : commands.entryForm(account, entry));
-			const ask = !entry && form.mode === 'holdings';
+			const held = !entry && form.mode === 'holdings';
 			// Both ways of typing holdings start from the latest entry's.
-			if (ask && !update) form = await fromLatest();
+			if (held && !update) form = await fromLatest();
+			// An investment account with only a balance so far asks too. Its form
+			// stays as it is, for one balance, until a way is chosen.
+			const ask = held || (!entry && form.holdings_first);
 			input = form.input;
 			if (input.balances.length === 0 && input.holdings.length === 0) {
 				input.balances = structuredClone(form.default_balances);
@@ -95,6 +104,7 @@
 			mode = form.mode === 'holdings' ? 'holdings' : 'balance';
 			hadHoldings = form.mode === 'holdings' && !!(entry || form.input.id);
 			step = ask ? 'choose' : 'form';
+			askedFromForm = false;
 			errors = {};
 			askingStop = false;
 			pasteOpen = false;
@@ -156,28 +166,33 @@
 		securityChoices = (await commands.entryForm(accountId, entryId)).security_choices;
 	}
 
-	/** "Use holdings instead". A new entry then starts from the latest entry, as
-	 * it does on an account with holdings: today's entry is edited, and
-	 * ownership and book value carry over unless already changed here. */
-	async function useHoldings() {
-		if (!entryId && !fromUpdate && input && loaded && !input.id) {
-			try {
-				const latest = (await commands.entryFormFromUpdate(accountId, null)).input;
-				if (input.ownership === loaded.ownership) input.ownership = latest.ownership;
-				if (input.book_value === loaded.book_value) input.book_value = latest.book_value;
-				loaded.ownership = input.ownership;
-				loaded.book_value = input.book_value;
-				if (latest.id && input.date === loaded.date) {
-					input.id = loaded.id = latest.id;
-					input.notes ||= latest.notes;
-					loaded.notes = latest.notes;
-					if (input.balances.every((b) => !b.amount.trim())) input.balances = latest.balances;
-				}
-			} catch (e) {
-				errors = fieldErrors(e);
-				return;
+	/** Before holdings are typed on a one-balance new entry: start from the
+	 * latest entry, as on an account with holdings. Today's entry is edited,
+	 * and ownership and book value carry over unless already changed here. */
+	async function startFromLatest(): Promise<boolean> {
+		if (mode !== 'balance' || entryId || fromUpdate || !input || !loaded || input.id) return true;
+		try {
+			const latest = (await commands.entryFormFromUpdate(accountId, null)).input;
+			if (input.ownership === loaded.ownership) input.ownership = latest.ownership;
+			if (input.book_value === loaded.book_value) input.book_value = latest.book_value;
+			loaded.ownership = input.ownership;
+			loaded.book_value = input.book_value;
+			if (latest.id && input.date === loaded.date) {
+				input.id = loaded.id = latest.id;
+				input.notes ||= latest.notes;
+				loaded.notes = latest.notes;
+				if (input.balances.every((b) => !b.amount.trim())) input.balances = latest.balances;
 			}
+			return true;
+		} catch (e) {
+			errors = fieldErrors(e);
+			return false;
 		}
+	}
+
+	/** "Use holdings instead", on the one-balance form. */
+	function useHoldings() {
+		askedFromForm = true;
 		step = 'choose';
 	}
 
@@ -220,15 +235,28 @@
 	}
 
 	/** Manual input, chosen for holdings. */
-	function typeByHand() {
-		if (mode === 'balance') switchToHoldings();
-		step = 'form';
+	async function typeByHand() {
+		await choose(() => {
+			if (mode === 'balance') switchToHoldings();
+			step = 'form';
+		});
+	}
+
+	async function typeFromJson() {
+		await choose(() => (step = 'paste'));
+	}
+
+	async function choose(go: () => void) {
+		if (choosing) return;
+		choosing = true;
+		if (await startFromLatest()) go();
+		choosing = false;
 	}
 
 	function cancelChoice() {
 		// Asked from the one-balance form: go back to it. Otherwise this was
 		// the first thing shown.
-		if (mode === 'balance') step = 'form';
+		if (askedFromForm) step = 'form';
 		else onCancel();
 	}
 
@@ -327,14 +355,22 @@
 	<div role="group" aria-label="How to enter the holdings">
 		<p>How do you want to enter the holdings?</p>
 		<div class="actions">
-			<button class="btn" type="button" onclick={typeByHand}>Manual input</button>
-			<button class="btn" type="button" onclick={() => (step = 'paste')}>JSON input</button>
-			<button class="btn" type="button" onclick={cancelChoice}>Cancel</button>
+			<button class="btn" type="button" disabled={choosing} onclick={typeByHand}
+				>Manual input</button>
+			<button class="btn" type="button" disabled={choosing} onclick={typeFromJson}
+				>JSON input</button>
+			<button class="btn" type="button" disabled={choosing} onclick={cancelChoice}
+				>Cancel</button>
 		</div>
 		<p class="muted">
-			Manual input lists your last holdings, ready to change. JSON input takes what your LLM made
-			from a statement.
+			Manual input lists your last holdings, if there are any, ready to change. JSON input takes
+			what your LLM made from a statement.
 		</p>
+		{#if mode === 'balance' && !askedFromForm}
+			<button class="link" type="button" disabled={choosing} onclick={() => (step = 'form')}
+				>Enter one balance instead</button
+			>
+		{/if}
 	</div>
 {:else if input && step === 'paste'}
 	<PasteHoldings

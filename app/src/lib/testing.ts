@@ -231,6 +231,7 @@ export const newEntry: EntryForm = {
 	account_currency: 'USD',
 	mode: 'balance',
 	can_use_holdings: true,
+	holdings_first: false,
 	default_balances: [{ kind: 'cash', currency: 'USD', amount: '' }],
 	security_choices: [
 		{
