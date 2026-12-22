@@ -116,9 +116,13 @@ pub fn entry_input(e: &Entry) -> EntryInput {
         ownership: percent_text(e.ownership.value()),
         book_value: e.book_value.map(|b| b.to_string()).unwrap_or_default(),
         notes: e.notes.clone().unwrap_or_default(),
+        // With holdings, they are the balance: leaving these empty means a
+        // form that loses its holding rows is refused, not saved as the old
+        // totals.
         balances: e
             .parts
             .iter()
+            .filter(|_| e.holdings.is_empty())
             .map(|p| BalanceInput {
                 kind: p.kind.to_string(),
                 currency: p.value.currency.to_string(),
@@ -451,7 +455,7 @@ pub fn save_entry(db: &mut Db, input: &EntryInput) -> ScreenResult<String> {
         && !db.entry(entry.id)?.holdings.is_empty();
     let id = db.write(|w| {
         if drops_holdings {
-            w.clear_holdings(entry.id)?;
+            w.drop_holdings(entry.id)?;
         }
         w.save_entry(&entry)
     })?;

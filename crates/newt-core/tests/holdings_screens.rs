@@ -668,3 +668,17 @@ fn an_older_entry_with_several_balances_can_be_edited_and_shortened() {
     save_entry(&mut a.db, &input).unwrap();
     expect_parts(&a.detail().entries[0], &[("invested", "CAD", "95")]);
 }
+
+#[test]
+fn a_holdings_form_with_every_row_gone_is_refused() {
+    let mut a = app();
+    let id = a.save("2027-03-31", a.broker_rows());
+    let mut input = entry_form(&a.db, &a.account, Some(&id), d(TODAY))
+        .unwrap()
+        .input;
+    assert!(input.balances.is_empty());
+    input.holdings.clear();
+    let e = save_entry(&mut a.db, &input).unwrap_err();
+    assert_eq!(e.field.as_deref(), Some("balances"));
+    assert_eq!(a.detail().entries[0].holdings.len(), 4);
+}

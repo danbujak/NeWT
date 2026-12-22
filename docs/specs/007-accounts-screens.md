@@ -134,6 +134,7 @@ Amounts may be typed with thousands separators and spaces (`12,500.00`); the cor
 Fields (`save_entry`):
 
 - **Date**, today by default for a new entry.
+- [Spec 027](027-holdings-only-balances.md#the-entry-form) redesigns this form, including what **Add entry** starts with on an account with holdings.
 - **Parts**: one row per part, each with a kind (cash, invested, other), a currency and an amount. "+ Add part" adds a row, "Remove" removes one (at least one must stay). A new entry starts with the kinds and currencies of the account's latest entry, with the amounts empty so an old balance can't be saved by accident; an account with no entries starts with one part of its type's default kind in its main currency. Two parts can't have the same kind and currency (core rule).
 - **Ownership %**, the account's default for a new entry.
 - **Book value**, shown for asset accounts only, optional.

@@ -98,7 +98,9 @@ The "Add part" list and the separate holdings mode are replaced as follows. Unti
 
 **Where it starts.** On an asset account whose latest entry has holdings, a new entry (**Add entry** on the account page, or the pencil or **Update** on the Accounts list) first offers two choices:
 
-- **Manual input** lists the latest entry's holdings with their last values, ready to change, add to or remove from. Ownership and book value carry over too. If the latest entry is dated today, the form edits it, as the pencil does in [026](026-inline-balance-update.md).
+Both choices start from the latest entry: ownership and book value carry over, and if that entry is dated today the form edits it, as the pencil does in [026](026-inline-balance-update.md).
+
+- **Manual input** lists the latest entry's holdings with their last values, ready to change, add to or remove from.
 - **JSON input** is one text box with a **Copy the prompt** button ([020](020-paste-holdings.md)). After pasting, the resulting lines are shown, and the only questions are about securities NeWT hasn't seen before (the class of a new one) or can't tell apart.
 
 **Edit** on an existing entry opens the form directly, with **Paste holdings** still available above the holdings.

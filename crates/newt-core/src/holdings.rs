@@ -772,10 +772,17 @@ impl Writer<'_> {
         if entry.holdings.is_empty() {
             return Ok(());
         }
-        for h in &entry.holdings {
+        self.drop_holdings(entry_id)?;
+        self.save_balances(entry_id, &entry.parts)
+    }
+
+    /// Takes the real holdings off an entry and writes no balance in their
+    /// place: the caller saves one in the same write.
+    pub(crate) fn drop_holdings(&mut self, entry_id: EntryId) -> Result<()> {
+        for h in self.entry(entry_id)?.holdings {
             self.soft_delete_row("entry_holdings", &h.id.to_string())?;
         }
-        self.save_balances(entry_id, &entry.parts)
+        Ok(())
     }
 
     // --- general holdings (spec 027) ---------------------------------------
