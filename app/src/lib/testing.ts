@@ -15,15 +15,11 @@ import type {
 	HoldingsPreview,
 	ListsScreen,
 	RestorePreview,
-	RowCheck,
 	SecuritiesScreen,
 	SettingsScreen,
 	SuggestedPaths,
 	SnapshotCheck,
-	SnapshotsScreen,
-	UpdateAllScreen,
-	UpdateRow,
-	UpdateSummary
+	SnapshotsScreen
 } from './bindings.ts';
 
 export function amount(text: string, currency = 'CAD'): Amount {
@@ -455,112 +451,6 @@ export function fakeCore(
 	return calls;
 }
 
-// --- Update all (spec 010) -------------------------------------------------
-
-export const updateSummary: UpdateSummary = {
-	net_worth: amount('301,000.00'),
-	missing_rates: [],
-	last_snapshot: '2026-09-30',
-	change: amount('+600.00'),
-	updated: 0,
-	total: 2,
-	snapshot_on_date: false
-};
-
-export const updateAllScreen: UpdateAllScreen = {
-	date: '2026-12-20',
-	today: '2026-12-20',
-	display_currency: 'CAD',
-	summary: updateSummary,
-	sections: [
-		{
-			type_name: 'Cash',
-			accounts: [
-				{
-					id: 'acc-chequing',
-					name: 'Chequing',
-					number_hint: '1234',
-					institution: 'Example Bank',
-					tax_treatment: null,
-					type_name: 'Cash',
-					category: 'asset',
-					currency: 'CAD',
-					last_balance: amount('1,000.00'),
-					last_on: '2026-09-30',
-					stale: true,
-					offer_unchanged: true,
-					show_ownership: false,
-					show_book_value: false,
-					holdings_mode: false,
-					can_enter_holdings: true,
-					holdings: [],
-					start: {
-						account_id: 'acc-chequing',
-						ownership: '100',
-						book_value: '',
-						parts: [{ kind: 'cash', currency: 'CAD', amount: '1000', added: false }],
-						holdings: [],
-						statement_total: '',
-						use_holdings: false
-					}
-				}
-			]
-		},
-		{
-			type_name: 'Property',
-			accounts: [
-				{
-					id: 'acc-house',
-					name: '12 Main St.',
-					institution: null,
-					tax_treatment: null,
-					type_name: 'Property',
-					category: 'asset',
-					currency: 'CAD',
-					last_balance: amount('600,000.00'),
-					last_on: '2026-09-30',
-					stale: true,
-					offer_unchanged: false,
-					show_ownership: true,
-					show_book_value: true,
-					holdings_mode: false,
-					can_enter_holdings: true,
-					holdings: [],
-					start: {
-						account_id: 'acc-house',
-						ownership: '50',
-						book_value: '400000',
-						parts: [
-							{
-								kind: 'other',
-								currency: 'CAD',
-								amount: '600000',
-								added: false
-							}
-						],
-						holdings: [],
-						statement_total: '',
-						use_holdings: false
-					}
-				}
-			]
-		}
-	]
-};
-
-export function rowCheck(over: Partial<RowCheck> = {}): RowCheck {
-	return {
-		parts: [{ changed: false, difference: null }],
-		holdings: [],
-		total: { in_account_currency: null, by_currency: [], text: '' },
-		statement: { state: 'none', difference: null, message: '' },
-		errors: [],
-		blocked: (over.errors ?? []).some((e) => e.field !== 'statement_total'),
-		changed: false,
-		...over
-	};
-}
-
 export function snapshotCheck(over: Partial<SnapshotCheck> = {}): SnapshotCheck {
 	return {
 		date: '2026-12-20',
@@ -791,63 +681,6 @@ export const noSnapshots: SnapshotsScreen = {
 	...snapshotsScreen,
 	rows: [],
 	missing_rates: []
-};
-
-/** A brokerage row typed as holdings, with made-up values. */
-export const holdingsRow: UpdateRow = {
-	id: 'acc-broker',
-	name: 'Example Brokerage',
-	number_hint: null,
-	institution: 'Example Broker',
-	tax_treatment: null,
-	type_name: 'Investment',
-	category: 'asset',
-	currency: 'USD',
-	last_balance: amount('1,000.00', 'USD'),
-	last_on: '2026-09-30',
-	stale: true,
-	offer_unchanged: true,
-	show_ownership: false,
-	show_book_value: false,
-	holdings_mode: true,
-	can_enter_holdings: false,
-	holdings: [
-		{
-			security_id: 'sec-exa',
-			symbol: 'EXA',
-			name: 'Example US Equity ETF',
-			class_label: 'Equities / US equity',
-			kind_label: 'Investment',
-			value: amount('900.00', 'USD'),
-			quantity: null
-		},
-		{
-			security_id: 'sec-usd',
-			symbol: '',
-			name: 'USD cash',
-			class_label: 'Cash',
-			kind_label: 'Cash',
-			value: amount('100.00', 'USD'),
-			quantity: null
-		}
-	],
-	start: {
-		account_id: 'acc-broker',
-		ownership: '100',
-		book_value: '',
-		parts: [],
-		holdings: [
-			{ security_id: 'sec-exa', value: '900', quantity: '', added: false },
-			{ security_id: 'sec-usd', value: '100', quantity: '', added: false }
-		],
-		statement_total: '',
-		use_holdings: true
-	}
-};
-
-export const holdingsScreen: UpdateAllScreen = {
-	...updateAllScreen,
-	sections: [{ type_name: 'Investment', accounts: [holdingsRow] }, ...updateAllScreen.sections]
 };
 
 export const securityChoices = [

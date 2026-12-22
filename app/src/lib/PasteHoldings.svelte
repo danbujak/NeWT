@@ -25,7 +25,7 @@
 		current: HoldingInput[];
 		/** The date of the entry or screen being filled. */
 		date: string;
-		/** Whether the screen has a Statement total the paste fills in (Update all). */
+		/** Whether the screen has a Statement total the paste fills in (the entry form). */
 		showTotal?: boolean;
 		onfilled: (applied: PasteApplied) => void;
 		oncancel: () => void;

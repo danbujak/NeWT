@@ -56,7 +56,7 @@ fn a_new_balance_is_saved_dated_today_with_no_checkin_and_undo_removes_it() {
     assert_eq!(e.parts[0].kind, PartKind::Cash);
     assert!(e.checkin_id.is_none());
 
-    undo_inline_balance(&mut f.db, saved.undo.as_ref().unwrap(), today_date(), CAD).unwrap();
+    undo_inline_balance(&mut f.db, saved.undo.as_ref().unwrap()).unwrap();
     assert!(today_entry(&f, &chequing).is_none());
 }
 
@@ -87,7 +87,7 @@ fn a_same_day_entry_is_updated_keeping_its_id_and_notes_and_undo_restores_it() {
     assert_eq!(after.notes.as_deref(), Some("Made-up note"));
     assert_eq!(after.parts[0].value, cad(dec!(1200)));
 
-    undo_inline_balance(&mut f.db, saved.undo.as_ref().unwrap(), today_date(), CAD).unwrap();
+    undo_inline_balance(&mut f.db, saved.undo.as_ref().unwrap()).unwrap();
     let back = today_entry(&f, &chequing).unwrap();
     assert_eq!(back.id, first.id);
     assert_eq!(back.parts[0].value, cad(dec!(1100)));

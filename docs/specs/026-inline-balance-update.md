@@ -1,6 +1,6 @@
 # 026: Update a balance from the Accounts page
 
-Status: In progress (PR A built: inline update, Updated column, Record snapshot on the list; PR B: entry form changes and removing Update all)
+Status: Done (PR A: inline update, Updated column, Record snapshot on the list; PR B: entry form from the last values, Statement total, the rate box on the list, Update all removed). The manual check is pending.
 Phase: 2
 Depends on: [007 accounts screens](007-accounts-screens.md), [010 Update all and Record snapshot](010-update-all.md), [019 holdings screens](019-holdings-screens.md), [020 paste holdings](020-paste-holdings.md), [009 FX fetch](009-fx-fetch.md)
 Last updated: 2026-12-22
@@ -99,6 +99,14 @@ The Update all route, the `UpdateAll.svelte` component and its tests, the sideba
 - `accounts_overview_on(db, as_of, today, ...)` is `accounts_overview` with today passed in, so the `updated_today` tests don't depend on the clock.
 - Until PR B, the pencil and an Update on a multi-part account open the account page with `?entry=new&from=update[&amount=...]`, which opens the new-entry form empty. PR B makes the form start from the latest entry and carry the amount.
 - The Update all page and its button stay until PR B.
+
+### Decisions made while building PR B
+
+- `entry_form_from_update(account_id, amount, today)` returns the form started from the latest entry. When that entry is itself dated today the form edits it (ID and notes kept), because a second entry on one date is refused; otherwise it is a new entry dated today with no notes. The typed amount only goes into a single part; with several parts or holdings it is ignored.
+- `statement_check` (the check spec 019 described, now in `screens::entries`) takes the typed holdings, the form's date and the typed total, and converts with the stored USD to CAD rate in force on that date. The form asks again as holdings, date or total change. A pasted `statement_total` fills the field.
+- The rate box on the list is two things: **Save rate** (`save_manual_rate`, stored as `manual` for today, and the list reloads) and **Fetch rate** (`fetch_update_rate`, with the tag shown). The old rate-box state and `rate_view` command are gone; `RecordSnapshot` still takes a rate box with its default value.
+- Removed from the core: `update_all_screen`, `check_update_row`, `save_update_row`, their row types and the holdings-row code. `save_unchanged_row` now returns only the undo value and `undo_update_row` returns nothing; the list reloads its rows.
+- The per-line "Last:" and difference marks on holdings lines went with the page.
 
 ### Decisions made in this spec
 

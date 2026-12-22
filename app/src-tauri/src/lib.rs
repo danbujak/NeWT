@@ -13,10 +13,10 @@ use newt_core::screens::{
     self, AccountChart, AccountDetail, AccountInput, AccountsOverview, AllocationScreen,
     ClassInput, DashboardScreen, DatabaseInfo, EntryForm, EntryInput, FormChoices, GroupInput,
     GroupRow, Grouping, HoldingInput, HoldingsPreview, InlineSaved, ListsScreen, MarkedUnchanged,
-    PasteApplied, PasteApply, PasteReview, RateBox, RateView, RestorePreview, RowCheck, RowInput,
-    RowSaved, RowUndo, RowUndone, ScreenError, ScreenResult, SecuritiesScreen, SecurityChoice,
-    SecurityInput, SettingsScreen, SnapshotCheck, SnapshotInput, SnapshotRecorded, SnapshotsScreen,
-    SuggestedPaths, TaxTreatmentInput, TypeInput, UpdateAllScreen,
+    PasteApplied, PasteApply, PasteReview, RateBox, RateView, RestorePreview, RowUndo, ScreenError,
+    ScreenResult, SecuritiesScreen, SecurityChoice, SecurityInput, SettingsScreen, SnapshotCheck,
+    SnapshotInput, SnapshotRecorded, SnapshotsScreen, StatementCheck, SuggestedPaths,
+    TaxTreatmentInput, TypeInput,
 };
 use specta_typescript::Typescript;
 use tauri::{Manager, State};
@@ -339,6 +339,31 @@ fn entry_form(
     db.with(|db| screens::entry_form(db, &account_id, entry_id.as_deref(), screens::today()))
 }
 
+/// The entry form opened by Update: dated today, started from the latest
+/// entry, with the pencil's typed `amount` carried into a single part.
+#[tauri::command]
+fn entry_form_from_update(
+    db: State<'_, Database>,
+    account_id: String,
+    amount: Option<String>,
+) -> Result<EntryForm, ScreenError> {
+    db.with(|db| {
+        screens::entry_form_from_update(db, &account_id, amount.as_deref(), screens::today())
+    })
+}
+
+/// The typed statement total against the typed holdings (never blocks a save).
+#[tauri::command]
+fn statement_check(
+    db: State<'_, Database>,
+    account_id: String,
+    holdings: Vec<HoldingInput>,
+    date: String,
+    statement_total: String,
+) -> Result<StatementCheck, ScreenError> {
+    db.with(|db| screens::statement_check(db, &account_id, &holdings, &date, &statement_total))
+}
+
 /// Saves the entry form; returns the entry's ID.
 #[tauri::command]
 fn save_entry(db: State<'_, Database>, input: EntryInput) -> Result<String, ScreenError> {
@@ -510,68 +535,6 @@ fn move_tax_treatment(
     db.with(|db| screens::move_tax_treatment(db, &id, &direction))
 }
 
-/// Update all for `date`: every open account with its latest balance.
-#[tauri::command]
-fn update_all_screen(
-    db: State<'_, Database>,
-    date: String,
-    display_currency: String,
-) -> Result<UpdateAllScreen, ScreenError> {
-    db.with(|db| screens::update_all_screen(db, &date, screens::today(), &display_currency))
-}
-
-/// Reads a typed row: differences, errors and whether it changed.
-#[tauri::command]
-fn check_update_row(
-    db: State<'_, Database>,
-    date: String,
-    row: RowInput,
-    rate: RateBox,
-    display_currency: String,
-) -> Result<RowCheck, ScreenError> {
-    db.with(|db| {
-        screens::check_update_row(db, &date, &row, &rate, screens::today(), &display_currency)
-    })
-}
-
-/// Saves one row as an entry dated `date`.
-#[tauri::command]
-fn save_update_row(
-    db: State<'_, Database>,
-    date: String,
-    row: RowInput,
-    rate: RateBox,
-    display_currency: String,
-) -> Result<RowSaved, ScreenError> {
-    db.with(|db| {
-        screens::save_update_row(db, &date, &row, &rate, screens::today(), &display_currency)
-    })
-}
-
-/// Saves a copy of the account's latest entry dated `date` (Balance unchanged).
-#[tauri::command]
-fn save_unchanged_row(
-    db: State<'_, Database>,
-    date: String,
-    account_id: String,
-    display_currency: String,
-) -> Result<RowSaved, ScreenError> {
-    db.with(|db| {
-        screens::save_unchanged_row(db, &date, &account_id, screens::today(), &display_currency)
-    })
-}
-
-/// Puts back a row saved in this visit.
-#[tauri::command]
-fn undo_update_row(
-    db: State<'_, Database>,
-    date: String,
-    undo: RowUndo,
-    display_currency: String,
-) -> Result<RowUndone, ScreenError> {
-    db.with(|db| screens::undo_update_row(db, &date, &undo, screens::today(), &display_currency))
-}
-
 /// Saves one balance from the Accounts list, dated today (spec 026).
 #[tauri::command]
 fn save_inline_balance(
@@ -593,18 +556,18 @@ fn save_inline_balance(
 
 /// Puts back a balance saved from the Accounts list.
 #[tauri::command]
-fn undo_inline_balance(
-    db: State<'_, Database>,
-    undo: RowUndo,
-    display_currency: String,
-) -> Result<(), ScreenError> {
-    db.with(|db| screens::undo_inline_balance(db, &undo, screens::today(), &display_currency))
+fn undo_inline_balance(db: State<'_, Database>, undo: RowUndo) -> Result<(), ScreenError> {
+    db.with(|db| screens::undo_inline_balance(db, &undo))
 }
 
-/// The rate box for `date`, with its tag.
+/// Stores a USD to CAD rate typed for `date`, as `manual`.
 #[tauri::command]
-fn rate_view(date: String, rate: RateBox) -> Result<RateView, ScreenError> {
-    screens::rate_view(&date, &rate)
+fn save_manual_rate(
+    db: State<'_, Database>,
+    date: String,
+    rate: String,
+) -> Result<(), ScreenError> {
+    db.with(|db| screens::save_manual_rate(db, &date, &rate))
 }
 
 /// Fetches the USD to CAD rate for `date` from the Bank of Canada, then
@@ -933,14 +896,11 @@ fn specta_builder() -> Builder<tauri::Wry> {
             save_tax_treatment,
             delete_tax_treatment,
             move_tax_treatment,
-            update_all_screen,
-            check_update_row,
-            save_update_row,
-            save_unchanged_row,
             save_inline_balance,
             undo_inline_balance,
-            undo_update_row,
-            rate_view,
+            save_manual_rate,
+            entry_form_from_update,
+            statement_check,
             fetch_update_rate,
             dashboard_screen,
             allocation_screen,

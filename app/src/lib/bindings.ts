@@ -64,22 +64,19 @@ export const commands = {
 	saveTaxTreatment: (input: TaxTreatmentInput, options?: InvokeOptions) => __TAURI_INVOKE<string>("save_tax_treatment", { input }, options),
 	deleteTaxTreatment: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("delete_tax_treatment", { id }, options),
 	moveTaxTreatment: (id: string, direction: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("move_tax_treatment", { id, direction }, options),
-	/** Update all for `date`: every open account with its latest balance. */
-	updateAllScreen: (date: string, displayCurrency: string, options?: InvokeOptions) => __TAURI_INVOKE<UpdateAllScreen>("update_all_screen", { date, displayCurrency }, options),
-	/** Reads a typed row: differences, errors and whether it changed. */
-	checkUpdateRow: (date: string, row: RowInput, rate: RateBox, displayCurrency: string, options?: InvokeOptions) => __TAURI_INVOKE<RowCheck>("check_update_row", { date, row, rate, displayCurrency }, options),
-	/** Saves one row as an entry dated `date`. */
-	saveUpdateRow: (date: string, row: RowInput, rate: RateBox, displayCurrency: string, options?: InvokeOptions) => __TAURI_INVOKE<RowSaved>("save_update_row", { date, row, rate, displayCurrency }, options),
-	/** Saves a copy of the account's latest entry dated `date` (Balance unchanged). */
-	saveUnchangedRow: (date: string, accountId: string, displayCurrency: string, options?: InvokeOptions) => __TAURI_INVOKE<RowSaved>("save_unchanged_row", { date, accountId, displayCurrency }, options),
 	/** Saves one balance from the Accounts list, dated today (spec 026). */
 	saveInlineBalance: (accountId: string, amount: string, displayCurrency: string, options?: InvokeOptions) => __TAURI_INVOKE<InlineSaved>("save_inline_balance", { accountId, amount, displayCurrency }, options),
 	/** Puts back a balance saved from the Accounts list. */
-	undoInlineBalance: (undo: RowUndo, displayCurrency: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("undo_inline_balance", { undo, displayCurrency }, options),
-	/** Puts back a row saved in this visit. */
-	undoUpdateRow: (date: string, undo: RowUndo, displayCurrency: string, options?: InvokeOptions) => __TAURI_INVOKE<RowUndone>("undo_update_row", { date, undo, displayCurrency }, options),
-	/** The rate box for `date`, with its tag. */
-	rateView: (date: string, rate: RateBox, options?: InvokeOptions) => __TAURI_INVOKE<RateView>("rate_view", { date, rate }, options),
+	undoInlineBalance: (undo: RowUndo, options?: InvokeOptions) => __TAURI_INVOKE<null>("undo_inline_balance", { undo }, options),
+	/** Stores a USD to CAD rate typed for `date`, as `manual`. */
+	saveManualRate: (date: string, rate: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("save_manual_rate", { date, rate }, options),
+	/**
+	 * The entry form opened by Update: dated today, started from the latest
+	 * entry, with the pencil's typed `amount` carried into a single part.
+	 */
+	entryFormFromUpdate: (accountId: string, amount: string | null, options?: InvokeOptions) => __TAURI_INVOKE<EntryForm>("entry_form_from_update", { accountId, amount }, options),
+	/** The typed statement total against the typed holdings (never blocks a save). */
+	statementCheck: (accountId: string, holdings: HoldingInput[], date: string, statementTotal: string, options?: InvokeOptions) => __TAURI_INVOKE<StatementCheck>("statement_check", { accountId, holdings, date, statementTotal }, options),
 	/**
 	 * Fetches the USD to CAD rate for `date` from the Bank of Canada, then
 	 * stores it and returns the rate box. The request runs on a background
@@ -632,17 +629,6 @@ export type GrowthFigures = {
 	unavailable: boolean,
 };
 
-/**  One holding line's preview, as a part's. */
-export type HoldingCheck = {
-	/**
-	 *  The value differs from the latest entry's holding of that security
-	 *  (0 when it had none).
-	 */
-	changed: boolean,
-	/**  The difference in the security's currency, with a sign. */
-	difference?: Amount | null,
-};
-
 /**  One holding row of the entry form, as typed. */
 export type HoldingInput = {
 	security_id: string,
@@ -746,17 +732,6 @@ export type PartInput = {
 	kind: string,
 	currency: string,
 	amount: string,
-};
-
-/**  One part field's preview. */
-export type PartPreview = {
-	/**
-	 *  The amount differs from the latest entry's part of the same kind and
-	 *  currency (0 when it had none).
-	 */
-	changed: boolean,
-	/**  The difference, with a sign: `+250.00`. */
-	difference?: Amount | null,
 };
 
 /**  One part of an entry, in its own currency. */
@@ -879,97 +854,6 @@ export type RestorePreview = {
 	safety_folder: string,
 };
 
-/**  What a typed row gives, worked out on every change. */
-export type RowCheck = {
-	/**  One per part. */
-	parts: PartPreview[],
-	/**  One per holding line of a holdings row. */
-	holdings: HoldingCheck[],
-	/**  The holdings' total; empty for a plain row. */
-	total: RowTotal,
-	/**  The typed statement total against the holdings' total. */
-	statement: StatementCheck,
-	/**
-	 *  Each names its field relative to the row: `ownership`, `book_value`,
-	 *  `parts`, `parts.1.amount`, `holdings.1.value`, `rate`. An error on
-	 *  `statement_total` never stops a save.
-	 */
-	errors: ScreenError[],
-	/**  Whether `errors` stops a save (any error but one on `statement_total`). */
-	blocked: boolean,
-	/**  Something differs from the row's starting values. */
-	changed: boolean,
-};
-
-/**  One holding line of a holdings row. */
-export type RowHolding = {
-	security_id: string,
-	/**  In the security's currency. */
-	value: string,
-	/**  Units, for reference; empty for none. */
-	quantity: string,
-	/**  Added on this screen with "+ Add holding". */
-	added: boolean,
-};
-
-/**  One account's row as typed. */
-export type RowInput = {
-	account_id: string,
-	/**  A percentage: `100`, `50`. */
-	ownership: string,
-	/**  Empty for none. */
-	book_value: string,
-	parts: RowPart[],
-	/**  The holdings of a holdings row (spec 019); a holdings row has no parts. */
-	holdings: RowHolding[],
-	/**
-	 *  The statement's total, typed to check the holdings against. Never
-	 *  stored.
-	 */
-	statement_total: string,
-	/**
-	 *  True for a holdings row, including a plain row switched with Enter
-	 *  holdings.
-	 */
-	use_holdings: boolean,
-};
-
-/**  One part field of a row. */
-export type RowPart = {
-	/**  `cash`, `invested` or `other`. */
-	kind: string,
-	currency: string,
-	amount: string,
-	/**
-	 *  Added on this screen with "+ Add part": its kind and currency can be
-	 *  changed and it can be removed.
-	 */
-	added: boolean,
-};
-
-/**  What a row save wrote. */
-export type RowSaved = {
-	row: UpdateRow,
-	summary: UpdateSummary,
-	undo: RowUndo,
-};
-
-/**  The total of a holdings row. */
-export type RowTotal = {
-	/**
-	 *  Set when every holding can be shown in the account's currency with the
-	 *  rates in hand.
-	 */
-	in_account_currency?: Amount | null,
-	/**  Otherwise (and always for a mixed row), each currency's sum. */
-	by_currency: Amount[],
-	/**
-	 *  "Total 19,700.00 CAD", or "14,000.00 USD + 5,000.00 CAD"; empty with
-	 *  no holdings read.
-	 */
-	text: string,
-};
-
 /**  What it takes to put a saved row back. */
 export type RowUndo = {
 	entry_id: string,
@@ -978,12 +862,6 @@ export type RowUndo = {
 	 *  created the entry.
 	 */
 	previous?: EntryInput | null,
-};
-
-/**  What an undo left. */
-export type RowUndone = {
-	row: UpdateRow,
-	summary: UpdateSummary,
 };
 
 /**  An error to show on a screen. */
@@ -1147,9 +1025,13 @@ export type StaleAccount = {
 	has_balance: boolean,
 };
 
-/**  The statement check of a holdings row. */
+/**
+ *  The typed statement total against the holdings typed on the entry form
+ *  (spec 019). Never blocks a save: it only says "Matches the statement",
+ *  "short", "over", or why it can't compare.
+ */
 export type StatementCheck = {
-	/**  `none`, `matches`, `short`, `over` or `needs_rate`. */
+	/**  `none`, `matches`, `short`, `over`, `needs_rate` or `cannot_compare`. */
 	state: string,
 	/**  How far apart, in the account's currency, for `short` and `over`. */
 	difference?: Amount | null,
@@ -1252,75 +1134,6 @@ export type TypeRow = {
 	account_count: number,
 	first: boolean,
 	last: boolean,
-};
-
-/**  Everything Update all shows for a date. */
-export type UpdateAllScreen = {
-	date: string,
-	today: string,
-	display_currency: string,
-	/**  The accounts, grouped by type in list order. */
-	sections: UpdateSection[],
-	summary: UpdateSummary,
-};
-
-/**  What a row shows, and the values it starts from. */
-export type UpdateRow = {
-	id: string,
-	name: string,
-	/**  Last 4 digits of the account number. */
-	number_hint?: string | null,
-	institution?: string | null,
-	tax_treatment?: string | null,
-	type_name: string,
-	/**  `asset` or `liability`. */
-	category: string,
-	currency: string,
-	/**
-	 *  The latest entry on or before the screen date, in the account's
-	 *  currency, before ownership. `None` with no entry, or when an FX rate
-	 *  is missing.
-	 */
-	last_balance?: Amount | null,
-	/**  The latest entry's date. */
-	last_on?: string | null,
-	/**  Not updated since the last snapshot. */
-	stale: boolean,
-	/**  Balance unchanged can save this row: it is stale and has a latest entry. */
-	offer_unchanged: boolean,
-	/**  Ownership shows only when it starts at something other than 100%. */
-	show_ownership: boolean,
-	show_book_value: boolean,
-	/**  The row is typed as holdings: its latest entry has holdings. */
-	holdings_mode: boolean,
-	/**  A plain asset row can be switched to holdings with Enter holdings. */
-	can_enter_holdings: boolean,
-	/**  The latest entry's holdings, to show "Last: …" beside each line. */
-	holdings: HoldingRow[],
-	start: RowInput,
-};
-
-/**  One account type's block. */
-export type UpdateSection = {
-	type_name: string,
-	accounts: UpdateRow[],
-};
-
-/**  Progress and net worth, as saved. */
-export type UpdateSummary = {
-	/**  Net worth on the screen date. `None` when an FX rate is missing. */
-	net_worth?: Amount | null,
-	/**  Pairs with no rate, such as "USD to CAD". */
-	missing_rates: string[],
-	/**  The latest snapshot dated before the screen date. */
-	last_snapshot?: string | null,
-	/**  `net_worth` minus net worth at `last_snapshot`. */
-	change?: Amount | null,
-	/**  Open accounts updated since the last snapshot. */
-	updated: number,
-	total: number,
-	/**  A snapshot already exists on the screen date. */
-	snapshot_on_date: boolean,
 };
 
 /* Tauri Specta runtime */

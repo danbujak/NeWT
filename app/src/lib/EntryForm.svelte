@@ -6,7 +6,8 @@
 		type HoldingsPreview,
 		type PartInput,
 		type PasteApplied,
-		type SecurityChoice
+		type SecurityChoice,
+		type StatementCheck
 	} from './bindings.ts';
 	import HoldingsEditor from './HoldingsEditor.svelte';
 	import { fieldErrors, kindLabel } from './api.ts';
@@ -17,12 +18,18 @@
 	let {
 		accountId,
 		entryId = null,
+		fromUpdate = false,
+		amount = '',
 		onSaved,
 		onCancel,
 		onHoldingsCleared
 	}: {
 		accountId: string;
 		entryId?: string | null;
+		/** Opened by Update (spec 026): dated today, started from the latest entry. */
+		fromUpdate?: boolean;
+		/** A balance typed in the Accounts list's box, carried into a single part. */
+		amount?: string;
 		onSaved: (id: string) => void;
 		onCancel: () => void;
 		/** Called after Stop tracking holdings, so the screen shows the change. */
@@ -47,15 +54,22 @@
 	let savedParts: PartInput[] | null = null;
 	let preview = $state<HoldingsPreview | null>(null);
 	let asked = 0;
+	/** The statement's total, typed to check the holdings against; never saved. */
+	let statementTotal = $state('');
+	let statement = $state<StatementCheck | null>(null);
+	let statementError = $state('');
+	let statementAsked = 0;
 
 	$effect(() => {
-		load(accountId, entryId);
+		load(accountId, entryId, fromUpdate, amount);
 	});
 
-	async function load(account: string, entry: string | null) {
+	async function load(account: string, entry: string | null, update: boolean, typed: string) {
 		try {
 			const [form, lists] = await Promise.all([
-				commands.entryForm(account, entry),
+				update && !entry
+					? commands.entryFormFromUpdate(account, typed.trim() ? typed : null)
+					: commands.entryForm(account, entry),
 				commands.formChoices()
 			]);
 			input = form.input;
@@ -69,6 +83,7 @@
 			choices = lists;
 			errors = {};
 			asking = null;
+			statementTotal = '';
 			refreshPreview();
 		} catch (e) {
 			errors = fieldErrors(e);
@@ -78,6 +93,7 @@
 	/** Asks the core what the parts will be; ignores an answer that a newer
 	 * question has overtaken. */
 	function refreshPreview() {
+		refreshStatement();
 		if (!input || mode !== 'holdings') {
 			preview = null;
 			return;
@@ -90,6 +106,28 @@
 			})
 			.catch(() => {
 				if (n === asked) preview = null;
+			});
+	}
+
+	/** Asks the core how the holdings compare with the typed statement total. */
+	function refreshStatement() {
+		const n = ++statementAsked;
+		if (!input || mode !== 'holdings' || !statementTotal.trim()) {
+			statement = null;
+			statementError = '';
+			return;
+		}
+		commands
+			.statementCheck(accountId, $state.snapshot(input.holdings), input.date, statementTotal)
+			.then((check) => {
+				if (n !== statementAsked) return;
+				statement = check;
+				statementError = '';
+			})
+			.catch((e) => {
+				if (n !== statementAsked) return;
+				statement = null;
+				statementError = fieldErrors(e).statement_total ?? '';
 			});
 	}
 
@@ -115,6 +153,7 @@
 			Object.entries(errors).filter(([field]) => !field.startsWith('holdings'))
 		);
 		securityChoices = applied.security_choices;
+		if (applied.statement_total) statementTotal = applied.statement_total;
 		refreshPreview();
 	}
 
@@ -126,13 +165,15 @@
 		mode = 'parts';
 		asked++;
 		preview = null;
+		statementTotal = '';
+		refreshStatement();
 	}
 
 	async function stopTracking() {
 		if (!entryId) return;
 		try {
 			await commands.clearEntryHoldings(entryId);
-			await load(accountId, entryId);
+			await load(accountId, entryId, fromUpdate, amount);
 			onHoldingsCleared?.();
 		} catch (e) {
 			errors = fieldErrors(e);
@@ -184,7 +225,12 @@
 		<div class="field">
 			<label class="f"
 				>Date
-				<input type="date" bind:value={input.date} aria-invalid={errors.date ? 'true' : undefined} />
+				<input
+					type="date"
+					bind:value={input.date}
+					oninput={refreshStatement}
+					aria-invalid={errors.date ? 'true' : undefined}
+				/>
 			</label>
 			{#if errors.date}<span class="err" role="alert">{errors.date}</span>{/if}
 		</div>
@@ -224,11 +270,30 @@
 					{accountId}
 					date={input.date}
 					onpaste={pasted}
+					pasteTotal
 					choices={securityChoices}
 					{errors}
 					onchange={refreshPreview}
 					onsecuritycreated={reloadChoices}
 				/>
+				<div class="field">
+					<label class="f"
+						>Statement total (optional)
+						<input
+							type="text"
+							inputmode="decimal"
+							bind:value={statementTotal}
+							oninput={refreshStatement}
+							aria-invalid={statementError ? 'true' : undefined}
+						/>
+					</label>
+					{#if statementError}<span class="err" role="alert">{statementError}</span>{/if}
+					{#if statement && statement.state !== 'none'}
+						<span class={['stmt', statement.state]} data-testid="statement-check"
+							>{statement.message}</span
+						>
+					{/if}
+				</div>
 				{#if preview?.summary}<p data-testid="holdings-preview"><b>{preview.summary}</b></p>{/if}
 				{#if preview?.note}<p class="muted">{preview.note}</p>{/if}
 				{#if hadHoldings}
@@ -348,6 +413,19 @@
 		gap: 8px 12px;
 		align-items: flex-end;
 		margin-bottom: 8px;
+	}
+	.stmt {
+		font-size: 13px;
+		color: var(--ink2);
+	}
+	.stmt.matches {
+		color: var(--accent-dark, #0b6b3a);
+	}
+	.stmt.short,
+	.stmt.over,
+	.stmt.needs_rate,
+	.stmt.cannot_compare {
+		color: var(--warn, #a15c00);
 	}
 	.part .wide {
 		flex-basis: 100%;

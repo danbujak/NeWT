@@ -141,7 +141,9 @@ The entry form (spec 007) gains a **holdings mode** for asset accounts. A liabil
 - **How this account is counted.** The details block gains a line, **Asset class**, with the core's `classification_note` ("Counts in Equities; entries with holdings are split by their holdings' classes."). A liability shows its type's class.
 - **Add entry** and **Edit** open the entry form in the mode described above.
 
-### Update all with holdings
+### Update all with holdings (replaced by spec 026)
+
+**The Update all page was removed by [spec 026](026-inline-balance-update.md).** What survives of this section is on the entry form: an account with holdings is updated from its entry form, opened by its row's **Update** button (or the pencil), which starts from the latest entry's holdings with their last values (the form's other new-entry opens stay empty, spec 007), and the entry form's holdings mode has the optional **Statement total** field and the check below, converting with the USD to CAD rate in force on the entry's date. The per-line "Last:" and difference marks, the rate box and Balance unchanged beside the holdings are gone (Balance unchanged is the green check on an untouched row, spec 026). The rest of this section is the design as first built.
 
 A row for an account whose latest entry on or before the screen date has holdings is a **holdings row**; every other row works as spec 010 describes.
 
@@ -198,7 +200,7 @@ One per core function, each a single call into `newt_core::screens` with the man
 - `app/src/routes/settings/securities/+page.svelte` renders `app/src/lib/SecuritiesManager.svelte`. It reuses the row-edit, confirm-delete and move behaviour of `ListsManager` (extract what the two share into `ListCard.svelte` or a small helper rather than copying).
 - `app/src/lib/Settings.svelte` gets the **Securities and asset classes** card with an "Edit securities and classes" link.
 - `app/src/lib/AccountForm.svelte` gets the two fields and the note. `ListsManager.svelte` gets the Default class column and field.
-- `app/src/lib/EntryForm.svelte` gets the holdings table (a `HoldingsEditor.svelte` component, shared with Update all) and the mode switch. `AccountDetail.svelte` shows the holdings control and the Asset class line.
+- `app/src/lib/EntryForm.svelte` gets the holdings table (a `HoldingsEditor.svelte` component) and the mode switch. `AccountDetail.svelte` shows the holdings control and the Asset class line.
 - `app/src/lib/UpdateAll.svelte` renders a holdings row with `HoldingsEditor.svelte`; the row's total and statement check come from `check_update_row` like the parts' differences, with the same stale-answer rule (the UI ignores an answer that arrives after a newer change was sent).
 - `HoldingsEditor.svelte` takes the rows, the security choices, a way to create a security, and callbacks. It holds no logic beyond showing what the core returns and sending what was typed. Amounts stay strings end to end.
 - `testing.ts` gains made-up securities, classes and holdings (Example Broker, "EXA", "EXC", "EXMM") for component tests.
@@ -220,11 +222,11 @@ One per core function, each a single call into `newt_core::screens` with the man
 Also recorded in [DECISIONS.md](../DECISIONS.md):
 
 1. Asset classes and securities get their own Settings screen rather than more cards on the Lists screen, because securities are a longer, richer list that grows as accounts are filled in. Types' default class lives on the Lists screen with the type.
-2. Holdings are edited with their entry (entry form, or Update all for the screen date), never on their own: a holding is a line of a statement on a date, so changing it means changing that date's entry. This keeps the "parts match holdings" rule in one write.
+2. Holdings are edited with their entry (the entry form, opened by Update for today), never on their own: a holding is a line of a statement on a date, so changing it means changing that date's entry. This keeps the "parts match holdings" rule in one write.
 3. Update all lets a holdings row **remove** a holding, unlike a part, which can only be set to 0. Parts are an account's balance kinds and carry its history; holdings are the lines of the latest statement, and a position sold between statements is simply not on the next one. Saving on a day that already has an entry matches by security (spec 018).
 4. The statement check is a warning only and nothing is stored: a statement total isn't data the model keeps (the sum of the holdings is). It never blocks Save, because statements sometimes include items the owner doesn't track as holdings, and blocking would make Update all unusable on those days.
-5. A new entry and a new Update all line start from the previous holdings: Update all with the last values (confirmed one by one, spec 010), the entry form with empty values (spec 007), exactly as parts do today.
-6. The statement check converts only between CAD and USD, using the rate box, like the rest of Update all. Other currencies are compared in their own currency, or reported by currency, and are never guessed.
+5. A new entry starts from the previous holdings: from Update with their last values (spec 026), from Add entry with empty values (spec 007), exactly as parts do.
+6. The statement check converts only between CAD and USD, using the stored rate in force on the entry's date. Other currencies are compared in their own currency, or reported by currency, and are never guessed.
 7. The core produces the plain-language sentence for how an account is classified, so the account form, the account screen and (next step) the allocation tab say the same thing in one place.
 
 ## Acceptance criteria

@@ -47,7 +47,9 @@ The last 4 digits show as "(1234)", not "ending 1234", everywhere (owner's prefe
 
 An account's name describes the account without its institution: "TFSA", "Chequing", "Savings", "12 Main St.", "Visa Infinite". The institution is its own field and is shown beside the name wherever accounts are listed. Two accounts can share a name; the institution and last 4 digits tell them apart. Recorded in [DECISIONS.md](../DECISIONS.md).
 
-### Last 4 digits on Update all and Record snapshot
+### Last 4 digits on Update all and Record snapshot (Update all replaced by spec 026)
+
+Update all was removed by [spec 026](026-inline-balance-update.md); the Accounts list, which replaces it, already shows each account's last 4 digits (spec 007), and Record snapshot still does.
 
 - `UpdateRow` gets `number_hint: Option<String>`; `StaleAccount` gets `number_hint: Option<String>`.
 - Update all shows the row's name, then, muted, "(1234)" when there is a hint, then the existing line with institution and tax treatment.

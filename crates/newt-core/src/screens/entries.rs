@@ -265,6 +265,174 @@ pub fn entry_form(
     })
 }
 
+/// The entry form opened by Update (spec 026): dated `today` and started from
+/// the account's latest entry (its parts, holdings, ownership and book value),
+/// because the owner pressed Update on purpose. When that entry is itself
+/// dated `today` the form edits it (its ID and notes are kept), since a second
+/// entry on one date is refused. `amount`, from the pencil, replaces a single
+/// part's amount. An account with no entry gets the empty new-entry form.
+pub fn entry_form_from_update(
+    db: &Db,
+    account_id: &str,
+    amount: Option<&str>,
+    today: chrono::NaiveDate,
+) -> ScreenResult<EntryForm> {
+    let mut form = entry_form(db, account_id, None, today)?;
+    let latest = db
+        .entries_for_account(parse_id::<AccountId>("account_id", account_id)?)?
+        .into_iter()
+        .max_by_key(|e| e.date);
+    if let Some(latest) = latest {
+        let mut input = entry_input(&latest);
+        if latest.date != today {
+            input.id = String::new();
+            input.date = today.to_string();
+            input.notes = String::new();
+        }
+        form.mode = if input.holdings.is_empty() {
+            "parts"
+        } else {
+            "holdings"
+        }
+        .to_string();
+        form.input = input;
+    }
+    if let (Some(typed), [part]) = (amount, form.input.parts.as_mut_slice())
+        && !typed.trim().is_empty()
+    {
+        part.amount = typed.trim().to_string();
+    }
+    Ok(form)
+}
+
+/// The typed statement total against the holdings typed on the entry form
+/// (spec 019). Never blocks a save: it only says "Matches the statement",
+/// "short", "over", or why it can't compare.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct StatementCheck {
+    /// `none`, `matches`, `short`, `over`, `needs_rate` or `cannot_compare`.
+    pub state: String,
+    /// How far apart, in the account's currency, for `short` and `over`.
+    pub difference: Option<Amount>,
+    /// What to show: "Matches the statement", "Holdings are 200.00 CAD short
+    /// of the statement", and so on; empty for `none`.
+    pub message: String,
+}
+
+impl Default for StatementCheck {
+    fn default() -> Self {
+        StatementCheck {
+            state: "none".to_string(),
+            difference: None,
+            message: String::new(),
+        }
+    }
+}
+
+/// 1 USD in CAD converts a USD amount to CAD and a CAD amount to USD; the
+/// same currency needs no rate; nothing else converts.
+pub(super) fn convert_usd_cad(
+    amount: Decimal,
+    from: Currency,
+    to: Currency,
+    rate: Option<Decimal>,
+) -> Option<Decimal> {
+    if from == to {
+        Some(amount)
+    } else if (from, to) == (Currency::USD, Currency::CAD) {
+        rate.map(|r| amount * r)
+    } else if (from, to) == (Currency::CAD, Currency::USD) {
+        rate.map(|r| amount / r)
+    } else {
+        None
+    }
+}
+
+/// Checks `statement_total` (in the account's currency) against the holdings
+/// typed so far, converting with the USD to CAD rate in force on `date`.
+/// Holdings without a readable security and value are left out of the sum.
+pub fn statement_check(
+    db: &Db,
+    account_id: &str,
+    holdings: &[HoldingInput],
+    date: &str,
+    statement_total: &str,
+) -> ScreenResult<StatementCheck> {
+    let account = db.account(parse_id::<AccountId>("account_id", account_id)?)?;
+    if statement_total.trim().is_empty() {
+        return Ok(StatementCheck::default());
+    }
+    let typed = parse_amount("statement_total", statement_total)?;
+    let day = parse_date("date", date)?;
+    let currency = account.currency;
+    let mut sums: std::collections::BTreeMap<Currency, Decimal> = Default::default();
+    for row in holdings {
+        let security = row
+            .security_id
+            .trim()
+            .parse::<crate::ids::SecurityId>()
+            .ok()
+            .and_then(|id| db.security(id).ok());
+        if let (Some(security), Ok(value)) = (security, parse_amount("value", &row.value)) {
+            *sums.entry(security.currency).or_default() += value;
+        }
+    }
+    if sums.is_empty() {
+        return Ok(StatementCheck::default());
+    }
+    let rate = db
+        .fx_rate_in_force(day, Currency::USD, Currency::CAD)?
+        .map(|r| r.rate);
+    let converted: Option<Decimal> = sums
+        .iter()
+        .map(|(c, v)| convert_usd_cad(*v, *c, currency, rate))
+        .sum::<Option<Decimal>>();
+    let Some(sum) = converted else {
+        let pair = sums.keys().any(|c| {
+            *c != currency
+                && (*c == Currency::USD || *c == Currency::CAD)
+                && (currency == Currency::USD || currency == Currency::CAD)
+        });
+        return Ok(if pair && rate.is_none() {
+            StatementCheck {
+                state: "needs_rate".into(),
+                difference: None,
+                message: "Needs a USD to CAD rate to compare".to_string(),
+            }
+        } else {
+            StatementCheck {
+                state: "cannot_compare".into(),
+                difference: None,
+                message: "Can't compare: the holdings are in a currency other than the account's"
+                    .to_string(),
+            }
+        });
+    };
+    let difference = typed - sum;
+    if difference.abs() < Decimal::new(1, 2) {
+        return Ok(StatementCheck {
+            state: "matches".into(),
+            difference: None,
+            message: "Matches the statement".into(),
+        });
+    }
+    let shown = Amount::new(crate::Money::new(difference.abs(), currency));
+    let (state, word) = if difference > Decimal::ZERO {
+        ("short", "short of")
+    } else {
+        ("over", "over")
+    };
+    Ok(StatementCheck {
+        state: state.into(),
+        message: format!(
+            "Holdings are {} {} {word} the statement",
+            shown.text, shown.currency
+        ),
+        difference: Some(shown),
+    })
+}
+
 /// Saves the entry form and returns the entry's ID. A new entry has no
 /// check-in; an edited one keeps its check-in and ID. Unlike the core's
 /// `save_entry`, a new entry on a date that already has one is refused

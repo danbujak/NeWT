@@ -10,7 +10,12 @@
 	// and the actions on it. Every change goes through a core command, then
 	// the screen reloads what the core says is stored.
 
-	let { id, openNew = false }: { id: string; openNew?: boolean } = $props();
+	let {
+		id,
+		openNew = false,
+		fromUpdate = false,
+		amount = ''
+	}: { id: string; openNew?: boolean; fromUpdate?: boolean; amount?: string } = $props();
 
 	let detail = $state<AccountDetail | null>(null);
 	let chart = $state<AccountChart | null>(null);
@@ -167,7 +172,13 @@
 	{#if editing === 'new'}
 		<div class="card">
 			<h2>New entry</h2>
-			<EntryForm accountId={id} onSaved={saved} onCancel={() => (editing = null)} />
+			<EntryForm
+				accountId={id}
+				{fromUpdate}
+				{amount}
+				onSaved={saved}
+				onCancel={() => (editing = null)}
+			/>
 		</div>
 	{/if}
 
