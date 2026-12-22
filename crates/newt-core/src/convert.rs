@@ -238,6 +238,8 @@ pub(crate) fn run(w: &mut Writer<'_>) -> Result<()> {
     }
     let before = figures(w, entries_with_old_parts(w.conn())?)?;
     convert_parts(w)?;
+    #[cfg(test)]
+    tests::kill_point();
     let after = figures(w, w.entries()?)?;
     check(&before, &after)
 }
@@ -293,6 +295,91 @@ fn convert_parts(w: &mut Writer<'_>) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::db::Db;
+    use std::path::Path;
+
+    /// Names the database whose conversion the child process is killed in.
+    const KILL_IN: &str = "NEWT_TEST_KILL_CONVERSION";
+
+    /// Stops the process, with the conversion written but not committed, when
+    /// the test below asks for it. Like closing the app at that moment.
+    pub(super) fn kill_point() {
+        if std::env::var_os(KILL_IN).is_some() {
+            std::process::abort();
+        }
+    }
+
+    /// A database from before holdings, with one balance. Made up.
+    fn old_database(path: &Path) {
+        let conn = Connection::open(path).unwrap();
+        // As NeWT leaves a database.
+        conn.pragma_update(None, "journal_mode", "WAL").unwrap();
+        for sql in [
+            include_str!("../migrations/0001_initial.sql"),
+            include_str!("../migrations/0002_drop_checkin_draft.sql"),
+            include_str!("../migrations/0003_holdings.sql"),
+            "CREATE TABLE schema_migrations (
+                 version INTEGER PRIMARY KEY NOT NULL, applied_at TEXT NOT NULL
+             ) STRICT;
+             INSERT INTO schema_migrations VALUES (1, 'x'), (2, 'x'), (3, 'x');
+             INSERT INTO account_types (id, name, category, default_part_kind, sort_order)
+                 VALUES ('00000000-0000-7000-8000-000000000001', 'Cash', 'asset', 'cash', 1);
+             INSERT INTO accounts (id, name, type_id, currency)
+                 VALUES ('00000000-0000-7000-8000-000000000002', 'Example Chequing',
+                         '00000000-0000-7000-8000-000000000001', 'CAD');
+             INSERT INTO entries (id, account_id, date, ownership)
+                 VALUES ('00000000-0000-7000-8000-000000000003',
+                         '00000000-0000-7000-8000-000000000002', '2026-09-30', '1');
+             INSERT INTO entry_parts (id, entry_id, kind, currency, amount)
+                 VALUES ('00000000-0000-7000-8000-000000000004',
+                         '00000000-0000-7000-8000-000000000003', 'cash', 'CAD', '1000');",
+        ] {
+            conn.execute_batch(sql).unwrap();
+        }
+    }
+
+    /// Everything a conversion changes, counted.
+    fn counts(path: &Path) -> [i64; 4] {
+        let conn = Connection::open(path).unwrap();
+        [
+            "SELECT MAX(version) FROM schema_migrations",
+            "SELECT COUNT(*) FROM entry_parts WHERE deleted_at IS NULL",
+            "SELECT COUNT(*) FROM entry_holdings",
+            "SELECT COUNT(*) FROM changes",
+        ]
+        .map(|sql| conn.query_row(sql, [], |row| row.get(0)).unwrap())
+    }
+
+    #[test]
+    fn a_conversion_killed_part_way_leaves_the_data_unchanged() {
+        if let Some(path) = std::env::var_os(KILL_IN) {
+            let _ = Db::open(Path::new(&path));
+            unreachable!("the conversion should have been killed");
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("newt.db");
+        old_database(&path);
+        let before = counts(&path);
+        assert!(crate::files::needs_update(&path));
+
+        let child = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "convert::tests::a_conversion_killed_part_way_leaves_the_data_unchanged",
+            ])
+            .env(KILL_IN, &path)
+            .output()
+            .unwrap();
+        assert!(!child.status.success());
+
+        assert_eq!(counts(&path), before);
+        // The next start converts it as if nothing had happened.
+        drop(Db::open(&path).unwrap());
+        assert!(!crate::files::needs_update(&path));
+        let after = counts(&path);
+        assert_eq!(after[0], crate::db::SCHEMA_VERSION);
+        assert_eq!((after[1], after[2]), (0, 1));
+    }
 
     #[test]
     fn a_difference_is_an_error() {

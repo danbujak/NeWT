@@ -1,15 +1,31 @@
 <script lang="ts">
 	import '../app.css';
+	import { invalidateAll } from '$app/navigation';
 	import { page } from '$app/state';
+	import BusyOverlay from '#lib/BusyOverlay.svelte';
+	import { busy } from '#lib/busy.svelte.ts';
+	import { commands } from '#lib/bindings.ts';
 	import Sidebar from '#lib/Sidebar.svelte';
 	import { database } from '#lib/databaseInfo.svelte.ts';
 	import { getCurrentWindow } from '@tauri-apps/api/window';
 
 	let { data, children } = $props();
 
+	// Once the start has finished, load the page for real.
+	$effect(() => {
+		if (data.starting === null) return;
+		const timer = setInterval(async () => {
+			if ((await commands.startupMessage()) === null) {
+				clearInterval(timer);
+				await invalidateAll();
+			}
+		}, 200);
+		return () => clearInterval(timer);
+	});
+
 	// The sidebar and window title follow the open database (spec 025).
 	$effect(() => {
-		database.info = data.info;
+		if (data.info) database.info = data.info;
 	});
 	$effect(() => {
 		const info = database.info;
@@ -25,17 +41,27 @@
 	});
 </script>
 
-{#if data.info.open}
-	<div class="app">
-		<Sidebar path={page.url.pathname} />
-		<main>
-			{@render children()}
-		</main>
-	</div>
+{#if data.starting !== null}
+	<BusyOverlay message={data.starting} />
 {:else}
-	<main class="start">
-		{@render children()}
-	</main>
+	<!-- `inert` stops the keyboard too while something is running. -->
+	<div inert={busy.message !== null}>
+		{#if data.info?.open}
+			<div class="app">
+				<Sidebar path={page.url.pathname} />
+				<main>
+					{@render children()}
+				</main>
+			</div>
+		{:else}
+			<main class="start">
+				{@render children()}
+			</main>
+		{/if}
+	</div>
+	{#if busy.message !== null}
+		<BusyOverlay message={busy.message} />
+	{/if}
 {/if}
 
 <style>

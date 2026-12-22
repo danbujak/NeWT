@@ -1,7 +1,13 @@
 <script lang="ts">
 	import { commands, type RecentEntry } from './bindings.ts';
 	import { screenError } from './api.ts';
-	import { pickDatabaseToCreate, pickDatabaseToOpen } from './databaseFiles.ts';
+	import {
+		createDatabase,
+		loadSampleDatabase,
+		openDatabase,
+		pickDatabaseToCreate,
+		pickDatabaseToOpen
+	} from './databaseFiles.ts';
 	import RecentList from './RecentList.svelte';
 
 	// Spec 025: shown when no database is open. Pick a recent one, open or
@@ -39,7 +45,7 @@
 		run(async () => {
 			const path = await pickDatabaseToOpen();
 			if (path === null) return false;
-			await commands.openDatabaseFile(path);
+			await openDatabase(path);
 			return true;
 		});
 
@@ -47,7 +53,7 @@
 		run(async () => {
 			const path = await pickDatabaseToCreate('Untitled.db');
 			if (path === null) return false;
-			await commands.newDatabaseFile(path);
+			await createDatabase(path);
 			return true;
 		});
 
@@ -55,13 +61,13 @@
 		run(async () => {
 			const path = await pickDatabaseToCreate('Sample.db');
 			if (path === null) return false;
-			await commands.loadSampleDatabase(path);
+			await loadSampleDatabase(path);
 			return true;
 		});
 
 	const openRecent = (path: string) =>
 		run(async () => {
-			await commands.openDatabaseFile(path);
+			await openDatabase(path);
 			return true;
 		});
 

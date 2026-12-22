@@ -439,6 +439,7 @@ export function fakeCore(
 	// type colours; most tests don't care.
 	const answers: Record<string, unknown> = {
 		account_chart: noAccountChart,
+		database_opening_message: 'Opening your database…',
 		type_colours: [],
 		...given
 	};

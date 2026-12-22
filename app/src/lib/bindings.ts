@@ -171,6 +171,13 @@ export const commands = {
 	removeRecentDatabase: (path: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("remove_recent_database", { path }, options),
 	/** Where the new-file dialogs should start for `file_name`. */
 	suggestedDatabasePath: (fileName: string, options?: InvokeOptions) => __TAURI_INVOKE<string | null>("suggested_database_path", { fileName }, options),
+	/**
+	 * The message to show while the last database is still opening at start, or
+	 * `None` once NeWT is ready. Never waits for the database.
+	 */
+	startupMessage: (options?: InvokeOptions) => __TAURI_INVOKE<string | null>("startup_message", undefined, options),
+	/** The message to show while the database at `path` opens. */
+	databaseOpeningMessage: (path: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("database_opening_message", { path }, options),
 };
 
 /** Built-in Tauri events */
