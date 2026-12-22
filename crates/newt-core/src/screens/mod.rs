@@ -16,6 +16,7 @@
 mod accounts;
 mod allocation;
 mod dashboard;
+mod dashboard_charts;
 mod entries;
 mod groups;
 mod inline_balance;
@@ -31,6 +32,7 @@ mod update_all;
 pub use accounts::*;
 pub use allocation::*;
 pub use dashboard::*;
+pub use dashboard_charts::*;
 pub use entries::*;
 pub use groups::*;
 pub use inline_balance::*;

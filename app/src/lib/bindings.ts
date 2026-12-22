@@ -105,6 +105,8 @@ export const commands = {
 	dashboardCurrency: (options?: InvokeOptions) => __TAURI_INVOKE<string>("dashboard_currency", undefined, options),
 	/** Remembers the dashboard's currency on this computer. */
 	setDashboardCurrency: (currency: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_dashboard_currency", { currency }, options),
+	/** Remembers which dashboard chart cards are hidden on this computer. */
+	setDashboardHiddenCharts: (hidden: string[], options?: InvokeOptions) => __TAURI_INVOKE<null>("set_dashboard_hidden_charts", { hidden }, options),
 	/** What recording a snapshot on `date` would do. */
 	snapshotCheck: (date: string, skip: string[], displayCurrency: string, options?: InvokeOptions) => __TAURI_INVOKE<SnapshotCheck>("snapshot_check", { date, skip, displayCurrency }, options),
 	/** Records a snapshot on `date`. */
@@ -414,6 +416,20 @@ export type Amount = {
 	text: string,
 };
 
+/**  Book value and appreciation at each point of the big chart. */
+export type AppreciationChart = {
+	points: AppreciationPoint[],
+	summary: string,
+};
+
+export type AppreciationPoint = {
+	date: string,
+	book_value: Amount,
+	/**  Signed: below zero when an asset is worth less than it cost. */
+	appreciation: Amount,
+	total: Amount,
+};
+
 /**  What a database holds, for the restore preview. */
 export type BackupSummaryView = {
 	/**  The date of the newest change, `2026-12-20`. */
@@ -421,6 +437,20 @@ export type BackupSummaryView = {
 	accounts: number,
 	entries: number,
 	checkins: number,
+};
+
+/**  One card of the Trends carousel, for the Choose charts panel. */
+export type ChartChoice = {
+	/**
+	 *  `type:<id>`, `debt`, `snapshot-changes`, `yoy`, `appreciation`,
+	 *  `allocation-pie` or `allocation-time`.
+	 */
+	key: string,
+	title: string,
+	/**  Not hidden by the owner. */
+	shown: boolean,
+	/**  There is something to draw now. */
+	has_data: boolean,
 };
 
 export type ChartPoint = {
@@ -442,6 +472,15 @@ export type Choice = {
 	name: string,
 };
 
+/**  One stacked column per snapshot, one segment per top-level class. */
+export type ClassHistory = {
+	classes: HistoryClass[],
+	columns: HistoryColumn[],
+	/**  Snapshots left out for a missing rate. */
+	left_out: number,
+	summary: string,
+};
+
 /**  The class form's fields, as typed. */
 export type ClassInput = {
 	/**  Empty for a new class. */
@@ -449,6 +488,18 @@ export type ClassInput = {
 	name: string,
 	/**  Empty for a top-level class. */
 	parent_id: string,
+};
+
+/**  Today's allocation by top-level class. */
+export type ClassPie = {
+	currency: string,
+	/**  The slices added up (the pie's middle). */
+	total: Amount,
+	slices: ClassSlice[],
+	/**  Classes left out because they are below zero. */
+	excluded?: string | null,
+	/**  A rate is missing today: the note instead of the pie. */
+	missing_rate?: string | null,
 };
 
 /**  One asset class on the screen. */
@@ -465,6 +516,17 @@ export type ClassRow = {
 	first: boolean,
 	last: boolean,
 	has_children: boolean,
+};
+
+export type ClassSlice = {
+	label: string,
+	amount: Amount,
+	/**  The exact fraction of the pie, as a decimal string. */
+	share: string,
+	/**  `62.5%`. */
+	share_text: string,
+	/**  Position among the top-level classes; `None` is Unclassified (grey). */
+	color_index?: number | null,
 };
 
 /**  What today's net worth is made of. */
@@ -510,7 +572,12 @@ export type DashboardScreen = {
 	/**  `None` when today's valuation is missing a rate. */
 	composition?: Composition | null,
 	chart: NetWorthChart,
+	/**  The shown trend cards. */
 	trends: Trend[],
+	/**  The four extra cards (spec 024). */
+	extra_charts: ExtraCharts,
+	/**  Every card in carousel order, for the Choose charts panel. */
+	chart_choices: ChartChoice[],
 	/**  Today's missing pairs, as "USD to CAD". */
 	missing_rates: string[],
 	/**  The sentences the screen shows, in order. */
@@ -605,6 +672,14 @@ export type EntryRow = {
 	holdings: HoldingRow[],
 };
 
+/**  The four extra cards; each is `None` when hidden or without data. */
+export type ExtraCharts = {
+	yoy?: YoyChart | null,
+	appreciation?: AppreciationChart | null,
+	allocation_pie?: ClassPie | null,
+	allocation_time?: ClassHistory | null,
+};
+
 /**  The lists the account and entry forms choose from. */
 export type FormChoices = {
 	types: TypeChoice[],
@@ -664,6 +739,23 @@ export type GrowthFigures = {
 	per_month_all_time?: Amount | null,
 	/**  A rate was missing: every figure is `None` and shows "Unavailable". */
 	unavailable: boolean,
+};
+
+export type HistoryClass = {
+	label: string,
+	color_index?: number | null,
+};
+
+export type HistoryColumn = {
+	date: string,
+	/**
+	 *  Exact fractions of net worth, in the order of `classes`; zero where a
+	 *  class has no value on the date.
+	 */
+	shares: string[],
+	/**  `62.5%`, in the same order. */
+	share_texts: string[],
+	amounts: Amount[],
 };
 
 /**  One holding row of the entry form, as typed. */
@@ -1174,6 +1266,8 @@ export type TaxTreatmentRow = {
 };
 
 export type Trend = {
+	/**  `type:<account type id>`, `debt` or `snapshot-changes`. */
+	key: string,
 	/**  A type name, "Total debt" or "Change at each snapshot". */
 	title: string,
 	/**  `line` or `bars`. */
@@ -1236,6 +1330,24 @@ export type TypeRow = {
 	account_count: number,
 	first: boolean,
 	last: boolean,
+};
+
+export type YoyBar = {
+	date: string,
+	/**  The percentage as a decimal string, one decimal: `12.3`. */
+	percent: string,
+	/**  `+12.3%`. */
+	text: string,
+	/**  The change in amount over the year, signed. */
+	change: Amount,
+	/**  Zero or more: drawn green. */
+	positive: boolean,
+};
+
+/**  One bar per snapshot with a yearly percentage. */
+export type YoyChart = {
+	bars: YoyBar[],
+	summary: string,
 };
 
 /* Tauri Specta runtime */

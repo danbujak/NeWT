@@ -24,6 +24,10 @@ use crate::store::Queries;
 /// The `local_settings` key that remembers the dashboard's currency.
 pub const DASHBOARD_CURRENCY_KEY: &str = "dashboard_currency";
 
+/// The `local_settings` key that remembers the hidden chart cards (spec 024):
+/// a JSON list of card keys.
+pub const DASHBOARD_HIDDEN_CHARTS_KEY: &str = "dashboard_hidden_charts";
+
 /// Everything the dashboard shows.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
@@ -48,11 +52,30 @@ pub struct DashboardScreen {
     /// `None` when today's valuation is missing a rate.
     pub composition: Option<Composition>,
     pub chart: NetWorthChart,
+    /// The shown trend cards.
     pub trends: Vec<Trend>,
+    /// The four extra cards (spec 024).
+    pub extra_charts: ExtraCharts,
+    /// Every card in carousel order, for the Choose charts panel.
+    pub chart_choices: Vec<ChartChoice>,
     /// Today's missing pairs, as "USD to CAD".
     pub missing_rates: Vec<String>,
     /// The sentences the screen shows, in order.
     pub notes: Vec<String>,
+}
+
+/// One card of the Trends carousel, for the Choose charts panel.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct ChartChoice {
+    /// `type:<id>`, `debt`, `snapshot-changes`, `yoy`, `appreciation`,
+    /// `allocation-pie` or `allocation-time`.
+    pub key: String,
+    pub title: String,
+    /// Not hidden by the owner.
+    pub shown: bool,
+    /// There is something to draw now.
+    pub has_data: bool,
 }
 
 /// The four growth figures at the last snapshot, all signed.
@@ -125,6 +148,8 @@ pub struct ChartPoint {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct Trend {
+    /// `type:<account type id>`, `debt` or `snapshot-changes`.
+    pub key: String,
     /// A type name, "Total debt" or "Change at each snapshot".
     pub title: String,
     /// `line` or `bars`.
@@ -404,12 +429,17 @@ pub fn dashboard_screen(
             .zip(&rollups)
             .map(|((d, _), r)| (*d, Money::new(type_value(r, t.id), currency)))
             .collect();
-        trends.push(line_trend(&t.name, Some(t.name.clone()), &values));
+        trends.push(line_trend(
+            format!("type:{}", t.id),
+            &t.name,
+            Some(t.name.clone()),
+            &values,
+        ));
     }
     if shown.iter().any(|t| t.category == Category::Liability) {
         let values: Vec<(NaiveDate, Money)> =
             points.iter().map(|(d, v)| (*d, v.liabilities())).collect();
-        trends.push(line_trend("Total debt", None, &values));
+        trends.push(line_trend("debt".to_string(), "Total debt", None, &values));
     }
     let range_start = dates.iter().next().copied();
     let all_checkins = ledger.checkin_dates();
@@ -435,12 +465,96 @@ pub fn dashboard_screen(
     }
     if !bars.is_empty() {
         trends.push(Trend {
+            key: "snapshot-changes".to_string(),
             title: "Change at each snapshot".to_string(),
             kind: "bars".to_string(),
             type_name: None,
             summary: None,
             points: bars,
         });
+    }
+
+    // The four extra cards, then which cards the owner has hidden.
+    let hidden = hidden_charts(db)?;
+    let range_start = dates.iter().next().copied();
+    let mut chart_notes: Vec<String> = Vec::new();
+    let mut extra = ExtraCharts {
+        yoy: yoy_chart(&ledger, currency, range_start, today, &mut chart_notes)?,
+        appreciation: appreciation_chart(&points, today),
+        allocation_pie: if has_entries {
+            class_pie(&ledger, currency, today)?
+        } else {
+            None
+        },
+        allocation_time: class_history(&ledger, currency, range_start, today, &mut chart_notes)?,
+    };
+    let mut chart_choices = Vec::new();
+    let mut choice = |key: String, title: &str, has_data: bool| {
+        chart_choices.push(ChartChoice {
+            shown: !hidden.contains(&key),
+            key,
+            title: title.to_string(),
+            has_data,
+        });
+    };
+    for t in types.iter().filter(|t| t.category == Category::Asset) {
+        let key = format!("type:{}", t.id);
+        let has = trends.iter().any(|x| x.key == key);
+        choice(key, &t.name, has);
+    }
+    choice(
+        "debt".to_string(),
+        "Total debt",
+        trends.iter().any(|x| x.key == "debt"),
+    );
+    choice(
+        "snapshot-changes".to_string(),
+        "Change at each snapshot",
+        trends.iter().any(|x| x.key == "snapshot-changes"),
+    );
+    choice(
+        "yoy".to_string(),
+        "Year-over-year growth",
+        extra.yoy.is_some(),
+    );
+    choice(
+        "appreciation".to_string(),
+        "Assets and appreciation",
+        extra.appreciation.is_some(),
+    );
+    choice(
+        "allocation-pie".to_string(),
+        "Allocation by class",
+        extra.allocation_pie.is_some(),
+    );
+    choice(
+        "allocation-time".to_string(),
+        "Allocation over time",
+        extra.allocation_time.is_some(),
+    );
+    trends.retain(|t| !hidden.contains(&t.key));
+    if !hidden.contains("yoy") || !hidden.contains("allocation-time") {
+        // Notes belong to cards that show; one note per card.
+        for n in &chart_notes {
+            let yoy_note = n.contains("Year-over-year");
+            if (yoy_note && !hidden.contains("yoy"))
+                || (!yoy_note && !hidden.contains("allocation-time"))
+            {
+                notes.push(n.clone());
+            }
+        }
+    }
+    if hidden.contains("yoy") {
+        extra.yoy = None;
+    }
+    if hidden.contains("appreciation") {
+        extra.appreciation = None;
+    }
+    if hidden.contains("allocation-pie") {
+        extra.allocation_pie = None;
+    }
+    if hidden.contains("allocation-time") {
+        extra.allocation_time = None;
     }
 
     let mut seen = BTreeSet::new();
@@ -470,12 +584,19 @@ pub fn dashboard_screen(
             left_out,
         },
         trends,
+        extra_charts: extra,
+        chart_choices,
         missing_rates,
         notes,
     })
 }
 
-fn line_trend(title: &str, type_name: Option<String>, values: &[(NaiveDate, Money)]) -> Trend {
+fn line_trend(
+    key: String,
+    title: &str,
+    type_name: Option<String>,
+    values: &[(NaiveDate, Money)],
+) -> Trend {
     let summary = match (values.first(), values.last()) {
         (Some((_, first)), Some((_, last))) => Some(TrendSummary {
             latest: Amount::new(*last),
@@ -484,6 +605,7 @@ fn line_trend(title: &str, type_name: Option<String>, values: &[(NaiveDate, Mone
         _ => None,
     };
     Trend {
+        key,
         title: title.to_string(),
         kind: "line".to_string(),
         type_name,
@@ -591,5 +713,48 @@ pub fn dashboard_currency(db: &Db) -> ScreenResult<String> {
 pub fn set_dashboard_currency(db: &mut Db, currency: &str) -> ScreenResult<()> {
     let code = dashboard_currency_code("display_currency", currency)?;
     db.write(|w| w.set_local_setting(DASHBOARD_CURRENCY_KEY, &code.to_string()))?;
+    Ok(())
+}
+
+/// The card keys the owner has hidden on this computer. Missing or unreadable
+/// means nothing is hidden.
+fn hidden_charts(db: &Db) -> ScreenResult<BTreeSet<String>> {
+    Ok(db
+        .local_setting(DASHBOARD_HIDDEN_CHARTS_KEY)?
+        .and_then(|text| serde_json::from_str::<Vec<String>>(&text).ok())
+        .unwrap_or_default()
+        .into_iter()
+        .collect())
+}
+
+/// Every card key the dashboard can produce now.
+fn known_chart_keys(db: &Db) -> ScreenResult<BTreeSet<String>> {
+    let mut keys: BTreeSet<String> = db
+        .account_types()?
+        .iter()
+        .filter(|t| t.category == Category::Asset)
+        .map(|t| format!("type:{}", t.id))
+        .collect();
+    for key in [
+        "debt",
+        "snapshot-changes",
+        "yoy",
+        "appreciation",
+        "allocation-pie",
+        "allocation-time",
+    ] {
+        keys.insert(key.to_string());
+    }
+    Ok(keys)
+}
+
+/// Remembers which chart cards are hidden on this computer. Keys that match no
+/// card are dropped and duplicates removed.
+pub fn set_dashboard_hidden_charts(db: &mut Db, hidden: &[String]) -> ScreenResult<()> {
+    let known = known_chart_keys(db)?;
+    let keep: BTreeSet<&String> = hidden.iter().filter(|k| known.contains(*k)).collect();
+    let text =
+        serde_json::to_string(&keep).map_err(|e| Error::Corrupt(format!("hidden charts: {e}")))?;
+    db.write(|w| w.set_local_setting(DASHBOARD_HIDDEN_CHARTS_KEY, &text))?;
     Ok(())
 }
