@@ -255,22 +255,6 @@
 {/if}
 
 {#if overview}
-	<div class="top">
-		<div class="actions">
-			<span class="muted">Group by</span>
-			<div class="seg" role="group" aria-label="Group by">
-				{#each groupings as g (g.value)}
-					<button
-						type="button"
-						aria-pressed={grouping === g.value}
-						onclick={() => (grouping = g.value)}>{g.label}</button
-					>
-				{/each}
-			</div>
-		</div>
-		<label class="actions"><input type="checkbox" bind:checked={showClosed} /> Show closed</label>
-	</div>
-
 	{#if overview.missing_rates.length > 0}
 		<p class="note" role="status">
 			No stored FX rate on or before {overview.as_of} for {overview.missing_rates.join(', ')}, so
@@ -301,12 +285,26 @@
 		<p class="muted" role="status">Rate: {rateTag}</p>
 	{/if}
 
-	{#if isEmpty}
-		<div class="card">
-			<p>No accounts yet. Add one, or import your spreadsheet with <code>newt import</code>.</p>
+	<div class="card">
+		<!-- How the table is shown, kept with the table and apart from the actions above. -->
+		<div class="top view">
+			<div class="actions">
+				<span class="muted">Group by</span>
+				<div class="seg small" role="group" aria-label="Group by">
+					{#each groupings as g (g.value)}
+						<button
+							type="button"
+							aria-pressed={grouping === g.value}
+							onclick={() => (grouping = g.value)}>{g.label}</button
+						>
+					{/each}
+				</div>
+			</div>
+			<label class="actions muted"><input type="checkbox" bind:checked={showClosed} /> Show closed</label>
 		</div>
-	{:else}
-		<div class="card">
+		{#if isEmpty}
+			<p>No accounts yet. Add one, or import your spreadsheet with <code>newt import</code>.</p>
+		{:else}
 			<div class="scroll">
 				<table bind:this={table}>
 					<thead>
@@ -432,8 +430,8 @@
 				Debts show as negative. Balance is in the account's own currency; your share applies
 				ownership and the latest stored exchange rate.
 			</p>
-		</div>
-	{/if}
+		{/if}
+	</div>
 {:else if !error}
 	<p class="muted">Loading…</p>
 {/if}
@@ -444,6 +442,15 @@
 		flex-wrap: wrap;
 		gap: 8px;
 		margin-bottom: 18px;
+	}
+	.view {
+		align-items: center;
+		margin-bottom: 8px;
+	}
+	.seg.small button {
+		min-height: 32px;
+		padding: 4px 10px;
+		font-size: 13px;
 	}
 	.rate {
 		display: flex;

@@ -52,7 +52,7 @@ Out:
 
 Under the title and net worth line, one row of buttons holds, from the left: **Update**, **Record snapshot**, **Manage groups** and **Add account**. Update and Record snapshot show when there is at least one open account. Rows have no Update button of their own.
 
-All four have the same style, the ordinary bordered button, and none is filled green. The order is by use: Update then Record snapshot are the regular steps, in the order they are done. While update mode is on, Update reads **Done** and keeps the same style. The Record snapshot panel opens under the row, and its confirming button stays green. The dashboard's Record snapshot button is unchanged.
+All four have the same style, the ordinary bordered button, and none is filled green. The order is by use: Update then Record snapshot are the regular steps, in the order they are done. While update mode is on, Update reads **Done** and keeps the same style. The Record snapshot panel opens under the row, and its confirming button stays green. The dashboard's Record snapshot button is unchanged. The Group by switch and Show closed sit inside the table's card, with a smaller switch, so they don't read as more buttons.
 
 Pressing **Update** switches the list into update mode and saves nothing. The button reads **Done** while it is on. A column appears at the right of the table for each row's small buttons.
 
