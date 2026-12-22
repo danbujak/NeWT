@@ -11,7 +11,7 @@ Build environment notes are the same as in [019's plan](019-holdings-screens-pla
 3. **Tauri command and bindings.** `allocation_screen(date, display_currency)` next to `dashboard_screen` in `app/src-tauri/src/lib.rs`, registered in the builder; regenerate `bindings.ts`. Reuse the existing commands that read and save the dashboard currency.
 4. **UI.** `Allocation.svelte` and `routes/allocation/+page.svelte`; Sidebar item between Accounts and Update all (`onAllocation` derived like the others, update `Sidebar.test.ts`). The table, share bar, Unclassified hint, empty and error states as in the spec. Ignore stale answers when the date or currency changes quickly (the pattern Update all uses).
 5. **UI tests.** Add fakes in `testing.ts` and `app/tests/fakes.ts`. Component tests listed in the acceptance criteria; one Playwright flow.
-6. **Docs in the same PR.** Spec 022 status In progress then Done, the specs index row, PHASE_2_PLAN step 5 (link and "built"), ARCHITECTURE (route, screen, command), and BACKLOG: add #39 "Pick any date on the allocation tab" and #40 "Show which accounts make up an asset class". Run the whole workspace tests, clippy and `npm run check` before pushing.
+6. **Docs in the same PR.** Spec 022 status In progress then Done, the specs index row, PHASE_2_PLAN step 5 (link and "built"), ARCHITECTURE (route, screen, command), and BACKLOG: add #40 "Pick any date on the allocation tab" and #41 "Show which accounts make up an asset class". Run the whole workspace tests, clippy and `npm run check` before pushing.
 
 ## Review
 

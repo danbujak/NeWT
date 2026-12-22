@@ -27,8 +27,8 @@ In:
 Out (and where it goes instead):
 - Targets, the comparison with them and Set targets: spec 023. The table is laid out so a target column can be added.
 - Charts of allocation, and allocation over time: spec 024.
-- Picking an arbitrary date that is not a snapshot: backlog #39.
-- Showing which accounts make up one class: backlog #40.
+- Picking an arbitrary date that is not a snapshot: backlog #40.
+- Showing which accounts make up one class: backlog #41.
 
 ## Design
 
@@ -112,13 +112,13 @@ A Tauri command `allocation_screen(date: Option<String>, display_currency: Strin
 - [ ] The currency switch is shared with the dashboard, and switching reloads the table in the new currency.
 - [ ] Component tests for the table (indentation, negative amounts, dashes for missing shares, Unclassified hint, empty state, error state) and for the date and currency controls; a Playwright flow: open Allocation, pick a snapshot, switch currency.
 - [ ] `cargo fmt`, `cargo clippy -- -D warnings` and `cargo test` pass; `npm run check` and the UI tests pass; `bindings.ts` is current.
-- [ ] Docs updated: specs index, PHASE_2_PLAN (step 5 spec link and status), ARCHITECTURE (route and screen), REQUIREMENTS if needed, BACKLOG (#39, #40).
+- [ ] Docs updated: specs index, PHASE_2_PLAN (step 5 spec link and status), ARCHITECTURE (route and screen), REQUIREMENTS if needed, BACKLOG (#40, #41).
 
 ## Decisions made while writing this spec
 
 These fit decisions already recorded, so they were decided here rather than asked:
 
-- Dates are Today plus snapshots only (an arbitrary date picker is backlog #39), because snapshots are the dates the owner compares in the spreadsheet.
+- Dates are Today plus snapshots only (an arbitrary date picker is backlog #40), because snapshots are the dates the owner compares in the spreadsheet.
 - The currency setting is shared with the dashboard so the two screens agree.
 - No chart on this screen; allocation charts are spec 024.
 
