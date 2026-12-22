@@ -2,6 +2,7 @@
 
 Status: Done (first version PR 28, rework PR 31, Balance unchanged PR 35, Mark the rest unchanged: this PR). The manual check waits for milestone M4 (it includes marking the rest unchanged).
 Phase: 1
+Note: the Update all screen described here is replaced by [spec 026](026-inline-balance-update.md); Record snapshot, Balance unchanged and Mark the rest unchanged stay.
 Depends on: [001 data model](001-data-model.md), [002 UI mockups](002-ui-mockups.md), [005 calculations](005-calculations.md), [007 accounts screens](007-accounts-screens.md), [009 FX fetch](009-fx-fetch.md)
 Last updated: 2026-12-20
 
