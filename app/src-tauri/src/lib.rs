@@ -15,7 +15,7 @@ use newt_core::screens::{
     BucketInput, ClassInput, DashboardScreen, DatabaseInfo, DeleteCheck, EntryForm, EntryInput,
     FormChoices, GoalsScreen, GroupInput, GroupRow, Grouping, HistoryScreen, HoldingInput,
     HoldingsPreview, InlineSaved, ItemKind, ListsScreen, MarkedUnchanged, PasteApplied, PasteApply,
-    PasteReview, RateBox, RateView, RestorePreview, RowUndo, ScreenError, ScreenResult,
+    PasteReview, RateBox, RateView, RatesInput, RestorePreview, RowUndo, ScreenError, ScreenResult,
     SecuritiesScreen, SecurityChoice, SecurityInput, SettingsScreen, SnapshotCheck, SnapshotInput,
     SnapshotRecorded, SnapshotsScreen, SortChoice, SortReading, SortScreen, StatementCheck,
     SuggestedPaths, TargetEditor, TargetsCheck, TargetsForm, TargetsInput, TaxTreatmentInput,
@@ -786,7 +786,13 @@ fn move_bucket(db: State<'_, Database>, id: String, direction: String) -> Result
 /// Saves one year's goal targets.
 #[tauri::command]
 fn save_goal_targets(db: State<'_, Database>, form: TargetsForm) -> Result<(), ScreenError> {
-    db.with(|db| screens::save_goal_targets(db, &form))
+    db.with(|db| screens::save_goal_targets(db, &form, screens::today()))
+}
+
+/// Saves the two yearly rates of Goals.
+#[tauri::command]
+fn save_goal_rates(db: State<'_, Database>, input: RatesInput) -> Result<(), ScreenError> {
+    db.with(|db| screens::save_goal_rates(db, &input))
 }
 
 /// Puts a security or account in a goal bucket (empty for none).
@@ -1131,6 +1137,7 @@ fn specta_builder() -> Builder<tauri::Wry> {
             dashboard_screen,
             goals_screen,
             save_goal_targets,
+            save_goal_rates,
             save_bucket,
             delete_bucket,
             move_bucket,

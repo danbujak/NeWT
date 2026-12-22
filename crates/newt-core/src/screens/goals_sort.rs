@@ -45,6 +45,8 @@ pub struct SortScreen {
     pub buckets: Vec<BucketRow>,
     /// Group names in use, offered when editing a bucket.
     pub groups: Vec<String>,
+    /// For the bucket editor.
+    pub rates: RatesInput,
     pub items: Vec<SortItem>,
     /// The text to copy. Empty without buckets or items.
     pub prompt: String,
@@ -308,6 +310,7 @@ pub fn sort_screen(db: &Db, today: NaiveDate) -> ScreenResult<SortScreen> {
         missing_rate: goals.missing_rate,
         buckets: goals.buckets,
         groups: goals.groups,
+        rates: goals.rates,
         items: Vec::new(),
         prompt: String::new(),
     };

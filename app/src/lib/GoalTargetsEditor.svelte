@@ -26,6 +26,8 @@
 		return {
 			year,
 			net_worth_target: found?.net_worth_target ?? '',
+			rent_target: found?.rent_target ?? '',
+			rent_actual: found?.rent_actual ?? '',
 			buckets: buckets.map((b) => ({
 				bucket_id: b.id,
 				target: found?.buckets.find((t) => t.bucket_id === b.id)?.target ?? ''
@@ -160,6 +162,32 @@
 				{/if}
 			{/if}
 		</div>
+		<div class="field">
+			<label class="f"
+				>Rent left over in {form.year}
+				<input
+					type="text"
+					inputmode="decimal"
+					bind:value={form.rent_target}
+					aria-invalid={errors.rent_target ? 'true' : undefined}
+				/>
+			</label>
+			{#if errors.rent_target}<span class="err" role="alert">{errors.rent_target}</span>{/if}
+		</div>
+		{#if form.year === String(thisYear)}
+			<div class="field">
+				<label class="f"
+					>Rent left over today
+					<input
+						type="text"
+						inputmode="decimal"
+						bind:value={form.rent_actual}
+						aria-invalid={errors.rent_actual ? 'true' : undefined}
+					/>
+				</label>
+				{#if errors.rent_actual}<span class="err" role="alert">{errors.rent_actual}</span>{/if}
+			</div>
+		{/if}
 		{#if errors['']}<p class="err wide" role="alert">{errors['']}</p>{/if}
 		{#if errors.year}<p class="err wide" role="alert">{errors.year}</p>{/if}
 		<div class="actions">

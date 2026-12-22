@@ -94,6 +94,8 @@ export const commands = {
 	goalsScreen: (options?: InvokeOptions) => __TAURI_INVOKE<GoalsScreen>("goals_screen", undefined, options),
 	/** Saves one year's goal targets. */
 	saveGoalTargets: (form: TargetsForm, options?: InvokeOptions) => __TAURI_INVOKE<null>("save_goal_targets", { form }, options),
+	/** Saves the two yearly rates of Goals. */
+	saveGoalRates: (input: RatesInput, options?: InvokeOptions) => __TAURI_INVOKE<null>("save_goal_rates", { input }, options),
 	/** Adds or changes a goal bucket; returns its ID. */
 	saveBucket: (input: BucketInput, options?: InvokeOptions) => __TAURI_INVOKE<string>("save_bucket", { input }, options),
 	/** Deletes a goal bucket. */
@@ -498,6 +500,7 @@ export type BucketInput = {
 	name: string,
 	group: string,
 	description: string,
+	income: Income,
 };
 
 /**  One bucket, for editing and for the dropdowns. */
@@ -506,6 +509,7 @@ export type BucketRow = {
 	name: string,
 	group: string,
 	description: string,
+	income: Income,
 	/**  Can't move further up or down. */
 	first: boolean,
 	last: boolean,
@@ -857,6 +861,11 @@ export type GoalsScreen = {
 	missing_rate?: string | null,
 	/**  Empty without buckets, or when a rate is missing. */
 	rows: GoalRow[],
+	/**  Empty when `rows` is. */
+	income: IncomeRow[],
+	/**  Whether any bucket counts toward retirement income. */
+	has_income_buckets: boolean,
+	rates: RatesInput,
 	unsorted?: Unsorted | null,
 	buckets: BucketRow[],
 	/**  Group names in use, offered when editing a bucket. */
@@ -1015,6 +1024,29 @@ export type HoldingsPreview = {
 	note: string,
 };
 
+/**  How a bucket counts toward retirement income. */
+export type Income = 
+/**  Not at all. */
+"none" | 
+/**  At the income rate. */
+"income" | 
+/**  At the withdrawal rate. */
+"withdrawal";
+
+/**  One line of "Yearly income". A figure that isn't there is empty. */
+export type IncomeRow = {
+	label: string,
+	/**  Retirement income, the sum of the lines above. */
+	total: boolean,
+	/**  This year's target, in whole dollars. */
+	target: string,
+	/**  What today's figures pay. */
+	amount: string,
+	/**  `amount` minus `target`, always signed. */
+	gap: string,
+	next_target: string,
+};
+
 /**  What a save from the list did. */
 export type InlineSaved = {
 	/**
@@ -1160,6 +1192,12 @@ export type RateView = {
 	/**  The rate wasn't typed and the box has none for this date: fetch it. */
 	needs_fetch: boolean,
 	error?: ScreenError | null,
+};
+
+/**  The two rates as percents: "6", "4.5". */
+export type RatesInput = {
+	income: string,
+	withdrawal: string,
 };
 
 /**  One remembered database, as the start screen shows it. */
@@ -1397,6 +1435,8 @@ export type SortScreen = {
 	buckets: BucketRow[],
 	/**  Group names in use, offered when editing a bucket. */
 	groups: string[],
+	/**  For the bucket editor. */
+	rates: RatesInput,
 	items: SortItem[],
 	/**  The text to copy. Empty without buckets or items. */
 	prompt: string,
@@ -1505,6 +1545,10 @@ export type TargetsForm = {
 	year: string,
 	/**  Used only while no bucket has a target. */
 	net_worth_target: string,
+	/**  Rent left over in the year. */
+	rent_target: string,
+	/**  Rent left over now. Read and saved for this year only. */
+	rent_actual: string,
 	buckets: BucketTarget[],
 };
 

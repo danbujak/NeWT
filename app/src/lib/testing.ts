@@ -910,9 +910,9 @@ export const goals: GoalsScreen = {
 	has_targets: true,
 	further: [{ year: 2028, target: '3,000', still_to_go: '1,050' }],
 	years: [
-		{ year: '2026', net_worth_target: '', buckets: [{ bucket_id: 'bkt-bonds', target: '1500' }] },
-		{ year: '2027', net_worth_target: '', buckets: [] },
-		{ year: '2028', net_worth_target: '3000', buckets: [] }
+		{ year: '2026', net_worth_target: '', rent_target: '6000', rent_actual: '5000', buckets: [{ bucket_id: 'bkt-bonds', target: '1500' }] },
+		{ year: '2027', net_worth_target: '', rent_target: '', rent_actual: '', buckets: [] },
+		{ year: '2028', net_worth_target: '3000', rent_target: '', rent_actual: '', buckets: [] }
 	],
 	missing_rate: null,
 	rows: [
@@ -921,10 +921,17 @@ export const goals: GoalsScreen = {
 		{ kind: 'unsorted', label: 'Not in a bucket yet', indented: false, amount: '650', target: '', gap: '', next_target: '', still_to_go: '', share: null, target_share: null },
 		{ kind: 'net_worth', label: 'Net worth', indented: false, amount: '1,950', target: '2,000', gap: '-50', next_target: '2,400', still_to_go: '450', share: null, target_share: null }
 	],
+	income: [
+		{ label: 'Rent left over', total: false, target: '6,000', amount: '5,000', gap: '-1,000', next_target: '' },
+		{ label: 'Bonds at 4%', total: false, target: '60', amount: '52', gap: '-8', next_target: '72' },
+		{ label: 'Retirement income', total: true, target: '6,060', amount: '5,052', gap: '-1,008', next_target: '72' }
+	],
+	has_income_buckets: true,
+	rates: { income: '6', withdrawal: '4' },
 	unsorted: { count: 1, total: '650' },
 	buckets: [
-		{ id: 'bkt-bonds', name: 'Bonds', group: 'Investments', description: '', first: true, last: false },
-		{ id: 'bkt-home', name: 'Home', group: 'Property', description: '', first: false, last: true }
+		{ id: 'bkt-bonds', name: 'Bonds', group: 'Investments', description: '', income: 'withdrawal', first: true, last: false },
+		{ id: 'bkt-home', name: 'Home', group: 'Property', description: '', income: 'none', first: false, last: true }
 	],
 	groups: ['Investments', 'Property'],
 	items: [
@@ -937,6 +944,7 @@ export const sorting: SortScreen = {
 	missing_rate: null,
 	buckets: goals.buckets,
 	groups: goals.groups,
+	rates: goals.rates,
 	items: [
 		{ number: 1, kind: 'account', id: 'acc-1', label: 'Chequing', detail: 'Example Bank', accounts: 'Chequing' },
 		{ number: 2, kind: 'security', id: 'sec-1', label: 'Example Fund', detail: 'EXF', accounts: 'TFSA' }

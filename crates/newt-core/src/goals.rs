@@ -10,6 +10,7 @@ use std::collections::{BTreeMap, HashMap};
 use chrono::NaiveDate;
 use rusqlite::OptionalExtension;
 use rust_decimal::Decimal;
+use serde::{Deserialize, Serialize};
 
 use crate::calc::{Ledger, Line, Valuation};
 use crate::db::{Columns, Db, Val, Writer};
@@ -18,6 +19,72 @@ use crate::ids::{AccountId, BucketId, GoalAmountId, GoalYearId, SecurityId};
 use crate::model::SecurityKind;
 use crate::money::{Currency, parse_decimal};
 use crate::store::{Queries, rows};
+
+/// How a bucket counts toward retirement income.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub enum Income {
+    /// Not at all.
+    #[default]
+    None,
+    /// At the income rate.
+    Income,
+    /// At the withdrawal rate.
+    Withdrawal,
+}
+
+impl Income {
+    fn as_str(self) -> &'static str {
+        match self {
+            Income::None => "none",
+            Income::Income => "income",
+            Income::Withdrawal => "withdrawal",
+        }
+    }
+
+    // The column's CHECK allows no other text.
+    fn from_text(text: &str) -> Self {
+        match text {
+            "income" => Income::Income,
+            "withdrawal" => Income::Withdrawal,
+            _ => Income::None,
+        }
+    }
+}
+
+/// The yearly rates, as fractions.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Rates {
+    pub income: Decimal,
+    pub withdrawal: Decimal,
+}
+
+impl Default for Rates {
+    /// 6% and 4%.
+    fn default() -> Self {
+        Rates {
+            income: Decimal::new(6, 2),
+            withdrawal: Decimal::new(4, 2),
+        }
+    }
+}
+
+const INCOME_RATE: &str = "goals_income_rate";
+const WITHDRAWAL_RATE: &str = "goals_withdrawal_rate";
+
+/// The rates in use: the stored ones, else the starting ones.
+pub fn rates(db: &Db) -> Result<Rates> {
+    let stored = |key: &str, or: Decimal| -> Result<Decimal> {
+        db.setting(key)?
+            .map_or(Ok(or), |text| parse_decimal("rate", &text))
+    };
+    let start = Rates::default();
+    Ok(Rates {
+        income: stored(INCOME_RATE, start.income)?,
+        withdrawal: stored(WITHDRAWAL_RATE, start.withdrawal)?,
+    })
+}
 
 /// A bucket, such as "Bonds".
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -28,6 +95,7 @@ pub struct Bucket {
     pub group: String,
     /// A few words on what belongs in it.
     pub description: Option<String>,
+    pub income: Income,
     pub sort_order: i64,
 }
 
@@ -38,6 +106,7 @@ impl Bucket {
             name: name.into(),
             group: group.into(),
             description: None,
+            income: Income::None,
             sort_order: 0,
         }
     }
@@ -122,6 +191,7 @@ fn columns(b: &Bucket) -> Columns {
         ("name", Val::text(b.name.trim())),
         ("group_name", Val::text(b.group.trim())),
         ("description", Val::opt(b.description.as_ref())),
+        ("income", Val::text(b.income.as_str())),
         ("sort_order", Val::Int(b.sort_order)),
     ]
 }
@@ -131,7 +201,7 @@ fn columns(b: &Bucket) -> Columns {
 pub fn buckets(db: &Db) -> Result<Vec<Bucket>> {
     let mut found: Vec<Bucket> = rows(
         db.conn(),
-        "SELECT id, name, group_name, description, sort_order FROM goal_buckets
+        "SELECT id, name, group_name, description, sort_order, income FROM goal_buckets
          WHERE deleted_at IS NULL ORDER BY sort_order, name",
         [],
     )?
@@ -143,6 +213,7 @@ pub fn buckets(db: &Db) -> Result<Vec<Bucket>> {
             group: r.text(2)?,
             description: r.opt_text(3)?,
             sort_order: r.int(4)?,
+            income: Income::from_text(&r.text(5)?),
         })
     })
     .collect::<Result<_>>()?;
@@ -224,9 +295,7 @@ pub fn assignments(db: &Db) -> Result<HashMap<Item, BucketId>> {
 impl Writer<'_> {
     pub fn create_bucket(&mut self, b: &Bucket) -> Result<BucketId> {
         self.check_bucket(b)?;
-        let mut all = columns(b);
-        all.push(("income", Val::text("none")));
-        self.insert_row("goal_buckets", "id", &b.id.to_string(), all)?;
+        self.insert_row("goal_buckets", "id", &b.id.to_string(), columns(b))?;
         Ok(b.id)
     }
 
@@ -406,6 +475,23 @@ impl Writer<'_> {
         }
     }
 
+    pub fn set_rates(&mut self, rates: Rates) -> Result<()> {
+        let all = [
+            (INCOME_RATE, rates.income),
+            (WITHDRAWAL_RATE, rates.withdrawal),
+        ];
+        if !all
+            .iter()
+            .all(|(_, r)| (Decimal::ZERO..=Decimal::ONE).contains(r))
+        {
+            return Err(Error::invalid("rate", "a rate is from 0% to 100%"));
+        }
+        for (key, rate) in all {
+            self.set_setting(key, &rate.normalize().to_string())?;
+        }
+        Ok(())
+    }
+
     /// Puts an item in a bucket, or in none.
     pub fn set_bucket(&mut self, item: Item, bucket: Option<BucketId>) -> Result<()> {
         match item {
@@ -445,7 +531,7 @@ impl Writer<'_> {
     fn bucket(&self, id: BucketId) -> Result<Bucket> {
         self.conn()
             .query_row(
-                "SELECT name, group_name, description, sort_order FROM goal_buckets
+                "SELECT name, group_name, description, sort_order, income FROM goal_buckets
                  WHERE id = ?1 AND deleted_at IS NULL",
                 [id.to_string()],
                 |r| {
@@ -455,6 +541,7 @@ impl Writer<'_> {
                         group: r.get(1)?,
                         description: r.get(2)?,
                         sort_order: r.get(3)?,
+                        income: Income::from_text(&r.get::<_, String>(4)?),
                     })
                 },
             )
