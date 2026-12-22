@@ -57,7 +57,19 @@
 
 	const NEW = '__new__';
 	const currencyOf = (id: string) => choices.find((c) => c.id === id)?.currency ?? '';
-	const isCash = (id: string) => choices.find((c) => c.id === id)?.kind === 'currency';
+	/** Cash and general balances have no units. */
+	const noUnits = (id: string) =>
+		['currency', 'general'].includes(choices.find((c) => c.id === id)?.kind ?? '');
+
+	/** The general "Cash" stands for a currency's cash security, so that one is
+	 * listed only on a row that already uses it. */
+	const offered = (picked: string) =>
+		choices.filter(
+			(c) =>
+				c.kind !== 'currency' ||
+				c.id === picked ||
+				!choices.some((g) => g.id === `general:cash:${c.currency}`)
+		);
 
 	/** The row the New security form is open for, or null. */
 	let creating = $state<number | null>(null);
@@ -89,7 +101,7 @@
 	async function pick(i: number, value: string) {
 		if (value !== NEW) {
 			rows[i].security_id = value;
-			if (isCash(value)) rows[i].quantity = '';
+			if (noUnits(value)) rows[i].quantity = '';
 			onchange?.();
 			return;
 		}
@@ -175,7 +187,7 @@
 						onchange={(e) => pick(i, e.currentTarget.value)}
 					>
 						<option value="">Choose…</option>
-						{#each choices as c (c.id)}
+						{#each offered(row.security_id) as c (c.id)}
 							<option value={c.id}>{c.label}</option>
 						{/each}
 						<option value={NEW}>New security…</option>
@@ -202,7 +214,7 @@
 					<span class="err" role="alert">{errors[`holdings.${i}.value`]}</span>
 				{/if}
 			</div>
-			{#if !isCash(row.security_id)}
+			{#if !noUnits(row.security_id)}
 				<div class="field">
 					<label class="f"
 						>Units (optional)

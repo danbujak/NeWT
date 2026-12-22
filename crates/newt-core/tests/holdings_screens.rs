@@ -210,9 +210,10 @@ fn spec_017_money_market_example_counts_as_cash() {
 fn the_form_opens_in_the_mode_the_entry_has_and_starts_from_the_last_holdings() {
     let mut a = app();
     let first = entry_form(&a.db, &a.account, None, d(TODAY)).unwrap();
-    assert_eq!(first.mode, "balance");
+    // An investment account types its balance as a general holding.
+    assert_eq!(first.mode, "holdings");
     assert!(first.can_use_holdings);
-    assert!(first.input.holdings.is_empty());
+    assert_eq!(rows_of(&first.input), [("general:invested:CAD", "")]);
     // Choices: ordered by class then name, with labels.
     let labels: Vec<&str> = first
         .security_choices
@@ -305,8 +306,8 @@ fn a_plain_entry_can_be_switched_to_holdings_and_back_off_keeping_its_balances()
     let mut input = entry_form(&a.db, &a.account, Some(&id), d(TODAY))
         .unwrap()
         .input;
-    assert!(input.holdings.is_empty());
-    input.balances.clear();
+    assert!(input.balances.is_empty());
+    assert_eq!(rows_of(&input), [("general:cash:CAD", "50")]);
     input.holdings = vec![row(&a.exc, "300"), row(&a.cad, "20")];
     save_entry(&mut a.db, &input).unwrap();
     expect_parts(
@@ -325,10 +326,13 @@ fn a_plain_entry_can_be_switched_to_holdings_and_back_off_keeping_its_balances()
     // Two holdings deleted, the balance written as two general holdings, and
     // the general security for invested CAD made for the first time.
     assert_eq!(a.db.changes().unwrap().len(), n + 5);
-    // The form then opens in balance mode, so the balances can be edited.
+    // The form then lists the balances as general rows, so they can be edited.
     let form = entry_form(&a.db, &a.account, Some(&id), d(TODAY)).unwrap();
-    assert_eq!(form.mode, "balance");
-    assert_eq!(form.input.balances.len(), 2);
+    assert!(!form.tracks_holdings);
+    assert_eq!(
+        rows_of(&form.input),
+        [("general:cash:CAD", "20"), ("general:invested:CAD", "300")]
+    );
 }
 
 #[test]
@@ -376,41 +380,126 @@ fn screen_refusals_name_the_row_and_field_and_save_nothing() {
     assert_eq!(a.db.changes().unwrap().len(), before);
 }
 
+fn rows_of(input: &EntryInput) -> Vec<(&str, &str)> {
+    input
+        .holdings
+        .iter()
+        .map(|h| (h.security_id.as_str(), h.value.as_str()))
+        .collect()
+}
+
 #[test]
-fn the_first_holdings_on_an_investment_account_replace_its_balance() {
+fn general_rows_sit_beside_real_holdings_and_follow_the_account() {
     let mut a = app();
     let mut input = a.input("2027-03-31", vec![]);
-    input.balances = [("cash", "100"), ("invested", "900")]
-        .map(|(kind, amount)| BalanceInput {
-            kind: kind.into(),
-            currency: "CAD".into(),
-            amount: amount.into(),
-        })
-        .into();
-    save_entry(&mut a.db, &input).unwrap();
+    input.balances = vec![
+        balance("cash", "CAD", "100"),
+        balance("invested", "CAD", "900"),
+    ];
+    let id = save_entry(&mut a.db, &input).unwrap();
 
+    // The two totals open as two filled rows.
     let day = d("2027-03-31");
-    let form = entry_form(&a.db, &a.account, None, day).unwrap();
-    assert!(form.holdings_first);
-    assert_eq!(form.mode, "balance");
-
-    // As the screen does: edit today's entry, with holdings in place of the balance.
     let mut today = entry_form_from_update(&a.db, &a.account, None, day)
         .unwrap()
         .input;
-    today.balances = vec![];
-    today.holdings = vec![row(&a.exc, "4000"), row(&a.cad, "1000")];
-    let id = save_entry(&mut a.db, &today).unwrap();
-    assert_eq!(id, today.id);
-
-    let detail = a.detail();
-    assert_eq!(detail.entries.len(), 1);
-    expect_parts(
-        &detail.entries[0],
-        &[("invested", "CAD", "4000"), ("cash", "CAD", "1000")],
+    assert_eq!(
+        rows_of(&today),
+        [("general:cash:CAD", "100"), ("general:invested:CAD", "900")]
     );
-    assert_eq!(detail.entries[0].total.as_ref().unwrap().text, "5,000.00");
-    assert_eq!(detail.entries[0].holdings.len(), 2);
+    // Saving them unchanged stays a plain balance.
+    assert_eq!(save_entry(&mut a.db, &today).unwrap(), id);
+    assert!(a.detail().entries[0].holdings.is_empty());
+
+    // A fund beside them.
+    today.holdings.push(row(&a.exc, "4000"));
+    let check = statement_check(&a.db, &a.account, &today.holdings, &today.date, "5000").unwrap();
+    assert_eq!(check.state, "matches");
+    let preview = holdings_preview(&a.db, &a.account, &today.holdings).unwrap();
+    assert_eq!(
+        preview.summary,
+        "Balance: Invested 4,900.00 CAD, Cash 100.00 CAD"
+    );
+    assert_eq!(save_entry(&mut a.db, &today).unwrap(), id);
+    let entry = a.detail().entries.remove(0);
+    expect_parts(
+        &entry,
+        &[("cash", "CAD", "100"), ("invested", "CAD", "4900")],
+    );
+    let names: Vec<&str> = entry.holdings.iter().map(|h| h.name.as_str()).collect();
+    assert_eq!(names, ["Cash", "Example EXC", "General Invested"]);
+    assert_eq!(entry.holdings[2].class_label, "Unclassified");
+
+    // Edited again, the general rows come back and can change.
+    let form = entry_form(&a.db, &a.account, Some(&id), d(TODAY)).unwrap();
+    assert!(form.tracks_holdings);
+    let mut again = form.input;
+    for h in &mut again.holdings {
+        if h.security_id == "general:invested:CAD" {
+            h.value = "800".into();
+        }
+    }
+    save_entry(&mut a.db, &again).unwrap();
+    expect_parts(
+        &a.detail().entries[0],
+        &[("cash", "CAD", "100"), ("invested", "CAD", "4800")],
+    );
+
+    // The general amount has no class; the fund keeps its own.
+    let ledger = newt_core::calc::Ledger::load(&a.db).unwrap();
+    let split = ledger.allocation(day, Currency::CAD).unwrap();
+    assert_eq!(split.net_worth.amount, dec!(4900));
+    let unclassified = split
+        .rows
+        .iter()
+        .find(|r| r.top.class == newt_core::calc::AllocationClass::Unclassified)
+        .unwrap();
+    assert_eq!(unclassified.top.amount.amount, dec!(800));
+    // In goals, it and the cash are the account's, not the fund's.
+    let items = ledger.split_by_item(day, Currency::CAD).unwrap().values;
+    let account = newt_core::goals::Item::Account(a.account.parse().unwrap());
+    assert_eq!(items[&account], dec!(900));
+
+    // Deleting the only fund leaves a plain balance of the rest.
+    let fund = a.db.entry(id.parse().unwrap()).unwrap();
+    let exc = fund
+        .holdings
+        .iter()
+        .find(|h| h.security_id.to_string() == a.exc)
+        .unwrap()
+        .id;
+    a.db.write(|w| w.delete_holding(exc)).unwrap();
+    let entry = a.detail().entries.remove(0);
+    assert!(entry.holdings.is_empty());
+    expect_parts(
+        &entry,
+        &[("cash", "CAD", "100"), ("invested", "CAD", "800")],
+    );
+
+    // Removing every real row on the form does the same.
+    let mut form = entry_form(&a.db, &a.account, Some(&id), d(TODAY))
+        .unwrap()
+        .input;
+    form.holdings.push(row(&a.exc, "1"));
+    save_entry(&mut a.db, &form).unwrap();
+    form.holdings.pop();
+    save_entry(&mut a.db, &form).unwrap();
+    let entry = a.detail().entries.remove(0);
+    assert!(entry.holdings.is_empty());
+    expect_parts(
+        &entry,
+        &[("cash", "CAD", "100"), ("invested", "CAD", "800")],
+    );
+}
+
+#[test]
+fn an_accounts_list_amount_fills_a_single_general_row() {
+    let mut a = app();
+    let mut input = a.input("2027-03-31", vec![]);
+    input.balances = vec![balance("invested", "CAD", "900")];
+    save_entry(&mut a.db, &input).unwrap();
+    let form = entry_form_from_update(&a.db, &a.account, Some("950"), d("2027-04-01")).unwrap();
+    assert_eq!(rows_of(&form.input), [("general:invested:CAD", "950")]);
 }
 
 #[test]
@@ -470,7 +559,7 @@ fn deleting_an_entry_deletes_its_holdings_and_a_plain_account_has_none() {
     assert!(plain.entries.is_empty());
     assert_eq!(
         plain.classification_note,
-        "No class: entries without holdings show as Unclassified, except their cash, which counts as Cash. Entries with holdings are split by each holding's class."
+        "No class: entries without holdings show as Unclassified, except their cash, which counts as Cash. Entries with holdings are split by each security's class (a General Invested or Cash row counts like a balance)."
     );
     let id = a.save("2027-03-31", a.broker_rows());
     delete_entry(&mut a.db, &id).unwrap();
@@ -486,7 +575,7 @@ fn the_account_screen_says_how_the_account_is_classified() {
     save_account(&mut a.db, &form).unwrap();
     assert_eq!(
         a.detail().classification_note,
-        "Entries with holdings are split by each holding's class. Entries without holdings count in Equities."
+        "Entries with holdings are split by each security's class (a General Invested or Cash row counts like a balance). Entries without holdings count in Equities."
     );
 }
 
@@ -514,11 +603,10 @@ fn update_starts_the_form_from_the_latest_entry_dated_today() {
     let mut a = app();
     // No entry yet: the empty new-entry form.
     let none = entry_form_from_update(&a.db, &a.account, Some("5"), d(TODAY)).unwrap();
-    assert_eq!(none.mode, "balance");
+    assert_eq!(none.mode, "holdings");
     assert_eq!(none.input.date, TODAY);
-    assert_eq!(none.input.balances.len(), 1);
-    // A typed amount lands in the single part.
-    assert_eq!(none.input.balances[0].amount, "5");
+    // A typed amount lands in the single general row.
+    assert_eq!(rows_of(&none.input), [("general:invested:CAD", "5")]);
 
     let mut input = a.input("2026-09-30", a.broker_rows());
     input.book_value = "15,000".into();
@@ -567,7 +655,6 @@ fn update_keeps_the_notes_of_a_same_day_entry_and_ignores_the_amount_on_several_
     let form = entry_form_from_update(&f.db, &chequing, Some("1,250"), d(TODAY)).unwrap();
     assert_eq!(form.input.id, id);
     assert_eq!(form.input.notes, "kept");
-    assert_eq!(form.input.balances.len(), 2);
     assert_ne!(form.input.balances[0].amount, "1,250");
 }
 
@@ -756,9 +843,11 @@ fn an_older_entry_with_several_balances_can_be_edited_and_shortened() {
     let mut input = entry_form(&a.db, &a.account, Some(&id), d(TODAY))
         .unwrap()
         .input;
-    assert_eq!(input.balances.len(), 2);
-    input.balances.retain(|b| b.kind == "invested");
-    input.balances[0].amount = "95".into();
+    assert_eq!(input.holdings.len(), 2);
+    input
+        .holdings
+        .retain(|h| h.security_id == "general:invested:CAD");
+    input.holdings[0].value = "95".into();
     save_entry(&mut a.db, &input).unwrap();
     expect_parts(&a.detail().entries[0], &[("invested", "CAD", "95")]);
 }

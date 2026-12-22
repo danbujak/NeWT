@@ -48,8 +48,8 @@ Rules:
 - A general security has no symbol, exchange, notes or quantity, can't be renamed, edited or deleted by the user, and is not listed on the securities screen (it appears by name on the entry form and account page). A real security can't be marked general.
 - An entry is either a **balance entry** or a **holdings entry**:
   - A balance entry has only general holdings, at most one per (kind, currency), exactly as parts were. One plain number is a balance entry with one general holding. Entries imported from the spreadsheet and old entries with "cash and invested" are balance entries with two or more general holdings.
-  - A holdings entry has only real holdings (spec 017), on asset accounts only.
-  - Mixing the two in one entry is refused. Saving a holdings entry over a balance entry (or the reverse) replaces the other kind in the same write.
+  - A holdings entry has at least one real holding (spec 017), on asset accounts only. It may list general holdings beside the real ones, at most one per (kind, currency), for example some funds and "General Invested" for the rest. They are part of its holdings: listed, editable and counted with the others.
+  - A form that ends up with only general rows saves a balance entry, and so does deleting the last real holding. Saving a holdings entry over a balance entry (or the reverse) replaces the other kind in the same write.
 - Which general security a plain number uses: kind from the account type's `default_part_kind`, currency from the account. An account with a part in another currency or kind (a legacy entry) keeps those as separate general holdings.
 
 ### Debts
@@ -65,7 +65,7 @@ Valuation lines keep their shape: one line per (entry, kind, currency), where ki
 For an entry's classification, replace [017](017-holdings-model.md)'s rules 2 to 4 with:
 
 1. The account's class `C` is `accounts.asset_class_id`, else its type's `default_asset_class_id`, else none.
-2. A **holdings entry** with `classify_by_holdings` on: each holding goes to its security's class.
+2. A **holdings entry** with `classify_by_holdings` on: each real holding goes to its security's class. A general holding in it goes where the same balance would in a balance entry (rules 3 and 4), so it follows the account's class.
 3. A **balance entry**, or a holdings entry with `classify_by_holdings` off: if `C` exists the whole entry goes to `C`.
 4. Otherwise: a cash holding goes to the class of its currency's currency security (Cash unless changed), or Unclassified if none; every other holding goes to Unclassified.
 
@@ -103,7 +103,9 @@ Both choices start from the latest entry: ownership and book value carry over, a
 - **Manual input** lists the latest entry's holdings with their last values, ready to change, add to or remove from.
 - **JSON input** is one text box with a **Copy the prompt** button ([020](020-paste-holdings.md)). After pasting, the resulting lines are shown, and the only questions are about securities NeWT hasn't seen before (the class of a new one) or can't tell apart.
 
-On an investment account whose latest entry has no holdings, a small **Enter one balance instead** link below the choices opens the one-balance form. Manual input then starts with one empty holding.
+**Investment accounts have no one-balance form.** Their plain balances are typed as holdings rows, so two totals can still be all that is entered. Both **Add entry** and **Edit** show each balance as a **General Invested**, **Cash** or **General Other** row with its currency, filled with the last values (empty for an account with no entry: one row of the type's kind in the account's currency). There is no **Use one balance instead** link there.
+
+The security list offers **General Invested** and **Cash** in the account's currency, CAD and USD, ahead of the securities. These rows have no units. A currency's cash security ("CAD cash", as a paste makes it) is listed only on a row that already uses it, so there is one "Cash" to choose.
 
 **Use holdings instead** (below) leads to the same two choices, so another kind of account that has only ever had one balance can start from a paste.
 
@@ -131,7 +133,7 @@ The Accounts list's inline Update ([026](026-inline-balance-update.md)) keeps wo
 
 - [ ] Migration `0004` and the conversion run on a phase 1 database, on a phase 2 database with holdings and merges, and on the sample; each leaves every entry's valuation lines, net worth, totals by kind and allocation on every date identical to the exact decimal, or rolls back with a clear message.
 - [ ] A safety backup exists before conversion; if it can't be written nothing converts. A second open converts nothing.
-- [ ] Every rule above has a test showing a bad write is rejected and nothing is saved (mixing general and real holdings, two general holdings of one kind and currency, a real holding on a liability, a general security edited or deleted).
+- [ ] Every rule above has a test showing a bad write is rejected and nothing is saved (two general holdings of one kind and currency, a real holding on a liability, a general security edited or deleted).
 - [ ] An old backup restores and converts; a newly made backup holds no live parts.
 - [ ] The import writes general holdings; the golden test still passes; import still refuses on a database with real holdings or a merge.
 - [ ] Merge, export (JSON, CSV, `balances` CSV with unchanged columns), sample data, seed and Balance unchanged / Mark the rest unchanged copying work from holdings.

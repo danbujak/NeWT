@@ -560,7 +560,17 @@ fn holdings(
         return Ok(());
     }
     let securities = db.securities().map_err(|e| e.to_string())?;
+    let general = db.general_securities().map_err(|e| e.to_string())?;
     for h in &entry.holdings {
+        if let Some((kind, currency)) = general.get(&h.security_id) {
+            println!(
+                "{:<6} {:<28} {:>14} {currency}",
+                "",
+                format!("General {kind}"),
+                money_text(h.value)
+            );
+            continue;
+        }
         let s = securities.iter().find(|s| s.id == h.security_id);
         println!(
             "{:<6} {:<28} {:>14} {}{}",

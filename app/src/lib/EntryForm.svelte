@@ -59,6 +59,8 @@
 	let askingStop = $state(false);
 	let pasteOpen = $state(false);
 	let hadHoldings = $state(false);
+	/** An investment account types everything as holdings. */
+	let holdingsFirst = $state(false);
 	/** The form as it was filled in, to tell what the owner has changed since. */
 	let loaded = $state<EntryInput | null>(null);
 	let defaultBalances = $state<BalanceInput[]>([]);
@@ -86,9 +88,6 @@
 			const held = !entry && form.mode === 'holdings';
 			// Both ways of typing holdings start from the latest entry's.
 			if (held && !update) form = await fromLatest();
-			// An investment account with only a balance so far asks too. Its form
-			// stays as it is, for one balance, until a way is chosen.
-			const ask = held || (!entry && form.holdings_first);
 			input = form.input;
 			if (input.balances.length === 0 && input.holdings.length === 0) {
 				input.balances = structuredClone(form.default_balances);
@@ -102,8 +101,9 @@
 			savedBalances = null;
 			savedHoldings = null;
 			mode = form.mode === 'holdings' ? 'holdings' : 'balance';
-			hadHoldings = form.mode === 'holdings' && !!(entry || form.input.id);
-			step = ask ? 'choose' : 'form';
+			hadHoldings = form.tracks_holdings;
+			holdingsFirst = form.holdings_first;
+			step = held ? 'choose' : 'form';
 			askedFromForm = false;
 			errors = {};
 			askingStop = false;
@@ -366,11 +366,6 @@
 			Manual input lists your last holdings, if there are any, ready to change. JSON input takes
 			what your LLM made from a statement.
 		</p>
-		{#if mode === 'balance' && !askedFromForm}
-			<button class="link" type="button" disabled={choosing} onclick={() => (step = 'form')}
-				>Enter one balance instead</button
-			>
-		{/if}
 	</div>
 {:else if input && step === 'paste'}
 	<PasteHoldings
@@ -493,7 +488,7 @@
 							>Stop tracking holdings for this entry</button
 						>
 					{/if}
-				{:else}
+				{:else if !holdingsFirst}
 					<button class="link" type="button" onclick={switchToBalance}>Use one balance instead</button>
 				{/if}
 			</fieldset>

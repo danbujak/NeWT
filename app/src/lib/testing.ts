@@ -232,6 +232,7 @@ export const newEntry: EntryForm = {
 	mode: 'balance',
 	can_use_holdings: true,
 	holdings_first: false,
+	tracks_holdings: false,
 	default_balances: [{ kind: 'cash', currency: 'USD', amount: '' }],
 	security_choices: [
 		{

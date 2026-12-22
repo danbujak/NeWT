@@ -537,12 +537,17 @@ pub fn goals_screen(db: &Db, today: NaiveDate) -> ScreenResult<GoalsScreen> {
                 let Some(a) = accounts.iter().find(|a| a.id == *id) else {
                     continue;
                 };
-                let holds = ledger
-                    .latest_entry(*id, today)
-                    .is_some_and(|e| !e.holdings.is_empty());
+                let cash_only = ledger.holds_beside_cash(*id, today);
                 let detail = [
                     a.institution.clone(),
-                    holds.then(|| "cash only".to_string()),
+                    cash_only.map(|cash| {
+                        if cash {
+                            "cash only"
+                        } else {
+                            "not in a security"
+                        }
+                        .to_string()
+                    }),
                 ]
                 .into_iter()
                 .flatten()

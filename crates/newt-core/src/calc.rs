@@ -541,6 +541,7 @@ pub struct Ledger {
     /// The live asset classes, in sort order.
     classes: Vec<AssetClass>,
     securities: HashMap<SecurityId, Security>,
+    general: HashMap<SecurityId, (PartKind, Currency)>,
     /// The live cash security of each currency, by currency.
     currency_securities: HashMap<Currency, Security>,
 }
@@ -581,6 +582,7 @@ impl Ledger {
             fx: FxTable::new(&q.fx_rates()?),
             classes: q.asset_classes()?,
             securities: securities.into_iter().map(|s| (s.id, s)).collect(),
+            general: q.general_securities()?,
             currency_securities,
         })
     }
@@ -839,6 +841,13 @@ impl Ledger {
                 .get(&account.type_id)
                 .and_then(|t| t.default_asset_class_id)
         });
+        // Where a balance goes without holdings, and a general one beside them.
+        let fallback = account_class.or_else(|| {
+            (line.kind == PartKind::Cash)
+                .then(|| self.currency_securities.get(&line.amount.currency))
+                .flatten()
+                .map(|s| s.asset_class_id)
+        });
         if account.classify_by_holdings {
             let mut pieces: Vec<(Option<AssetClassId>, Decimal)> = self
                 .holding_pieces(line, date)
@@ -847,23 +856,39 @@ impl Ledger {
                 .collect();
             if !pieces.is_empty() {
                 let sum: Decimal = pieces.iter().map(|(_, v)| *v).sum();
-                if let Some(last) = pieces.last_mut() {
+                if self.has_general(line, date) {
+                    pieces.push((fallback, line.net.amount - sum));
+                } else if let Some(last) = pieces.last_mut() {
                     last.1 += line.net.amount - sum;
                 }
                 return Ok(pieces);
             }
         }
-        if let Some(class) = account_class {
-            return Ok(vec![(Some(class), line.net.amount)]);
-        }
-        let class = if line.kind == PartKind::Cash {
-            self.currency_securities
-                .get(&line.amount.currency)
-                .map(|s| s.asset_class_id)
-        } else {
-            None
-        };
-        Ok(vec![(class, line.net.amount)])
+        Ok(vec![(fallback, line.net.amount)])
+    }
+
+    /// Whether a general balance is listed beside the holdings of `line`.
+    pub(crate) fn has_general(&self, line: &Line, date: NaiveDate) -> bool {
+        self.latest_entry(line.account_id, date).is_some_and(|e| {
+            // A row of nothing takes no residue, or it would show as a sliver.
+            e.holdings.iter().any(|h| {
+                !h.value.is_zero()
+                    && self.general.get(&h.security_id) == Some(&(line.kind, line.amount.currency))
+            })
+        })
+    }
+
+    /// For an account that lists holdings on `date`: whether what isn't in a
+    /// security is cash only. `None` without holdings.
+    pub(crate) fn holds_beside_cash(&self, id: AccountId, date: NaiveDate) -> Option<bool> {
+        let entry = self
+            .latest_entry(id, date)
+            .filter(|e| !e.holdings.is_empty())?;
+        Some(entry.holdings.iter().all(|h| {
+            self.general
+                .get(&h.security_id)
+                .is_none_or(|(kind, _)| *kind == PartKind::Cash)
+        }))
     }
 
     /// The holdings that make up a valuation line, with each one's signed
