@@ -843,7 +843,7 @@ impl Default for AccountInput {
 
 /// One plain sentence on how an account's value is classified (spec 017,
 /// "Classifying value"), for the account form, with `input`'s type, class and
-/// switch. Spec 019 puts it on the account screen too.
+/// switch.
 pub fn classification_note(db: &Db, input: &AccountInput) -> ScreenResult<String> {
     let type_id: crate::ids::AccountTypeId = parse_id("type_id", &input.type_id)?;
     let account_type = db.account_type(type_id)?;
@@ -882,8 +882,8 @@ fn note_text(
     Ok(match (class, split) {
         (Some(c), true) => format!("Entries without holdings count in {}{inherited}.", name(c)),
         (Some(c), false) => format!("The whole account counts in {}{inherited}.", name(c)),
-        (None, true) => "Entries without holdings show as Unclassified.".to_string(),
-        (None, false) => "The account shows as Unclassified.".to_string(),
+        (None, true) => "Entries without holdings show as Unclassified, except cash.".to_string(),
+        (None, false) => "The account shows as Unclassified, except cash.".to_string(),
     })
 }
 

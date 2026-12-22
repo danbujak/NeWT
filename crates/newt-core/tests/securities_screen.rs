@@ -509,12 +509,12 @@ fn the_classification_note_reads_right_for_each_rule() {
     // Neither a class nor a default.
     assert_eq!(
         classification_note(&db, &input).unwrap(),
-        "Entries without holdings show as Unclassified."
+        "Entries without holdings show as Unclassified, except cash."
     );
     input.classify_by_holdings = false;
     assert_eq!(
         classification_note(&db, &input).unwrap(),
-        "The account shows as Unclassified."
+        "The account shows as Unclassified, except cash."
     );
     // The account's own class.
     input.asset_class_id = class_id(&db, "Equities");
