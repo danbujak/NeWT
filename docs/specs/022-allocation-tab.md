@@ -1,0 +1,131 @@
+# 022: The allocation tab
+
+Status: Ready (no open questions)
+Phase: 2
+Depends on: [spec 017](017-holdings-model.md) (allocation rules), [spec 018](018-holdings-core.md) (`Ledger::allocation`), [spec 019](019-holdings-screens.md) (classes on accounts), [spec 011](011-dashboard.md) (the display currency switch), [spec 014](014-snapshots-list.md) (snapshots)
+Last updated: 2026-12-22
+
+## Goal
+
+Show how net worth is split by asset class, today and as it was at each snapshot, at both levels (for example Equities, then US equity), as amounts and percentages. This is the spreadsheet Portfolio tab's "actual" columns, computed instead of typed. Targets come in spec 023 and charts in spec 024; this spec only reads.
+
+## Background
+
+- The model and rules for classifying value, and how allocation always adds up to net worth: [spec 017](017-holdings-model.md), "Classifying value" and "Allocation as of a date".
+- The core already computes it: `Ledger::allocation(date, currency)` ([spec 018](018-holdings-core.md), "Allocation") and `newt-cli allocation`. This spec adds a screen on top, in the same style as the dashboard: a read in `newt_core::screens`, amounts as `Amount`, no arithmetic in the UI ([spec 007](007-accounts-screens.md)).
+- The plan for the step: [PHASE_2_PLAN.md](../PHASE_2_PLAN.md), step 5.
+
+## Scope
+
+In:
+- An **Allocation** item in the sidebar and a screen at `/allocation`.
+- A date choice: Today, or any snapshot date.
+- The display currency, shared with the dashboard.
+- A table of top-level classes with their second-level classes below, amounts and shares, the Unclassified row, and the total.
+- Clear messages for a missing exchange rate and for a database with no holdings or classes set yet.
+
+Out (and where it goes instead):
+- Targets, the comparison with them and Set targets: spec 023. The table is laid out so a target column can be added.
+- Charts of allocation, and allocation over time: spec 024.
+- Picking an arbitrary date that is not a snapshot: backlog #39.
+- Showing which accounts make up one class: backlog #40.
+
+## Design
+
+### The screen
+
+Route `/allocation`, sidebar item **Allocation** between Accounts and Update all.
+
+1. **Header controls.** A date select and the CAD / USD switch.
+   - The select lists **Today** first, then every snapshot date newest first, each labelled with the date ("2026-12-31"). Dates after today are not offered. The default is Today.
+   - The switch is the dashboard's ([spec 011](011-dashboard.md), "Display currency"), reading and saving the same `dashboard_currency` key, so both screens stay in step.
+2. **Summary line.** "Net worth on 2026-12-31: 1,000,000.00 CAD". For Today the line says "Net worth today".
+3. **The table**, one row per class:
+
+   | Column | Content |
+   | --- | --- |
+   | Class | The class name. Second-level classes are indented under their parent. |
+   | Amount | In the display currency, signed (a class with more debt than assets is negative and shown in red as elsewhere). |
+   | Share | A percentage with one decimal (for example "62.5%") and a thin horizontal bar of that share. A top-level class's share is of net worth; a second-level class's share is of its parent, as on the Portfolio tab (the column header says "of net worth" for the first and the child rows carry "of Equities" in their title text). A bar for a negative or missing share is empty. |
+
+   Rows are in the classes' sort order, each top-level class followed by its children, with **Unclassified** last. Classes with no value on the date are left out (spec 018). A top-level class with children and some value placed on itself directly shows a child row "(not split)", exactly as the core returns it. The last row is **Total**, equal to net worth.
+4. **Shares are not shown** (a dash instead) when net worth, or the parent's amount, is zero or negative, as spec 017 says.
+5. **Unclassified hint.** When the Unclassified row is shown, a note below the table says: "Unclassified is value that no asset class covers yet. Give an account a class on its account form, or enter its holdings, so it is counted in the right place." with a link to Accounts.
+6. **Empty state.** When there is no value at all on the chosen date (no entries yet), the screen says "Nothing to show on this date." and shows no table.
+7. **Missing rate.** When a rate is missing for the date, the screen shows the core's message naming the missing rates (the same wording as the dashboard) and no table. It does not guess.
+8. **No holdings yet.** When no entry has holdings and no account has a class, everything of investments shows as Unclassified; the hint above covers it. Nothing else special is needed.
+
+Changing the date or currency reloads the screen. The chosen date is not saved between visits (Today is the default every time); the currency is.
+
+### Core: `newt_core::screens::allocation`
+
+A new module `crates/newt-core/src/screens/allocation.rs`, read only apart from sharing the currency setting that `dashboard.rs` already saves.
+
+```rust
+pub fn allocation_screen(db: &Db, date: Option<&str>, display_currency: &str, today: NaiveDate)
+    -> ScreenResult<AllocationScreen>;
+```
+
+- `date` is `None` for Today, or a `YYYY-MM-DD` string that must be today or earlier (otherwise a field error on `date`). Any valid past date is accepted by the core, so the CLI or a later screen can ask for one; the UI only offers snapshot dates.
+- `display_currency` is parsed as in `dashboard_screen` (CAD or USD).
+
+```rust
+pub struct AllocationScreen {
+    pub date: String,                     // the date shown
+    pub is_today: bool,
+    pub currency: String,
+    pub dates: Vec<DateChoice>,           // Today first, then snapshot dates newest first; `value` is "" for Today
+    pub net_worth: Amount,
+    pub rows: Vec<AllocationLine>,
+    pub has_unclassified: bool,
+}
+
+pub struct DateChoice { pub value: String, pub label: String }
+
+pub struct AllocationLine {
+    pub label: String,                    // class name, "(not split)", or "Unclassified"
+    pub depth: u8,                        // 0 top level, 1 second level
+    pub parent_label: Option<String>,     // for the "of Equities" text
+    pub amount: Amount,
+    pub share: Option<String>,            // exact fraction as a string, None when not shown
+    pub share_text: Option<String>,       // "62.5%", rounded to one decimal here, not in the UI
+}
+```
+
+It calls `Ledger::load` and `Ledger::allocation(date, currency)` and flattens each `AllocationRow` into lines (the top amount, then its children). A missing rate becomes the same `ScreenError` the dashboard uses. Shares are rounded half away from zero to one decimal place only for `share_text`. No float anywhere, and the UI does no arithmetic.
+
+A Tauri command `allocation_screen(date: Option<String>, display_currency: String)` wraps it and the currency read/save reuse the dashboard's commands. Bindings are regenerated.
+
+### UI
+
+`app/src/lib/Allocation.svelte` and `app/src/routes/allocation/+page.svelte`, plus the sidebar item. The share bar is a plain styled element (no chart library). Colours follow the existing negative-amount style. The component follows `Dashboard.svelte` for loading, error and currency handling.
+
+## Acceptance criteria
+
+- [ ] `allocation_screen` for a made-up ledger returns rows whose top-level amounts add up exactly to `net_worth`, with children's amounts adding up to their parent's amount.
+- [ ] Each worked example in [spec 017](017-holdings-model.md) that has allocation numbers (a brokerage with holdings, a money market fund, real estate as equity, before holdings were recorded) gives its stated amounts on the screen.
+- [ ] Shares are a fraction of net worth at the top level and of the parent at the second level, rounded to one decimal in `share_text`; they are `None` when the base is zero or negative.
+- [ ] A past snapshot date shows that date's allocation, including a class that had value then and none now (and the reverse).
+- [ ] A future date is refused with a field error; a missing FX rate gives the dashboard's error and no table.
+- [ ] The date list holds Today and every snapshot date newest first, none in the future.
+- [ ] Unclassified shows last and only when it has value, with the hint; "(not split)" shows only where the core returns it.
+- [ ] The currency switch is shared with the dashboard, and switching reloads the table in the new currency.
+- [ ] Component tests for the table (indentation, negative amounts, dashes for missing shares, Unclassified hint, empty state, error state) and for the date and currency controls; a Playwright flow: open Allocation, pick a snapshot, switch currency.
+- [ ] `cargo fmt`, `cargo clippy -- -D warnings` and `cargo test` pass; `npm run check` and the UI tests pass; `bindings.ts` is current.
+- [ ] Docs updated: specs index, PHASE_2_PLAN (step 5 spec link and status), ARCHITECTURE (route and screen), REQUIREMENTS if needed, BACKLOG (#39, #40).
+
+## Decisions made while writing this spec
+
+These fit decisions already recorded, so they were decided here rather than asked:
+
+- Dates are Today plus snapshots only (an arbitrary date picker is backlog #39), because snapshots are the dates the owner compares in the spreadsheet.
+- The currency setting is shared with the dashboard so the two screens agree.
+- No chart on this screen; allocation charts are spec 024.
+
+## Open questions
+
+None.
+
+## Lesson
+
+None planned (no new lessons are being written for now).
