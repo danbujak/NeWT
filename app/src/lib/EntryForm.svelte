@@ -48,6 +48,8 @@
 	/** Whether the question was opened from the one-balance form, so Cancel
 	 * goes back there rather than closing. */
 	let askedFromForm = $state(false);
+	/** A chosen way is being prepared; a second click must not start it again. */
+	let choosing = $state(false);
 	let errors = $state<Record<string, string>>({});
 	let saving = $state(false);
 	/** `balance` or `holdings`: which way this entry is typed. */
@@ -234,13 +236,21 @@
 
 	/** Manual input, chosen for holdings. */
 	async function typeByHand() {
-		if (!(await startFromLatest())) return;
-		if (mode === 'balance') switchToHoldings();
-		step = 'form';
+		await choose(() => {
+			if (mode === 'balance') switchToHoldings();
+			step = 'form';
+		});
 	}
 
 	async function typeFromJson() {
-		if (await startFromLatest()) step = 'paste';
+		await choose(() => (step = 'paste'));
+	}
+
+	async function choose(go: () => void) {
+		if (choosing) return;
+		choosing = true;
+		if (await startFromLatest()) go();
+		choosing = false;
 	}
 
 	function cancelChoice() {
@@ -345,16 +355,19 @@
 	<div role="group" aria-label="How to enter the holdings">
 		<p>How do you want to enter the holdings?</p>
 		<div class="actions">
-			<button class="btn" type="button" onclick={typeByHand}>Manual input</button>
-			<button class="btn" type="button" onclick={typeFromJson}>JSON input</button>
-			<button class="btn" type="button" onclick={cancelChoice}>Cancel</button>
+			<button class="btn" type="button" disabled={choosing} onclick={typeByHand}
+				>Manual input</button>
+			<button class="btn" type="button" disabled={choosing} onclick={typeFromJson}
+				>JSON input</button>
+			<button class="btn" type="button" disabled={choosing} onclick={cancelChoice}
+				>Cancel</button>
 		</div>
 		<p class="muted">
 			Manual input lists your last holdings, if there are any, ready to change. JSON input takes
 			what your LLM made from a statement.
 		</p>
 		{#if mode === 'balance' && !askedFromForm}
-			<button class="link" type="button" onclick={() => (step = 'form')}
+			<button class="link" type="button" disabled={choosing} onclick={() => (step = 'form')}
 				>Enter one balance instead</button
 			>
 		{/if}
