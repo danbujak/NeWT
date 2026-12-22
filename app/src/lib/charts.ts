@@ -3,7 +3,17 @@
 // ECharts as the core's exact decimal strings, and every number a person
 // reads (tooltips) is the core's own text. Stacking is ECharts' job.
 
-import type { AccountChart, Composition, NetWorthChart, Trend, TrendPoint } from './bindings.ts';
+import type {
+	AccountChart,
+	AppreciationChart,
+	ClassHistory,
+	ClassPie,
+	Composition,
+	NetWorthChart,
+	Trend,
+	TrendPoint,
+	YoyChart
+} from './bindings.ts';
 import type { EChartsOption } from './echarts.ts';
 import { typeColor } from './api.ts';
 
@@ -219,5 +229,168 @@ export function accountOption(c: AccountChart, resolve: Resolve): EChartsOption 
 			}
 		},
 		series
+	};
+}
+
+// --- Spec 024: yearly growth, assets and appreciation, allocation ---------
+
+/** Colours for asset classes, taken by the class's position; grey for none. */
+const classPalette = [
+	'#3b6fd4',
+	'#e08a1e',
+	'#2a9d8f',
+	'#9b5de5',
+	'#d1495b',
+	'#6a994e',
+	'#00a6d6',
+	'#b5838d'
+];
+
+/** The colour of an asset class, from its position among the top-level classes. */
+export function classColor(index: number | null | undefined): string {
+	if (index === null || index === undefined) return '#9aa0a6';
+	return classPalette[index % classPalette.length];
+}
+
+/** Axis ticks for shares (fractions): 0%, 50%, 100%. Tick positions only. */
+function percentTick(value: number): string {
+	return `${Math.round(value * 100)}%`;
+}
+
+export function yoyOption(card: YoyChart, resolve: Resolve): EChartsOption {
+	return {
+		animation: false,
+		...axes(4),
+		xAxis: { type: 'category' },
+		tooltip: {
+			trigger: 'axis',
+			formatter: (params: unknown) => {
+				const b = card.bars[(params as { dataIndex: number }[])[0].dataIndex];
+				return b
+					? `<b>${esc(b.date)}</b><br>${esc(b.text)}<br>${esc(b.change.text)} ${esc(b.change.currency)} over the year`
+					: '';
+			}
+		},
+		yAxis: {
+			type: 'value',
+			splitNumber: 4,
+			axisLabel: { formatter: (v: number) => `${v}%` }
+		},
+		series: [
+			{
+				type: 'bar',
+				data: card.bars.map((b) => ({
+					value: [b.date, b.percent],
+					itemStyle: { color: resolve(b.positive ? '--up' : '--down') }
+				}))
+			}
+		]
+	};
+}
+
+export function appreciationOption(card: AppreciationChart, resolve: Resolve): EChartsOption {
+	const series = [
+		{
+			name: 'Book value',
+			color: resolve('--s-oth'),
+			pick: 'book_value' as const
+		},
+		{
+			name: 'Appreciation',
+			color: resolve('--s-veh'),
+			pick: 'appreciation' as const
+		}
+	];
+	return {
+		animation: false,
+		...axes(4),
+		tooltip: {
+			trigger: 'axis',
+			formatter: (params: unknown) => {
+				const p = card.points[(params as { dataIndex: number }[])[0].dataIndex];
+				if (!p) return '';
+				return `<b>${esc(p.date)}</b><br>Book value ${esc(p.book_value.text)}<br>Appreciation ${esc(p.appreciation.text)}<br>Together ${esc(p.total.text)} ${esc(p.total.currency)}`;
+			}
+		},
+		series: series.map((s) => ({
+			name: s.name,
+			type: 'line',
+			stack: 'worth',
+			showSymbol: false,
+			areaStyle: { opacity: 0.85, color: s.color },
+			lineStyle: { width: 0 },
+			itemStyle: { color: s.color },
+			color: s.color,
+			data: card.points.map((p) => [p.date, p[s.pick].amount])
+		}))
+	};
+}
+
+export function classPieOption(pie: ClassPie, resolve: Resolve): EChartsOption {
+	return {
+		animation: false,
+		tooltip: {
+			trigger: 'item',
+			formatter: (params: unknown) => {
+				const s = pie.slices[(params as { dataIndex: number }).dataIndex];
+				return s
+					? `${esc(s.label)}: ${esc(s.amount.text)} ${esc(s.amount.currency)} (${esc(s.share_text)})`
+					: '';
+			}
+		},
+		series: [
+			{
+				type: 'pie',
+				radius: ['58%', '90%'],
+				label: { show: false },
+				data: pie.slices.map((s) => ({
+					name: s.label,
+					value: s.amount.amount,
+					itemStyle: { color: classColor(s.color_index) }
+				}))
+			}
+		],
+		graphic: {
+			type: 'text',
+			left: 'center',
+			top: 'center',
+			style: {
+				text: `Total\n${pie.total.text}`,
+				textAlign: 'center',
+				fill: resolve('--ink'),
+				fontSize: 13
+			}
+		}
+	};
+}
+
+export function classHistoryOption(card: ClassHistory, _resolve: Resolve): EChartsOption {
+	return {
+		animation: false,
+		grid: { left: 8, right: 16, top: 12, bottom: 8, containLabel: true },
+		xAxis: { type: 'category', data: card.columns.map((c) => c.date) },
+		yAxis: { type: 'value', axisLabel: { formatter: percentTick } },
+		tooltip: {
+			trigger: 'axis',
+			formatter: (params: unknown) => {
+				const col = card.columns[(params as { dataIndex: number }[])[0].dataIndex];
+				if (!col) return '';
+				const rows = card.classes
+					.map(
+						(c, i) =>
+							`${esc(c.label)} ${esc(col.share_texts[i])} (${esc(col.amounts[i].text)} ${esc(col.amounts[i].currency)})`
+					)
+					.join('<br>');
+				return `<b>${esc(col.date)}</b><br>${rows}`;
+			}
+		},
+		series: card.classes.map((c, i) => ({
+			name: c.label,
+			type: 'bar',
+			stack: 'classes',
+			itemStyle: { color: classColor(c.color_index) },
+			color: classColor(c.color_index),
+			data: card.columns.map((col) => col.shares[i])
+		}))
 	};
 }

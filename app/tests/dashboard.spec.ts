@@ -10,9 +10,7 @@ test('the app opens on the dashboard, with every chart drawn', async ({ page }) 
 	await page.goto('/');
 	await expect(page).toHaveURL(/\/dashboard$/);
 	await expect(
-		page.getByRole('heading', {
-			name: 'Your net worth is up 12% over the last year'
-		})
+		page.getByRole('heading', { name: 'Your net worth is up 12% over the last year' })
 	).toBeVisible();
 	await expect(page.getByRole('link', { name: 'Dashboard' })).toHaveAttribute(
 		'aria-current',
@@ -21,7 +19,12 @@ test('the app opens on the dashboard, with every chart drawn', async ({ page }) 
 	await expect(page.getByText('301,000.00').first()).toBeVisible();
 	await expect(page.getByText('1,234.00 CAD')).toBeVisible();
 	// ECharts draws an SVG inside each chart container.
-	for (const name of ['Assets by type', 'Net worth over time, stacked by type', 'Cash over time']) {
+	for (const name of [
+		'Assets by type',
+		'Net worth over time, stacked by type',
+		'Cash over time',
+		'Allocation by asset class today'
+	]) {
 		await expect(page.getByRole('img', { name }).locator('svg')).toBeVisible();
 	}
 });
@@ -40,9 +43,32 @@ test('switching to USD and back changes every amount', async ({ page }) => {
 test('the 1Y range has fewer rows in the table', async ({ page }) => {
 	await fakeTauri(page, {}, core);
 	await page.goto('/dashboard');
-	await page.getByText('Show as a table').click();
-	const rows = page.locator('details tbody tr');
+	await page.getByText('Show as a table').first().click();
+	const rows = page.locator('details').first().locator('tbody tr');
 	await expect(rows).toHaveCount(3);
 	await page.getByRole('button', { name: '1Y' }).click();
 	await expect(rows).toHaveCount(2);
+});
+
+test('hiding two cards in Choose charts removes them and they stay hidden after a reload', async ({
+	page
+}) => {
+	await fakeTauri(page, {}, core);
+	await page.goto('/dashboard');
+	const cards = page.getByRole('group', { name: 'Trend charts' });
+	await expect(cards.getByRole('heading', { name: 'Cash' })).toBeVisible();
+	await expect(cards.getByRole('heading', { name: 'Year-over-year growth' })).toBeVisible();
+	await page.getByRole('button', { name: 'Choose charts' }).click();
+	await page.getByRole('checkbox', { name: /^Cash/ }).uncheck();
+	await expect(cards.getByRole('heading', { name: 'Cash' })).toHaveCount(0);
+	await page.getByRole('checkbox', { name: /^Year-over-year growth/ }).uncheck();
+	await expect(cards.getByRole('heading', { name: 'Year-over-year growth' })).toHaveCount(0);
+	await page.getByRole('button', { name: 'Done' }).click();
+	await page.reload();
+	await expect(cards.getByRole('heading', { name: 'Allocation by class' })).toBeVisible();
+	await expect(cards.getByRole('heading', { name: 'Cash' })).toHaveCount(0);
+	await expect(cards.getByRole('heading', { name: 'Year-over-year growth' })).toHaveCount(0);
+	await page.getByRole('button', { name: 'Choose charts' }).click();
+	await expect(page.getByRole('checkbox', { name: /^Cash/ })).not.toBeChecked();
+	await expect(page.getByRole('checkbox', { name: /^Assets and appreciation/ })).toBeChecked();
 });
