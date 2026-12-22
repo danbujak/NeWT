@@ -3,6 +3,7 @@
 //! Each Tauri command here only calls the core and returns its result. No
 //! rules live in this crate (see AGENTS.md).
 
+use std::panic::AssertUnwindSafe;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
@@ -42,6 +43,9 @@ struct Database {
     /// What to tell the user while the last database is still being opened at
     /// start (spec 025, "While NeWT is busy"); `None` once that has finished.
     starting: Mutex<Option<String>>,
+    /// Held while the daily backup copies, and while a restore replaces the
+    /// data under it. Taken before `open`, never while holding it.
+    backing_up: Mutex<()>,
 }
 
 const NO_DATABASE: &str = "No database is open. Open or create one first.";
@@ -54,6 +58,7 @@ impl Database {
             dir,
             notice: Mutex::new(None),
             starting: Mutex::new(None),
+            backing_up: Mutex::new(()),
         }
     }
 
@@ -215,6 +220,21 @@ impl Database {
             .clone()
     }
 
+    /// Runs the start and takes its message down, even if opening panics, so
+    /// the window is never left waiting.
+    fn finish_start(&self) {
+        if std::panic::catch_unwind(AssertUnwindSafe(|| self.start())).is_err() {
+            self.set_notice(Some(
+                "Couldn't open the last database: NeWT hit an error".to_string(),
+            ));
+        }
+        self.set_starting(None);
+    }
+
+    fn backup_lock(&self) -> std::sync::MutexGuard<'_, ()> {
+        self.backing_up.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
     /// At start: seeds the recent list from an earlier version, then opens
     /// the newest entry if a database was open at the last quit. A file that
     /// can't be opened is explained and nothing else is opened in its place.
@@ -255,6 +275,7 @@ impl Database {
 
     /// Restores a backup into the open database.
     fn restore(&self, backup: &str) -> ScreenResult<String> {
+        let _backup = self.backup_lock();
         let mut guard = self.lock()?;
         let open = guard
             .as_mut()
@@ -269,15 +290,21 @@ impl Database {
         Ok(safety)
     }
 
-    /// Writes today's daily backup of the open database if it is missing. The
-    /// core holds the database for the whole backup, so no write is half done
-    /// in the copy. Nothing happens while no database is open.
+    /// Writes today's daily backup of the open database if it is missing. It
+    /// copies through a connection of its own, so no command (and so not the
+    /// window) waits for it; SQLite gives the copy one consistent view. Nothing
+    /// happens while no database is open.
     fn run_daily_backup(&self) {
-        let Ok(mut guard) = self.lock() else { return };
-        if let Some(open) = guard.as_mut()
-            && let Err(error) =
-                newt_core::backup::run_daily(&mut open.db, screens::today(), screens::now_local())
-        {
+        let _backup = self.backup_lock();
+        let path = match self.lock() {
+            Ok(guard) => guard.as_ref().map(|open| open.path.clone()),
+            Err(_) => None,
+        };
+        let Some(path) = path else { return };
+        let result = newt_core::files::open_existing(&path).and_then(|mut db| {
+            newt_core::backup::run_daily(&mut db, screens::today(), screens::now_local())
+        });
+        if let Err(error) = result {
             eprintln!("Daily backup failed: {error}");
         }
     }
@@ -1161,9 +1188,7 @@ pub fn run() {
             // runs beside the window, which stays responsive and says so.
             let handle = app.handle().clone();
             std::thread::spawn(move || {
-                let state = handle.state::<Database>();
-                state.start();
-                state.set_starting(None);
+                handle.state::<Database>().finish_start();
                 start_daily_backups(handle.clone());
             });
             Ok(())
@@ -1231,10 +1256,28 @@ mod tests {
         let state = Database::new(Some(dir.path().to_path_buf()));
         state.begin_start();
         assert_eq!(state.starting().as_deref(), Some("Opening your database…"));
-        state.start();
-        state.set_starting(None);
+        state.finish_start();
         assert_eq!(state.starting(), None);
         assert!(state.info().expect("info").open);
+    }
+
+    #[test]
+    fn the_daily_backup_does_not_hold_the_database() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let state = own_state(dir.path());
+        // Held as a command would hold it: the backup needs it only to learn
+        // the path, then works without it.
+        std::thread::scope(|scope| {
+            let restoring = state.backup_lock();
+            let backup = scope.spawn(|| state.run_daily_backup());
+            assert!(state.with(|db| screens::form_choices(db)).is_ok());
+            drop(restoring);
+            backup.join().expect("backup");
+        });
+        let screen = state
+            .with(|db| screens::settings_screen(db))
+            .expect("settings");
+        assert!(screen.last_backup.is_some());
     }
 
     #[test]

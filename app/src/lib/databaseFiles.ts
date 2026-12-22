@@ -1,6 +1,6 @@
 import { open, save } from '@tauri-apps/plugin-dialog';
 import { commands } from './bindings.ts';
-import { withBusy } from './busy.svelte.ts';
+import { busy, withBusy } from './busy.svelte.ts';
 
 // The file dialogs for databases (spec 025). They only pick paths; every
 // check (an existing file, a missing folder, a file that isn't a database) is
@@ -30,8 +30,10 @@ export async function pickDatabaseToCreate(fileName: string): Promise<string | n
 
 /** Opens a database, saying so while it takes (an old one is updated first). */
 export async function openDatabase(path: string): Promise<void> {
-	const message = await commands.databaseOpeningMessage(path);
-	await withBusy(message, () => commands.openDatabaseFile(path));
+	await withBusy('Opening your database…', async () => {
+		busy.message = await commands.databaseOpeningMessage(path);
+		await commands.openDatabaseFile(path);
+	});
 }
 
 export function createDatabase(path: string): Promise<unknown> {

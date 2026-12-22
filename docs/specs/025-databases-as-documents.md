@@ -79,8 +79,8 @@ Work that can take more than a moment says so, and the window keeps responding.
 | New database, Load Sample, Save as | "Creating your database…", "Loading the sample data…", "Saving a copy…" |
 | Back up, checking a backup, restore, export | "Backing up…", "Checking the backup…", "Restoring your backup…", "Exporting…" |
 
-- **Closing NeWT during work** is safe: every change to a database is one transaction, so a conversion or restore that is cut off leaves the data as it was and runs again next time. A file being newly written (a new database, a copy, an export) may be left incomplete; the original data is never affected.
-- The daily backup copy stays in the background without a message.
+- **Closing NeWT during work** is safe: every change to a database is one transaction, so a conversion or restore that is cut off leaves the data as it was. The conversion runs again next time; a restore has to be started again. A file being newly written (a new database, a copy, an export) may be left incomplete; the original data is never affected.
+- The daily backup copies in the background through its own connection to the file, without a message, and nothing on screen waits for it. A restore waits for it to finish.
 
 ### Commands
 

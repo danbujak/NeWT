@@ -41,3 +41,28 @@ handlers.back_up_now = (a) => new Promise((done) => setTimeout(() => done(a.path
 	await expect(message).toHaveCount(0);
 	await expect(page.locator('[inert]')).toHaveCount(0);
 });
+
+for (const open of [true, false]) {
+	test(`after the start at / with a database ${open ? 'open' : 'closed'}`, async ({ page }) => {
+		await fakeTauri(
+			page,
+			{},
+			`
+let asked = 0;
+handlers.startup_message = () => ++asked < 5 ? 'Opening your database…' : null;
+handlers.database_info = () => (${open}
+  ? { open: true, path: '/data/Family.db', name: 'Family plan', notice: null }
+  : { open: false, path: '', name: '', notice: "Couldn't open /data/Family.db: gone" });
+handlers.dashboard_screen = () => { throw { field: null, message: 'no dashboard here' }; };
+`
+		);
+		await page.goto('/');
+		await expect(page.getByRole('status')).toHaveText('Opening your database…');
+		if (open) {
+			await expect(page).toHaveURL(/\/dashboard$/);
+		} else {
+			await expect(page.getByText('No database is open')).toBeVisible();
+			await expect(page.getByRole('alert')).toContainText("Couldn't open /data/Family.db");
+		}
+	});
+}
