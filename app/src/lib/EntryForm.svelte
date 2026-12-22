@@ -4,7 +4,7 @@
 		type EntryInput,
 		type FormChoices,
 		type HoldingsPreview,
-		type PartInput,
+		type BalanceInput,
 		type PasteApplied,
 		type SecurityChoice,
 		type StatementCheck
@@ -28,7 +28,7 @@
 		entryId?: string | null;
 		/** Opened by Update (spec 026): dated today, started from the latest entry. */
 		fromUpdate?: boolean;
-		/** A balance typed in the Accounts list's box, carried into a single part. */
+		/** A balance typed in the Accounts list's box, carried into a single balance. */
 		amount?: string;
 		onSaved: (id: string) => void;
 		onCancel: () => void;
@@ -41,17 +41,17 @@
 	let choices = $state<FormChoices | null>(null);
 	let errors = $state<Record<string, string>>({});
 	let saving = $state(false);
-	/** `parts` or `holdings`: which way this entry is typed. */
-	let mode = $state<'parts' | 'holdings'>('parts');
+	/** `balance` or `holdings`: which way this entry is typed. */
+	let mode = $state<'balance' | 'holdings'>('balance');
 	let canUseHoldings = $state(false);
 	let securityChoices = $state<SecurityChoice[]>([]);
 	/** Which in-place question is open, if any. */
 	let asking = $state<'to-holdings' | 'paste-to-holdings' | 'stop-tracking' | null>(null);
 	let pasteOpen = $state(false);
 	let hadHoldings = $state(false);
-	let defaultParts = $state<PartInput[]>([]);
-	/** The parts typed before switching to holdings, put back on switching back. */
-	let savedParts: PartInput[] | null = null;
+	let defaultBalances = $state<BalanceInput[]>([]);
+	/** The balances typed before switching to holdings, put back on switching back. */
+	let savedBalances: BalanceInput[] | null = null;
 	let preview = $state<HoldingsPreview | null>(null);
 	let asked = 0;
 	/** The statement's total, typed to check the holdings against; never saved. */
@@ -76,9 +76,9 @@
 			bookValueAllowed = form.book_value_allowed;
 			canUseHoldings = form.can_use_holdings;
 			securityChoices = form.security_choices;
-			defaultParts = form.default_parts;
-			savedParts = null;
-			mode = form.mode === 'holdings' ? 'holdings' : 'parts';
+			defaultBalances = form.default_balances;
+			savedBalances = null;
+			mode = form.mode === 'holdings' ? 'holdings' : 'balance';
 			hadHoldings = form.mode === 'holdings' && !!(entry || form.input.id);
 			choices = lists;
 			errors = {};
@@ -90,7 +90,7 @@
 		}
 	}
 
-	/** Asks the core what the parts will be; ignores an answer that a newer
+	/** Asks the core what the balance will be; ignores an answer that a newer
 	 * question has overtaken. */
 	function refreshPreview() {
 		refreshStatement();
@@ -137,8 +137,8 @@
 
 	function switchToHoldings(thenPaste = false) {
 		if (!input) return;
-		savedParts = $state.snapshot(input.parts);
-		input.parts = [];
+		savedBalances = $state.snapshot(input.balances);
+		input.balances = [];
 		input.holdings = [{ security_id: '', value: '', quantity: '' }];
 		mode = 'holdings';
 		asking = null;
@@ -157,12 +157,12 @@
 		refreshPreview();
 	}
 
-	function switchToParts() {
+	function switchToBalances() {
 		if (!input) return;
 		pasteOpen = false;
 		input.holdings = [];
-		input.parts = savedParts ?? $state.snapshot(defaultParts);
-		mode = 'parts';
+		input.balances = savedBalances ?? $state.snapshot(defaultBalances);
+		mode = 'balance';
 		asked++;
 		preview = null;
 		statementTotal = '';
@@ -182,14 +182,14 @@
 		}
 	}
 
-	function addPart() {
+	function addBalance() {
 		if (!input) return;
-		const last = input.parts[input.parts.length - 1];
-		input.parts.push({ kind: 'cash', currency: last?.currency ?? 'CAD', amount: '' });
+		const last = input.balances[input.balances.length - 1];
+		input.balances.push({ kind: 'cash', currency: last?.currency ?? 'CAD', amount: '' });
 	}
 
-	function removePart(index: number) {
-		input?.parts.splice(index, 1);
+	function removeBalance(index: number) {
+		input?.balances.splice(index, 1);
 	}
 
 	async function save(event: SubmitEvent) {
@@ -211,11 +211,11 @@
 
 	/** Whether an error for `field` shows beside an input on this form. */
 	function shownHere(field: string): boolean {
-		if (field === '' || field === 'date' || field === 'ownership' || field === 'parts') return true;
+		if (field === '' || field === 'date' || field === 'ownership' || field === 'balances') return true;
 		if (field === 'holdings') return mode === 'holdings';
 		if (/^holdings\.\d+\.(security|value|quantity)$/.test(field)) return mode === 'holdings';
 		if (field === 'book_value') return bookValueAllowed;
-		return /^parts\.\d+\.(kind|currency|amount)$/.test(field);
+		return /^balances\.\d+\.(kind|currency|amount)$/.test(field);
 	}
 </script>
 
@@ -313,17 +313,17 @@
 						>
 					{/if}
 				{:else}
-					<button class="link" type="button" onclick={switchToParts}>Enter as parts instead</button>
+					<button class="link" type="button" onclick={switchToBalances}>Enter as parts instead</button>
 				{/if}
 			</fieldset>
 		{:else}
 		<fieldset class="wide parts">
 			<legend>Parts</legend>
-			{#each input.parts as part, i (i)}
+			{#each input.balances as part, i (i)}
 				<div class="part">
 					<label class="f"
 						>Kind
-						<select bind:value={part.kind} aria-invalid={errors[`parts.${i}.kind`] ? 'true' : undefined}>
+						<select bind:value={part.kind} aria-invalid={errors[`balances.${i}.kind`] ? 'true' : undefined}>
 							{#each choices.part_kinds as kind (kind)}
 								<option value={kind}>{kindLabel(kind)}</option>
 							{/each}
@@ -336,7 +336,7 @@
 							list="{formId}-currencies"
 							bind:value={part.currency}
 							size="5"
-							aria-invalid={errors[`parts.${i}.currency`] ? 'true' : undefined}
+							aria-invalid={errors[`balances.${i}.currency`] ? 'true' : undefined}
 						/>
 					</label>
 					<label class="f"
@@ -345,15 +345,15 @@
 							type="text"
 							inputmode="decimal"
 							bind:value={part.amount}
-							aria-invalid={errors[`parts.${i}.amount`] ? 'true' : undefined}
+							aria-invalid={errors[`balances.${i}.amount`] ? 'true' : undefined}
 						/>
 					</label>
-					{#if input.parts.length > 1}
-						<button class="link" type="button" onclick={() => removePart(i)}>Remove</button>
+					{#if input.balances.length > 1}
+						<button class="link" type="button" onclick={() => removeBalance(i)}>Remove</button>
 					{/if}
 					{#each ['kind', 'currency', 'amount'] as f (f)}
-						{#if errors[`parts.${i}.${f}`]}
-							<span class="err wide" role="alert">{errors[`parts.${i}.${f}`]}</span>
+						{#if errors[`balances.${i}.${f}`]}
+							<span class="err wide" role="alert">{errors[`balances.${i}.${f}`]}</span>
 						{/if}
 					{/each}
 				</div>
@@ -361,8 +361,8 @@
 			<datalist id="{formId}-currencies">
 				{#each choices.currencies as c (c)}<option value={c}></option>{/each}
 			</datalist>
-			<button class="link" type="button" onclick={addPart}>+ Add part</button>
-			{#if errors.parts}<p class="err" role="alert">{errors.parts}</p>{/if}
+			<button class="link" type="button" onclick={addBalance}>+ Add part</button>
+			{#if errors.balances}<p class="err" role="alert">{errors.balances}</p>{/if}
 			{#if canUseHoldings}
 				{#if asking === 'to-holdings' || asking === 'paste-to-holdings'}
 					<p class="confirm">

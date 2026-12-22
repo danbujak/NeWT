@@ -117,6 +117,8 @@ The Account types card on the Lists screen (spec 013) gains a **Default class** 
 
 ### Entry form with holdings
 
+[Spec 027](027-holdings-only-balances.md#the-entry-form) redesigns this form (Manual input or JSON input, a coloured Statement total, one balance in place of parts). What follows is the form until that is built. In the code, "parts" on the form and the account screen are `balances` (spec 027).
+
 The entry form (spec 007) gains a **holdings mode** for asset accounts. A liability's entry form is unchanged (rule 4 of spec 017).
 
 - **How the form opens.** A new entry opens in holdings mode when the account's latest entry has holdings, and in parts mode otherwise. Editing an entry opens in the mode it has. In parts mode an asset account's form shows a link **Enter as holdings instead**; in holdings mode, for an entry that has no holdings saved yet, **Enter as parts instead**.
@@ -175,9 +177,9 @@ New and changed items. All structs derive `Serialize`/`Deserialize` and, with th
 
 **Changed `screens/entries.rs`:**
 
-- `EntryInput` gains `holdings: Vec<HoldingInput>`, `HoldingInput { security_id, value, quantity }` (all strings); with holdings, `parts` is empty. `save_entry` parses amounts and quantities the same way parts are parsed (separators stripped), refuses the screen-only errors (a row with no security: `holdings.N.security`; duplicate security: `holdings.N.security`; the last row removed), then calls the core `save_entry`. The core's message "This entry's balance comes from its holdings…" can't come from a screen save, since the screen sends no parts. Core refusals are mapped to rows by security.
-- `entry_form` returns `holdings` (an existing entry's, or a new entry's starting rows from the latest entry's holdings with empty values), `mode` (`parts` or `holdings`), `can_use_holdings` (asset accounts), and `security_choices: Vec<SecurityChoice { id, label, currency, kind }>`.
-- `holdings_preview(db, account_id, &[HoldingInput]) -> HoldingsPreview { parts: Vec<HoldingsPartPreview { kind_label, amount: Amount }>, summary: String, note: String }`, the grouping of spec 017 applied to what is typed, without saving. Rows with an empty or unreadable value are left out of the sums and come back as errors on `holdings.N.value` only when the form is saved, not while typing; the preview just notes how many rows are incomplete ("2 holdings are incomplete"). `EntryForm` also carries `default_parts` (empty part rows) for switching back from holdings to parts.
+- `EntryInput` gains `holdings: Vec<HoldingInput>`, `HoldingInput { security_id, value, quantity }` (all strings); with holdings, `balances` is empty. `save_entry` parses amounts and quantities the same way parts are parsed (separators stripped), refuses the screen-only errors (a row with no security: `holdings.N.security`; duplicate security: `holdings.N.security`; the last row removed), then calls the core `save_entry`. The core's message "This entry's balance comes from its holdings…" can't come from a screen save, since the screen sends no parts. Core refusals are mapped to rows by security.
+- `entry_form` returns `holdings` (an existing entry's, or a new entry's starting rows from the latest entry's holdings with empty values), `mode` (`balance` or `holdings`), `can_use_holdings` (asset accounts), and `security_choices: Vec<SecurityChoice { id, label, currency, kind }>`.
+- `holdings_preview(db, account_id, &[HoldingInput]) -> HoldingsPreview { balances: Vec<HoldingsBalancePreview { kind_label, amount: Amount }>, summary: String, note: String }`, the grouping of spec 017 applied to what is typed, without saving. Rows with an empty or unreadable value are left out of the sums and come back as errors on `holdings.N.value` only when the form is saved, not while typing; the preview just notes how many rows are incomplete ("2 holdings are incomplete"). `EntryForm` also carries `default_balances` (empty balances) for switching back from holdings.
 - `clear_entry_holdings(db, entry_id)`: deletes every live holding of the entry in one write, leaving its parts as they are.
 
 **Changed `screens/update_all.rs`:**

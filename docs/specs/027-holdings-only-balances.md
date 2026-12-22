@@ -1,6 +1,6 @@
 # 027: Holdings as the only balance record
 
-Status: In progress (core and conversion built; screens and entry form to follow)
+Status: In progress (core, conversion and screen contract built; the new entry form to follow)
 Phase: 2
 Depends on: [017 holdings model](017-holdings-model.md), [018 holdings core](018-holdings-core.md), [019 holdings screens](019-holdings-screens.md), [026 inline balance update](026-inline-balance-update.md) (its part B changes the same entry form, so this is built after it)
 Last updated: 2026-12-22
@@ -94,12 +94,32 @@ The conversion is exercised on the sample database and on a made-up database wit
 
 ### The entry form
 
-Two choices replace the "Add part" list and the separate holdings mode:
+The "Add part" list and the separate holdings mode are replaced as follows. Until this form is built, the form of [019](019-holdings-screens.md) stands.
 
-- **One balance:** one amount (in the account's currency, with the type's kind), for assets and liabilities. This is the default for an account with no holdings.
-- **Holdings** (assets only): the existing holdings table, Paste holdings and Statement total check ([019](019-holdings-screens.md), [020](020-paste-holdings.md)).
+**Where it starts.** On an asset account whose latest entry has holdings, a new entry (**Add entry** on the account page, or the pencil or **Update** on the Accounts list) first offers two choices:
 
-Switching from one to the other shows what will be replaced and does it on Save. An entry with several general holdings (old "cash and invested") opens as a list of those balances, each editable or removable, with no way to add another; choosing **Holdings** replaces them. The Accounts list's inline Update ([026](026-inline-balance-update.md)) keeps working for single-balance accounts and opens the form for the others, as it does now.
+Both choices start from the latest entry: ownership and book value carry over, and if that entry is dated today the form edits it, as the pencil does in [026](026-inline-balance-update.md).
+
+- **Manual input** lists the latest entry's holdings with their last values, ready to change, add to or remove from.
+- **JSON input** is one text box with a **Copy the prompt** button ([020](020-paste-holdings.md)). After pasting, the resulting lines are shown, and the only questions are about securities NeWT hasn't seen before (the class of a new one) or can't tell apart.
+
+**Edit** on an existing entry opens the form directly, with **Paste holdings** still available above the holdings.
+
+**The form**, the same after either choice: **date**, **ownership**, the **holdings** and their **total**, **statement total**, **book value** and **notes**. Ownership, book value and notes stay where they were.
+
+**Statement total** sits right beside the holdings total, with the explanation "Enter the total from your statement to check that nothing is missing." Its colour says how the check stands, and a message says the same in words:
+
+| Colour | When |
+| --- | --- |
+| Yellow | No statement total entered yet, or the two can't be compared (a USD to CAD rate is missing, or a currency can't be converted) |
+| Green | It matches the holdings |
+| Red | It doesn't match; the message shows by how much |
+
+"Matches" means a difference under 0.01. When the account holds a currency other than its own (CAD and USD together), the statement's exchange rate can differ a little from NeWT's, so a difference of up to 0.5% of the statement total also counts as a match, and the amount is still shown. JSON input fills the statement total when the paste has one. It is a check only: a yellow or red form still saves, and the typed total is not stored.
+
+**Parts are gone.** An account without holdings asks for **one balance**, with a small link to use holdings instead (asset accounts only; a liability has only the balance). A new entry's holdings form has the matching link back to one balance, and a saved entry keeps **Stop tracking holdings for this entry**. An entry with several general holdings (old "cash and invested") opens as a list of those balances, each editable or removable, with no way to add another. Switching from one to the other shows what will be replaced and does it on Save.
+
+The Accounts list's inline Update ([026](026-inline-balance-update.md)) keeps working for single-balance accounts and opens the form for the others, as before.
 
 ## Acceptance criteria
 
@@ -109,7 +129,7 @@ Switching from one to the other shows what will be replaced and does it on Save.
 - [ ] An old backup restores and converts; a newly made backup holds no live parts.
 - [ ] The import writes general holdings; the golden test still passes; import still refuses on a database with real holdings or a merge.
 - [ ] Merge, export (JSON, CSV, `balances` CSV with unchanged columns), sample data, seed and Balance unchanged / Mark the rest unchanged copying work from holdings.
-- [ ] The entry form shows two choices; a liability shows one; legacy multi-balance entries are editable and can be replaced by holdings.
+- [ ] The entry form works as described under "The entry form": manual and JSON input for a holdings account, one balance otherwise, the statement total's three colours and the 0.5% allowance; a liability has only the balance; older entries with several balances are editable and can be replaced by holdings.
 - [ ] No code reads or writes `entry_parts` except the conversion and the migration.
 - [ ] No float anywhere; `cargo fmt`, `cargo clippy -- -D warnings`, `cargo test --workspace`, `npm run check`, `npm run test` and the flow tests pass.
 - [ ] Docs updated: specs 001, 017, 018, 019, 007 and 008 where they describe parts; ARCHITECTURE; DECISIONS.

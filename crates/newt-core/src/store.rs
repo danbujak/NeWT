@@ -141,15 +141,15 @@ fn check_number_hint(hint: &Option<String>) -> Result<()> {
 
 fn check_parts(parts: &[EntryPart]) -> Result<()> {
     if parts.is_empty() {
-        return Err(Error::invalid("parts", "an entry needs at least one part"));
+        return Err(Error::invalid("balances", "an entry needs a balance"));
     }
     let mut seen = HashSet::new();
     for part in parts {
         if !seen.insert((part.kind, part.value.currency)) {
             return Err(Error::invalid(
-                "parts",
+                "balances",
                 format!(
-                    "two parts are both {} in {}: combine them into one",
+                    "two balances are both {} in {}: combine them into one",
                     part.kind, part.value.currency
                 ),
             ));
@@ -864,6 +864,17 @@ pub trait Queries: sealed::Connected {
         .iter()
         .map(read_account_type)
         .collect()
+    }
+
+    /// Every account type's name in the order the types were created (their
+    /// IDs are UUIDv7), with deleted ones as `None` so they keep their place.
+    fn account_type_names_by_creation(&self) -> Result<Vec<Option<String>>> {
+        let mut statement = self.connection().prepare(
+            "SELECT CASE WHEN deleted_at IS NULL THEN name END
+             FROM account_types ORDER BY id",
+        )?;
+        let names = statement.query_map([], |r| r.get(0))?;
+        Ok(names.collect::<rusqlite::Result<_>>()?)
     }
 
     fn account_type(&self, id: AccountTypeId) -> Result<AccountType> {

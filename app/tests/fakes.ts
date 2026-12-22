@@ -13,6 +13,7 @@ export type Fakes = Record<string, unknown>;
 
 export const defaultFakes: Fakes = {
 	app_version: '9.9.9',
+	type_colours: [],
 	database_info: {
 		open: true,
 		path: '/data/NeWT/databases/Family.db',

@@ -122,6 +122,6 @@ test('shows the empty state', async () => {
 	fakeCore({ snapshots_screen: noSnapshots });
 	render(SnapshotsList);
 	expect(
-		await screen.findByText('No snapshots yet. Record one from the Accounts page or the dashboard.')
+		await screen.findByText('No snapshots yet. Use Record snapshot in the left pane.')
 	).toBeInTheDocument();
 });

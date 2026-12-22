@@ -17,7 +17,7 @@ use newt_core::screens::{
     RestorePreview, RowUndo, ScreenError, ScreenResult, SecuritiesScreen, SecurityChoice,
     SecurityInput, SettingsScreen, SnapshotCheck, SnapshotInput, SnapshotRecorded, SnapshotsScreen,
     StatementCheck, SuggestedPaths, TargetEditor, TargetsCheck, TargetsInput, TaxTreatmentInput,
-    TypeInput,
+    TypeColour, TypeInput,
 };
 use specta_typescript::Typescript;
 use tauri::{Manager, State};
@@ -451,6 +451,11 @@ fn delete_group(db: State<'_, Database>, id: String) -> Result<(), ScreenError> 
 }
 
 // Account type and tax treatment lists (spec 013).
+#[tauri::command]
+fn type_colours(db: State<'_, Database>) -> Result<Vec<TypeColour>, ScreenError> {
+    db.with(|db| screens::type_colours(db))
+}
+
 #[tauri::command]
 fn lists_screen(db: State<'_, Database>) -> Result<ListsScreen, ScreenError> {
     db.with(|db| screens::lists_screen(db))
@@ -1009,6 +1014,7 @@ fn specta_builder() -> Builder<tauri::Wry> {
             groups_list,
             save_group,
             delete_group,
+            type_colours,
             lists_screen,
             save_account_type,
             delete_account_type,

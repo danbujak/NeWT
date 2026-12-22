@@ -65,7 +65,7 @@ pub type ScreenResult<T> = std::result::Result<T, ScreenError>;
 #[error("{message}")]
 pub struct ScreenError {
     /// The form field the message belongs beside, for example `name` or
-    /// `parts.1.amount`. `None` for an error about the whole form or screen.
+    /// `balances.1.amount`. `None` for an error about the whole form or screen.
     pub field: Option<String>,
     pub message: String,
 }

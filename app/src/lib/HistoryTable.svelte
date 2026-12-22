@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { onDataChanged } from './dataChanged.svelte.ts';
 	import { commands, type DeleteCheck, type HistoryScreen } from './bindings.ts';
 	import { DISPLAY_CURRENCY, screenError } from './api.ts';
 
@@ -19,6 +20,14 @@
 	let latest = 0;
 
 	load();
+
+	// Entries may be gone and a delete warning out of date (the sidebar's panel).
+	onDataChanged(async () => {
+		check = null;
+		await load();
+		const shown = new Set(screen?.rows.flatMap((r) => r.cells.flat().map((c) => c.entry_id)));
+		selected = selected.filter((id) => shown.has(id));
+	});
 
 	async function load() {
 		const mine = ++latest;

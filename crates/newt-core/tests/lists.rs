@@ -3,6 +3,7 @@
 
 use newt_core::Db;
 use newt_core::Queries;
+use newt_core::ids::AccountTypeId;
 use newt_core::model::*;
 use newt_core::screens::*;
 
@@ -407,4 +408,58 @@ fn tax_treatments_add_rename_refuse_and_move() {
     app.account("Chequing", "Cash", Some("Example plan"));
     assert!(delete_tax_treatment(&mut app.db, &id).is_err());
     assert!(move_tax_treatment(&mut app.db, "not-an-id", "up").is_err());
+}
+
+#[test]
+fn a_type_keeps_its_colour_through_rename_move_and_delete() {
+    let mut db = Db::open_in_memory().unwrap();
+    let colours = |db: &Db| {
+        type_colours(db)
+            .unwrap()
+            .into_iter()
+            .map(|c| (c.name, c.colour))
+            .collect::<std::collections::HashMap<_, _>>()
+    };
+    let start = colours(&db);
+    assert_eq!(start["Cash"], 0);
+    assert_eq!(start["Credit card"], 8);
+
+    let vehicle = db
+        .account_types()
+        .unwrap()
+        .into_iter()
+        .find(|t| t.name == "Vehicle")
+        .unwrap();
+    db.write(|w| w.delete_account_type(vehicle.id)).unwrap();
+    for name in ["Crypto", "Collectibles", "Art", "Boat"] {
+        db.write(|w| {
+            w.create_account_type(&AccountType {
+                id: AccountTypeId::new(),
+                name: name.to_string(),
+                sort_order: 0,
+                ..vehicle.clone()
+            })
+        })
+        .unwrap();
+    }
+    let mut cash = db
+        .account_types()
+        .unwrap()
+        .into_iter()
+        .find(|t| t.name == "Cash")
+        .unwrap();
+    cash.name = "Bank".to_string();
+    cash.sort_order = 50;
+    db.write(|w| w.update_account_type(&cash)).unwrap();
+
+    let now = colours(&db);
+    assert_eq!(now["Bank"], 0);
+    assert_eq!(now["Credit card"], 8);
+    assert!(!now.contains_key("Vehicle"));
+    assert_eq!(
+        (now["Crypto"], now["Collectibles"], now["Art"]),
+        (9, 10, 11)
+    );
+    // Past twelve the colours start again.
+    assert_eq!(now["Boat"], 0);
 }

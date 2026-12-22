@@ -134,7 +134,7 @@ fn refused_saves_write_nothing() {
     let (broker, old, chequing) = (f.broker.clone(), f.old.clone(), f.chequing.clone());
 
     let err = save(&mut f, &broker, "5").unwrap_err();
-    assert!(err.message.contains("several parts or holdings"));
+    assert!(err.message.contains("several balances or holdings"));
     assert!(save(&mut f, &old, "5").is_err());
     let err = save(&mut f, &chequing, "abc").unwrap_err();
     assert_eq!(err.field.as_deref(), Some("amount"));

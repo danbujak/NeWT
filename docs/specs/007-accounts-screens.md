@@ -47,7 +47,7 @@ Screens need data shaped for display, and forms send text typed by the user. Bot
 
 - **Reads** return plain structs made for one screen: `accounts_overview`, `account_detail`, `account_form`, `entry_form`, `form_choices`, `groups_list`.
 - **Writes** take a form's input as text, parse it, and save it through the normal write path (`Db::write`), so every write is logged: `save_account`, `close_account`, `reopen_account`, `delete_account`, `save_entry`, `delete_entry`, `save_group`, `delete_group`.
-- **Errors** come back as `ScreenError { field, message }`. `field` names the form field the message belongs beside (for example `name`, `credit_limit`, `parts.1.amount`), or is empty for an error about the whole form.
+- **Errors** come back as `ScreenError { field, message }`. `field` names the form field the message belongs beside (for example `name`, `credit_limit`, `balances.1.amount`), or is empty for an error about the whole form.
 
 These structs derive `serde::Serialize`/`Deserialize`, and `specta::Type` when the core's `specta` feature is on (the Tauri crate turns it on), so `tauri-specta` can generate their TypeScript types. The CLI doesn't use the feature.
 
@@ -83,7 +83,7 @@ Each account row carries: name, the last 4 digits of the account number if set, 
 - An open account with no entry yet shows "No entries yet" and no balance. One whose entries are all after today shows "First entry" and that date instead.
 - If a needed FX rate is missing, the list still shows every account. Balances that need the missing rate and every "your share" amount show as unavailable, net worth is unavailable, and a note names the missing pairs ("No USD to CAD rate on or before 2026-12-20"). NeWT never guesses a rate (spec 005).
 
-The screen has the Group by switch, a "Show closed" checkbox, an **Add account** button, a **Manage groups** link and a **Record snapshot** button ([spec 026](026-inline-balance-update.md); the **Update all** button added by spec 010 was removed). Clicking an account name opens its screen. Debts show as negative, as the note under the table says.
+The screen has the Group by switch and a "Show closed" checkbox (both inside the table's card, drawn smaller than the buttons above it), an **Add account** button, and a **Manage groups** link; Record snapshot is in the sidebar ([spec 026](026-inline-balance-update.md); the **Update all** button added by spec 010 was removed). Clicking an account name opens its screen. Debts show as negative, as the note under the table says.
 
 ### Account screen
 
@@ -134,6 +134,7 @@ Amounts may be typed with thousands separators and spaces (`12,500.00`); the cor
 Fields (`save_entry`):
 
 - **Date**, today by default for a new entry.
+- [Spec 027](027-holdings-only-balances.md#the-entry-form) redesigns this form, including what **Add entry** starts with on an account with holdings.
 - **Parts**: one row per part, each with a kind (cash, invested, other), a currency and an amount. "+ Add part" adds a row, "Remove" removes one (at least one must stay). A new entry starts with the kinds and currencies of the account's latest entry, with the amounts empty so an old balance can't be saved by accident; an account with no entries starts with one part of its type's default kind in its main currency. Two parts can't have the same kind and currency (core rule).
 - **Ownership %**, the account's default for a new entry.
 - **Book value**, shown for asset accounts only, optional.
@@ -143,7 +144,7 @@ A new entry made here has no check-in. Editing an entry keeps its check-in, its 
 
 - a date on or after the account's closing date;
 - a new entry on a date that already has one ("This account already has an entry on 2026-03-31: edit that one instead"), or moving an entry onto such a date. The core's write path would otherwise merge them silently, which a form shouldn't do;
-- an empty or unreadable amount, naming the part (`parts.0.amount`).
+- an empty or unreadable amount, naming the part (`balances.0.amount`).
 
 ### Groups
 
@@ -158,7 +159,7 @@ One command per core function, each a single call into `newt_core::screens` with
 - `app/src/routes/+layout.svelte`: the sidebar and the content area, with the global styles taken from the mockups (`app/src/app.css`: colours, light and dark mode following the system, table and form styles).
 - Routes: `/` redirects to `/accounts`; `/accounts`; `/accounts/new`; `/accounts/[id]`; `/accounts/[id]/edit`; `/groups`. Each route file is a thin wrapper that reads the URL and renders a component from `app/src/lib/`.
 - Components in `app/src/lib/`: `Sidebar.svelte`, `AccountsList.svelte`, `AccountDetail.svelte`, `AccountForm.svelte`, `EntryForm.svelte`, `GroupsManager.svelte`, and `Amount.svelte` (shows an `Amount` or "unavailable"). `api.ts` holds the display currency, error helpers and the type colours; `testing.ts` holds made-up data and a fake core for the component tests. Components take callbacks for navigation, so they can be tested without the router.
-- Account type colours follow the mockups for the starting types (Cash green, Investment blue, Property orange, Vehicle yellow, Mortgage and Loan red, Credit card pink); other types use a neutral colour.
+- Each account type has its own colour ([spec 013](013-list-editing.md), Colours).
 
 ### Decisions made in this spec
 

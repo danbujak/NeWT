@@ -17,6 +17,7 @@ handlers.lists_screen = () => ({
   part_kinds: choices([['cash', 'Cash'], ['invested', 'Invested'], ['other', 'Other']]),
   tax_classes: choices([['taxable', 'Taxable']])
 });
+handlers.type_colours = () => state.types.map((t, i) => ({ name: t.name, colour: i }));
 handlers.save_account_type = ({ input }) => {
   const old = state.types.find((t) => t.id === input.id);
   if (old) Object.assign(old, input);
@@ -47,6 +48,9 @@ test('add, rename, move and delete a type', async ({ page }) => {
 	);
 	await page.goto('/settings');
 	await page.getByRole('link', { name: 'Edit lists' }).click();
+	// Cash has the first colour of the palette (teal, in light mode).
+	const swatch = page.getByRole('row', { name: /Cash/ }).first().locator('.swatch');
+	await expect(swatch).toHaveCSS('background-color', 'rgb(0, 184, 148)');
 	await expect(
 		page.getByRole('heading', { name: 'Account types and tax treatments' })
 	).toBeVisible();
