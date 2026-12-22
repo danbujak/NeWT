@@ -262,17 +262,32 @@ pub(crate) fn load_holdings(
     Ok(out)
 }
 
+/// The kind and currency of every security a holding can point at, deleted
+/// ones included: a stored balance must stay readable whatever became of its
+/// security.
+pub(crate) fn security_keys(
+    conn: &Connection,
+) -> Result<HashMap<SecurityId, (PartKind, Currency)>> {
+    rows(conn, "SELECT id, kind, currency FROM securities", [])?
+        .iter()
+        .map(|r| {
+            let kind = SecurityKind::parse(&r.text(1)?).map_err(corrupt)?;
+            Ok((r.parse(0)?, (kind.part_kind(), r.parse(2)?)))
+        })
+        .collect()
+}
+
 /// [`parts_from_holdings`] for securities already read.
 pub(crate) fn parts_of(
-    securities: &HashMap<SecurityId, Security>,
+    securities: &HashMap<SecurityId, (PartKind, Currency)>,
     holdings: &[Holding],
 ) -> Result<Vec<EntryPart>> {
     let mut sums: BTreeMap<(PartKind, Currency), Decimal> = BTreeMap::new();
     for h in holdings {
-        let s = securities
+        let key = securities
             .get(&h.security_id)
             .ok_or_else(|| Error::Corrupt(format!("holding {} has no security", h.id)))?;
-        *sums.entry((s.kind.part_kind(), s.currency)).or_default() += h.value;
+        *sums.entry(*key).or_default() += h.value;
     }
     let mut parts: Vec<EntryPart> = sums
         .into_iter()

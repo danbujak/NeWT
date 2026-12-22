@@ -381,3 +381,62 @@ fn a_general_security_cannot_be_used_edited_or_deleted() {
     assert!(db.write(|w| w.update_security(&other)).is_err());
     assert_eq!(db.changes().unwrap().len(), changes);
 }
+
+#[test]
+fn an_entry_stays_readable_when_its_security_is_deleted() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("newt.db");
+    old_database(&path);
+    // The entry and its holdings are deleted, then the fund.
+    Connection::open(&path)
+        .unwrap()
+        .execute_batch(&format!(
+            "UPDATE securities SET deleted_at = 'x' WHERE id = '{}';",
+            id(33)
+        ))
+        .unwrap();
+    let mut db = Db::open(&path).unwrap();
+    assert_eq!(db.entries().unwrap().len(), 6);
+
+    let entry = id(56).parse().unwrap();
+    db.write(|w| w.delete_entry(entry)).unwrap();
+    assert!(db.write(|w| w.restore_entry(entry)).is_err());
+    assert_eq!(db.entries().unwrap().len(), 5);
+}
+
+#[test]
+fn zeros_written_differently_are_the_same_figure() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("newt.db");
+    old_database(&path);
+    Connection::open(&path)
+        .unwrap()
+        .execute_batch(&format!(
+            "UPDATE entry_holdings SET value = '0.00' WHERE id = '{}';
+             UPDATE entry_parts SET amount = '0' WHERE id = '{}';",
+            id(72),
+            id(69)
+        ))
+        .unwrap();
+    Db::open(&path).unwrap();
+}
+
+#[test]
+fn parts_written_by_an_older_newt_after_converting_are_taken_in() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("newt.db");
+    old_database(&path);
+    drop(Db::open(&path).unwrap());
+    Connection::open(&path)
+        .unwrap()
+        .execute(
+            "INSERT INTO entry_parts (id, entry_id, kind, currency, amount)
+             VALUES (?1, ?2, 'cash', 'CAD', '1234')",
+            [id(99), id(51)],
+        )
+        .unwrap();
+    let db = Db::open(&path).unwrap();
+    assert_eq!(parts(&db, 51), [part(PartKind::Cash, "CAD", "1234")]);
+    assert_eq!(parts(&db, 53), [part(PartKind::Other, "CAD", "800000")]);
+    assert_eq!(count(&path, LIVE_PARTS), 0);
+}

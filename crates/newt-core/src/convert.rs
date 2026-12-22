@@ -9,8 +9,9 @@ use std::collections::{BTreeSet, HashMap};
 
 use chrono::NaiveDate;
 use rusqlite::{Connection, OptionalExtension};
+use rust_decimal::Decimal;
 
-use crate::calc::Ledger;
+use crate::calc::{Allocation, Ledger, Valuation};
 use crate::db::Writer;
 use crate::error::{Error, Result};
 use crate::ids::{EntryId, EntryPartId};
@@ -94,7 +95,9 @@ fn old_parts(conn: &Connection, filter: &str) -> Result<Vec<OldPart>> {
         .collect()
 }
 
-/// The live entries as an older NeWT read them: with their stored parts.
+/// The live entries as they read before converting: with their stored parts.
+/// An entry without any keeps what its holdings say, which matters when an
+/// older NeWT, still running, has written parts into a converted file.
 fn entries_with_old_parts(conn: &Connection) -> Result<Vec<Entry>> {
     let mut parts: HashMap<EntryId, Vec<EntryPart>> = HashMap::new();
     for old in old_parts(conn, "AND p.deleted_at IS NULL AND e.deleted_at IS NULL")? {
@@ -102,10 +105,66 @@ fn entries_with_old_parts(conn: &Connection) -> Result<Vec<Entry>> {
     }
     let mut entries = load_entries(conn, "", [])?;
     for entry in &mut entries {
-        entry.parts = parts.remove(&entry.id).unwrap_or_default();
-        crate::holdings::sort_parts(&mut entry.parts);
+        if let Some(stored) = parts.remove(&entry.id) {
+            entry.parts = stored;
+            crate::holdings::sort_parts(&mut entry.parts);
+        }
     }
     Ok(entries)
+}
+
+/// An amount by its value alone: "0.00" and "0" are the same figure.
+fn plain(amount: Decimal) -> String {
+    if amount.is_zero() {
+        "0".to_string()
+    } else {
+        amount.normalize().to_string()
+    }
+}
+
+fn valuation_text(v: &Valuation) -> String {
+    let lines: Vec<String> = v
+        .lines
+        .iter()
+        .map(|l| {
+            format!(
+                "{} {} {} {} {} {}",
+                l.entry_id,
+                l.kind,
+                l.amount.currency,
+                plain(l.amount.amount),
+                plain(l.value.amount),
+                plain(l.net.amount)
+            )
+        })
+        .collect();
+    let books: Vec<String> = v
+        .book_lines
+        .iter()
+        .map(|b| {
+            format!(
+                "{} {} {}",
+                b.entry_id,
+                plain(b.book_value.amount),
+                plain(b.value.amount)
+            )
+        })
+        .collect();
+    format!(
+        "{} {} {lines:?} {books:?}",
+        v.currency,
+        plain(v.net_worth.amount)
+    )
+}
+
+fn allocation_text(a: &Allocation) -> String {
+    let rows: Vec<String> = a
+        .rows
+        .iter()
+        .flat_map(|r| std::iter::once(&r.top).chain(&r.children))
+        .map(|c| format!("{:?} {}", c.class, plain(c.amount.amount)))
+        .collect();
+    format!("{} {rows:?}", a.currency)
 }
 
 /// Everything that must not change, as text: every entry's balance by kind and
@@ -140,8 +199,14 @@ fn figures(w: &Writer<'_>, entries: Vec<Entry>) -> Result<Vec<String>> {
     let ledger = Ledger::with_entries(w, entries)?;
     for &date in &dates {
         for &currency in &currencies {
-            out.push(format!("{date} {:?}", ledger.net_worth(date, currency)));
-            out.push(format!("{date} {:?}", ledger.allocation(date, currency)));
+            out.push(match ledger.net_worth(date, currency) {
+                Ok(v) => format!("{date} {}", valuation_text(&v)),
+                Err(e) => format!("{date} {currency} {e:?}"),
+            });
+            out.push(match ledger.allocation(date, currency) {
+                Ok(a) => format!("{date} {}", allocation_text(&a)),
+                Err(e) => format!("{date} {currency} {e:?}"),
+            });
         }
     }
     Ok(out)

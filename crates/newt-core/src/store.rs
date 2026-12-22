@@ -6,7 +6,7 @@
 //! broken. Reads are methods of the [`Queries`] trait, which both [`Db`] and
 //! [`Writer`] implement, so a write can read its own transaction's rows.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 use std::str::FromStr;
 
 use chrono::NaiveDate;
@@ -629,6 +629,21 @@ impl Writer<'_> {
             stmt.query_map([&key, &mark], |r| r.get::<_, String>(0))?
                 .collect::<std::result::Result<Vec<_>, _>>()?
         };
+        for child in &children {
+            let gone: bool = self.conn().query_row(
+                "SELECT EXISTS (SELECT 1 FROM entry_holdings h
+                 JOIN securities s ON s.id = h.security_id
+                 WHERE h.id = ?1 AND s.deleted_at IS NOT NULL)",
+                [child],
+                |r| r.get(0),
+            )?;
+            if gone {
+                return Err(Error::invalid(
+                    "holdings",
+                    "a security this entry holds has since been deleted",
+                ));
+            }
+        }
         self.restore_row("entries", &key)?;
         for child in children {
             self.restore_row("entry_holdings", &child)?;
@@ -1419,10 +1434,7 @@ pub(crate) fn load_entries(
 
     let mut balances = crate::holdings::load_balances(conn, filter, params.clone())?;
     let mut holdings = crate::holdings::load_holdings(conn, filter, params)?;
-    let securities: HashMap<SecurityId, Security> = crate::holdings::securities(conn)?
-        .into_iter()
-        .map(|s| (s.id, s))
-        .collect();
+    let securities = crate::holdings::security_keys(conn)?;
     for entry in &mut entries {
         entry.holdings = holdings.remove(&entry.id).unwrap_or_default();
         entry.parts = if entry.holdings.is_empty() {

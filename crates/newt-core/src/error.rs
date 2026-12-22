@@ -42,9 +42,7 @@ pub enum Error {
 
     /// Converting an older database to holdings would have changed a figure
     /// (spec 027), so nothing was saved.
-    #[error(
-        "NeWT couldn't update this database and left your data as it was: {0}. The previous version of NeWT still opens it."
-    )]
+    #[error("NeWT couldn't update this database and left your data as it was: {0}")]
     Conversion(String),
 
     /// The database file was written by a newer version of NeWT.
