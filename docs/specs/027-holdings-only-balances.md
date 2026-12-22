@@ -96,14 +96,16 @@ The conversion is exercised on the sample database and on a made-up database wit
 
 The "Add part" list and the separate holdings mode are replaced as follows. Until this form is built, the form of [019](019-holdings-screens.md) stands.
 
-**Where it starts.** On an asset account whose latest entry has holdings, a new entry (**Add entry** on the account page, or the pencil or **Update** on the Accounts list) first offers two choices:
+**Where it starts.** A new entry that opens the entry form (**Add entry** on the account page, or the pencil or **Update** on the Accounts list) first offers two choices on an investment account, and on any other asset account whose latest entry has holdings. An investment account is an asset account whose type keeps its balances as `invested`, whether or not it has ever had holdings. The two choices:
 
 Both choices start from the latest entry: ownership and book value carry over, and if that entry is dated today the form edits it, as the pencil does in [026](026-inline-balance-update.md).
 
 - **Manual input** lists the latest entry's holdings with their last values, ready to change, add to or remove from.
 - **JSON input** is one text box with a **Copy the prompt** button ([020](020-paste-holdings.md)). After pasting, the resulting lines are shown, and the only questions are about securities NeWT hasn't seen before (the class of a new one) or can't tell apart.
 
-**Use holdings instead** (below) leads to the same two choices, so an account that has only ever had one balance can start from a paste.
+On an investment account whose latest entry has no holdings, a small **Enter one balance instead** link below the choices opens the one-balance form. Manual input then starts with one empty holding.
+
+**Use holdings instead** (below) leads to the same two choices, so another kind of account that has only ever had one balance can start from a paste.
 
 **Edit** on an existing entry opens the form directly, with **Paste holdings** still available above the holdings.
 
@@ -121,7 +123,7 @@ The **holdings total** is shown in the account's currency, converted at the entr
 
 "Matches" means a difference under 0.01. When the account holds a currency other than its own (CAD and USD together), the statement's exchange rate can differ a little from NeWT's, so a difference of up to 0.5% of the statement total also counts as a match, and the amount is still shown. JSON input fills the statement total when the paste has one. It is a check only: a yellow or red form still saves, and the typed total is not stored.
 
-**Parts are gone.** An account without holdings asks for **one balance**, with a small link to use holdings instead (asset accounts only; a liability has only the balance). A new entry's holdings form has the matching link back to one balance, and a saved entry keeps **Stop tracking holdings for this entry**. An entry with several general holdings (old "cash and invested") opens as a list of those balances, each editable or removable, with no way to add another. Switching from one to the other shows what will be replaced and does it on Save.
+**Parts are gone.** Any other account without holdings asks for **one balance**, with a small link to use holdings instead (asset accounts only; a liability has only the balance). A new entry's holdings form has the matching link back to one balance, and a saved entry keeps **Stop tracking holdings for this entry**. An entry with several general holdings (old "cash and invested") opens as a list of those balances, each editable or removable, with no way to add another. Switching from one to the other shows what will be replaced and does it on Save.
 
 The Accounts list's inline Update ([026](026-inline-balance-update.md)) keeps working for single-balance accounts and opens the form for the others, as before.
 

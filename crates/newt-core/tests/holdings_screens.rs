@@ -377,6 +377,43 @@ fn screen_refusals_name_the_row_and_field_and_save_nothing() {
 }
 
 #[test]
+fn the_first_holdings_on_an_investment_account_replace_its_balance() {
+    let mut a = app();
+    let mut input = a.input("2027-03-31", vec![]);
+    input.balances = [("cash", "100"), ("invested", "900")]
+        .map(|(kind, amount)| BalanceInput {
+            kind: kind.into(),
+            currency: "CAD".into(),
+            amount: amount.into(),
+        })
+        .into();
+    save_entry(&mut a.db, &input).unwrap();
+
+    let day = d("2027-03-31");
+    let form = entry_form(&a.db, &a.account, None, day).unwrap();
+    assert!(form.holdings_first);
+    assert_eq!(form.mode, "balance");
+
+    // As the screen does: edit today's entry, with holdings in place of the balance.
+    let mut today = entry_form_from_update(&a.db, &a.account, None, day)
+        .unwrap()
+        .input;
+    today.balances = vec![];
+    today.holdings = vec![row(&a.exc, "4000"), row(&a.cad, "1000")];
+    let id = save_entry(&mut a.db, &today).unwrap();
+    assert_eq!(id, today.id);
+
+    let detail = a.detail();
+    assert_eq!(detail.entries.len(), 1);
+    expect_parts(
+        &detail.entries[0],
+        &[("invested", "CAD", "4000"), ("cash", "CAD", "1000")],
+    );
+    assert_eq!(detail.entries[0].total.as_ref().unwrap().text, "5,000.00");
+    assert_eq!(detail.entries[0].holdings.len(), 2);
+}
+
+#[test]
 fn a_liability_has_no_holdings_mode_and_refuses_them() {
     let mut a = app();
     let visa = AccountInput {
@@ -389,6 +426,7 @@ fn a_liability_has_no_holdings_mode_and_refuses_them() {
     let card = save_account(&mut a.db, &visa).unwrap();
     let form = entry_form(&a.db, &card, None, d(TODAY)).unwrap();
     assert!(!form.can_use_holdings);
+    assert!(!form.holdings_first);
     assert!(form.security_choices.is_empty());
     let before = a.db.changes().unwrap().len();
     let err = save_entry(

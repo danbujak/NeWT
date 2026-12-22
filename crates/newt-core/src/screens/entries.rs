@@ -99,6 +99,10 @@ pub struct EntryForm {
     pub mode: String,
     /// True for asset accounts: a liability's entries never have holdings.
     pub can_use_holdings: bool,
+    /// True for investment accounts (an asset whose type's balances are
+    /// `invested`): a new entry asks how to enter holdings even when the
+    /// account has never had any.
+    pub holdings_first: bool,
     pub security_choices: Vec<SecurityChoice>,
     /// Empty balances (the latest entry's kinds and currencies, or the
     /// type's default kind in the account's currency when that entry has
@@ -264,6 +268,7 @@ pub fn entry_form(
         account_name: account.name,
         account_currency: account.currency.to_string(),
         can_use_holdings: asset,
+        holdings_first: asset && account_type.default_part_kind == PartKind::Invested,
         default_balances,
         security_choices: if asset {
             security_choices(db)?

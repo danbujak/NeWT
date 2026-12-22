@@ -18,6 +18,8 @@ const noStatement = {
 
 async function pickManual() {
 	await fireEvent.click(await screen.findByRole('button', { name: 'Manual input' }));
+	// Choosing may first ask the core for the latest entry.
+	await screen.findByRole('form');
 }
 
 function setup(saveEntry: unknown) {
@@ -445,6 +447,59 @@ test("Use holdings instead starts from the latest entry and edits today's", asyn
 	await vi.waitFor(() => expect(onSaved).toHaveBeenCalled());
 	const saved = calls.find((c) => c.cmd === 'save_entry')!.args.input as typeof newEntry.input;
 	expect(saved.id).toBe('ent-today');
+});
+
+const investment = { ...newEntry, holdings_first: true };
+const todaysBalance = {
+	...investment,
+	input: {
+		...investment.input,
+		id: 'ent-today',
+		ownership: '50',
+		balances: [{ kind: 'invested', currency: 'USD', amount: '900' }]
+	}
+};
+
+test('an investment account with no holdings yet opens on the two ways in', async () => {
+	const { calls, onSaved } = setupWith({
+		entry_form: investment,
+		entry_form_from_update: todaysBalance
+	});
+	expect(await screen.findByRole('button', { name: 'JSON input' })).toBeInTheDocument();
+	expect(screen.queryByRole('form')).toBeNull();
+	await pickManual();
+	// The first holdings edit today's entry and carry its ownership over.
+	expect(screen.getByLabelText('Ownership %')).toHaveValue('50');
+	await fireEvent.input(screen.getByLabelText('Value 1'), { target: { value: '7' } });
+	await fireEvent.click(screen.getByRole('button', { name: 'Save entry' }));
+	await vi.waitFor(() => expect(onSaved).toHaveBeenCalled());
+	const saved = calls.find((c) => c.cmd === 'save_entry')!.args.input as typeof newEntry.input;
+	expect([saved.id, saved.ownership, saved.balances]).toEqual(['ent-today', '50', []]);
+	expect(saved.holdings.map((h) => h.value)).toEqual(['7']);
+});
+
+test('one balance is still possible there, with empty amounts', async () => {
+	const { calls } = setupWith({ entry_form: investment, entry_form_from_update: todaysBalance });
+	await fireEvent.click(
+		await screen.findByRole('button', { name: 'Enter one balance instead' })
+	);
+	expect(balanceFields()).toHaveLength(2);
+	expect(balanceFields()[0]).toHaveValue('');
+	expect(screen.getByLabelText('Ownership %')).toHaveValue('100');
+	expect(calls.some((c) => c.cmd === 'entry_form_from_update')).toBe(false);
+});
+
+test('Cancel on the first question closes the form; from the form it goes back', async () => {
+	fakeCore({ entry_form: investment, form_choices: choices });
+	const onCancel = vi.fn();
+	render(EntryForm, { accountId: 'acc-broker', onSaved: vi.fn(), onCancel });
+	await fireEvent.click(await screen.findByRole('button', { name: 'Cancel' }));
+	expect(onCancel).toHaveBeenCalled();
+	await fireEvent.click(screen.getByRole('button', { name: 'Enter one balance instead' }));
+	await fireEvent.click(screen.getByRole('button', { name: 'Use holdings instead' }));
+	await fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+	expect(balanceFields()).toHaveLength(2);
+	expect(onCancel).toHaveBeenCalledTimes(1);
 });
 
 function setupWith(extra: Record<string, unknown>) {
