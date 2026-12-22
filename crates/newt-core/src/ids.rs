@@ -87,6 +87,8 @@ id_type!(
     TargetSetId,
     /// Identifies a row in `allocation_target_lines`.
     TargetLineId,
+    /// Identifies a row in `goal_buckets`.
+    BucketId,
 );
 
 #[cfg(test)]

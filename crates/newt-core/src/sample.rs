@@ -9,6 +9,7 @@ use rust_decimal::Decimal;
 
 use crate::db::Db;
 use crate::error::Result;
+use crate::goals::{Bucket, Item};
 use crate::ids::{AssetClassId, SecurityId};
 use crate::model::*;
 use crate::money::{Currency, Money, Ownership};
@@ -312,6 +313,47 @@ pub fn fill(db: &mut Db, today: NaiveDate) -> Result<()> {
             Some(brokerage.id),
             "Sample note: opened the US brokerage account",
         ))?;
+        Ok(())
+    })?;
+
+    // Goal buckets (spec 029). The world fund and the card are left unsorted.
+    let sorted: [(&str, &str, Vec<Item>); 6] = [
+        ("Investments", "Bonds", vec![Item::Security(bonds.id)]),
+        (
+            "Investments",
+            "Income stocks",
+            vec![Item::Security(canadian.id)],
+        ),
+        (
+            "Investments",
+            "Growth stocks",
+            vec![Item::Security(us_fund.id), Item::Security(us_stock.id)],
+        ),
+        (
+            "Cash",
+            "Emergency fund",
+            vec![Item::Account(chequing.id), Item::Account(savings.id)],
+        ),
+        (
+            "Cash",
+            "House fund",
+            vec![Item::Account(tfsa_account.id), Item::Account(brokerage.id)],
+        ),
+        (
+            "Property",
+            "Home",
+            vec![Item::Account(house.id), Item::Account(mortgage.id)],
+        ),
+    ];
+    db.write(|w| {
+        for (n, (group, name, items)) in (1..).zip(sorted) {
+            let mut bucket = Bucket::new(name, group);
+            bucket.sort_order = n;
+            w.create_bucket(&bucket)?;
+            for item in items {
+                w.set_bucket(item, Some(bucket.id))?;
+            }
+        }
         Ok(())
     })?;
 

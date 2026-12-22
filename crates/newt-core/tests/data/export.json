@@ -1,7 +1,7 @@
 {
   "format": "newt-export",
-  "format_version": 2,
-  "schema_version": 4,
+  "format_version": 3,
+  "schema_version": 5,
   "exported_at": "2026-12-20T14:30:00Z",
   "account_types": [
     {
@@ -116,6 +116,7 @@
       "notes": "Property and the loan against it"
     }
   ],
+  "goal_buckets": [],
   "accounts": [
     {
       "id": "id19",
@@ -133,7 +134,8 @@
       "notes": null,
       "sort_order": 0,
       "asset_class_id": null,
-      "classify_by_holdings": 1
+      "classify_by_holdings": 1,
+      "bucket_id": null
     },
     {
       "id": "id20",
@@ -151,7 +153,8 @@
       "notes": null,
       "sort_order": 0,
       "asset_class_id": null,
-      "classify_by_holdings": 1
+      "classify_by_holdings": 1,
+      "bucket_id": null
     },
     {
       "id": "id21",
@@ -169,7 +172,8 @@
       "notes": null,
       "sort_order": 0,
       "asset_class_id": null,
-      "classify_by_holdings": 1
+      "classify_by_holdings": 1,
+      "bucket_id": null
     },
     {
       "id": "id22",
@@ -187,7 +191,8 @@
       "notes": null,
       "sort_order": 0,
       "asset_class_id": null,
-      "classify_by_holdings": 1
+      "classify_by_holdings": 1,
+      "bucket_id": null
     },
     {
       "id": "id23",
@@ -205,7 +210,8 @@
       "notes": null,
       "sort_order": 0,
       "asset_class_id": null,
-      "classify_by_holdings": 1
+      "classify_by_holdings": 1,
+      "bucket_id": null
     },
     {
       "id": "id24",
@@ -223,7 +229,8 @@
       "notes": null,
       "sort_order": 0,
       "asset_class_id": null,
-      "classify_by_holdings": 1
+      "classify_by_holdings": 1,
+      "bucket_id": null
     }
   ],
   "checkins": [
@@ -331,7 +338,8 @@
       "currency": "CAD",
       "asset_class_id": null,
       "notes": null,
-      "general": 1
+      "general": 1,
+      "bucket_id": null
     },
     {
       "id": "id36",
@@ -342,7 +350,8 @@
       "currency": "USD",
       "asset_class_id": null,
       "notes": null,
-      "general": 1
+      "general": 1,
+      "bucket_id": null
     },
     {
       "id": "id37",
@@ -353,7 +362,8 @@
       "currency": "USD",
       "asset_class_id": null,
       "notes": null,
-      "general": 1
+      "general": 1,
+      "bucket_id": null
     },
     {
       "id": "id38",
@@ -364,7 +374,8 @@
       "currency": "CAD",
       "asset_class_id": null,
       "notes": null,
-      "general": 1
+      "general": 1,
+      "bucket_id": null
     }
   ],
   "entry_holdings": [

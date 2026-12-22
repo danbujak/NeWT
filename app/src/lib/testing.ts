@@ -12,6 +12,7 @@ import type {
 	EntryForm,
 	DeleteCheck,
 	FormChoices,
+	GoalsScreen,
 	HistoryScreen,
 	GroupRow,
 	HoldingsPreview,
@@ -899,4 +900,25 @@ export const historyCheck: DeleteCheck = {
 	linked_to_snapshots: 1,
 	snapshots_changed: ['2026-09-30'],
 	accounts_emptied: ['Old savings']
+};
+
+export const goals: GoalsScreen = {
+	currency: 'CAD',
+	missing_rate: null,
+	rows: [
+		{ kind: 'group', label: 'Investments', indented: false, amount: '1,300', share: '67%' },
+		{ kind: 'bucket', label: 'Bonds', indented: true, amount: '1,300', share: null },
+		{ kind: 'unsorted', label: 'Not in a bucket yet', indented: false, amount: '650', share: null },
+		{ kind: 'net_worth', label: 'Net worth', indented: false, amount: '1,950', share: null }
+	],
+	unsorted: { count: 1, total: '650' },
+	buckets: [
+		{ id: 'bkt-bonds', name: 'Bonds', group: 'Investments', description: '', first: true, last: false },
+		{ id: 'bkt-home', name: 'Home', group: 'Property', description: '', first: false, last: true }
+	],
+	groups: ['Investments', 'Property'],
+	items: [
+		{ kind: 'account', id: 'acc-1', label: 'Chequing', detail: 'Example Bank', amount: '650', bucket_id: '' },
+		{ kind: 'security', id: 'sec-1', label: 'Example Fund', detail: 'EXF', amount: '1,300', bucket_id: 'bkt-bonds' }
+	]
 };
