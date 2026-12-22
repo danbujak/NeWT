@@ -47,8 +47,8 @@ Names (dates are the computer's local date, times its local time):
 
 | Kind | Name | Where |
 | --- | --- | --- |
-| Daily | `newt-daily-2026-12-20.sqlite` | Backup folder |
-| Back up now | `NeWT backup 2026-12-20.sqlite` suggested; the owner can rename it | Wherever the owner saves it; the save dialog opens in the backup folder |
+| Daily | `Family-3fa9c1d2-daily-2026-12-20.sqlite` (the database's file name, eight hex digits from its full path, then the date; spec 025) | Backup folder |
+| Back up now | `Family backup 2026-12-20.sqlite` suggested (the database's file name); the owner can rename it | Wherever the owner saves it; the save dialog opens in the backup folder |
 | Safety copy before a restore | `newt-before-restore-2026-12-20-093000.sqlite` | Backup folder |
 
 The extension `.sqlite` says what the file is, so it can be opened with any SQLite tool if NeWT is ever unavailable.
@@ -65,10 +65,11 @@ A backup holds everything in `newt.db`, including `local_settings`. On restore, 
 
 ### Daily backup
 
-- The app checks when it starts, and then once an hour while it runs. If the backup folder has no `newt-daily-<today>.sqlite`, it writes one. So a backup is written at most once per local calendar day, and only on days the app is opened.
+- The app checks when it starts, and then once an hour while it runs. If the backup folder has no `<key>-daily-<today>.sqlite` for the open database, it writes one. The key is the file name plus a few digits of its full path, so two databases that share a backup folder (even with the same file name) never overwrite each other's backups (spec 025). So a backup is written at most once per local calendar day, and only on days the app is opened.
 - The check runs on a background thread in the shell and calls the core; it waits for the database the same way commands do, so it never runs in the middle of another write. It holds the database for the whole backup, which takes well under a second at NeWT's size; don't copy outside the lock, which could capture a half-finished write.
-- Nothing is written if the database failed to open.
-- **Pruning** runs after each daily backup. Among files in the backup folder named exactly `newt-daily-YYYY-MM-DD.sqlite`, it keeps the 30 newest, and of the older ones keeps the earliest in each calendar month; the rest are deleted. It never touches any other file: not "Back up now" files, safety copies, partial files or anything else in the folder.
+- Nothing is written while no database is open. The daily backup, Back up now, Restore and the exports work on whichever database is open, with no sample exception; a backup, export or Save as target that is the open file or one of its side files is refused. A database opened during a session is backed up soon after it opens.
+- Spec 025 removed the in-app way to restore over a database that failed to open: such a file leaves the app closed with a notice. Open a backup file directly (backups are databases), or use `newt-cli restore`.
+- **Pruning** runs after each daily backup. Among files in the backup folder named exactly `<key>-daily-YYYY-MM-DD.sqlite` for the open database, it keeps the 30 newest, and of the older ones keeps the earliest in each calendar month; the rest are deleted. It never touches any other file: not "Back up now" files, safety copies, partial files or anything else in the folder.
 - The outcome is recorded in `local_settings`: `backup_last_ok` (local timestamp of the last successful daily backup) and `backup_last_error` (the message from the last failed attempt, cleared by the next success).
 
 ### Back up now
@@ -88,7 +89,7 @@ The Settings screen has **Back up now…**, which opens the system save dialog i
    4. The temporary file is removed.
    If any step fails, the current data is untouched (SQLite rolls back a backup copy that doesn't finish) and the temporary file is removed.
 
-   **When the current database can't be opened** (it is damaged, or the app shows an error instead of data), restore is the way out, so it must still work. The safety copy is then a plain copy of the `newt.db` file and any `newt.db-wal` beside it, into the default backup folder (the chosen folder is stored inside the file that can't be read), named `newt-before-restore-…-unreadable.sqlite` (and `…-unreadable.sqlite-wal`). The prepared file keeps the backup's `local_settings` except `device_id`, which gets a new ID unless one can be read from the broken file. Then it is renamed over `newt.db`, after removing `newt.db-wal` and `newt.db-shm`. The CLI says to close the app first; the app does this only when its own database failed to open, so it holds no connection.
+   **When the current database can't be opened** (`newt-cli restore` only; the app no longer offers this, see spec 025), restore is the way out, so it must still work. The safety copy is then a plain copy of the `newt.db` file and any `newt.db-wal` beside it, into the default backup folder (the chosen folder is stored inside the file that can't be read), named `newt-before-restore-…-unreadable.sqlite` (and `…-unreadable.sqlite-wal`). The prepared file keeps the backup's `local_settings` except `device_id`, which gets a new ID unless one can be read from the broken file. Then it is renamed over `newt.db`, after removing `newt.db-wal` and `newt.db-shm`. The CLI says to close the app first; the app does this only when its own database failed to open, so it holds no connection.
 4. **After.** The screen says "Restored. A copy of your previous data is in <path>." with a **Go to Accounts** link. The app stays on Settings so the message and the path stay visible; every other screen reads the database again each time it is opened, so none shows stale data.
 
 What restore gives back: every row of every table except `local_settings`, exactly as it was in the backup, IDs and soft deleted rows included, and the backup's change log. Nothing is logged for the restore itself: it replaces the database's contents wholesale rather than writing records, and the restored log is the true history of the restored data. Changes made after a restore carry on from it; the change log's clock always moves forward from the newest entry it holds or the current time, whichever is later (spec 004).
