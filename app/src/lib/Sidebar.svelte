@@ -45,8 +45,8 @@
 		...(openEntryForm.accountId ? [openEntryForm.accountId] : [])
 	]);
 
-	// Quit asks first only when something typed would be lost: an amount not
-	// accepted, or a form that is open or filled in.
+	// Quit always asks, and says so when something typed would be lost: an
+	// amount not accepted, or a form that is open or filled in.
 	let confirmingQuit = $state(false);
 	let quitError = $state<string | null>(null);
 
@@ -59,16 +59,7 @@
 		}
 	}
 
-	function askToQuit() {
-		if (unsaved) confirmingQuit = true;
-		else void quit();
-	}
-
 	const unsaved = $derived(skip.length > 0 || currencyHold.count > 0 || unsavedHold.count > 0);
-	// Saving or cancelling what was open answers the question.
-	$effect(() => {
-		if (!unsaved) confirmingQuit = false;
-	});
 
 	// Going to another screen closes the question.
 	$effect(() => {
@@ -132,8 +123,8 @@
 	</div>
 	{#if confirmingQuit}
 		<div class="quitask" role="group" aria-label="Quit NeWT">
-			<p>Unsaved changes will be lost.</p>
-			<button type="button" onclick={quit}>Quit anyway</button>
+			<p>{unsaved ? 'Unsaved changes will be lost.' : 'Quit NeWT?'}</p>
+			<button type="button" onclick={quit}>{unsaved ? 'Quit anyway' : 'Quit'}</button>
 			<button type="button" onclick={() => (confirmingQuit = false)}>Cancel</button>
 		</div>
 	{/if}
@@ -156,7 +147,7 @@
 				/>
 			</svg>
 		</a>
-		<button class="quit" type="button" aria-label="Quit" title="Quit" onclick={askToQuit}>
+		<button class="quit" type="button" aria-label="Quit" title="Quit" onclick={() => (confirmingQuit = true)}>
 			<svg viewBox="0 0 24 24" aria-hidden="true">
 				<path d="M12 3v9" />
 				<path d="M17.7 6.7a8 8 0 1 1-11.4 0" />

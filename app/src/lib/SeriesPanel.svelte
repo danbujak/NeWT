@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { holdUnsaved } from './unsaved.svelte.ts';
 	import type { Snippet } from 'svelte';
 	import { commands, type SeriesCard, type SeriesInput } from './bindings.ts';
 	import { screenError } from './api.ts';
@@ -25,6 +26,7 @@
 	let deleting = $state<string | null>(null);
 	let error = $state<string | null>(null);
 	let busy = $state(false);
+	holdUnsaved(() => form !== null);
 
 	holdCurrency(() => form !== null);
 

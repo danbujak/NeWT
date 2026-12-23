@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/svelte';
+import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import { clearMocks } from '@tauri-apps/api/mocks';
 import { afterEach, expect, test, vi } from 'vitest';
 import Sidebar from './Sidebar.svelte';
@@ -113,18 +113,18 @@ test('has Record snapshot just above Settings, and it skips amounts typed but no
 	endUpdate();
 });
 
-test('Quit closes the app at once when nothing is typed', async () => {
-	const { database } = await import('./databaseInfo.svelte.ts');
-	database.info = { open: true, path: '/data/Family.db', name: 'Family plan', notice: null };
+test('Quit asks before closing, even with nothing typed', async () => {
 	const calls = fakeCore({ app_version: '9.9.9', quit_app: () => null });
 	render(Sidebar, { path: '/dashboard' });
 	await fireEvent.click(screen.getByRole('button', { name: 'Quit' }));
+	const ask = screen.getByRole('group', { name: 'Quit NeWT' });
+	expect(ask).toHaveTextContent('Quit NeWT?');
+	expect(calls.filter((c) => c.cmd === 'quit_app')).toHaveLength(0);
+	await fireEvent.click(within(ask).getByRole('button', { name: 'Quit' }));
 	expect(calls).toContainEqual({ cmd: 'quit_app', args: {} });
-	expect(screen.queryByRole('group', { name: 'Quit NeWT' })).not.toBeInTheDocument();
-	database.info = null;
 });
 
-test('Quit asks first when something typed would be lost', async () => {
+test('Quit warns when something typed would be lost', async () => {
 	const { currencyHold } = await import('./currencyHold.svelte.ts');
 	const calls = fakeCore({ app_version: '9.9.9', quit_app: () => null });
 	const quits = () => calls.filter((c) => c.cmd === 'quit_app').length;
@@ -147,15 +147,14 @@ test('Quit asks first when something typed would be lost', async () => {
 	currencyHold.count = 0;
 });
 
-test('the quit question goes away once nothing is unsaved', async () => {
+test('the quit question drops the warning once nothing is unsaved', async () => {
 	const { unsavedHold } = await import('./unsaved.svelte.ts');
 	fakeCore({ app_version: '9.9.9' });
 	unsavedHold.count = 1;
 	render(Sidebar, { path: '/settings/lists' });
 	await fireEvent.click(screen.getByRole('button', { name: 'Quit' }));
-	expect(screen.getByRole('group', { name: 'Quit NeWT' })).toBeInTheDocument();
+	const ask = screen.getByRole('group', { name: 'Quit NeWT' });
+	expect(ask).toHaveTextContent('Unsaved changes will be lost.');
 	unsavedHold.count = 0;
-	await vi.waitFor(() =>
-		expect(screen.queryByRole('group', { name: 'Quit NeWT' })).not.toBeInTheDocument()
-	);
+	await vi.waitFor(() => expect(ask).toHaveTextContent('Quit NeWT?'));
 });
