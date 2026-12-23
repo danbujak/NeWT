@@ -2,6 +2,7 @@
 	import type { Snippet } from 'svelte';
 	import { commands, type SeriesCard, type SeriesInput } from './bindings.ts';
 	import { screenError } from './api.ts';
+	import { holdCurrency } from './currencyHold.svelte.ts';
 
 	// Series typed by hand and plotted beside net worth (spec 033): the
 	// switches above the chart and a table of points below it.
@@ -24,6 +25,8 @@
 	let deleting = $state<string | null>(null);
 	let error = $state<string | null>(null);
 	let busy = $state(false);
+
+	holdCurrency(() => form !== null);
 
 	const blank = () => ({ id: '', date: '', value: '' });
 

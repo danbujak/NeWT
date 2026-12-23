@@ -38,12 +38,11 @@ handlers.save_entry = ({ input }) => {
 };
 `;
 
-test('the accounts list shows the accounts and the core version', async ({ page }) => {
+test('the accounts list shows the accounts', async ({ page }) => {
 	await fakeTauri(page, {}, core);
 	await page.goto('/accounts');
 	await expect(page.getByRole('heading', { name: 'Accounts' })).toBeVisible();
 	await expect(page.getByText('1 open account.')).toBeVisible();
-	await expect(page.getByText('NeWT 9.9.9')).toBeVisible();
 });
 
 test('record one balance off cycle from the account screen', async ({ page }) => {

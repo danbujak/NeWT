@@ -2,6 +2,7 @@
 	import { onMount } from 'svelte';
 	import { commands, type LevelInput, type RetirementScreen } from './bindings.ts';
 	import { screenError } from './api.ts';
+	import { holdCurrency } from './currencyHold.svelte.ts';
 	import { onDataChanged } from './dataChanged.svelte.ts';
 	import RetirementSources from './RetirementSources.svelte';
 
@@ -21,6 +22,8 @@
 	let editingSources = $state(false);
 	/** Counts the loads sent, so an answer to an older request is ignored. */
 	let sent = 0;
+
+	holdCurrency(() => editing !== null || incomeError !== null);
 
 	onMount(load);
 	onDataChanged(load);

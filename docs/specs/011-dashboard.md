@@ -52,7 +52,7 @@ Out (and where it goes instead):
 
 From top to bottom, as in the mockups:
 
-1. **Top bar.** The title, then on the right the CAD / USD switch. Under the title: "As of 2026-12-20. Last snapshot 2026-12-01." (or "No snapshots yet.").
+1. **Top bar.** The title. The CAD / USD switch is in the sidebar ([spec 032](032-display-currency.md)). Under the title: "As of 2026-12-20. Last snapshot 2026-12-01." (or "No snapshots yet.").
    - The title is "Your net worth is up 12% over the last year" (or "down 3%") when the last snapshot has a YoY % (spec 005); otherwise "Dashboard". The percentage is the last snapshot's `yoy_percent`, rounded to a whole percent. "Up" when it is zero or more.
 2. **Headline card** (left) and **What it's made of** (right), side by side on a wide window, stacked on a narrow one.
 3. **Net worth over time**, full width.
@@ -110,7 +110,7 @@ Each card is kept uncluttered: a title, one short summary line and a small chart
 
 ### CAD / USD switch
 
-A two-button switch; the chosen currency is saved in `local_settings` under the key `dashboard_currency` (device-only, never synced or logged, as spec 001 describes that table), so the dashboard reopens in the same currency. Missing or unreadable means CAD. Switching reloads the whole dashboard in the new currency. Only CAD and USD are offered.
+A two-button switch. The switch sits at the bottom of the sidebar ([spec 032](032-display-currency.md)). The chosen currency is saved in `local_settings` under the key `dashboard_currency` (device-only, never synced or logged, as spec 001 describes that table), so the dashboard reopens in the same currency. Missing or unreadable means CAD. Switching reloads the whole dashboard in the new currency. Only CAD and USD are offered.
 
 ### Record snapshot
 
@@ -118,7 +118,7 @@ The dashboard has no button of its own: Record snapshot is in the sidebar ([spec
 
 ### Empty and error states
 
-- **No accounts:** the dashboard shows "No accounts yet" with links to Add account (`/accounts/new`) and to Accounts, instead of the cards. The top bar still shows the switch.
+- **No accounts:** the dashboard shows "No accounts yet" with links to Add account (`/accounts/new`) and to Accounts, instead of the cards. The sidebar still shows the switch.
 - **Accounts but no entries:** net worth is 0.00; the charts are replaced by "No history yet. Add balances" with a link.
 - **Missing rate today:** net worth, the "since the last snapshot" line and What it's made of show as unavailable, with the note "No USD to CAD rate on or before 2026-12-20."
 - **Missing rate for growth:** the growth figures need net worth at older dates (the start, a year and two years back), so they can fail when today values fine. Each figure then shows "Unavailable", with the note "Growth figures need a USD to CAD rate on or before 2024-01-01."
