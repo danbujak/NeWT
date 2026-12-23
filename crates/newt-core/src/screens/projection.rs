@@ -330,7 +330,8 @@ fn axis_top(highest: Decimal) -> Option<Decimal> {
         .find(|top| *top >= highest)
 }
 
-/// The screen as of `today`. `range` is `close` or `all`. `typed` previews
+/// The screen as of `today`. `range` is how many years ahead the chart looks:
+/// `1`, `3`, `5`, `10` or `20`. `typed` previews
 /// fields without saving them.
 pub fn projection_screen(
     db: &Db,
@@ -338,12 +339,13 @@ pub fn projection_screen(
     typed: Option<&ProjectionInput>,
     today: NaiveDate,
 ) -> ScreenResult<ProjectionScreen> {
-    let close = match range {
-        "close" => true,
-        "all" => false,
-        _ => {
-            return Err(ScreenError::field("range", "Pick Close up or All years."));
-        }
+    let years = match range {
+        "1" => 1,
+        "3" => 3,
+        "5" => 5,
+        "10" => 10,
+        "20" => 20,
+        _ => return Err(ScreenError::field("range", "Pick 1, 3, 5, 10 or 20 years.")),
     };
     let input = match typed {
         Some(input) => input.clone(),
@@ -392,11 +394,10 @@ pub fn projection_screen(
     let growth = fields.growth();
     let with_saving = carried(start, saving, growth, today, MOST_YEARS);
     let coasting = carried(start, Decimal::ZERO, growth, today, MOST_YEARS);
-    let mut reached = [None, None];
     if let Some(target) = fields.target {
-        reached = [years_to(&with_saving, target), years_to(&coasting, target)];
-        screen.reach_saving = Some(reach_text(reached[0], today, fields.birth_year));
-        screen.reach_coast = Some(reach_text(reached[1], today, fields.birth_year));
+        let text = |points| reach_text(years_to(points, target), today, fields.birth_year);
+        screen.reach_saving = Some(text(&with_saving));
+        screen.reach_coast = Some(text(&coasting));
     }
 
     // History.
@@ -411,26 +412,14 @@ pub fn projection_screen(
         .zip(fields.plan_amount)
         .and_then(|(year, amount)| Some((NaiveDate::from_ymd_opt(year, 1, 1)?, amount)));
 
-    let (from, to) = if close {
-        (
-            years_before(today, 5).unwrap_or(today),
-            years_after(today, 5).unwrap_or(today),
-        )
-    } else {
-        let from = [first_entry, plan_start.map(|p| p.0)]
-            .into_iter()
-            .flatten()
-            .min()
-            .unwrap_or(today);
-        let ahead = reached
-            .into_iter()
-            .flatten()
-            .map(|n| n + 2)
-            .max()
-            .unwrap_or(0)
-            .clamp(20, 50);
-        (from, years_after(today, ahead).unwrap_or(today))
-    };
+    // As many years back as ahead, but not before there is anything to show.
+    let earliest = [first_entry, plan_start.map(|p| p.0)]
+        .into_iter()
+        .flatten()
+        .min()
+        .unwrap_or(today);
+    let from = years_before(today, years).map_or(earliest, |back| back.max(earliest));
+    let to = years_after(today, years as i32).unwrap_or(today);
     let shown = |date: NaiveDate| date >= from && date <= to;
 
     let mut highest = Decimal::MIN;
