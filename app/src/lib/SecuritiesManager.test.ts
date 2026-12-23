@@ -63,7 +63,7 @@ test('only one row is edited at a time and a class with children stays top level
 	await screen.findByText('Example US Equity ETF');
 	await fireEvent.click(screen.getByRole('button', { name: 'Edit Equities' }));
 	const form = screen.getByRole('form', { name: 'Edit class' });
-	expect(form).toHaveTextContent('A class with classes below it must stay top level.');
+	expect(form).toHaveTextContent('Has classes below it, so it stays top level.');
 	expect(within(form).getAllByRole('option').map((o) => o.textContent)).toEqual(['Top level']);
 	await fireEvent.click(screen.getByRole('button', { name: 'Edit CAD cash' }));
 	expect(screen.queryByRole('form', { name: 'Edit class' })).toBeNull();

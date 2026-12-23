@@ -192,7 +192,7 @@
 	{#if !screen.has_accounts}
 		<div class="card">
 			<h2>No accounts yet</h2>
-			<p class="muted">Add the accounts that make up your net worth to get started.</p>
+			
 			<div class="actions">
 				<a class="btn pri" href="/accounts/new">Add account</a>
 				<a class="btn" href="/accounts">Accounts</a>
@@ -232,7 +232,7 @@
 						{/each}
 					</div>
 				{:else}
-					<p class="muted">Record a snapshot to start tracking growth.</p>
+					<p class="muted">Record a snapshot to track growth.</p>
 				{/if}
 			</div>
 
@@ -273,7 +273,7 @@
 		{#if !screen.has_entries}
 			<div class="card">
 				<p class="muted">
-					No history yet. <a href="/accounts">Add balances on the Accounts page.</a>
+					No history yet. <a href="/accounts">Add balances</a>
 				</p>
 			</div>
 		{:else if chart}

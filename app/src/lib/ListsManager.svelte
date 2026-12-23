@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Details from './Details.svelte';
 	import { commands, type ListsScreen } from './bindings.ts';
 	import { screenError, setTypeColours, typeColor } from './api.ts';
 	import ListCard, { type ListField, type ListRow } from './ListCard.svelte';
@@ -45,7 +46,7 @@
 			label: 'Category',
 			choices: screen?.categories ?? [],
 			initial: 'asset',
-			lockedHint: "Used by accounts, so it can't change between asset and liability."
+			lockedHint: "Used by accounts: can't switch asset/liability."
 		},
 		{
 			key: 'default_part_kind',
@@ -83,14 +84,12 @@
 
 <p class="muted"><a href="/settings">Settings</a> / Lists</p>
 <h1>Account types and tax treatments</h1>
-<p class="sub">
-	These are the choices on the account form. The order here is the order accounts and charts are
-	listed in.
-</p>
-<p class="muted">
-	Renaming or deleting an item? The spreadsheet import map refers to types and tax treatments by
-	name, so update it too if you import again.
-</p>
+<p class="sub">Choices on the account form, in list order.</p>
+<p class="muted">Renaming or deleting? Update your import map too.</p>
+<Details>
+	The spreadsheet import map refers to types and tax treatments by name, so update it if you import
+	again. Accounts and charts are listed in the order shown here.
+</Details>
 
 {#if loadError}<p class="alert" role="alert">{loadError}</p>{/if}
 

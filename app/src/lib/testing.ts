@@ -626,7 +626,7 @@ function dashboardIn(currency: string): DashboardScreen {
 					{ label: 'Real estate', amount: a('450,000.00'), share: '0.9978', share_text: '99.8%', color_index: 1 },
 					{ label: 'Unclassified', amount: a('1,000.00'), share: '0.0022', share_text: '0.2%', color_index: null }
 				],
-				excluded: `Not shown: Equities (-12,000.00 ${currency}), because its debts exceed its assets.`,
+				excluded: `Not shown (debts exceed assets): Equities (-12,000.00 ${currency}).`,
 				missing_rate: null
 			},
 			allocation_time: {
@@ -935,7 +935,7 @@ export const goals: GoalsScreen = {
 	},
 	income: [
 		{ label: 'Net rental income', total: false, target: '6,000', amount: '5,000', gap: '-1,000', next_target: '' },
-		{ label: 'Bonds at 4%', total: false, target: '60', amount: '52', gap: '-8', next_target: '72' },
+		{ label: 'Income from Bonds (4% a year)', total: false, target: '60', amount: '52', gap: '-8', next_target: '72' },
 		{ label: 'Retirement income', total: true, target: '6,060', amount: '5,052', gap: '-1,008', next_target: '72' }
 	],
 	has_income_buckets: true,

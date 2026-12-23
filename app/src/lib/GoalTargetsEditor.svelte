@@ -133,7 +133,7 @@
 	>
 		{#if finished}
 			<p class="muted wide">
-				Leave every actual empty to work them out from the year's last snapshot.
+				Empty actuals come from the year's last snapshot.
 			</p>
 		{/if}
 		{#each form.buckets as b, i (b.bucket_id)}

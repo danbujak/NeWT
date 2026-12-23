@@ -37,7 +37,7 @@ test('open Snapshots, add a note, delete a snapshot', async ({ page }) => {
 
 	const oldest = page.getByRole('row').filter({ hasText: '2026-09-30' });
 	await oldest.getByRole('button', { name: 'Delete' }).click();
-	await expect(oldest).toContainText('Running the import again brings it back.');
+	await expect(oldest).toContainText('Importing again restores it.');
 	await oldest.getByRole('button', { name: 'Delete' }).click();
 	await expect(page.getByRole('row')).toHaveCount(2);
 	await expect(page.getByText('2026-09-30')).toHaveCount(0);

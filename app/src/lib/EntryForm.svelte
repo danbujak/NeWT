@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Details from './Details.svelte';
 	import {
 		commands,
 		type EntryInput,
@@ -357,10 +358,10 @@
 			<button class="btn" type="button" disabled={choosing} onclick={cancelChoice}
 				>Cancel</button>
 		</div>
-		<p class="muted">
+		<Details>
 			Manual input lists your last holdings, if there are any, ready to change. JSON input takes
 			what your LLM made from a statement.
-		</p>
+		</Details>
 	</div>
 {:else if input && step === 'paste'}
 	<PasteHoldings
@@ -374,7 +375,7 @@
 {:else if input}
 	<form class="form" onsubmit={save} aria-label={entryId || input.id ? 'Edit entry' : 'New entry'}>
 		{#if !entryId && input.id && !redated}
-			<p class="muted wide">Today already has an entry for this account; saving edits it.</p>
+			<p class="muted wide">Saving edits today's entry.</p>
 		{/if}
 		<div class="field">
 			<label class="f"
@@ -446,21 +447,21 @@
 					</div>
 				</div>
 				<p class="muted" id="{formId}-explain">
-					Enter the total from your statement to check that nothing is missing.
+					Checks that nothing is missing.
 				</p>
 				{#if statementError}<p class="err" role="alert">{statementError}</p>{/if}
 				{#if verdict}<p class={['verdict', tone]} data-testid="statement-check">{verdict}</p>{/if}
 				{#if savedBalances}
 					<p class="muted">
 						{replaced
-							? `Saving replaces the balance (${replaced}) with the total of these holdings.`
-							: 'Saving records these holdings in place of one balance.'}
+							? `Saving replaces the balance (${replaced}) with these holdings.`
+							: 'Saving replaces the balance with these holdings.'}
 					</p>
 				{/if}
 				{#if hadHoldings && !redated}
 					{#if askingStop}
 						<p class="confirm">
-							The entry keeps its balance but no longer lists what it holds. Continue?
+							Removes this entry's holdings. The balance stays.
 							<button class="btn danger" type="button" onclick={stopTracking}>Continue</button>
 							<button class="btn" type="button" onclick={() => (askingStop = false)}>Cancel</button>
 						</p>

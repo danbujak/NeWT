@@ -117,7 +117,7 @@ test('Mark N unchanged shows only when the count is above 0', async () => {
 	render(RecordSnapshot, { date: '2026-12-20' });
 	const panel = await open();
 	expect(await within(panel).findByRole('button', { name: 'Mark 1 unchanged' })).toBeInTheDocument();
-	expect(panel).toHaveTextContent("Saves each one's last balance again, dated 2026-12-20");
+	expect(panel).toHaveTextContent("Repeats each last balance, dated 2026-12-20");
 });
 
 test('no Mark button when nothing can be marked', async () => {

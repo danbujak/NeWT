@@ -45,7 +45,7 @@ test('shows the summary and the rows, with second-level classes indented', async
 	expect(total).toHaveTextContent('1,000.00 CAD');
 	// Unclassified is last before the total, with its hint.
 	expect(rows[5]).toHaveTextContent('Unclassified');
-	expect(screen.getByRole('status')).toHaveTextContent(/no asset class covers yet/);
+	expect(screen.getByRole('status')).toHaveTextContent(/Some value has no asset class/);
 	expect(
 		within(screen.getByRole('status')).getByRole('link', { name: 'Accounts' })
 	).toHaveAttribute('href', '/accounts');
@@ -229,7 +229,7 @@ test('without targets the two columns are hidden and the hint shows', async () =
 	await screen.findByRole('table');
 	expect(screen.queryByRole('columnheader', { name: 'Target' })).not.toBeInTheDocument();
 	expect(
-		screen.getByText(/No targets in force on this date\. Set targets to compare/)
+		screen.getByText(/No targets set\./)
 	).toBeInTheDocument();
 	expect(screen.queryByText('Target history')).not.toBeInTheDocument();
 });
@@ -248,7 +248,7 @@ test('with targets: columns, signed moves, blanks, the note and the history', as
 	expect(screen.getByRole('cell', { name: 'Cash' }).closest('tr')).not.toHaveTextContent('+0.00');
 	const ca = screen.getByRole('cell', { name: 'Canadian equity' }).closest('tr')!;
 	expect(within(ca).getAllByRole('cell')[3]).toHaveTextContent('');
-	expect(screen.getByText(/amounts to move don't add up to zero/)).toBeInTheDocument();
+	expect(screen.getByText(/Some value has no target/)).toBeInTheDocument();
 	expect(screen.getByText('Target history')).toBeInTheDocument();
 	expect(screen.getByText(/In force today/)).toBeInTheDocument();
 	expect(screen.getByText('Equities 100%')).toBeInTheDocument();

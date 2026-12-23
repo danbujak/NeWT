@@ -146,14 +146,14 @@ Add them to `collect_commands!` in `specta_builder`, after the group commands, a
   - Breadcrumb `<p class="muted"><a href="/settings">Settings</a> / Lists</p>`, `<h1>Account types and tax treatments</h1>`, the `sub` line from the spec.
   - State: `screen: ListsScreen | null`, `loadError`, one `editing` value for the whole screen (`{ list: 'type' | 'tax', input }` or null) so only one row is edited at a time, `editErrors`, `confirmingDelete` (`{ list, id }` or null), and per card `addInput`, `addErrors`, and `cardError` (refused delete or move). `load()` calls `commands.listsScreen()`; every write calls `load()` afterwards.
   - Account types card: `<table>` with Name, Category, Default part, Accounts, actions. Show labels by looking up the row's stored value in `screen.categories` / `screen.part_kinds` (a lookup, not a hard-coded list). Accounts shows "None" for 0. Buttons: `Up` (`disabled={row.first}`, `aria-label="Move {name} up"`), `Down` (`disabled={row.last}`, `aria-label="Move {name} down"`), `Edit`, `Delete`.
-  - Editing a type: the row becomes a `<form aria-label="Edit type">` with Name, Category `<select>` (or, when `account_count > 0`, the category label as text followed by the hint "Used by accounts, so it can't change between asset and liability."), Default part `<select>`, Save, Cancel. When the category is shown as text, send the row's current category in the input unchanged.
+  - Editing a type: the row becomes a `<form aria-label="Edit type">` with Name, Category `<select>` (or, when `account_count > 0`, the category label as text followed by the hint "Used by accounts: can't switch asset/liability."), Default part `<select>`, Save, Cancel. When the category is shown as text, send the row's current category in the input unchanged.
   - Delete: the row shows "Delete {name}?" with `Delete` and `Cancel` buttons.
   - `<form aria-label="Add a type">` with Name, Category (default `asset`), Default part (default `other`), button "Add type". On success reset the inputs.
   - The import map note once, under the opening line, from the spec.
   - Tax treatments card: the same with Tax class; forms `Edit tax treatment` and `Add a tax treatment` (Tax class default `taxable`, button "Add tax treatment"); the tax class note under the table.
   - Field errors shown with `role="alert"` beside the field, as `GroupsManager.svelte` does; `cardError` shown as `<p class="alert" role="alert">` at the top of its card.
   - If both cards make the file long, split one card into `app/src/lib/ListCard.svelte` with props for the columns; keep it presentational.
-- `app/src/lib/Settings.svelte`: after the Backup and export card, a card `<h2>Lists</h2>`, the line from the spec, and `<a href="/settings/lists">Edit lists</a>`.
+- `app/src/lib/Settings.svelte`: after the Backup and export card, a card `<h2>Lists</h2>`, and `<a href="/settings/lists">Edit lists</a>`.
 
 ## Step 7: UI tests
 

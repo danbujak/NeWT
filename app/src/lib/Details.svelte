@@ -1,8 +1,10 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 
-	// A short note with the rest behind **Details…**: the summary and its
-	// button on one line, and the extra content below once opened.
+	// The one way to put more behind a short message (AGENTS.md, "UI messages").
+	// With a `summary`, the note and a Details… button share one line and the
+	// extra content opens below. Without one, it is a small "Details…" line to
+	// put under a message or a title.
 
 	let {
 		summary,
@@ -10,25 +12,32 @@
 		children,
 		open = $bindable(false)
 	}: {
-		summary: Snippet;
-		/** More buttons or links, after Details…. */
+		summary?: Snippet;
+		/** More buttons or links, after Details…. Only with a `summary`. */
 		actions?: Snippet;
 		children: Snippet;
 		open?: boolean;
 	} = $props();
 </script>
 
-<div class="line">
-	<div>{@render summary()}</div>
-	<div class="actions">
-		<button class="btn" type="button" aria-expanded={open} onclick={() => (open = !open)}
-			>{open ? 'Hide details' : 'Details…'}</button
-		>
-		{@render actions?.()}
+{#if summary}
+	<div class="line">
+		<div>{@render summary()}</div>
+		<div class="actions">
+			<button class="btn" type="button" aria-expanded={open} onclick={() => (open = !open)}
+				>{open ? 'Hide details' : 'Details…'}</button
+			>
+			{@render actions?.()}
+		</div>
 	</div>
-</div>
-{#if open}
-	<div class="more">{@render children()}</div>
+	{#if open}
+		<div class="more">{@render children()}</div>
+	{/if}
+{:else}
+	<details bind:open>
+		<summary>Details…</summary>
+		<div>{@render children()}</div>
+	</details>
 {/if}
 
 <style>
@@ -49,5 +58,18 @@
 	}
 	.more {
 		margin-top: 10px;
+	}
+	details {
+		font-size: 14px;
+		color: var(--ink2);
+		margin: 4px 0;
+	}
+	/* Under a page title it takes the subtitle's place. */
+	:global(h1) + details {
+		margin: 0 0 22px;
+	}
+	summary {
+		cursor: pointer;
+		width: fit-content;
 	}
 </style>

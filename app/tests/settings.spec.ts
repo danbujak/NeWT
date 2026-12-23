@@ -34,7 +34,7 @@ test('restore a backup from Settings through the preview', async ({ page }) => {
 
 	await page.getByRole('button', { name: 'Restore from backup…' }).click();
 	const preview = page.getByRole('region', { name: 'Restore preview' });
-	await expect(preview).toContainText('Restoring replaces all of your current data');
+	await expect(preview).toContainText('Replaces all current data');
 	await preview.getByRole('button', { name: 'Restore' }).click();
 	await expect(page.getByRole('status')).toContainText('Restored. A copy of your previous data is in');
 

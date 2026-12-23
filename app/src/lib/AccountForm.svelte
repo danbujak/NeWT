@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Details from './Details.svelte';
 	import { commands, type AccountInput, type FormChoices } from './bindings.ts';
 	import { untrack } from 'svelte';
 	import { fieldErrors } from './api.ts';
@@ -115,7 +116,7 @@
 				>Name
 				<input type="text" bind:value={input.name} aria-describedby="name-hint" aria-invalid={errors.name ? 'true' : undefined} />
 			</label>
-			<span id="name-hint" class="muted">Leave out the institution: it has its own field below.</span>
+			<span id="name-hint" class="muted">Leave out the institution.</span>
 			{#if errors.name}<span class="err" role="alert">{errors.name}</span>{/if}
 		</div>
 		<label class="f"
@@ -256,10 +257,11 @@
 					><input type="checkbox" bind:checked={input.classify_by_holdings} />
 					Split by holdings</label
 				>
-				<span class="muted"
-					>When an entry lists holdings, count each holding in its own asset class. Turn this off
-					to count the whole account in the class above, for an account kept as one pot.</span
-				>
+				<span class="muted">Each holding counts in its own class.</span>
+				<Details>
+					Turn this off to count the whole account in the class above, for an account kept as one
+					pot.
+				</Details>
 			</div>
 		{/if}
 		<label class="f wide"
@@ -280,14 +282,14 @@
 			<h2>Delete account</h2>
 			{#if confirmingDelete}
 				<p>
-					This deletes the account and all of its entries. To keep its history, close it instead.
+					Deletes the account and all its entries. To keep history, close it instead.
 				</p>
 				<div class="actions">
 					<button class="btn danger" type="button" onclick={remove}>Delete account</button>
 					<button class="btn" type="button" onclick={() => (confirmingDelete = false)}>Cancel</button>
 				</div>
 			{:else}
-				<p class="muted">For an account entered by mistake. To retire a real account, close it.</p>
+				<p class="muted">Only for mistakes. To retire an account, close it.</p>
 				<button class="btn danger" type="button" onclick={() => (confirmingDelete = true)}
 					>Delete account…</button
 				>

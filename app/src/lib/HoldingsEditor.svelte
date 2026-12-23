@@ -173,7 +173,7 @@
 			<button class="link" type="button" onclick={() => (pasteOpen = true)}>Paste holdings</button>
 		{/if}
 	{/if}
-	<div class="head muted">Units are for reference only; nothing uses them.</div>
+	<div class="head muted">Units are for reference only.</div>
 	{#each rows as row, i (i)}
 		<div class="hrow">
 			<div class="field">
@@ -237,7 +237,7 @@
 				class="link"
 				type="button"
 				disabled={disabled || rows.length <= 1}
-				title={rows.length <= 1 ? 'An entry in holdings mode needs at least one holding.' : undefined}
+				title={rows.length <= 1 ? 'Needs at least one holding.' : undefined}
 				aria-label="Remove holding {i + 1}"
 				onclick={() => remove(i)}>Remove</button
 			>

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Details from './Details.svelte';
 	import { onDataChanged } from './dataChanged.svelte.ts';
 	import { commands, type ClassRow, type SecuritiesScreen, type SecurityRow } from './bindings.ts';
 	import { fieldErrors, screenError } from './api.ts';
@@ -261,10 +262,10 @@
 
 <p class="muted"><a href="/settings">Settings</a> / Securities and asset classes</p>
 <h1>Securities and asset classes</h1>
-<p class="sub">
+<Details>
 	Asset classes are the groups your net worth is split into. A security is something an account
 	holds, such as a fund, a stock or cash in one currency, and each belongs to one class.
-</p>
+</Details>
 
 {#if loadError}<p class="alert" role="alert">{loadError}</p>{/if}
 
@@ -310,7 +311,7 @@
 											</select>
 										</label>
 										{#if row.has_children}
-											<span class="muted">A class with classes below it must stay top level.</span>
+											<span class="muted">Has classes below it, so it stays top level.</span>
 										{/if}
 										{#if editClassErrors.parent}<span class="err" role="alert"
 												>{editClassErrors.parent}</span
@@ -505,8 +506,7 @@
 			</div>
 		</form>
 		<p class="muted">
-			Cash securities are made for you the first time an entry needs one, so you rarely add one
-			here.
+			Cash securities are added automatically.
 		</p>
 	</div>
 {/if}

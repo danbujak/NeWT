@@ -129,7 +129,6 @@
 </script>
 
 <h1>History</h1>
-<p class="sub">Every balance entered, by date. Select entries to delete them in one go.</p>
 
 {#if loadError}<p class="alert" role="alert">{loadError}</p>{/if}
 
@@ -160,18 +159,17 @@
 			<div class="confirm" role="group" aria-label="Confirm delete">
 				<p>
 					Delete {entries(check.entries)} on {count(check.dates, 'date', 'dates')} from
-					{count(check.accounts, 'account', 'accounts')}? Balances on other dates are kept.
+					{count(check.accounts, 'account', 'accounts')}? Other dates are kept.
 				</p>
 				{#if check.linked_to_snapshots > 0}
 					<p>
-						{check.linked_to_snapshots} belong to snapshots from the import, which stay in place. Running
-						the import again brings them back.
+						{check.linked_to_snapshots} are in imported snapshots. Importing again restores them.
 					</p>
 				{/if}
 				{#if check.snapshots_changed.length > 0}
 					<p>
 						This changes the net worth of {count(check.snapshots_changed.length, 'snapshot', 'snapshots')}
-						({check.snapshots_changed.join(', ')}), because those dates fall back to an earlier balance.
+						({check.snapshots_changed.join(', ')}): they fall back to an earlier balance.
 					</p>
 				{/if}
 				{#each check.accounts_emptied as name (name)}
