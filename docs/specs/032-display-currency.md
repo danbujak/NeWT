@@ -37,6 +37,8 @@ Typed planning figures (Projection fields, Goals targets and actuals) are still 
 
 The USD to CAD rate box keeps reading "1 USD in CAD" in both views. A missing rate is named, as before.
 
+Recording a snapshot needs the rates for CAD, whatever currency is on view. Switching currency refreshes an open Record snapshot panel. A Record snapshot amount that needs a missing rate is left out.
+
 ## Acceptance criteria
 
 - [x] Accounts list, account screen, Record snapshot, Snapshots and History use the chosen currency

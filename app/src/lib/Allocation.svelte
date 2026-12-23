@@ -1,6 +1,6 @@
 <script lang="ts">
 	import Details from './Details.svelte';
-	import { onDataChanged } from './dataChanged.svelte.ts';
+	import { currencyPicked, onDataChanged } from './dataChanged.svelte.ts';
 	import { onMount } from 'svelte';
 	import { commands, type AllocationScreen, type DateChoice } from './bindings.ts';
 	import { screenError } from './api.ts';
@@ -60,6 +60,7 @@
 			return;
 		}
 		currency = code;
+		currencyPicked();
 		await load();
 	}
 

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { onCurrencyPicked } from './dataChanged.svelte.ts';
 	import { untrack } from 'svelte';
 	import {
 		commands,
@@ -107,6 +108,13 @@
 			busy = false;
 		}
 	}
+
+	// The amounts shown are in the currency picked beside this panel.
+	onCurrencyPicked(() => {
+		recorded = null;
+		marked = null;
+		if (open) refresh();
+	});
 
 	// The count follows the rows typed into while the panel is open.
 	let skipKey = '';

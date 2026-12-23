@@ -23,3 +23,20 @@ export function onDataChanged(reload: () => unknown) {
 
 /** The account whose entry form is open: Mark the rest unchanged leaves it alone. */
 export const openEntryForm = $state<{ accountId: string | null }>({ accountId: null });
+
+/** The display currency was switched (spec 032); the panel is beside the switch. */
+const currency = $state({ count: 0 });
+
+export function currencyPicked() {
+	currency.count += 1;
+}
+
+/** Calls `reload` on each later switch. Call it while a component is set up. */
+export function onCurrencyPicked(reload: () => unknown) {
+	let seen = currency.count;
+	$effect(() => {
+		if (currency.count === seen) return;
+		seen = currency.count;
+		untrack(reload);
+	});
+}
