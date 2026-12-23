@@ -27,13 +27,14 @@ On Projection ([spec 030](030-projections.md)):
 
 - Above the chart: **Your series**, one switch per series with its line's colour, and **+ New series**.
 - On the chart: each series that is on, as a solid line with a dot at each typed point. It runs from its first point to its last and is never carried forward.
+- While a form is open, **+ New series**, the other **Edit points** buttons and the switch of the series being edited are off.
 - Below the chart, for each series that is on: its name, **Edit points**, **Delete series** and a table of Date and Value, newest first.
 - **+ New series** opens a form with Name and one Date and Value row. **Edit points** shows the same form filled in. **+ Add point** and **Remove** change the rows; **Save** writes all of it at once.
 - **Delete series** asks first: "Delete this series and its points?"
 
 ### Rules
 
-- A series needs a name. A row with nothing in it is ignored. Otherwise it needs a date (years 1900 to 2200) and an amount; zero and negative amounts are allowed.
+- A series needs a name. A new row with nothing in it is ignored; a saved point is taken out with **Remove**, not by clearing it. Any other row needs a date (years 1900 to 2200) and an amount; zero and negative amounts are allowed.
 - A series has at most one point on a date. It may have none.
 - Values are typed in the currency on view and keep it ([spec 032](032-display-currency.md)). Another currency is converted at the rate on the point's date (today's for a future date), or failing that today's. Without a rate the point is left out and the screen says so.
 - A series is not part of net worth and changes no other figure.

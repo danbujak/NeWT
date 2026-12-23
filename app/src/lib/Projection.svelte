@@ -87,7 +87,10 @@
 	/** After a series is written; the typed fields are saved first. */
 	async function reload() {
 		await saving;
-		await load(null);
+		// A refused field and its message stay; only the rest is read again.
+		if (!fieldError) return load(null);
+		const next = await commands.projectionScreen(range, accepted);
+		screen = next;
 	}
 
 	function pickRange(key: string) {

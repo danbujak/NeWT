@@ -601,8 +601,12 @@ pub fn projection_screen(
         ));
     }
 
-    if lines.iter().any(|l| l.missing) && screen.note.is_none() {
-        screen.note = Some("Some series points are left out: no exchange rate.".to_string());
+    if lines.iter().any(|l| l.missing) {
+        let text = "Some series points are left out: no exchange rate.";
+        screen.note = Some(match screen.note.take() {
+            Some(note) => format!("{note} {text}"),
+            None => text.to_string(),
+        });
     }
 
     let target = fields.target.map(show);

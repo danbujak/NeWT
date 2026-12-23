@@ -129,13 +129,14 @@
 				class={['chip', { on: s.shown }]}
 				type="button"
 				aria-pressed={s.shown}
+				disabled={form?.id === s.id}
 				style:--dot={dot(s.color)}
 				onclick={() => write(() => commands.showSeries(s.id, !s.shown))}
 				><i aria-hidden="true"></i>{s.name}</button
 			>
 		{/each}
 	{/if}
-	<button class="btn" type="button" onclick={add}>+ New series</button>
+	<button class="btn" type="button" disabled={form !== null} onclick={add}>+ New series</button>
 </div>
 
 {#if form && !form.id}{@render editor()}{/if}
@@ -148,7 +149,8 @@
 			<h2>{s.name}</h2>
 			{#if form?.id !== s.id}
 				<div class="actions">
-					<button class="btn" type="button" onclick={() => open(s.form)}>Edit points</button>
+					<button class="btn" type="button" disabled={form !== null} onclick={() => open(s.form)}>Edit points</button
+					>
 					<button class="btn" type="button" onclick={() => (deleting = s.id)}>Delete series</button>
 				</div>
 			{/if}
