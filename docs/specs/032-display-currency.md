@@ -26,7 +26,7 @@ Out: currencies other than CAD and USD.
 
 The one setting is `dashboard_currency`, read with `dashboard_currency` and changed by one small CAD / USD switch at the bottom of the sidebar, beside the Settings gear, while a database is open. Each screen reads it when it loads, and loads again on a switch.
 
-While Goals is being edited, a Retirement level is being added or changed, or a typed Projection field or desired income has been refused, the switch is disabled (hover: "Finish editing first"), so the typed boxes and the figures around them stay in one currency.
+While Goals is being edited, a Retirement level or a Projection series is being added or changed, or a typed Projection field or desired income has been refused, the switch is disabled (hover: "Finish editing first"), so the typed boxes and the figures around them stay in one currency.
 
 | Screen | Follows the choice |
 | --- | --- |
