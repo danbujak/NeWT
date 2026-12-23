@@ -913,22 +913,22 @@ export const goals: GoalsScreen = {
 	today: '2026-12-23',
 	missing_rate: null,
 	columns: [
-		{ date: '2025-12-31', kind: 'past', source: 'Your figures' },
+		{ date: '2027-12-31', kind: 'future', source: '' },
 		{ date: '2026-12-23', kind: 'today', source: '' },
-		{ date: '2027-12-31', kind: 'future', source: '' }
+		{ date: '2025-12-31', kind: 'past', source: 'Your figures' }
 	],
 	rows: [
-		{ kind: 'group', label: 'Investments', indented: false, bucket_id: '', share: '67%', cells: [{ target: '1,000', amount: '900', gap: '-100' }, { target: '', amount: '1,300', gap: '' }, { target: '1,500', amount: '', gap: '-200', target_share: '75%' }] },
-		{ kind: 'bucket', label: 'Bonds', indented: true, bucket_id: 'bkt-bonds', share: null, cells: [{ target: '1,000', amount: '900', gap: '-100' }, { target: '', amount: '1,300', gap: '' }, { target: '1,500', amount: '', gap: '-200' }] },
-		{ kind: 'group', label: 'Property', indented: false, bucket_id: '', share: '0%', cells: [{ target: '', amount: '', gap: '' }, { target: '', amount: '0', gap: '' }, { target: '500', amount: '', gap: '-500', target_share: '25%' }] },
-		{ kind: 'bucket', label: 'Home', indented: true, bucket_id: 'bkt-home', share: null, cells: [{ target: '', amount: '', gap: '' }, { target: '', amount: '0', gap: '' }, { target: '500', amount: '', gap: '-500' }] },
+		{ kind: 'group', label: 'Investments', indented: false, bucket_id: '', share: '67%', cells: [{ target: '1,500', amount: '', gap: '-200', target_share: '75%' }, { target: '', amount: '1,300', gap: '' }, { target: '1,000', amount: '900', gap: '-100' }] },
+		{ kind: 'bucket', label: 'Bonds', indented: true, bucket_id: 'bkt-bonds', share: null, cells: [{ target: '1,500', amount: '', gap: '-200' }, { target: '', amount: '1,300', gap: '' }, { target: '1,000', amount: '900', gap: '-100' }] },
+		{ kind: 'group', label: 'Property', indented: false, bucket_id: '', share: '0%', cells: [{ target: '500', amount: '', gap: '-500', target_share: '25%' }, { target: '', amount: '0', gap: '' }, { target: '', amount: '', gap: '' }] },
+		{ kind: 'bucket', label: 'Home', indented: true, bucket_id: 'bkt-home', share: null, cells: [{ target: '500', amount: '', gap: '-500' }, { target: '', amount: '0', gap: '' }, { target: '', amount: '', gap: '' }] },
 		{ kind: 'unsorted', label: 'Not in a bucket yet', indented: false, bucket_id: '', share: null, cells: [{ target: '', amount: '', gap: '' }, { target: '', amount: '650', gap: '' }, { target: '', amount: '', gap: '' }] },
-		{ kind: 'net_worth', label: 'Net worth', indented: false, bucket_id: '', share: null, cells: [{ target: '1,000', amount: '900', gap: '-100' }, { target: '', amount: '1,950', gap: '' }, { target: '2,000', amount: '', gap: '-50' }] }
+		{ kind: 'net_worth', label: 'Net worth', indented: false, bucket_id: '', share: null, cells: [{ target: '2,000', amount: '', gap: '-50' }, { target: '', amount: '1,950', gap: '' }, { target: '1,000', amount: '900', gap: '-100' }] }
 	],
 	income: [
-		{ kind: 'rent', label: 'Net rental income', cells: [{ target: '', amount: '', gap: '' }, { target: '', amount: '5,000', gap: '' }, { target: '6,000', amount: '', gap: '-1,000' }] },
-		{ kind: 'rate', label: 'Income from Bonds (4% a year)', cells: [{ target: '40', amount: '36', gap: '-4' }, { target: '', amount: '52', gap: '' }, { target: '60', amount: '', gap: '-8' }] },
-		{ kind: 'total', label: 'Retirement income', cells: [{ target: '40', amount: '36', gap: '-4' }, { target: '', amount: '5,052', gap: '' }, { target: '6,060', amount: '', gap: '-1,008' }] }
+		{ kind: 'rent', label: 'Net rental income', cells: [{ target: '6,000', amount: '', gap: '-1,000' }, { target: '', amount: '5,000', gap: '' }, { target: '', amount: '', gap: '' }] },
+		{ kind: 'rate', label: 'Income from Bonds (4% a year)', cells: [{ target: '60', amount: '', gap: '-8' }, { target: '', amount: '52', gap: '' }, { target: '40', amount: '36', gap: '-4' }] },
+		{ kind: 'total', label: 'Retirement income', cells: [{ target: '6,060', amount: '', gap: '-1,008' }, { target: '', amount: '5,052', gap: '' }, { target: '40', amount: '36', gap: '-4' }] }
 	],
 	sets: [
 		{ was: '2025-12-31', date: '2025-12-31', net_worth_target: '', rent_target: '', rent_actual: '', buckets: [{ bucket_id: 'bkt-bonds', target: '1000', actual: '900' }] },

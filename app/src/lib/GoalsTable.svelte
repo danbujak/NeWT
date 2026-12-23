@@ -140,12 +140,12 @@
 			const kind = d.at < screen.today ? 'past' : 'future';
 			return { key: d.key, kind, date: d.at, source: '', index: -1, draft: d };
 		});
-		sets.sort((a, b) => (a.draft!.at < b.draft!.at ? -1 : 1));
+		sets.sort((a, b) => (a.draft!.at > b.draft!.at ? -1 : 1));
 		const today = screen.columns.findIndex((c) => c.kind === 'today');
 		return [
-			...sets.filter((s) => s.kind === 'past'),
+			...sets.filter((s) => s.kind === 'future'),
 			of(screen.columns[today], today, null),
-			...sets.filter((s) => s.kind === 'future')
+			...sets.filter((s) => s.kind === 'past')
 		];
 	});
 
@@ -174,7 +174,7 @@
 		})
 	);
 
-	/** Opens with the last passed set and today in view. */
+	/** Opens with the next set, today and what has passed in view. */
 	function showToday(node: HTMLElement) {
 		const columns = node.querySelectorAll<HTMLElement>('th[data-kind]');
 		const today = [...columns].findIndex((c) => c.dataset.kind === 'today');
@@ -327,6 +327,9 @@
 						{/each}
 					</tr>
 				{/each}
+				<tr class="space" aria-hidden="true">
+					<td colspan={1 + shown.reduce((n, s) => n + span(s.kind), 0)}></td>
+				</tr>
 				<tr class="tot">
 					<th class="name" scope="row">Yearly income</th>
 					{#each shown as s (s.key)}<td class="edge" colspan={span(s.kind)}></td>{/each}
@@ -403,11 +406,17 @@
 	}
 	th.set {
 		text-align: center;
-		border-left: 1px solid var(--line);
 	}
+	/* Each set starts after a line and some room, to tell them apart. */
+	th.set,
 	td.edge,
 	th.edge {
-		border-left: 1px solid var(--line);
+		border-left: 2px solid var(--line);
+		padding-left: 32px;
+	}
+	tr.space td {
+		height: 32px;
+		border-left: 0;
 	}
 	td.n {
 		white-space: nowrap;
