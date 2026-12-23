@@ -50,7 +50,7 @@ In `app/src-tauri` add `history_screen`, `check_delete_entries`, `delete_entries
 `app/src/routes/history/+page.svelte` renders `app/src/lib/HistoryTable.svelte`. Add the **History** link after Snapshots in `Sidebar.svelte` and the `fakeCore` functions in `testing.ts`.
 
 `HistoryTable.svelte`:
-- Title "History" and one line: "Every balance entered, by date. Select entries to delete them in one go."
+- Title "History", with no line under it.
 - A top bar: the range line ("Showing from 2025-12-22 · N dates · M accounts"), a From date field, **Show all**.
 - The scrolling table container (`overflow: auto`, a height that fills the page with `position: sticky` header row and first column, a corner cell with a higher `z-index`). Column header: name (cut with `text-overflow: ellipsis` and a `title`), institution and last 4 digits, currency, and the column selection box. Date cell: date, Snapshot tag, row selection box. Cells: selection box and the balance; "=" marked cells muted; holdings and note marks with `title`s.
 - A selection kept as a set of entry IDs; row and column boxes derive their checked and partial state from it. The set is cleared when the range changes.

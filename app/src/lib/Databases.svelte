@@ -141,7 +141,7 @@
 		{#if renamed}<span class="muted" role="status">Renamed.</span>{/if}
 	</form>
 	<p class="muted">
-		The name is stored in the database. Leave it blank to show the file name.
+		Blank shows the file name.
 		<br /><code>{info.path}</code>
 	</p>
 	{#if info.notice}<p class="err" role="alert">{info.notice}</p>{/if}

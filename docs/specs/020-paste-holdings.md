@@ -145,7 +145,7 @@ On a new entry the panel is reached by choosing **JSON input**, before the form 
 
 The panel has two steps.
 
-**Step 1, paste.** A large text box, the label "Paste the JSON your LLM gave you", a **Copy the prompt** button with the one-line help "Paste the prompt into your LLM, then your statement under it, then paste its answer here.", and **Convert**. Converting changes nothing.
+**Step 1, paste.** A large text box, the label "Paste the JSON your LLM gave you", a **Copy the prompt** button with, under Details, "Paste the prompt into your LLM, then your statement under it, then paste its answer here.", and **Convert**. Converting changes nothing.
 
 **Step 2, review.** The core's reading of the paste, as a table, one row per holding, before anything is filled in:
 
@@ -186,12 +186,12 @@ A line with the status **New** becomes a security when the owner presses **Accep
 
 The class is chosen once. From then on the security exists and later pastes match it by ticker and show its class as text.
 
-New securities are created before the entry is saved. If the owner cancels the form afterwards, the securities remain: they are harmless, can be deleted on the securities screen while unused, and match the next paste. The review step says so: "New securities are added to your list when you press Accept."
+New securities are created before the entry is saved. If the owner cancels the form afterwards, the securities remain: they are harmless, can be deleted on the securities screen while unused, and match the next paste. The review step says so: "New securities are added on Accept."
 
 ### Checks
 
 - **Date.** If `as_of` is present and differs from the date of the entry or the Update all screen date, the review shows the warning above. It never blocks and never changes the date.
-- **Total.** On the entry form the holdings total (spec 027) is shown as usual, and `statement_total` fills the form's Statement total field in the account's currency; a total in a different shape than an amount is ignored with a note ("The statement total in the paste couldn't be read, so it wasn't filled in.") and never blocks the fill.
+- **Total.** On the entry form the holdings total (spec 027) is shown as usual, and `statement_total` fills the form's Statement total field in the account's currency; a total in a different shape than an amount is ignored with a note ("Couldn't read the statement total.") and never blocks the fill.
 - **Empty or all-problem pastes.** A paste with no readable holdings is refused in step 1 ("No holdings were found in the paste.").
 - **Ownership, book value and notes** are not in the format and aren't touched.
 

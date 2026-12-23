@@ -252,8 +252,7 @@
 								>
 							</p>
 							<p class="muted">
-								Saves each one's last balance again, dated {check.date}. Accounts with no balance yet
-								stay listed.
+								Repeats each last balance, dated {check.date}.
 							</p>
 						{/if}
 					{/if}

@@ -171,7 +171,7 @@ pub(super) fn yoy_chart(
     }
     if left_out > 0 {
         notes.push(format!(
-            "{left_out} {} left out of Year-over-year growth for a missing exchange rate.",
+            "{left_out} {} left out of Year-over-year growth: no exchange rate.",
             if left_out == 1 {
                 "snapshot"
             } else {
@@ -314,13 +314,8 @@ pub(super) fn class_pie(
             }
         })
         .collect();
-    let excluded = (!negative.is_empty()).then(|| {
-        let whose = if negative.len() == 1 { "its" } else { "their" };
-        format!(
-            "Not shown: {}, because {whose} debts exceed {whose} assets.",
-            negative.join(", ")
-        )
-    });
+    let excluded = (!negative.is_empty())
+        .then(|| format!("Not shown (debts exceed assets): {}.", negative.join(", ")));
     Ok(Some(ClassPie {
         currency: currency.to_string(),
         total: Amount::new(Money::new(total, currency)),

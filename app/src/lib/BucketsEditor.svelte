@@ -33,11 +33,11 @@
 		description: '',
 		income: 'none'
 	});
-	const ways: Record<Income, string> = {
-		none: 'Not at all',
-		income: 'At the income rate',
-		withdrawal: 'At the withdrawal rate'
-	};
+	const ways: Record<Income, string> = $derived({
+		none: 'Not counted',
+		income: `Income investment (${rates.income}% a year)`,
+		withdrawal: `Other investment (${rates.withdrawal}% a year)`
+	});
 
 	let typed = $state<RatesInput>(untrack(() => ({ ...rates })));
 	let rateErrors = $state<Record<string, string>>({});
@@ -145,7 +145,7 @@
 		<input type="text" bind:value={input.description} />
 	</label>
 	<label class="f"
-		>Counts toward retirement income
+		>Retirement income
 		<select bind:value={input.income}>
 			{#each Object.entries(ways) as [value, label] (value)}
 				<option {value}>{label}</option>
@@ -191,7 +191,7 @@
 							<td style="white-space: nowrap">
 								{#if confirming === b.id}
 									<span class="confirm">
-										Delete {b.name}? What is in it goes back to no bucket.
+										Delete {b.name}? Its items go back to no bucket.
 										<button
 											class="btn danger"
 											type="button"
@@ -247,12 +247,12 @@
 		<div class="actions"><button class="btn pri" type="submit" disabled={busy}>Add bucket</button></div>
 	</form>
 
-	<h3>Yearly rates</h3>
-	<p class="muted">What a bucket is taken to pay each year, as a percent of what it holds.</p>
+	<h3>Yearly income</h3>
+	
 	<form class="form" onsubmit={saveRates} oninput={() => (ratesSaved = false)} aria-label="Rates">
 		<div class="field">
 			<label class="f"
-				>Income rate (%)
+				>Income investments (% a year)
 				<input
 					type="text"
 					inputmode="decimal"
@@ -264,7 +264,7 @@
 		</div>
 		<div class="field">
 			<label class="f"
-				>Withdrawal rate (%)
+				>Other investments (% a year)
 				<input
 					type="text"
 					inputmode="decimal"

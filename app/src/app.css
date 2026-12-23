@@ -77,6 +77,11 @@ h2 {
 	margin: 0 0 12px;
 }
 
+/* A title with no subtitle or Details under it keeps the same space below. */
+h1:not(:has(+ .sub, + details), .top > h1) {
+	margin-bottom: 22px;
+}
+
 .sub {
 	color: var(--ink2);
 	margin: 0 0 22px;

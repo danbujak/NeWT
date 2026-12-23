@@ -68,7 +68,7 @@ test('Restore shows the preview and restores only after Restore is pressed', asy
 	await fireEvent.click(await screen.findByRole('button', { name: 'Restore from backup…' }));
 	const preview = await screen.findByRole('region', { name: 'Restore preview' });
 	expect(preview).toHaveTextContent('2026-11-30');
-	expect(preview).toHaveTextContent('replaces all of your current data');
+	expect(preview).toHaveTextContent('Replaces all current data');
 	expect(preview).toHaveTextContent('/data/NeWT/backups');
 	expect(calls.some((c) => c.cmd === 'restore_backup')).toBe(false);
 

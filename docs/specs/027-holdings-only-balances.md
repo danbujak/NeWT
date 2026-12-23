@@ -113,7 +113,7 @@ The security list offers **General Invested** and **Cash** in the account's curr
 
 **The form**, the same after either choice: **date**, **ownership**, the **holdings** and their **total**, **statement total**, **book value** and **notes**. Ownership, book value and notes stay where they were.
 
-**Statement total** sits right beside the holdings total, with the explanation "Enter the total from your statement to check that nothing is missing." Its colour says how the check stands, and a message says the same in words:
+**Statement total** sits right beside the holdings total, with the explanation "Checks that nothing is missing." Its colour says how the check stands, and a message says the same in words:
 
 | Colour | When |
 | --- | --- |

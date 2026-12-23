@@ -53,7 +53,7 @@ Amounts are in CAD.
 
 ### Income
 
-Each bucket counts toward retirement income in one of three ways: **at the income rate** (the income stocks bucket), **at the withdrawal rate** (other investment buckets), or **not at all**. The two rates are settings, starting at 6% and 4%. Net rental income (rent for the year, minus the rental's costs) is typed per year, a target and an actual. Retirement income is rent plus each rate times the sum of its buckets, for targets and for actuals.
+Each bucket counts toward retirement income in one of three ways: **Income investment** (the income stocks bucket, at the income rate), **Other investment** (other investment buckets, at the withdrawal rate), or **Not counted**. The two rates are settings, starting at 6% and 4%. Net rental income (rent for the year, minus the rental's costs) is typed per year, a target and an actual. Retirement income is rent plus each rate times the sum of its buckets, for targets and for actuals.
 
 ### Data (new migrations; every write logged)
 
@@ -137,7 +137,7 @@ PR C: the target tables, **Edit targets**, "This year and next", "Further out" a
 
 PR D: the income setting of each bucket, the two rates, the rent fields and **Yearly income**. Choices made while building:
 
-- The lines are net rental income, one for each rate that has buckets (named after them: "Bonds and Growth stocks at 4%"), and retirement income. When no bucket counts, the screen says so and links to **Edit buckets**.
+- The lines are net rental income, one for each rate that has buckets (named after them: "Income from Bonds and Growth stocks (4% a year)"), and retirement income. When no bucket counts, the screen says "No income buckets." and links to **Edit buckets**. In **Edit buckets**, each bucket's **Retirement income** is "Not counted", "Income investment (6% a year)" or "Other investment (4% a year)", and the two rates are labelled **Income investments (% a year)** and **Other investments (% a year)**.
 - A line's target adds up the buckets that have one, and retirement income adds up the lines that have a figure. A gap shows only where there is both a target and a figure for today.
 - A rate is a percent from 0 to 100 with at most two decimals, stored as an exact fraction. The rates have their own **Save rates** button in **Edit buckets**.
 - **Edit targets** takes the year's **Net rental income target**, with the hint "Rent for the year, minus the rental's costs", and for this year and finished years **Net rental income actual**; a later year's stored rent actual is left untouched.

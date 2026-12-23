@@ -163,7 +163,7 @@ test('one balance can switch to holdings and back, keeping what was typed', asyn
 	await fireEvent.click(screen.getByRole('button', { name: 'Use holdings instead' }));
 	await pickManual();
 	expect(
-		screen.getByText('Saving replaces the balance (Cash 5 USD) with the total of these holdings.')
+		screen.getByText('Saving replaces the balance (Cash 5 USD) with these holdings.')
 	).toBeInTheDocument();
 	await fireEvent.input(screen.getByLabelText('Value 1'), { target: { value: '7' } });
 	await fireEvent.click(screen.getByRole('button', { name: 'Use one balance instead' }));
@@ -234,7 +234,7 @@ test('Stop tracking holdings asks in place, calls the core, and reopens in parts
 		})
 	);
 	expect(
-		screen.getByText('The entry keeps its balance but no longer lists what it holds. Continue?')
+		screen.getByText("Removes this entry's holdings. The balance stays.")
 	).toBeInTheDocument();
 	await fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
 	await waitFor(() => expect(balanceFields()).toHaveLength(2));
@@ -411,7 +411,7 @@ test("changing the date of today's entry, opened by Add entry, makes a new entry
 	const { calls, onSaved } = setupWith({ entry_form: todays, entry_form_from_update: todays });
 	await pickManual();
 	await fireEvent.input(screen.getByLabelText('Date'), { target: { value: '2026-11-30' } });
-	expect(screen.queryByText(/Today already has an entry/)).toBeNull();
+	expect(screen.queryByText(/Saving edits today's entry/)).toBeNull();
 	await fireEvent.click(screen.getByRole('button', { name: 'Save entry' }));
 	await vi.waitFor(() => expect(onSaved).toHaveBeenCalled());
 	const saved = calls.find((c) => c.cmd === 'save_entry')!.args.input as typeof todays.input;
