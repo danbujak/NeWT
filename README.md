@@ -26,9 +26,9 @@ NeWT is a personal, local-first net worth tracker that replaces Dan's NetWorthTr
 
 NeWT is not published yet. To try it, download a build from CI:
 
-1. On GitHub, open the [Actions tab](https://github.com/danbujak/newt/actions/workflows/ci.yml), pick the latest green run on `main` that lists your download under **Artifacts** on its Summary page (you must be signed in to GitHub). Windows builds come with each merge; macOS builds come from the nightly run, or from "Run workflow" on the CI workflow.
-2. Download `NeWT-macOS` (Apple Silicon Macs only) or `NeWT-Windows` and unzip it.
-3. **macOS:** open the `.dmg` and drag NeWT.app into Applications. The first launch is blocked because the app is signed but not notarized: choose Done, then open System Settings > Privacy & Security and click **Open Anyway** next to the message about NeWT. **Windows:** run the `.msi` or `-setup.exe`. If SmartScreen warns about an unknown publisher, choose "More info", then "Run anyway".
+1. On GitHub, open the [Actions tab](https://github.com/danbujak/newt/actions/workflows/ci.yml), pick the latest green run on `main` that lists your download under **Artifacts** on its Summary page (you must be signed in to GitHub). Builds come from the nightly run, or from "Run workflow" on the CI workflow. CI makes macOS builds only for now; Windows builds are paused, so on Windows build from source.
+2. Download `NeWT-macOS` (Apple Silicon Macs only) and unzip it.
+3. **macOS:** open the `.dmg` and drag NeWT.app into Applications. The first launch is blocked because the app is signed but not notarized: choose Done, then open System Settings > Privacy & Security and click **Open Anyway** next to the message about NeWT. **Windows:** run the `.msi` or `-setup.exe` you built. If SmartScreen warns about an unknown publisher, choose "More info", then "Run anyway".
 
 To build from source instead, install Rust, Node and Tauri's platform tools (prerequisites in [AGENTS.md](AGENTS.md#build-and-run)), then run:
 
