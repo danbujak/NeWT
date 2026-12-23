@@ -48,92 +48,143 @@ test('shows every goal set and today in one table', async () => {
 	expect(screen.getByRole('status')).toHaveTextContent('(650 CAD)');
 });
 
-test('edits any typed cell in place and saves them together', async () => {
+const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
+/** Waits for a save to finish: no column is being edited. */
+const idle = () =>
+	waitFor(() => expect(screen.getByRole('button', { name: 'Edit today' })).toBeEnabled());
+const type = (label: string, value: string) =>
+	fireEvent.input(screen.getByLabelText(label), { target: { value } });
+
+test('Edit opens one column, and Save sends only that set', async () => {
 	let fail = true;
 	const calls = fakeCore({
 		goals_screen: goals,
 		save_goals: () => {
-			if (fail) throw { field: 'sets.1.buckets.bkt-home', message: '"x" is not a number' };
+			if (fail) throw { field: 'sets.0.buckets.bkt-home', message: '"x" is not a number' };
 			return null;
 		}
 	});
 	render(Goals);
-	await fireEvent.click(await screen.findByRole('button', { name: 'Edit' }));
-	const type = (label: string, value: string) =>
-		fireEvent.input(screen.getByLabelText(label), { target: { value } });
+	await screen.findByRole('table', { name: 'Goals' });
+	await click('Edit the 2027-12-31 goal set');
 	expect(screen.getByLabelText('Bonds target, 2027-12-31')).toHaveValue('1500');
+	// The other columns stay as they are.
+	expect(screen.queryByLabelText('Bonds target, 2025-12-31')).not.toBeInTheDocument();
+	expect(screen.queryByLabelText('Net rental income today')).not.toBeInTheDocument();
+	expect(screen.getByRole('button', { name: 'Edit the 2025-12-31 goal set' })).toBeDisabled();
 	await type('Home target, 2027-12-31', '900');
-	await type('Bonds actual, 2025-12-31', '950');
-	await type('Net rental income actual, 2025-12-31', '40');
 	await type('Net rental income target, 2027-12-31', '7000');
-	await type('Net rental income today', '5500');
-	// A set with no bucket targets takes a net worth total.
-	expect(screen.queryByLabelText('Net worth target, 2027-12-31')).not.toBeInTheDocument();
-	await type('Bonds target, 2025-12-31', '');
-	await type('Net worth target, 2025-12-31', '1100');
 
-	await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+	await click('Save');
 	expect(await screen.findByRole('alert')).toHaveTextContent('2027-12-31, Home: "x" is not');
 	fail = false;
-	await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-	await screen.findByRole('button', { name: 'Edit' });
-	const sent = calls.filter((c) => c.cmd === 'save_goals').pop();
-	expect(sent?.args).toMatchObject({
+	await click('Save');
+	await idle();
+	expect(calls.filter((c) => c.cmd === 'save_goals').pop()?.args).toMatchObject({
 		edit: {
 			deleted: [],
-			rent_now: '5500',
+			rent_now: '5000',
+			sets: [
+				{ was: '2027-12-31', rent_target: '7000', buckets: [{ target: '1500' }, { target: '900' }] }
+			]
+		}
+	});
+	expect(calls.filter((c) => c.cmd === 'save_goals').pop()?.args).toHaveProperty(
+		'edit.sets.length',
+		1
+	);
+});
+
+test('edits a passed set, and today on its own', async () => {
+	const calls = fakeCore({ goals_screen: goals, save_goals: null });
+	render(Goals);
+	await screen.findByRole('table', { name: 'Goals' });
+	await click('Edit the 2025-12-31 goal set');
+	await type('Bonds actual, 2025-12-31', '950');
+	await type('Net rental income actual, 2025-12-31', '40');
+	// A set with no bucket targets takes a net worth total.
+	await type('Bonds target, 2025-12-31', '');
+	await type('Net worth target, 2025-12-31', '1100');
+	await click('Save');
+	await idle();
+	await click('Edit today');
+	await type('Net rental income today', '5500');
+	await click('Save');
+	await idle();
+	const sent = calls.filter((c) => c.cmd === 'save_goals').map((c) => c.args);
+	expect(sent[0]).toMatchObject({
+		edit: {
+			rent_now: '5000',
 			sets: [
 				{
 					was: '2025-12-31',
 					net_worth_target: '1100',
 					rent_actual: '40',
 					buckets: [{ target: '', actual: '950' }, { actual: '' }]
-				},
-				{ was: '2027-12-31', rent_target: '7000', buckets: [{ target: '1500' }, { target: '900' }] }
+				}
 			]
+		}
+	});
+	expect(sent[1]).toMatchObject({ edit: { rent_now: '5500', sets: [], deleted: [] } });
+});
+
+test('adds a goal set for a picked date', async () => {
+	const calls = fakeCore({ goals_screen: goals, save_goals: null });
+	render(Goals);
+	await fireEvent.click(await screen.findByRole('button', { name: 'Add goal set' }));
+	await type('Date', '2027-12-31');
+	await click('Add');
+	expect(screen.getByRole('alert')).toHaveTextContent('already a goal set');
+	await type('Date', '2028-06-30');
+	await click('Add');
+	await type('Bonds target, 2028-06-30', '2000');
+	await click('Save');
+	await idle();
+	expect(calls.find((c) => c.cmd === 'save_goals')?.args).toMatchObject({
+		edit: {
+			deleted: [],
+			sets: [{ was: '', date: '2028-06-30', buckets: [{ target: '2000' }, { target: '' }] }]
 		}
 	});
 });
 
-test('adds a goal set for a picked date and deletes one', async () => {
+test('deletes a goal set only after asking', async () => {
 	const calls = fakeCore({ goals_screen: goals, save_goals: null });
 	render(Goals);
-	await fireEvent.click(await screen.findByRole('button', { name: 'Add goal set' }));
-	const date = () => screen.getByLabelText('Date');
-	await fireEvent.input(date(), { target: { value: '2027-12-31' } });
-	await fireEvent.click(screen.getByRole('button', { name: 'Add' }));
-	expect(screen.getByRole('alert')).toHaveTextContent('already a goal set');
-	await fireEvent.input(date(), { target: { value: '2028-06-30' } });
-	await fireEvent.click(screen.getByRole('button', { name: 'Add' }));
-	await fireEvent.input(screen.getByLabelText('Bonds target, 2028-06-30'), {
-		target: { value: '2000' }
-	});
-	await fireEvent.click(screen.getByRole('button', { name: 'Delete the 2025-12-31 goal set' }));
-	expect(screen.getByText(/Save deletes the goal set for 2025-12-31/)).toBeInTheDocument();
-	await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-	await screen.findByRole('button', { name: 'Edit' });
+	await screen.findByRole('table', { name: 'Goals' });
+	await click('Edit the 2025-12-31 goal set');
+	await click('Delete the 2025-12-31 goal set');
+	expect(screen.getByText('Delete this goal set?')).toBeInTheDocument();
+	await click('Keep');
+	expect(calls.some((c) => c.cmd === 'save_goals')).toBe(false);
+	await click('Delete the 2025-12-31 goal set');
+	await click('Delete');
+	await idle();
 	expect(calls.find((c) => c.cmd === 'save_goals')?.args).toMatchObject({
-		edit: {
-			deleted: ['2025-12-31'],
-			sets: [
-				{ was: '2027-12-31', date: '2027-12-31' },
-				{ was: '', date: '2028-06-30', buckets: [{ target: '2000' }, { target: '' }] }
-			]
-		}
+		edit: { deleted: ['2025-12-31'], sets: [] }
 	});
 });
 
 test('Cancel drops what was typed', async () => {
 	const calls = fakeCore({ goals_screen: goals });
 	render(Goals);
-	await fireEvent.click(await screen.findByRole('button', { name: 'Edit' }));
-	await fireEvent.input(screen.getByLabelText('Bonds target, 2027-12-31'), {
-		target: { value: '1' }
-	});
-	await fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
-	await fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+	await screen.findByRole('table', { name: 'Goals' });
+	await click('Edit the 2027-12-31 goal set');
+	await type('Bonds target, 2027-12-31', '1');
+	await click('Cancel');
+	await click('Edit the 2027-12-31 goal set');
 	expect(screen.getByLabelText('Bonds target, 2027-12-31')).toHaveValue('1500');
 	expect(calls.every((c) => c.cmd === 'goals_screen')).toBe(true);
+});
+
+test('what is in each bucket starts closed', async () => {
+	fakeCore({ goals_screen: goals });
+	render(Goals);
+	const heading = await screen.findByRole('heading', { name: 'What is in each bucket' });
+	const section = heading.closest('details')!;
+	expect(section).not.toHaveAttribute('open');
+	await fireEvent.click(heading);
+	expect(section).toHaveAttribute('open');
 });
 
 test('sets how a bucket counts and the two rates', async () => {
@@ -248,6 +299,7 @@ test('the goals and the buckets are not edited at once', async () => {
 	fakeCore({ goals_screen: goals });
 	render(Goals);
 	await fireEvent.click(await screen.findByRole('button', { name: 'Edit buckets' }));
-	expect(screen.getByRole('button', { name: 'Edit' })).toBeDisabled();
+	expect(screen.getByRole('button', { name: 'Edit today' })).toBeDisabled();
+	expect(screen.getByRole('button', { name: 'Edit the 2027-12-31 goal set' })).toBeDisabled();
 	expect(screen.getByRole('button', { name: 'Add goal set' })).toBeDisabled();
 });

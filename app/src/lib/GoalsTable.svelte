@@ -10,8 +10,8 @@
 	} from './bindings.ts';
 	import { fieldErrors } from './api.ts';
 
-	// The goals table (spec 029): every goal set as a column, edited in place.
-	// The core checks and adds up every figure.
+	// The goals table (spec 029): every goal set as a column, each edited in place
+	// on its own. The core checks and adds up every figure.
 
 	let {
 		screen,
@@ -38,8 +38,12 @@
 		draft: Draft | null;
 	};
 
-	let drafts = $state<Draft[]>([]);
-	let deleted = $state<string[]>([]);
+	/** The goal set being edited. Only one column is edited at a time. */
+	let draft = $state<Draft | null>(null);
+	/** Today's column is being edited. */
+	let today = $state(false);
+	/** Delete was clicked, and waits for a second click. */
+	let deleting = $state(false);
 	let rentNow = $state('');
 	/** What editing started from: a figure left like this stays as stored. */
 	let was: { sets: SetForm[]; rent: string; currency: string } = { sets: [], rent: '', currency: '' };
@@ -68,21 +72,27 @@
 		};
 	}
 
-	function start() {
-		drafts = screen.sets.map((s) => ({ key: s.was, at: s.date, form: formFor(s.was, s.date, s) }));
-		deleted = [];
+	/** Starts editing one column: a goal set, or today's. */
+	function start(next: Draft | null) {
+		draft = next;
+		today = !next;
+		deleting = false;
 		rentNow = screen.rent_now;
 		was = $state.snapshot({ sets: screen.sets, rent: screen.rent_now, currency: screen.currency });
 		errors = {};
 		editing = true;
-		// Inputs widen the columns, so put today back in view.
-		void tick().then(() => scroller && showToday(scroller));
+	}
+
+	function edit(date: string) {
+		const found = screen.sets.find((s) => s.date === date);
+		if (found) start({ key: found.was, at: found.date, form: formFor(found.was, found.date, found) });
 	}
 
 	function stop() {
+		draft = null;
+		today = false;
+		deleting = false;
 		editing = false;
-		adding = false;
-		addError = null;
 		errors = {};
 	}
 
@@ -92,14 +102,12 @@
 			addError = 'Pick a date';
 			return;
 		}
-		const dates = editing ? drafts.map((d) => d.form.date) : screen.sets.map((s) => s.date);
-		if (dates.includes(newDate)) {
+		if (screen.sets.some((s) => s.date === newDate)) {
 			addError = `There is already a goal set for ${newDate}`;
 			return;
 		}
-		if (!editing) start();
 		const key = `new-${++made}`;
-		drafts.push({ key, at: newDate, form: formFor('', newDate) });
+		start({ key, at: newDate, form: formFor('', newDate) });
 		adding = false;
 		addError = null;
 		newDate = '';
@@ -107,20 +115,25 @@
 		document.getElementById(`set-${key}`)?.scrollIntoView?.({ block: 'nearest', inline: 'center' });
 	}
 
-	function remove(draft: Draft) {
-		if (draft.form.was) deleted.push(draft.form.was);
-		drafts = drafts.filter((d) => d.key !== draft.key);
-		errors = {};
-	}
-
-	async function save() {
+	/** Writes the column being edited, or deletes its set. Others are left alone. */
+	async function write(remove = false) {
 		if (busy) return;
 		busy = true;
 		try {
-			await commands.saveGoals($state.snapshot({ sets: drafts.map((d) => d.form), deleted, rent_now: rentNow, currency: was.currency, shown: was.sets, shown_rent: was.rent }));
+			await commands.saveGoals(
+				$state.snapshot({
+					sets: draft && !remove ? [draft.form] : [],
+					deleted: draft && remove ? [draft.form.was] : [],
+					rent_now: today ? rentNow : was.rent,
+					currency: was.currency,
+					shown: was.sets,
+					shown_rent: was.rent
+				})
+			);
 			await onchange();
 			stop();
 		} catch (e) {
+			deleting = false;
 			errors = fieldErrors(e);
 		} finally {
 			busy = false;
@@ -136,20 +149,25 @@
 			index,
 			draft
 		});
-		if (!editing) return screen.columns.map((c, i) => of(c, i, null));
-		const sets = drafts.map((d): Shown => {
-			const index = screen.columns.findIndex((c) => c.kind !== 'today' && c.date === d.form.was);
-			if (index >= 0) return { ...of(screen.columns[index], index, d), key: d.key };
-			const kind = d.at < screen.today ? 'past' : 'future';
-			return { key: d.key, kind, date: d.at, source: '', index: -1, draft: d };
+		const columns = screen.columns.map((c, i) => {
+			const own = c.kind !== 'today' && c.date === draft?.form.was ? draft : null;
+			return own ? { ...of(c, i, own), key: own.key } : of(c, i, null);
 		});
-		sets.sort((a, b) => (a.draft!.at > b.draft!.at ? -1 : 1));
-		const today = screen.columns.findIndex((c) => c.kind === 'today');
-		return [
-			...sets.filter((s) => s.kind === 'future'),
-			of(screen.columns[today], today, null),
-			...sets.filter((s) => s.kind === 'past')
-		];
+		if (draft && !draft.form.was) {
+			const at = draft.at;
+			const kind = at < screen.today ? 'past' : 'future';
+			// The columns run from the newest date to the oldest.
+			const found = columns.findIndex((c) => (c.kind === 'today' ? screen.today : c.date) < at);
+			columns.splice(found < 0 ? columns.length : found, 0, {
+				key: draft.key,
+				kind,
+				date: at,
+				source: '',
+				index: -1,
+				draft
+			});
+		}
+		return columns;
 	});
 
 	const span = (kind: GoalColumnKind) => (kind === 'past' ? 3 : kind === 'today' ? 1 : 2);
@@ -159,8 +177,6 @@
 	const cellOf = (cells: GoalCell[], s: Shown) => cells[s.index] ?? empty;
 	/** Where a set's figure for a bucket is in its form. */
 	const place = (s: Shown, id: string) => s.draft!.form.buckets.findIndex((b) => b.bucket_id === id);
-	/** The set's number in what is sent, as the core's errors name it. */
-	const sentAs = (s: Shown) => drafts.findIndex((d) => d.key === s.draft!.key);
 	const invalid = (field: string) => (errors[field] ? 'true' : undefined);
 	const byBucket = (s: Shown) => s.draft!.form.buckets.some((b) => b.target.trim() !== '');
 
@@ -168,7 +184,7 @@
 	const refusals = $derived(
 		Object.entries(errors).map(([field, message]) => {
 			const [, i, what, id] = /^sets\.(\d+)\.(\w+)(?:\.(.+))?$/.exec(field) ?? [];
-			const set = drafts[Number(i)];
+			const set = i === undefined ? null : draft;
 			if (!set) return field === 'rent_now' ? `Rent today: ${message}` : message;
 			const bucket = screen.buckets.find((b) => b.id === id)?.name;
 			const name =
@@ -201,14 +217,13 @@
 	</span>
 {/snippet}
 
+<!-- The room that sets one date's columns apart from the next. -->
+{#snippet space(tag: 'td' | 'th')}
+	<svelte:element this={tag} class="between" aria-hidden="true"></svelte:element>
+{/snippet}
+
 <div class="card">
 	<div class="tools">
-		{#if editing}
-			<button class="btn pri" type="button" disabled={busy} onclick={save}>Save</button>
-			<button class="btn" type="button" disabled={busy} onclick={stop}>Cancel</button>
-		{:else}
-			<button class="btn" type="button" disabled={locked} onclick={start}>Edit</button>
-		{/if}
 		{#if adding}
 			<form class="add" onsubmit={add} aria-label="Add a goal set">
 				<label>Date <input type="date" bind:value={newDate} /></label>
@@ -216,7 +231,11 @@
 				<button class="btn" type="button" onclick={() => (adding = false)}>Close</button>
 			</form>
 		{:else}
-			<button class="btn" type="button" disabled={locked} onclick={() => (adding = true)}
+			<button
+				class="btn"
+				type="button"
+				disabled={locked || editing}
+				onclick={() => (adding = true)}
 				>Add goal set</button
 			>
 		{/if}
@@ -224,11 +243,6 @@
 	</div>
 	{#if addError && adding}<p class="err" role="alert">{addError}</p>{/if}
 	{#each refusals as refusal, i (i)}<p class="err" role="alert">{refusal}</p>{/each}
-	{#if editing && deleted.length > 0}
-		<p role="status">
-			Save deletes the goal {deleted.length === 1 ? 'set' : 'sets'} for {deleted.join(', ')}.
-		</p>
-	{/if}
 	{#if screen.sets.length === 0 && !editing}<p class="muted">No goal sets yet.</p>{/if}
 
 	<div class="scroll" {@attach (node: HTMLElement) => {
@@ -240,6 +254,7 @@
 				<tr>
 					<th class="name"></th>
 					{#each shown as s (s.key)}
+						{@render space('th')}
 						<th class="set" colspan={span(s.kind)} data-kind={s.kind} id={`set-${s.key}`}>
 							{#if s.kind === 'today'}
 								Today
@@ -247,25 +262,55 @@
 								<input
 									type="date"
 									aria-label={`Date of the ${s.draft.at} goal set`}
-									aria-invalid={invalid(`sets.${sentAs(s)}.date`)}
+									aria-invalid={invalid('sets.0.date')}
 									bind:value={s.draft.form.date}
 								/>
-								<button
-									class="link"
-									type="button"
-									aria-label={`Delete the ${s.draft.at} goal set`}
-									onclick={() => remove(s.draft!)}>Delete</button
-								>
 							{:else}
 								{s.date}
 							{/if}
 							{#if s.source}<span class="muted source">{s.source}</span>{/if}
+							<span class="buttons">
+								{#if s.kind === 'today' ? today : s.draft}
+									{#if deleting}
+										<span>Delete this goal set?</span>
+										<button
+											class="btn danger"
+											type="button"
+											disabled={busy}
+											onclick={() => write(true)}>Delete</button
+										>
+										<button class="btn" type="button" onclick={() => (deleting = false)}>Keep</button>
+									{:else}
+										<button class="btn pri" type="button" disabled={busy} onclick={() => write()}
+											>Save</button
+										>
+										<button class="btn" type="button" disabled={busy} onclick={stop}>Cancel</button>
+										{#if s.draft?.form.was}
+											<button
+												class="btn danger"
+												type="button"
+												aria-label={`Delete the ${s.draft.at} goal set`}
+												onclick={() => (deleting = true)}>Delete</button
+											>
+										{/if}
+									{/if}
+								{:else}
+									<button
+										class="btn"
+										type="button"
+										disabled={locked || editing}
+										aria-label={s.kind === 'today' ? 'Edit today' : `Edit the ${s.date} goal set`}
+										onclick={() => (s.kind === 'today' ? start(null) : edit(s.date))}>Edit</button
+									>
+								{/if}
+							</span>
 						</th>
 					{/each}
 				</tr>
 				<tr>
 					<th class="name">Bucket</th>
 					{#each shown as s (s.key)}
+						{@render space('th')}
 						{#if s.kind === 'today'}
 							<th class="n edge">Actual</th>
 						{:else}
@@ -285,6 +330,7 @@
 						>
 						{#each shown as s (s.key)}
 							{const cell = $derived(cellOf(row.cells, s))}
+							{@render space('td')}
 							{#if s.kind !== 'today'}
 								<td class="n edge">
 									{#if s.draft && row.kind === 'bucket'}
@@ -293,14 +339,14 @@
 											s.draft.form.buckets[at].target,
 											(v) => (s.draft!.form.buckets[at].target = v),
 											`${row.label} target, ${s.draft.at}`,
-											`sets.${sentAs(s)}.buckets.${row.bucket_id}`
+											`sets.0.buckets.${row.bucket_id}`
 										)}
 									{:else if s.draft && row.kind === 'net_worth' && !byBucket(s)}
 										{@render money(
 											s.draft.form.net_worth_target,
 											(v) => (s.draft!.form.net_worth_target = v),
 											`Net worth target, ${s.draft.at}`,
-											`sets.${sentAs(s)}.net_worth_target`
+											`sets.0.net_worth_target`
 										)}
 									{:else}
 										{cell.target}
@@ -316,7 +362,7 @@
 											s.draft.form.buckets[at].actual,
 											(v) => (s.draft!.form.buckets[at].actual = v),
 											`${row.label} actual, ${s.draft.at}`,
-											`sets.${sentAs(s)}.actuals.${row.bucket_id}`,
+											`sets.0.actuals.${row.bucket_id}`,
 											cell.amount
 										)}
 									{:else}
@@ -331,17 +377,25 @@
 					</tr>
 				{/each}
 				<tr class="space" aria-hidden="true">
-					<td colspan={1 + shown.reduce((n, s) => n + span(s.kind), 0)}></td>
+					<td class="name"></td>
+					{#each shown as s (s.key)}
+						{@render space('td')}
+						<td class="edge" colspan={span(s.kind)}></td>
+					{/each}
 				</tr>
 				<tr class="tot">
 					<th class="name" scope="row">Yearly income</th>
-					{#each shown as s (s.key)}<td class="edge" colspan={span(s.kind)}></td>{/each}
+					{#each shown as s (s.key)}
+						{@render space('td')}
+						<td class="edge" colspan={span(s.kind)}></td>
+					{/each}
 				</tr>
 				{#each screen.income as row, i (i)}
 					<tr class={{ tot: row.kind === 'total' }}>
 						<th class="name wrap" scope="row">{row.label}</th>
 						{#each shown as s (s.key)}
 							{const cell = $derived(cellOf(row.cells, s))}
+							{@render space('td')}
 							{#if s.kind !== 'today'}
 								<td class="n edge">
 									{#if s.draft && row.kind === 'rent'}
@@ -349,7 +403,7 @@
 											s.draft.form.rent_target,
 											(v) => (s.draft!.form.rent_target = v),
 											`Net rental income target, ${s.draft.at}`,
-											`sets.${sentAs(s)}.rent_target`
+											`sets.0.rent_target`
 										)}
 									{:else}
 										{cell.target}
@@ -358,7 +412,7 @@
 							{/if}
 							{#if s.kind !== 'future'}
 								<td class={['n', { edge: s.kind === 'today', down: negative(cell.amount) }]}>
-									{#if editing && s.kind === 'today' && row.kind === 'rent'}
+									{#if today && s.kind === 'today' && row.kind === 'rent'}
 										{@render money(
 											rentNow,
 											(v) => (rentNow = v),
@@ -370,7 +424,7 @@
 											s.draft.form.rent_actual,
 											(v) => (s.draft!.form.rent_actual = v),
 											`Net rental income actual, ${s.draft.at}`,
-											`sets.${sentAs(s)}.rent_actual`
+											`sets.0.rent_actual`
 										)}
 									{:else}
 										{cell.amount}
@@ -403,23 +457,73 @@
 		overflow-x: auto;
 		position: relative;
 	}
+	/* Separate borders, so each date's columns can be a box of their own. */
 	table {
 		width: auto;
 		min-width: 100%;
+		border-collapse: separate;
+		border-spacing: 0;
 	}
 	th.set {
 		text-align: center;
+		vertical-align: top;
+		background: var(--panel);
+		color: var(--ink);
+		font-size: 16px;
+		font-weight: 700;
+		border-top: 2px solid var(--edge);
+		border-radius: 12px 12px 0 0;
 	}
-	/* Each set starts after a line and some room, to tell them apart. */
+	table {
+		--edge: color-mix(in srgb, var(--ink2) 55%, var(--bg));
+	}
+	/* The box around one date: its left and right sides, and the bottom. */
 	th.set,
-	td.edge,
-	th.edge {
-		border-left: 2px solid var(--line);
-		padding-left: 32px;
+	th.edge,
+	td.edge {
+		border-left: 2px solid var(--edge);
+	}
+	th.set,
+	thead tr:last-child th:not(.name):has(+ .between),
+	thead tr:last-child th:last-child,
+	tbody td:not(.name):has(+ .between),
+	tbody td:last-child {
+		border-right: 2px solid var(--edge);
+	}
+	tbody tr:last-child td {
+		border-bottom: 2px solid var(--edge);
+	}
+	tbody tr:last-child td.edge {
+		border-bottom-left-radius: 12px;
+	}
+	tbody tr:last-child td:not(.name):has(+ .between),
+	tbody tr:last-child td:last-child {
+		border-bottom-right-radius: 12px;
+	}
+	.between,
+	tbody tr:last-child td.between {
+		width: 20px;
+		min-width: 20px;
+		padding: 0;
+		border: 0;
+		background: none;
 	}
 	tr.space td {
 		height: 32px;
-		border-left: 0;
+	}
+	.buttons {
+		display: flex;
+		justify-content: center;
+		align-items: center;
+		flex-wrap: wrap;
+		gap: 8px;
+		margin-top: 6px;
+		font-size: 14px;
+		font-weight: 500;
+	}
+	.buttons .btn {
+		min-height: 32px;
+		padding: 3px 12px;
 	}
 	td.n {
 		white-space: nowrap;
@@ -441,8 +545,8 @@
 	thead th.name {
 		font-weight: 600;
 	}
-	tr.tot td,
-	tr.tot th {
+	tr.tot td:not(.between),
+	tr.tot th:not(.between) {
 		background: var(--panel);
 		font-weight: 600;
 	}
