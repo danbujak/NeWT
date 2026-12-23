@@ -252,11 +252,16 @@
 						<table class="types">
 							<tbody>
 								{#each composition.rows as row (row.type_name)}
-									<tr class="pick" onclick={() => openType(row.type_name)}>
+									<tr
+										class="pick"
+										onclick={(e) => {
+											// The link navigates by itself.
+											if (!(e.target as Element).closest('a')) openType(row.type_name);
+										}}
+									>
 										<td
 											><i style="background:{typeColor(row.type_name)}"></i><a
-												href={accountsOfType(row.type_name)}
-												onclick={(e) => e.stopPropagation()}>{row.type_name}</a
+												href={accountsOfType(row.type_name)}>{row.type_name}</a
 											></td
 										>
 										<td class="n"><Amount value={row.value} /></td>

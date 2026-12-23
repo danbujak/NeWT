@@ -108,6 +108,13 @@ test('a slice or a row of What it is made of opens the accounts of that type', a
   filtered: typeName ? { type_name: typeName, open_count: 0, total: null } : null });`
 	);
 	await page.goto('/dashboard');
+	// The name is a link that stays in the app: a full reload would drop the mark.
+	await page.evaluate(() => Object.assign(window, { mark: true }));
+	await page.getByRole('cell', { name: 'Property' }).getByRole('link').click();
+	await expect(page).toHaveURL(/\/accounts\?type=Property$/);
+	expect(await page.evaluate(() => 'mark' in window)).toBe(true);
+
+	await page.goto('/dashboard');
 	await page.getByRole('cell', { name: '450,000.00 CAD' }).first().click();
 	await expect(page).toHaveURL(/\/accounts\?type=Property$/);
 	await page.getByRole('button', { name: 'Show all types, not only Property' }).click();

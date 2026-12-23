@@ -24,7 +24,7 @@ Give NeWT the screen it opens on: today's net worth, what it is made of, how it 
 In:
 - The dashboard screen at `/dashboard`, which the app now opens on, and the Dashboard item in the sidebar.
 - The headline card: net worth today, the change since the last snapshot, and the four growth figures.
-- "What it's made of": a ring chart of assets by type and a list of every type with its amount, adding up to net worth.
+- "What it's made of": a ring chart of what is owned or owed to the owner, by type, and a list of every type with its amount, adding up to net worth.
 - "Net worth over time": one large chart stacked by type with net worth as a line, the 1Y, 3Y, 5Y and All ranges, a tooltip, and "Show as a table".
 - Trends: a carousel of single-total charts (one per asset type, total debt, and the change at each snapshot), with arrow buttons, arrow keys and swipe. [Spec 024](024-charts.md) adds four more cards after these and a Choose charts button that hides cards on this computer.
 - The CAD / USD switch, remembered on this computer.
