@@ -12,6 +12,7 @@ test('shows a column per account, a row per date, empty cells, changes and the S
 	fakeCore({ history_screen: historyScreen });
 	render(HistoryTable);
 	await screen.findByText('2026-11-01');
+	await fireEvent.click(box('Show closed'));
 	expect(screen.getByText(/2 dates · 3 accounts/)).toBeInTheDocument();
 	const head = screen.getAllByRole('columnheader').map((h) => h.textContent);
 	expect(head[1]).toContain('Chequing');
@@ -57,6 +58,46 @@ test('row, column and cell boxes select, with a partial state; Clear', async () 
 	expect(screen.getByText('0 selected')).toBeInTheDocument();
 });
 
+test('closed accounts are hidden until asked for, and hiding them unselects them', async () => {
+	const calls = fakeCore({ history_screen: historyScreen, check_delete_entries: historyCheck });
+	render(HistoryTable);
+	await screen.findByText('2026-11-01');
+	expect(box('Show closed').checked).toBe(false);
+	expect(screen.getByText(/2 dates · 2 accounts/)).toBeInTheDocument();
+	expect(screen.queryByText('Old savings')).toBeNull();
+
+	// The row box takes only the entries on screen.
+	await fireEvent.click(box('Select all entries on 2026-09-30'));
+	expect(screen.getByText('1 selected')).toBeInTheDocument();
+
+	await fireEvent.click(box('Show closed'));
+	expect(box('Select all entries on 2026-09-30').indeterminate).toBe(true);
+	await fireEvent.click(box('Select Old savings on 2026-09-30'));
+	await fireEvent.click(screen.getByRole('button', { name: 'Delete selected' }));
+	await screen.findByRole('group', { name: 'Confirm delete' });
+
+	await fireEvent.click(box('Show closed'));
+	expect(screen.queryByRole('group', { name: 'Confirm delete' })).toBeNull();
+	expect(screen.getByText('1 selected')).toBeInTheDocument();
+	await fireEvent.click(screen.getByRole('button', { name: 'Delete selected' }));
+	await screen.findByRole('group', { name: 'Confirm delete' });
+	expect(calls.filter((c) => c.cmd === 'check_delete_entries').at(-1)?.args).toEqual({
+		ids: ['e1'],
+		displayCurrency: 'CAD'
+	});
+});
+
+test('a date with only closed entries is hidden with them', async () => {
+	const rows = historyScreen.rows.map((r, i) => (i === 1 ? { ...r, cells: [[], [], r.cells[2]] } : r));
+	fakeCore({ history_screen: { ...historyScreen, rows } });
+	render(HistoryTable);
+	await screen.findByText('2026-11-01');
+	expect(screen.queryByText('2026-09-30')).toBeNull();
+	expect(screen.getByText(/1 date · 2 accounts/)).toBeInTheDocument();
+	await fireEvent.click(box('Show closed'));
+	expect(screen.getByText('2026-09-30')).toBeInTheDocument();
+});
+
 test('delete confirms with counts and each warning, then offers Undo', async () => {
 	const calls = fakeCore({
 		history_screen: historyScreen,
@@ -66,6 +107,7 @@ test('delete confirms with counts and each warning, then offers Undo', async () 
 	});
 	render(HistoryTable);
 	await screen.findByText('2026-11-01');
+	await fireEvent.click(box('Show closed'));
 	await fireEvent.click(box('Select all entries on 2026-09-30'));
 	await fireEvent.click(screen.getByRole('button', { name: 'Delete selected' }));
 	const group = await screen.findByRole('group', { name: 'Confirm delete' });
@@ -111,6 +153,7 @@ test('Undo says so when fewer entries came back than were deleted', async () => 
 	});
 	render(HistoryTable);
 	await screen.findByText('2026-11-01');
+	await fireEvent.click(box('Show closed'));
 	await fireEvent.click(box('Select all entries on 2026-09-30'));
 	await fireEvent.click(screen.getByRole('button', { name: 'Delete selected' }));
 	await fireEvent.click(await screen.findByRole('button', { name: 'Delete 2 entries' }));
