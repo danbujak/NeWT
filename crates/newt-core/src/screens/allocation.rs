@@ -451,4 +451,21 @@ mod tests {
         assert_eq!(share_text(dec!(0.00049)), "0.0%");
         assert_eq!(share_text(dec!(0.0005)), "0.1%");
     }
+
+    #[test]
+    fn the_bar_is_on_target_within_two_percent_and_capped() {
+        let at = |actual| {
+            let g = gauge(actual, dec!(1000));
+            (g.fill, g.status)
+        };
+        assert_eq!(at(dec!(980)), ("0.98".to_string(), TargetStatus::On));
+        assert_eq!(at(dec!(1020)), ("1.02".to_string(), TargetStatus::On));
+        assert_eq!(at(dec!(979.99)).1, TargetStatus::Under);
+        assert_eq!(at(dec!(1020.01)).1, TargetStatus::Over);
+        assert_eq!(at(dec!(500)), ("0.5".to_string(), TargetStatus::Under));
+        assert_eq!(at(dec!(4000)), ("1.5".to_string(), TargetStatus::Over));
+        assert_eq!(at(dec!(-10)), ("0".to_string(), TargetStatus::Under));
+        assert_eq!(gauge(dec!(0), dec!(0)).status, TargetStatus::On);
+        assert_eq!(gauge(dec!(5), dec!(0)).fill, "1.5");
+    }
 }
