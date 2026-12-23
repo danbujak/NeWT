@@ -271,8 +271,8 @@
 				>
 				<span class="muted">Each holding counts in its own class.</span>
 				<Details>
-					Turn this off to count the whole account in the class above, for an account kept as one
-					pot.
+					Turn this off to count the account in the class above, for an account kept as one pot.
+					Cash still counts as Cash.
 				</Details>
 			</div>
 		{/if}

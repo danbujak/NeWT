@@ -107,9 +107,9 @@ Errors show beside the field they name (`name`, `parent`, `kind`, `symbol`, `cur
 Two additions, shown for asset accounts only (a liability's class always comes from its type):
 
 - **Asset class**: a choice of "Use the type's default (*Equities*)", or any live class, labelled "Equities / US equity". The first option's text names the type's current default class, or "(none set)". Saved as the account's `asset_class_id`; "use the type's default" saves none. An account can't opt out of its type's default, since the model stores "none" and "use the default" the same way; to count it elsewhere, give it a class.
-- **Split by holdings** (a checkbox, on by default): "Each holding counts in its own class." with Details "Turn this off to count the whole account in the class above, for an account kept as one pot." Saved as `classify_by_holdings`.
+- **Split by holdings** (a checkbox, on by default): "Each holding counts in its own class." with Details "Turn this off to count the account in the class above, for an account kept as one pot. Cash still counts as Cash." Saved as `classify_by_holdings`.
 
-Directly under the choice, a one-line hint from the core says what the choice does: "Entries without holdings count in Equities." or "Entries without holdings show as Unclassified, except cash." This is the "Classifying value" rule of spec 017 written out for this account (`classification_note` in the core).
+Directly under the choice, a one-line hint from the core says what the choice does: "Entries without holdings count in Equities, except cash." or "Entries without holdings show as Unclassified, except cash." This is the "Classifying value" rule of spec 017 written out for this account (`classification_note` in the core).
 
 ### Lists screen: a type's default class
 

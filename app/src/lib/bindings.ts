@@ -408,6 +408,11 @@ export type AccountRow = {
 	 *  another currency than the account's and isn't zero.
 	 */
 	edit_amount?: string | null,
+	/**
+	 *  Set in a list narrowed to one type when `share` is only part of the
+	 *  account: its cash, or all but its cash.
+	 */
+	partial?: PartialShare | null,
 };
 
 /**  A top-level group in the accounts list, for example a type. */
@@ -1358,6 +1363,14 @@ export type PageBeat = {
 	inputs: number,
 	/**  Pointer movements since the previous beat. */
 	moves: number,
+};
+
+/**  Why a row's share is not the whole account's. */
+export type PartialShare = {
+	/**  The share is the account's cash; otherwise it is all but the cash. */
+	cash_only: boolean,
+	/**  The share of the whole account. */
+	whole: Amount,
 };
 
 /**  The lines to put in the form. */

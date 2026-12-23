@@ -14,7 +14,9 @@ use serde::Serialize;
 
 use super::accounts::entry_total;
 use super::*;
-use crate::calc::{Ledger, NettedLoan, RollupBy, RollupKey, Valuation, years_before};
+use crate::calc::{
+    CashInAccount, Ledger, NettedLoan, RollupBy, RollupKey, Valuation, years_before,
+};
 use crate::db::Db;
 use crate::error::Error;
 use crate::ids::{AccountId, AccountTypeId};
@@ -322,10 +324,26 @@ fn types_with_value<'a>(
         .collect()
 }
 
-fn rollups_of(points: &[(NaiveDate, Valuation)]) -> Vec<Vec<(RollupKey, Money)>> {
+/// Each point's totals by type, with the cash in other accounts counted as
+/// Cash, as in What it's made of.
+fn rollups_of(ledger: &Ledger, points: &[(NaiveDate, Valuation)]) -> Vec<Vec<(RollupKey, Money)>> {
     points
         .iter()
-        .map(|(_, v)| v.rollup(RollupBy::AccountType))
+        .map(|(_, v)| {
+            let mut rollup = v.rollup(RollupBy::AccountType);
+            for cash in ledger.cash_in_accounts(v) {
+                let mut add = |id, amount| {
+                    let key = RollupKey::AccountType(id);
+                    match rollup.iter_mut().find(|(k, _)| *k == key) {
+                        Some((_, m)) => m.amount += amount,
+                        None => rollup.push((key, Money::new(amount, v.currency))),
+                    }
+                };
+                add(cash.from_type, -cash.net);
+                add(cash.to_type, cash.net);
+            }
+            rollup
+        })
         .collect()
 }
 
@@ -362,6 +380,7 @@ pub fn dashboard_screen(
             composition = Some(build_composition(
                 &types,
                 &ledger.netted_loans(&v)?,
+                &ledger.cash_in_accounts(&v),
                 &v,
                 currency,
             ));
@@ -472,7 +491,7 @@ pub fn dashboard_screen(
     let left_out = (dates.len() - points.len()) as u32;
 
     // The large chart, with its types in list order.
-    let rollups = rollups_of(&points);
+    let rollups = rollups_of(&ledger, &points);
     let shown = types_with_value(&types, &rollups);
     let chart_points: Vec<ChartPoint> = points
         .iter()
@@ -489,7 +508,7 @@ pub fn dashboard_screen(
 
     // Trends.
     let mut trends = Vec::new();
-    let trend_rollups = rollups_of(&trend_points);
+    let trend_rollups = rollups_of(&ledger, &trend_points);
     let trend_types = types_with_value(&types, &trend_rollups);
     for t in &trend_types {
         if t.category != Category::Asset {
@@ -695,6 +714,7 @@ fn line_trend(
 fn build_composition(
     types: &[crate::model::AccountType],
     loans: &[NettedLoan],
+    cash: &[CashInAccount],
     v: &Valuation,
     currency: Currency,
 ) -> Composition {
@@ -707,6 +727,20 @@ fn build_composition(
             .map(|l| l.net)
             .sum::<Decimal>()
     };
+    // Cash in other accounts joins the Cash row.
+    let cash_moved = |t: &crate::model::AccountType| -> Decimal {
+        cash.iter()
+            .map(|c| {
+                if c.to_type == t.id {
+                    c.net
+                } else if c.from_type == t.id {
+                    -c.net
+                } else {
+                    Decimal::ZERO
+                }
+            })
+            .sum()
+    };
     // Loans leave their own type's row and come off the asset's.
     let value_of = |t: &crate::model::AccountType| {
         let moved_out: Decimal = loans
@@ -714,7 +748,7 @@ fn build_composition(
             .filter(|l| l.loan_type == t.id)
             .map(|l| l.net)
             .sum();
-        type_value(&rollup, t.id) - moved_out - owed_on(t)
+        type_value(&rollup, t.id) + cash_moved(t) - moved_out - owed_on(t)
     };
     // A liability type with a positive value is money owed to the owner, so it
     // counts with the assets.

@@ -205,7 +205,8 @@ fn before_holdings_were_recorded_cash_counts_as_cash_and_the_rest_is_unclassifie
     assert_eq!(amount(&db, &alloc, "Cash"), dec!(2000));
     assert_eq!(amount(&db, &alloc, "Unclassified"), dec!(48000));
     assert_adds_up(&alloc);
-    // Given the class Equities, the whole entry goes there, "(not split)".
+    // Given the class Equities, the rest goes there, "(not split)"; the cash
+    // stays in Cash.
     let equities = class(&db, "Equities");
     db.write(|w| {
         w.update_account(&Account {
@@ -215,8 +216,9 @@ fn before_holdings_were_recorded_cash_counts_as_cash_and_the_rest_is_unclassifie
     })
     .unwrap();
     let alloc = allocation(&db, "2025-06-30");
-    assert_eq!(amount(&db, &alloc, "Equities"), dec!(50000));
-    assert_eq!(amount(&db, &alloc, "Equities (not split)"), dec!(50000));
+    assert_eq!(amount(&db, &alloc, "Equities"), dec!(48000));
+    assert_eq!(amount(&db, &alloc, "Equities (not split)"), dec!(48000));
+    assert_eq!(amount(&db, &alloc, "Cash"), dec!(2000));
     assert_eq!(amount(&db, &alloc, "Unclassified"), dec!(0));
     assert_adds_up(&alloc);
 }
@@ -268,8 +270,13 @@ fn holdings_that_cancel_out_split_correctly() {
     );
     let alloc = allocation(&db, "2027-03-31");
     assert_eq!(alloc.net_worth, cad(dec!(0)));
-    assert_eq!(amount(&db, &alloc, "Cash"), dec!(-1000));
-    assert_eq!(amount(&db, &alloc, "Fixed income"), dec!(1000));
+    // The fund is cash-like, so it is cash whatever its class: both count in
+    // Cash, each listed with its own amount.
+    let mut in_cash: Vec<Decimal> = alloc.sources.iter().map(|s| s.amount.amount).collect();
+    in_cash.sort();
+    assert_eq!(in_cash, [dec!(-1000), dec!(1000)]);
+    assert_eq!(amount(&db, &alloc, "Cash"), dec!(0));
+    assert_eq!(amount(&db, &alloc, "Fixed income"), dec!(0));
     assert_adds_up(&alloc);
 }
 

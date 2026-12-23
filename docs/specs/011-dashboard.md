@@ -46,7 +46,7 @@ Out (and where it goes instead):
 - **Today**: the computer's local date (`screens::today()`).
 - **Last snapshot**: the latest check-in dated on or before today.
 - **Display currency**: CAD or USD, picked with the switch. Every amount on the dashboard is in it. The account screen shows the account's own currency, plus your share in the chosen currency (spec 032).
-- **Type value on a date**: the `RollupBy::AccountType` total from `Ledger::net_worth(date, currency)`, so liability types are negative and all types add up to net worth.
+- **Type value on a date**: the `RollupBy::AccountType` total from `Ledger::net_worth(date, currency)`, with cash in other types' accounts moved to Cash (see "What it's made of"), so liability types are negative and all types add up to net worth.
 
 ### Dashboard layout
 
@@ -79,6 +79,7 @@ Dates show as `YYYY-MM-DD`, as on the other screens. Figures and changes are sig
 
 On today's valuation:
 
+- **Cash is Cash wherever it is held.** The cash in an account of another asset type, such as a brokerage's cash or a money market fund there, counts as Cash (in the first asset type, in list order, whose default part kind is Cash) and not as its own type, by the rule Allocation uses ([spec 017](017-holdings-model.md)). This holds for What it's made of, Net worth over time and the trend cards, at every date. Net worth doesn't change. An account recorded only as an invested total has no cash to separate. Without an exchange rate the lists show whole accounts under their own type, with no shares.
 - **Loans come off what they were borrowed for**, by the rule the Allocation page uses ([spec 022](022-allocation-tab.md)): a debt counts in an asset class. It comes off the asset type holding the most in the same top-level class (holdings placed as Allocation places them), so with the starting lists a mortgage comes off Property (Real estate) and a car loan off Vehicle or Other asset (Other). An account's class is its own, or else its type's. A debt in the class of an asset type whose default part kind is Cash is never netted, so credit card and line of credit balances stay as debts. A debt whose class no asset type holds stays as it is, and so does a liability owed to the owner. Account groups play no part.
 - A netted asset row shows what is left, with "600,000.00 less 250,000.00 owed" under it. A netted debt has no row of its own. When more is owed than the assets are worth, the row is negative and is not in the ring.
 - A ring chart of each row whose value is more than zero, with net worth in the middle ("Net worth" over the amount): the asset types in the type list's order, then any liability type whose value is positive (money owed to the owner, such as a loan made to someone). Hovering a slice shows the type, amount and share.

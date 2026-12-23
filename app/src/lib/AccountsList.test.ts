@@ -517,3 +517,14 @@ test('Done warns about a typed amount the type filter has hidden', async () => {
 	await fireEvent.click(screen.getByRole('button', { name: 'Done' }));
 	expect(screen.getByRole('alert')).toHaveTextContent('Not saved yet: Chequing');
 });
+
+test('a row that shows part of an account says which part, and of how much', async () => {
+	const narrowed = structuredClone(overview);
+	const [first] = narrowed.sections[0].subsections[0].accounts;
+	first.partial = { cash_only: true, whole: { amount: '5000', currency: 'CAD', text: '5,000.00' } };
+	fakeCore({ accounts_overview: () => narrowed });
+	render(AccountsList, { type: 'Cash' });
+
+	expect(await screen.findByText('Cash only')).toBeTruthy();
+	expect(screen.getByText('of 5,000.00')).toBeTruthy();
+});
