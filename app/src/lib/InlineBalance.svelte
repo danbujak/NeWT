@@ -8,6 +8,8 @@
 	type Props = {
 		value: string;
 		name: string;
+		/** The currency the box saves in. */
+		currency: string;
 		/** A debt: type the positive amount owed. */
 		owed?: boolean;
 		error?: string | null;
@@ -16,7 +18,7 @@
 		onaccept: (from: HTMLInputElement) => void;
 		oncancel: (from: HTMLInputElement) => void;
 	};
-	let { value = $bindable(), name, owed = false, error = null, busy = false, onaccept, oncancel }: Props = $props();
+	let { value = $bindable(), name, currency, owed = false, error = null, busy = false, onaccept, oncancel }: Props = $props();
 
 	function keydown(e: KeyboardEvent & { currentTarget: HTMLInputElement }) {
 		if (e.key !== 'Enter' && e.key !== 'Escape') return;
@@ -40,7 +42,7 @@
 	onkeydown={keydown}
 	onfocus={(e) => e.currentTarget.select()}
 />
-{#if owed}<span class="owed">owed</span>{/if}
+<span class="unit">{currency}{owed ? ' owed' : ''}</span>
 {#if error}<div class="err" role="alert">{error}</div>{/if}
 
 <style>
@@ -57,7 +59,7 @@
 	.box[aria-invalid='true'] {
 		border-color: var(--down);
 	}
-	.owed {
+	.unit {
 		display: block;
 		text-align: right;
 		font-size: 13px;

@@ -61,6 +61,19 @@ test('several balances can be removed but not added to, and one is just Balance'
 	expect(screen.queryByRole('button', { name: /^Remove/ })).toBeNull();
 });
 
+test('the currency picked for a balance is the one saved', async () => {
+	const { calls, onSaved } = setup('ent-new');
+	await screen.findByRole('form', { name: 'New entry' });
+	const pickers = screen.getAllByLabelText('Currency');
+	await fireEvent.change(pickers[0], { target: { value: 'CAD' } });
+	expect(screen.getByLabelText('Cash (CAD)')).toBeInTheDocument();
+	await fireEvent.click(screen.getByRole('button', { name: 'Save entry' }));
+
+	await vi.waitFor(() => expect(onSaved).toHaveBeenCalled());
+	const saved = calls.find((c) => c.cmd === 'save_entry')!.args.input as typeof newEntry.input;
+	expect(saved.balances.map((p) => p.currency)).toEqual(['CAD', 'USD']);
+});
+
 test("shows the core's message beside the balance it names", async () => {
 	const { onSaved } = setup(() => {
 		throw { field: 'balances.1.amount', message: 'enter an amount' };
