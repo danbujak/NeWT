@@ -137,11 +137,7 @@ fn the_worked_example_shows_targets_and_moves() {
     };
     assert_eq!(
         gauge("Equities"),
-        (
-            dec!(0.933),
-            TargetStatus::Under,
-            "93% of target".to_string()
-        )
+        (dec!(0.933), TargetStatus::Near, "93% of target".to_string())
     );
     assert_eq!(gauge("Cash").1, TargetStatus::On);
     assert_eq!(gauge("Real estate").1, TargetStatus::Over);

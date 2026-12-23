@@ -14,6 +14,10 @@
 	--accent-ink: light-dark(#00804f, #3fd39a);
 	--up: light-dark(#00804f, #3fd39a);
 	--down: light-dark(#c62b3a, #ff7b86);
+	/* Between the stripes of a bar over its target. */
+	--down-soft: light-dark(#eda6ad, #7a3a42);
+	/* Close to a target but not there. */
+	--warn: light-dark(#e0a100, #f2c14e);
 	--ok-bg: light-dark(#e3f5ea, #12301f);
 	/* The Updated cell of an account updated today or in the last week. */
 	--fresh-bg: light-dark(#bfe8d0, #1d4d33);
