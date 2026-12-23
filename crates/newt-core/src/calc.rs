@@ -409,6 +409,20 @@ pub struct AllocationRow {
     pub children: Vec<ClassAmount>,
 }
 
+/// One account's, or one of its holdings', part of one class.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct AllocationSource {
+    /// Where [`Ledger::allocation`] placed it: `Class`, or `Unclassified`.
+    /// A second-level class for value on one; a top-level class for value
+    /// placed on it directly.
+    pub class: AllocationClass,
+    pub account_id: AccountId,
+    /// `None` for a balance that isn't listed as a holding.
+    pub security_id: Option<SecurityId>,
+    /// Signed, in the valuation currency.
+    pub amount: Money,
+}
+
 /// Net worth on a date split by asset class.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Allocation {
@@ -419,6 +433,9 @@ pub struct Allocation {
     pub rows: Vec<AllocationRow>,
     /// The live asset classes, in sort order, for comparing with targets.
     pub classes: Vec<AssetClass>,
+    /// What makes up the rows: one per class, account and holding, with
+    /// nothing at zero. Those of a class add up to its amount.
+    pub sources: Vec<AllocationSource>,
 }
 
 /// One class's target set against what it is now.
@@ -526,6 +543,10 @@ fn target_row(
 
 // ---------------------------------------------------------------------------
 // The ledger.
+
+/// One piece of a valuation line: its class (`None` is Unclassified), the
+/// holding's security if it is one, and the signed value.
+type Placed = (Option<AssetClassId>, Option<SecurityId>, Decimal);
 
 /// Everything the calculations need, read once from the database.
 #[derive(Clone, Debug)]
@@ -750,11 +771,32 @@ impl Ledger {
     pub fn allocation(&self, date: NaiveDate, currency: Currency) -> Result<Allocation> {
         let valuation = self.net_worth(date, currency)?;
         let mut placed: BTreeMap<Option<AssetClassId>, Decimal> = BTreeMap::new();
+        let mut by_source: BTreeMap<
+            (Option<AssetClassId>, AccountId, Option<SecurityId>),
+            Decimal,
+        > = BTreeMap::new();
         for line in &valuation.lines {
-            for (class, amount) in self.place_line(line, date)? {
+            for (class, security, amount) in self.place_line(line, date)? {
                 *placed.entry(class).or_default() += amount;
+                // A class that is not in the tree counts as no class.
+                let class = class.filter(|id| self.classes.iter().any(|c| c.id == *id));
+                *by_source
+                    .entry((class, line.account_id, security))
+                    .or_default() += amount;
             }
         }
+        let sources = by_source
+            .into_iter()
+            .filter(|(_, amount)| !amount.is_zero())
+            .map(
+                |((class, account_id, security_id), amount)| AllocationSource {
+                    class: class.map_or(AllocationClass::Unclassified, AllocationClass::Class),
+                    account_id,
+                    security_id,
+                    amount: Money::new(amount, currency),
+                },
+            )
+            .collect();
         let own = |id: AssetClassId| placed.get(&Some(id)).copied().unwrap_or(Decimal::ZERO);
         let net_worth = valuation.net_worth.amount;
         let share = |amount: Decimal, base: Decimal| {
@@ -821,16 +863,13 @@ impl Ledger {
             net_worth: valuation.net_worth,
             rows,
             classes: self.classes.clone(),
+            sources,
         })
     }
 
     /// Where one valuation line goes: pieces that add up to `line.net`
     /// exactly, each on a class (`None` is Unclassified).
-    fn place_line(
-        &self,
-        line: &Line,
-        date: NaiveDate,
-    ) -> Result<Vec<(Option<AssetClassId>, Decimal)>> {
+    fn place_line(&self, line: &Line, date: NaiveDate) -> Result<Vec<Placed>> {
         let account = self
             .accounts
             .iter()
@@ -849,22 +888,22 @@ impl Ledger {
                 .map(|s| s.asset_class_id)
         });
         if account.classify_by_holdings {
-            let mut pieces: Vec<(Option<AssetClassId>, Decimal)> = self
+            let mut pieces: Vec<Placed> = self
                 .holding_pieces(line, date)
                 .into_iter()
-                .map(|(security, value)| (Some(security.asset_class_id), value))
+                .map(|(security, value)| (Some(security.asset_class_id), Some(security.id), value))
                 .collect();
             if !pieces.is_empty() {
-                let sum: Decimal = pieces.iter().map(|(_, v)| *v).sum();
+                let sum: Decimal = pieces.iter().map(|(_, _, v)| *v).sum();
                 if self.has_general(line, date) {
-                    pieces.push((fallback, line.net.amount - sum));
+                    pieces.push((fallback, None, line.net.amount - sum));
                 } else if let Some(last) = pieces.last_mut() {
-                    last.1 += line.net.amount - sum;
+                    last.2 += line.net.amount - sum;
                 }
                 return Ok(pieces);
             }
         }
-        Ok(vec![(fallback, line.net.amount)])
+        Ok(vec![(fallback, None, line.net.amount)])
     }
 
     /// Whether a general balance is listed beside the holdings of `line`.

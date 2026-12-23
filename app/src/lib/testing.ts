@@ -843,6 +843,7 @@ export function allocationIn(
 		target_amount: null,
 		gauge: null,
 		to_move: null,
+		parts: [],
 	});
 	return {
 		date,

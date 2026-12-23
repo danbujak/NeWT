@@ -473,6 +473,11 @@ export type AllocationLine = {
 	 *  without a target, or when the base is zero or negative.
 	 */
 	to_move?: Amount | null,
+	/**
+	 *  The accounts and holdings that make up `amount`, largest first. A
+	 *  top-level class counts those of the classes below it.
+	 */
+	parts: ClassPart[],
 };
 
 /**  Everything the allocation tab shows. */
@@ -640,6 +645,18 @@ export type ClassInput = {
 	name: string,
 	/**  Empty for a top-level class. */
 	parent_id: string,
+};
+
+/**  One account's, or one of its holdings', part of a class. */
+export type ClassPart = {
+	account_id: string,
+	account: string,
+	/**
+	 *  The holding's ticker, or its name without one; `None` for a balance
+	 *  that isn't listed as a holding.
+	 */
+	holding?: string | null,
+	amount: Amount,
 };
 
 /**  Today's allocation by top-level class. */

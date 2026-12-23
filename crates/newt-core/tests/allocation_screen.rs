@@ -418,3 +418,93 @@ fn an_empty_database_has_no_rows() {
     assert_eq!(s.net_worth.as_ref().unwrap().amount, "0");
     assert!(!s.has_unclassified);
 }
+
+/// The parts of a line as "account/holding amount", in the order shown.
+fn parts_of(s: &AllocationScreen, label: &str) -> Vec<(String, Decimal)> {
+    let line = s
+        .rows
+        .iter()
+        .find(|l| l.label == label)
+        .unwrap_or_else(|| panic!("no row {label}"));
+    line.parts
+        .iter()
+        .map(|p| {
+            let name = match &p.holding {
+                Some(h) => format!("{}/{h}", p.account),
+                None => p.account.clone(),
+            };
+            (name, p.amount.amount.parse().unwrap())
+        })
+        .collect()
+}
+
+fn assert_parts_add_up(s: &AllocationScreen) {
+    for line in &s.rows {
+        let sum: Decimal = line
+            .parts
+            .iter()
+            .map(|p| p.amount.amount.parse::<Decimal>().unwrap())
+            .sum();
+        assert_eq!(sum.to_string(), line.amount.amount, "{}", line.label);
+    }
+}
+
+#[test]
+fn each_line_lists_the_accounts_and_holdings_behind_it() {
+    let db = brokerage();
+    let s = screen(&db, None, "CAD").unwrap();
+    assert_eq!(
+        parts_of(&s, "US equity"),
+        vec![("Brokerage TFSA/EXA".to_string(), dec!(14000))]
+    );
+    // A top-level class counts the classes below it, largest first.
+    assert_eq!(
+        parts_of(&s, "Equities"),
+        vec![
+            ("Brokerage TFSA/EXA".to_string(), dec!(14000)),
+            ("Brokerage TFSA/EXC".to_string(), dec!(4000)),
+        ]
+    );
+    assert_eq!(
+        parts_of(&s, "Cash"),
+        vec![
+            ("Brokerage TFSA/CAD cash".to_string(), dec!(1000)),
+            ("Brokerage TFSA/USD cash".to_string(), dec!(700)),
+        ]
+    );
+    assert_parts_add_up(&s);
+}
+
+#[test]
+fn unclassified_and_not_split_list_their_own_accounts() {
+    let mut db = brokerage();
+    let loose = account(&mut db, "Loose", "Investment", Currency::CAD);
+    plain(
+        &mut db,
+        &loose,
+        "2027-03-31",
+        PartKind::Invested,
+        Money::new(dec!(300), Currency::CAD),
+    );
+    let mut direct = Account::new("Direct", type_id(&db, "Investment"), Currency::CAD);
+    direct.asset_class_id = Some(class(&db, "Equities").id);
+    db.write(|w| w.create_account(&direct)).unwrap();
+    plain(
+        &mut db,
+        &direct,
+        "2027-03-31",
+        PartKind::Invested,
+        Money::new(dec!(200), Currency::CAD),
+    );
+    let s = screen(&db, None, "CAD").unwrap();
+    assert_eq!(
+        parts_of(&s, "Unclassified"),
+        vec![("Loose".to_string(), dec!(300))]
+    );
+    assert_eq!(
+        parts_of(&s, "(not split)"),
+        vec![("Direct".to_string(), dec!(200))]
+    );
+    assert_eq!(parts_of(&s, "Equities").len(), 3);
+    assert_parts_add_up(&s);
+}
