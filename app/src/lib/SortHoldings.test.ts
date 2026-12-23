@@ -31,6 +31,10 @@ test("a read answer fills the dropdowns, and saving sends only the chosen", asyn
   ).toHaveValue("bkt-bonds");
   expect(screen.getByText("Not in the answer.")).toBeInTheDocument();
   expect(screen.getByRole("alert")).toHaveTextContent("no item 9");
+  expect(screen.getByRole("status")).toHaveTextContent("1 of 2 have a bucket.");
+  expect(screen.getByRole("list", { name: "Left unsorted" })).toHaveTextContent(
+    "Chequing (Example Bank): Not in the answer.",
+  );
   await fireEvent.click(save);
   await vi.waitFor(() => expect(done).toHaveBeenCalled());
   expect(calls).toContainEqual({

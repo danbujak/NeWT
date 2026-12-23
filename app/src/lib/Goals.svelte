@@ -3,6 +3,7 @@
 	import { commands, type GoalItem, type GoalsScreen } from './bindings.ts';
 	import { onDataChanged } from './dataChanged.svelte.ts';
 	import { screenError } from './api.ts';
+	import Details from './Details.svelte';
 	import BucketsEditor from './BucketsEditor.svelte';
 	import GoalTargetsEditor from './GoalTargetsEditor.svelte';
 
@@ -49,6 +50,12 @@
 	}
 
 	const negative = (text: string) => text.startsWith('-');
+
+	/** Whether the banner lists what is in no bucket. */
+	let details = $state(false);
+	const unsortedItems = $derived((screen?.items ?? []).filter((i) => !i.bucket_id));
+
+	const label = (i: GoalItem) => `${i.label}${i.detail ? ` (${i.detail})` : ''}`;
 
 	/** The items under each bucket's name, unsorted first. */
 	const inBuckets = $derived.by(() => {
@@ -112,15 +119,59 @@
 		</div>
 	{:else}
 		{#if screen.unsorted}
-			<div class="banner" role="status">
-				<span
-					><b
-						>{screen.unsorted.count}
-						{screen.unsorted.count === 1 ? 'item is' : 'items are'} not in a bucket yet</b
-					>
-					({screen.unsorted.total} {screen.currency}). They count in net worth, but in no bucket.</span
-				>
-				<a class="btn pri" href="/goals/sort">Sort holdings</a>
+			<div class="banner">
+				<Details bind:open={details}>
+					{#snippet summary()}
+						<span role="status"
+							><b
+								>{screen?.unsorted?.count}
+								{screen?.unsorted?.count === 1 ? 'item is' : 'items are'} not in a bucket yet</b
+							>
+							({screen?.unsorted?.total} {screen?.currency}). They count in net worth, but in no
+							bucket.</span
+						>
+					{/snippet}
+					{#snippet actions()}
+						<a class="btn pri" href="/goals/sort">Sort holdings</a>
+					{/snippet}
+					{#if moveError}<p class="err" role="alert">{moveError}</p>{/if}
+					<div class="scroll">
+						<table aria-label="Not in a bucket yet">
+							<thead>
+								<tr>
+									<th>Holding or account</th>
+									<th>Account</th>
+									<th class="n">{screen?.currency}</th>
+									<th>Bucket</th>
+								</tr>
+							</thead>
+							<tbody>
+								{#each unsortedItems as item (item.kind + item.id)}
+									<tr>
+										<td
+											>{item.label}
+											{#if item.detail}<span class="muted share">{item.detail}</span>{/if}</td
+										>
+										<td>{item.accounts}</td>
+										<td class={['n', { down: negative(item.amount) }]}>{item.amount}</td>
+										<td>
+											<select
+												aria-label={`Sort ${label(item)}`}
+												value=""
+												onchange={(e) => move(item, e)}
+											>
+												<option value="">No bucket</option>
+												{#each screen?.buckets as b (b.id)}
+													<option value={b.id}>{b.name}</option>
+												{/each}
+											</select>
+										</td>
+									</tr>
+								{/each}
+							</tbody>
+						</table>
+					</div>
+				</Details>
 			</div>
 		{/if}
 
@@ -283,7 +334,7 @@
 
 		<div class="card">
 			<h2>What is in each bucket</h2>
-			{#if moveError}<p class="err" role="alert">{moveError}</p>{/if}
+			{#if moveError && !(details && screen.unsorted)}<p class="err" role="alert">{moveError}</p>{/if}
 			{#if inBuckets.length === 0}
 				<p class="muted">Nothing has a value today.</p>
 			{:else}
@@ -303,7 +354,7 @@
 									<td class={['n', { down: negative(item.amount) }]}>{item.amount}</td>
 									<td>
 										<select
-											aria-label={`Bucket for ${item.label}${item.detail ? ` (${item.detail})` : ''}`}
+											aria-label={`Bucket for ${label(item)}`}
 											value={item.bucket_id}
 											onchange={(e) => move(item, e)}
 										>
@@ -327,18 +378,10 @@
 
 <style>
 	.banner {
-		display: flex;
-		justify-content: space-between;
-		align-items: center;
-		gap: 16px;
 		background: color-mix(in srgb, #e8a300 16%, transparent);
 		border-radius: 12px;
 		padding: 12px 18px;
 		margin-bottom: 16px;
-	}
-	.banner .btn {
-		white-space: nowrap;
-		text-decoration: none;
 	}
 	.card {
 		margin-bottom: 16px;

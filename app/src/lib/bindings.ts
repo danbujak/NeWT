@@ -823,6 +823,8 @@ export type GoalItem = {
 	 *  only its cash.
 	 */
 	detail: string,
+	/**  The accounts it is in: "TFSA, RRSP". */
+	accounts: string,
 	/**  Whole dollars. */
 	amount: string,
 	/**  Empty for no bucket. */

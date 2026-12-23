@@ -75,7 +75,7 @@ The sidebar gains **Goals**, after Allocation. With no buckets the screen says w
 
 The Goals screen, top to bottom:
 
-1. A banner when anything with a value today is unsorted: how many items and their total, with **Sort holdings**.
+1. A banner when anything with a value today is unsorted: how many items and their total, with **Sort holdings** and **Details…**. **Details…** opens a list of those items, each with its accounts, its CAD value and a bucket dropdown that moves it at once.
 2. **This year and next:** rows are buckets under their groups; columns are this year's target, actual today and gap, then next year's target and still to go. A group row shows its totals and "N% of net worth, target M%". Then "Not in a bucket yet" (when not zero) and net worth.
 3. **Yearly income:** rent left over, the income rate line, the withdrawal rate line and retirement income; this year's target, today, gap, and next year's target.
 4. **Past years** (only when a finished year has figures): the same rows with target, actual and gap per year, newest first, scrolling sideways.
@@ -92,8 +92,8 @@ The Goals screen, top to bottom:
 
 1. The buckets, with a link to Edit buckets.
 2. **Copy prompt.** The prompt names the buckets (name, group, description) and lists the unsorted items, numbered. A security gives its name, symbol, kind and asset class. An account gives its name, institution, account type and account group, marked as cash when it has holdings. It never contains amounts, units, ownership or account numbers; the screen says so.
-3. **Paste its answer:** a JSON list, `[{"item": 1, "name": "Example dividend fund", "bucket": "Income stocks"}]`. Text around the list is ignored, as in spec 020. Bucket names match ignoring case. A wrong number, a name that doesn't match the numbered item (the list changed since copying) or an unknown bucket leaves that item unfilled, with the reason shown.
-4. **Check and save:** every unsorted item with its accounts and a bucket dropdown, filled from the answer. The dropdowns work without any paste. Save writes the chosen ones in one write; the rest stay unsorted.
+3. **Paste its answer:** a JSON list, `[{"item": 1, "name": "Example dividend fund", "bucket": "Income stocks"}]`. Text around the list is ignored, as in spec 020. Item and bucket names match ignoring capitals and the changes a chat app makes when copying: curly or straight quotes, long dashes or hyphens (with or without spaces around them), extra, unusual or invisible spaces, and ®, ™, © and ℠. A wrong number, a name that doesn't match the numbered item (the list changed since copying) or an unknown bucket leaves that item unfilled, with the reason shown.
+4. **Check and save:** every unsorted item with its accounts and a bucket dropdown, filled from the answer. The dropdowns work without any paste. Above **Save**, the page says how many items have no bucket and lists each with why (the answer's problem, **Not in the answer**, or **No bucket picked**). After reading an answer it also says, beside the paste box, how many have a bucket and that nothing is saved yet. Save writes the chosen ones in one write; the rest stay unsorted.
 
 ### Past figures from the spreadsheet
 

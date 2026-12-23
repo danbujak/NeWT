@@ -23,7 +23,7 @@ handlers.goals_screen = () => ({
   unsorted: state.of ? null : { count: 1, total: '500' },
   buckets: state.buckets.map((b, i) => ({ ...b, group: '', description: '', income: 'none', first: i === 0, last: i === state.buckets.length - 1 })),
   groups: [],
-  items: [{ kind: 'account', id: 'acc-1', label: 'Savings', detail: 'Example Bank', amount: '500', bucket_id: state.of }]
+  items: [{ kind: 'account', id: 'acc-1', label: 'Savings', detail: 'Example Bank', accounts: 'Savings', amount: '500', bucket_id: state.of }]
 });
 handlers.save_bucket = ({ input }) => { state.buckets.push({ id: 'bkt-1', name: input.name }); return 'bkt-1'; };
 handlers.set_item_bucket = ({ bucketId }) => { state.of = bucketId; return null; };
