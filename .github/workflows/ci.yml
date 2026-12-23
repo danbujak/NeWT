@@ -146,7 +146,7 @@ jobs:
         run: npm run test:e2e
 
   app:
-    name: App build (${{ matrix.os }})
+    name: App build (macos-latest)
     needs: changes
     # Nightly and on demand only: the desktop build is slow, and a PR's Rust
     # job already compiles the Tauri crate.
