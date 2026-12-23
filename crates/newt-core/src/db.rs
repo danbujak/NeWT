@@ -26,6 +26,7 @@ const MIGRATIONS: &[(i64, &str)] = &[
     (4, include_str!("../migrations/0004_general_securities.sql")),
     (5, include_str!("../migrations/0005_goal_buckets.sql")),
     (6, include_str!("../migrations/0006_goal_targets.sql")),
+    (7, include_str!("../migrations/0007_goal_dates.sql")),
 ];
 
 /// The newest schema version this code knows.
@@ -562,6 +563,33 @@ impl Writer<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn goal_years_become_sets_dated_at_the_years_end() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        migrate(&mut conn, 6).unwrap();
+        conn.execute_batch(
+            "INSERT INTO goal_buckets (id, name, group_name, sort_order, income)
+             VALUES ('b', 'Bonds', '', 1, 'none');
+             INSERT INTO goal_years (id, year, rent_target, rent_actual)
+             VALUES ('y1', 2025, '1', '2'),
+                    ('y2', CAST(strftime('%Y', 'now', 'localtime') AS INTEGER), '3', '4');
+             INSERT INTO goal_amounts (id, year, bucket_id, target) VALUES ('a', 2030, 'b', '5');",
+        )
+        .unwrap();
+        migrate(&mut conn, SCHEMA_VERSION).unwrap();
+        let text = |sql: &str| -> String { conn.query_row(sql, [], |r| r.get(0)).unwrap() };
+        assert_eq!(
+            text("SELECT date FROM goal_years WHERE id = 'y1'"),
+            "2025-12-31"
+        );
+        assert_eq!(text("SELECT date FROM goal_amounts"), "2030-12-31");
+        assert_eq!(text("SELECT target FROM goal_amounts"), "5");
+        assert_eq!(
+            text("SELECT value FROM settings WHERE key = 'goals_rent_now'"),
+            "4"
+        );
+    }
 
     #[test]
     fn clock_always_moves_forward() {

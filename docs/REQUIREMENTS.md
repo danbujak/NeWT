@@ -59,7 +59,7 @@ Phase numbers refer to the plan in the [README](../README.md).
 - **Should (phase 2):** Each snapshot shows the asset allocation on its date against the targets in force on that date. It is computed from holdings and the date-versioned targets, not stored with the snapshot.
 - **Should (phase 2):** Target allocations keep their history. Each set of targets has an effective date, and a new set doesn't overwrite the old one. A past date's allocation is compared with the targets in force on that date, and the history of target changes can be viewed.
 - **Should (phase 2):** The spreadsheet's other Summary charts (year-over-year growth over time, assets with appreciation, breakdown by asset class), allocation charts, and choosing which charts the dashboard shows.
-- **Should (phase 3):** Goals by bucket and year, projections with a coast curve, and retirement levels with a safe withdrawal rate.
+- **Should (phase 3):** Goals by bucket and date, projections with a coast curve, and retirement levels with a safe withdrawal rate.
 - **Should (phase 3):** Compare your progress with other people you track (for example a friend's net worth or coast progress, entered by hand). Their names and numbers are only ever stored in your own database.
 - **Could (phase 4):** Tracking of income, tax and savings rate.
 - **Could:** A built-in LLM that answers questions about trends, using read-only queries over the user's data. Each user supplies their own API key.

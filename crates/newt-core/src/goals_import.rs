@@ -8,13 +8,14 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use chrono::NaiveDate;
 use rust_decimal::Decimal;
 use serde::Deserialize;
 
 use crate::db::{Db, Writer};
 use crate::error::{Error, Result};
 use crate::goals::{
-    Bucket, BucketFigures, GoalYear, Income, buckets, goal_years, in_range, read_goal_years,
+    Bucket, BucketFigures, GoalSet, Income, buckets, goal_sets, in_range, read_goal_sets,
 };
 use crate::ids::BucketId;
 use crate::money::parse_decimal;
@@ -41,7 +42,9 @@ struct FileBucket {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct FileYear {
-    year: i32,
+    /// A year stands for 31 December of it; `date` names any other day.
+    year: Option<i32>,
+    date: Option<String>,
     rent_target: Option<String>,
     rent_actual: Option<String>,
     net_worth_target: Option<String>,
@@ -59,7 +62,7 @@ struct FileFigures {
 /// One figure that would be added, replaced or removed.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Change {
-    pub year: i32,
+    pub date: NaiveDate,
     /// "net worth target", "Bonds actual" and so on.
     pub what: String,
     pub old: Option<Decimal>,
@@ -79,16 +82,16 @@ pub struct GoalsPlan {
     /// bucket is left as it is.
     pub differences: Vec<String>,
     pub changes: Vec<Change>,
-    /// The years that change, as they would be stored.
-    years: Vec<GoalYear>,
-    /// The same years as they were when the plan was made.
-    was: Vec<GoalYear>,
+    /// The goal sets that change, as they would be stored.
+    sets: Vec<GoalSet>,
+    /// The same sets as they were when the plan was made.
+    was: Vec<GoalSet>,
 }
 
 impl GoalsPlan {
     /// Whether saving it would write anything.
     pub fn is_empty(&self) -> bool {
-        self.missing.is_empty() && self.years.is_empty()
+        self.missing.is_empty() && self.sets.is_empty()
     }
 }
 
@@ -100,7 +103,34 @@ fn key(name: &str) -> String {
     name.trim().to_lowercase()
 }
 
-fn amount(year: i32, what: &str, text: Option<&String>) -> Result<Option<Decimal>> {
+/// A year for 31 December, else the date.
+pub fn set_name(date: NaiveDate) -> String {
+    use chrono::Datelike;
+    if (date.month(), date.day()) == (12, 31) {
+        date.year().to_string()
+    } else {
+        date.to_string()
+    }
+}
+
+fn set_date(year: Option<i32>, date: Option<&String>) -> Result<NaiveDate> {
+    let found = match (year, date) {
+        (Some(year), None) => {
+            NaiveDate::from_ymd_opt(year, 12, 31).filter(|_| (1900..=2200).contains(&year))
+        }
+        (None, Some(text)) => text.trim().parse().ok(),
+        _ => return Err(bad("give each entry either a year or a date")),
+    };
+    found.ok_or_else(|| {
+        let given = date.cloned().or(year.map(|y| y.to_string()));
+        bad(format!(
+            "{} is not a year or date",
+            given.unwrap_or_default()
+        ))
+    })
+}
+
+fn amount(year: &str, what: &str, text: Option<&String>) -> Result<Option<Decimal>> {
     let Some(text) = text else { return Ok(None) };
     let value = parse_decimal("amount", text.trim())
         .map_err(|_| bad(format!("{year} {what}: \"{text}\" is not an amount")))?;
@@ -110,9 +140,9 @@ fn amount(year: i32, what: &str, text: Option<&String>) -> Result<Option<Decimal
     Ok(Some(value))
 }
 
-/// Reads `text` against the database, writing nothing. `this_year` and later
+/// Reads `text` against the database, writing nothing. Dates from `today` on
 /// take no actuals.
-pub fn plan_goals(db: &Db, text: &str, this_year: i32) -> Result<GoalsPlan> {
+pub fn plan_goals(db: &Db, text: &str, today: NaiveDate) -> Result<GoalsPlan> {
     let file: File = toml::from_str(text).map_err(|e| bad(e.to_string()))?;
     let have = buckets(db)?;
     let mut plan = GoalsPlan::default();
@@ -201,21 +231,19 @@ pub fn plan_goals(db: &Db, text: &str, this_year: i32) -> Result<GoalsPlan> {
         .chain(&plan.missing)
         .map(|b| (b.id, b.name.as_str()))
         .collect();
-    let stored: BTreeMap<i32, GoalYear> =
-        goal_years(db)?.into_iter().map(|g| (g.year, g)).collect();
-    let mut listed_years = BTreeSet::new();
+    let stored: BTreeMap<NaiveDate, GoalSet> =
+        goal_sets(db)?.into_iter().map(|g| (g.date, g)).collect();
+    let mut listed_dates = BTreeSet::new();
     let mut changes = Vec::new();
-    let mut years = Vec::new();
+    let mut sets = Vec::new();
     let mut was = Vec::new();
     for y in &file.years {
-        let year = y.year;
-        if !(1900..=2200).contains(&year) {
-            return Err(bad(format!("{year} is not a year")));
-        }
-        if !listed_years.insert(year) {
+        let date = set_date(y.year, y.date.as_ref())?;
+        let year = set_name(date);
+        if !listed_dates.insert(date) {
             return Err(bad(format!("{year} is listed twice")));
         }
-        let finished = year < this_year;
+        let finished = date < today;
         let has_actual = y.rent_actual.is_some() || y.buckets.values().any(|f| f.actual.is_some());
         if has_actual && !finished {
             return Err(bad(format!(
@@ -223,23 +251,22 @@ pub fn plan_goals(db: &Db, text: &str, this_year: i32) -> Result<GoalsPlan> {
             )));
         }
         let old = stored
-            .get(&year)
+            .get(&date)
             .cloned()
-            .unwrap_or_else(|| GoalYear::new(year));
-        let mut new = GoalYear::new(year);
-        new.net_worth_target = amount(year, "net_worth_target", y.net_worth_target.as_ref())?;
-        new.rent_target = amount(year, "rent_target", y.rent_target.as_ref())?;
+            .unwrap_or_else(|| GoalSet::new(date));
+        let mut new = GoalSet::new(date);
+        new.net_worth_target = amount(&year, "net_worth_target", y.net_worth_target.as_ref())?;
+        new.rent_target = amount(&year, "rent_target", y.rent_target.as_ref())?;
         new.rent_actual = if finished {
-            amount(year, "rent_actual", y.rent_actual.as_ref())?
+            amount(&year, "rent_actual", y.rent_actual.as_ref())?
         } else {
-            // Today's rent, typed in the app.
             old.rent_actual
         };
         for (name, figures) in &y.buckets {
             let id = ids[&key(name)];
             let figures = BucketFigures {
-                target: amount(year, name, figures.target.as_ref())?,
-                actual: amount(year, name, figures.actual.as_ref())?,
+                target: amount(&year, name, figures.target.as_ref())?,
+                actual: amount(&year, name, figures.actual.as_ref())?,
             };
             if figures != BucketFigures::default() && new.buckets.insert(id, figures).is_some() {
                 return Err(bad(format!("{year} lists \"{name}\" twice")));
@@ -255,7 +282,7 @@ pub fn plan_goals(db: &Db, text: &str, this_year: i32) -> Result<GoalsPlan> {
         let mut compare = |what: String, old: Option<Decimal>, new: Option<Decimal>| {
             if old != new {
                 changes.push(Change {
-                    year,
+                    date,
                     what,
                     old,
                     new,
@@ -283,12 +310,12 @@ pub fn plan_goals(db: &Db, text: &str, this_year: i32) -> Result<GoalsPlan> {
             compare(format!("{name} actual"), was.actual, is.actual);
         }
         if changes.len() > before {
-            years.push(new);
+            sets.push(new);
             was.push(old);
         }
     }
     plan.changes = changes;
-    plan.years = years;
+    plan.sets = sets;
     plan.was = was;
     Ok(plan)
 }
@@ -308,11 +335,11 @@ impl Writer<'_> {
                 names.join(" or ")
             )));
         }
-        // The app may have saved one of these years since the plan was made.
-        let stored = read_goal_years(self.conn())?;
+        // The app may have saved one of these sets since the plan was made.
+        let stored = read_goal_sets(self.conn())?;
         let changed = plan.was.iter().any(|was| {
-            let now = stored.iter().find(|g| g.year == was.year);
-            now.map_or_else(|| *was != GoalYear::new(was.year), |g| g != was)
+            let now = stored.iter().find(|g| g.date == was.date);
+            now.map_or_else(|| *was != GoalSet::new(was.date), |g| g != was)
         });
         if changed {
             return Err(Error::Import(
@@ -322,6 +349,12 @@ impl Writer<'_> {
         for bucket in &plan.missing {
             self.create_bucket(bucket)?;
         }
-        plan.years.iter().try_for_each(|y| self.save_goal_year(y))
+        plan.sets.iter().try_for_each(|set| {
+            if set.is_blank() {
+                self.delete_goal_set(set.date)
+            } else {
+                self.save_goal_set(set)
+            }
+        })
     }
 }

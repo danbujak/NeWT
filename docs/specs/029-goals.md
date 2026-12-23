@@ -3,13 +3,13 @@
 Status: Done
 Phase: 3
 Depends on: [027 holdings as the only balance record](027-holdings-only-balances.md) (built), [PHASE_3_PLAN.md](../PHASE_3_PLAN.md) (step 1)
-Last updated: 2026-12-22
+Last updated: 2026-12-23
 
 Build plan: [029-goals-plan.md](029-goals-plan.md).
 
 ## Goal
 
-The owner sets a target for each bucket and year and sees it against what they have today, without sorting holdings by hand. It replaces the spreadsheet's Goals tab.
+The owner sets targets for each bucket by date and sees them all, in one table, against what they have today, without sorting holdings by hand. It replaces the spreadsheet's Goals tab.
 
 ## Background
 
@@ -20,7 +20,7 @@ The owner sets a target for each bucket and year and sees it against what they h
 
 ## Scope
 
-In: the Goals screen; editing buckets and targets; sorting by prompt, paste and hand; past years; bringing over the spreadsheet's past figures.
+In: the Goals screen; editing buckets and goal sets; sorting by prompt, paste and hand; past years; bringing over the spreadsheet's past figures.
 
 Out (in [BACKLOG.md](../BACKLOG.md) where noted): a CAD/USD switch (#47); bucket breakdowns or group totals for far-off years (#48); buckets that change over time (#49); keeping a whole account in one bucket while it has holdings (#50); goal charts and projections (projections are the next phase 3 feature).
 
@@ -43,17 +43,19 @@ The actual for a date is that date's net worth ([spec 005](005-calculations.md))
 
 Amounts are in CAD.
 
-### Years
+### Goal sets
 
-- **This year** (by today's date): actual is today's.
-- **A finished year:** if the owner has stored actuals for it, those are shown. Otherwise it is worked out from the last snapshot dated in that year, using the buckets items are in now. With neither, the actual is blank.
-- So moving an item to another bucket also changes finished years that are worked out from snapshots, as changing an asset class changes past allocation. Stored actuals never change.
-- **Gap** is actual minus target; green when zero or above, red below. **Still to go** is next year's target minus today's actual, not below zero.
-- A year's **net worth target** is the sum of its bucket targets. A year with no bucket targets has a typed total.
+A **goal set** is what the owner types for one date: a target per bucket, or a net worth total when there are no bucket targets, a rent target, and, once the date has passed, stored actuals. Any date can be picked, and there is one set per date.
+
+- **A set dated before today (passed):** if it has stored actuals, those are shown. Otherwise the actuals are worked out from the last snapshot in the twelve months up to its date, using the buckets items are in now. With neither, the actual is blank.
+- So moving an item to another bucket also changes passed sets that are worked out from snapshots, as changing an asset class changes past allocation. Stored actuals never change.
+- **A set dated today or later:** compared with today's actual.
+- **Gap** is actual minus target; green when zero or above, red below.
+- A set's **net worth target** is the sum of its bucket targets. A set with no bucket targets has a typed total.
 
 ### Income
 
-Each bucket counts toward retirement income in one of three ways: **Income investment** (the income stocks bucket, at the income rate), **Other investment** (other investment buckets, at the withdrawal rate), or **Not counted**. The two rates are settings, starting at 6% and 4%. Net rental income (rent for the year, minus the rental's costs) is typed per year, a target and an actual. Retirement income is rent plus each rate times the sum of its buckets, for targets and for actuals.
+Each bucket counts toward retirement income in one of three ways: **Income investment** (the income stocks bucket, at the income rate), **Other investment** (other investment buckets, at the withdrawal rate), or **Not counted**. The two rates are settings, starting at 6% and 4%. Net rental income (rent for a year, minus the rental's costs) is typed: a target and, once passed, an actual in each goal set, and today's figure. Retirement income is rent plus each rate times the sum of its buckets, for targets and for actuals.
 
 ### Data (new migrations; every write logged)
 
@@ -61,13 +63,13 @@ Each bucket counts toward retirement income in one of three ways: **Income inves
 | --- | --- |
 | `goal_buckets` | `name` (unique among live), `group_name`, `description` (optional), `income` (`none`, `income`, `withdrawal`), `sort_order`, `deleted_at` |
 | `securities.bucket_id`, `accounts.bucket_id` | The item's bucket, nullable |
-| `goal_years` | `year` (unique among live), `net_worth_target`, `rent_target`, `rent_actual` (all optional), `deleted_at` |
-| `goal_amounts` | `year`, `bucket_id`, `target`, `actual` (optional; unique live per year and bucket), `deleted_at` |
-| `settings` rows | `goals_income_rate`, `goals_withdrawal_rate` |
+| `goal_years` | A goal set's own figures: `date` (unique among live), `net_worth_target`, `rent_target`, `rent_actual` (all optional), `deleted_at` |
+| `goal_amounts` | `date`, `bucket_id`, `target`, `actual` (optional; unique live per date and bucket), `deleted_at` |
+| `settings` rows | `goals_income_rate`, `goals_withdrawal_rate`, `goals_rent_now` (today's net rental income) |
 
-Money is exact decimal text, in CAD. The new tables are in the JSON export (bump its format version). Merging accounts keeps the target account's bucket. Old backups restore with no buckets.
+Money is exact decimal text, in CAD. The tables are in the JSON export. Sets were once yearly: migration 0007 dates each year's figures 31 December of that year and copies this year's rent actual to `goals_rent_now`. Merging accounts keeps the target account's bucket. Old backups restore with no buckets.
 
-Deleting a bucket is refused while any year has a target or stored actual for it (rename it, or clear those first). Otherwise its items become unsorted.
+Deleting a bucket is refused while any goal set has a target or stored actual for it (rename it, or clear those first). Otherwise its items become unsorted.
 
 ### Screens
 
@@ -76,15 +78,15 @@ The sidebar gains **Goals**, after Allocation. With no buckets the screen says w
 The Goals screen, top to bottom:
 
 1. A banner when anything with a value today is unsorted: how many items and their total, with **Sort holdings** and **Details…**. **Details…** opens a list of those items, each with its accounts, its CAD value and a bucket dropdown that moves it at once.
-2. **This year and next:** rows are buckets under their groups; columns are this year's target, actual today and gap, then next year's target and still to go. A group row shows its totals and "N% of net worth, target M%". Then "Not in a bucket yet" (when not zero) and net worth.
-3. **Yearly income:** net rental income, the income rate line, the withdrawal rate line and retirement income; this year's target, today, gap, and next year's target.
-4. **Past years** (only when a finished year has figures): the same rows with target, actual and gap per year, newest first, scrolling sideways.
-5. **Further out:** years after next, with net worth target and still to go.
-6. **What is in each bucket:** each bucket's items with a value today, each with a dropdown to move it (including "No bucket").
+2. **The goals table:** all goal sets in one table that scrolls sideways, with the row names kept in view. Columns are in date order: the passed sets (**Target**, **Actual**, **Gap** each, with where the actuals come from), **Today** (**Actual**), then the sets still to come (**Target**, **Gap** against today). It opens with the last passed set and today in view. Rows are buckets under their groups (a group row shows its totals, "N% of net worth" today and, under each target, the share the set gives the group), "Not in a bucket yet" (when not zero), net worth, then **Yearly income**: net rental income, the income rate line, the withdrawal rate line and retirement income.
+3. **What is in each bucket:** each bucket's items with a value today, each with a dropdown to move it (including "No bucket").
+
+Above the table:
+
+- **Edit** makes every typed figure a field in its cell: bucket targets, the net worth total of a set with no bucket targets, the rent target, a passed set's actuals (an empty one shows the snapshot's figure) and rent actual, and today's rent. Each set's date can be changed and each set has **Delete**. **Save** writes everything at once; **Cancel** drops it all, deletions included. Sums, gaps and shares update on saving. Empty means no figure.
+- **Add goal set** asks for a date and adds an empty column in edit mode. A date that already has a set is refused. The set is stored on **Save**, even if left empty.
 
 **Edit buckets:** add, rename, reorder and delete buckets; for each, its group (typed, with existing groups offered), a few words on what belongs in it, and how it counts toward income. The two rates are edited here. Groups appear in the order of their first bucket.
-
-**Edit targets:** pick a year or add one. A field per bucket for its target, the rent target, and, when there are no bucket targets, a net worth total. For this year, today's rent. For a finished year, also a stored actual per bucket and the rent actual. Empty means no figure. Save writes the year at once.
 
 ### Sorting
 
@@ -115,7 +117,7 @@ net_worth_target = "900000.00"   # only for a year with no bucket targets
 "Bonds" = { target = "70000.00", actual = "60000.00" }
 ```
 
-Buckets are matched by name, ignoring case; existing ones are left as they are. A bucket the file names that isn't there is reported, and the import is refused unless `--create-buckets` is given, so a different spelling can't make a second bucket. The figures of each year listed are replaced, in one write, after a safety backup: a figure the file leaves out of a listed year is removed. Today's rent, typed in the app for a year that isn't over, is kept. An `actual` for this year or later is refused. `--dry-run` lists the buckets matched, missing and not named, and every figure that would be added, replaced or removed. A file that changes nothing writes nothing.
+A `[[year]]` entry is the goal set of 31 December of that year; `date = "2027-06-30"` in place of `year` names any other date. Buckets are matched by name, ignoring case; existing ones are left as they are. A bucket the file names that isn't there is reported, and the import is refused unless `--create-buckets` is given, so a different spelling can't make a second bucket. The figures of each set listed are replaced, in one write, after a safety backup: a figure the file leaves out of a listed set is removed, and a set left with none is deleted. The rent actual of a set not yet passed is kept. An `actual` for a date from today on is refused. `--dry-run` lists the buckets matched, missing and not named, and every figure that would be added, replaced or removed. A file that changes nothing writes nothing.
 
 ### Built so far
 
@@ -127,42 +129,31 @@ All five PRs of the [build plan](029-goals-plan.md). PR A: the buckets tables, E
 - An answer line without a name is not filled. Two lines that disagree about one item leave it unfilled. An item the answer leaves out says so and keeps what was picked.
 - **Edit buckets** opens on the sorting page itself. Saving returns to Goals.
 
-PR C: the target tables, **Edit targets**, "This year and next", "Further out" and the delete rule. Choices made while building:
+PR C: the target tables and the delete rule. PR D: the income setting of each bucket, the two rates and **Yearly income**. PR E: stored actuals and `import-goals`.
 
-- **Edit targets** offers this year, next year and every year with figures; **Add year** starts another. It stays open after **Save**, so several years can be typed in a row, and what is typed for a year is kept while another is shown. A figure of 1,000,000,000,000,000 or more is refused. Every money field shows a `$` inside it, the panel says once that amounts are in CAD, and a pasted `$` or thousands separators are accepted.
-- While a bucket has a target, the net worth total field is not shown, and saving drops a total typed earlier.
+The separate yearly tables and the **Edit targets** form of PRs C to E were then replaced by the one goals table above. Choices made while building:
+
+- A figure of 1,000,000,000,000,000 or more is refused. Money fields show a `$` inside them, the table says once that amounts are in CAD, and a pasted `$` or thousands separators are accepted.
 - A group's target adds up the buckets that have one, and is blank when none does. Figures that aren't there are blank; a gap is always signed (`+0` when on target).
-- **Further out** lists only years with a net worth target.
-- The stored actuals of a year that isn't over are never shown or changed by **Edit targets**.
-
-PR D: the income setting of each bucket, the two rates, the rent fields and **Yearly income**. Choices made while building:
-
-- The lines are net rental income, one for each rate that has buckets (named after them: "Income from Bonds and Growth stocks (4% a year)"), and retirement income. When no bucket counts, the screen says "No income buckets." and links to **Edit buckets**. In **Edit buckets**, each bucket's **Retirement income** is "Not counted", "Income investment (6% a year)" or "Other investment (4% a year)", and the two rates are labelled **Income investments (% a year)** and **Other investments (% a year)**.
-- A line's target adds up the buckets that have one, and retirement income adds up the lines that have a figure. A gap shows only where there is both a target and a figure for today.
-- A rate is a percent from 0 to 100 with at most two decimals, stored as an exact fraction. The rates have their own **Save rates** button in **Edit buckets**.
-- **Edit targets** takes the year's **Net rental income target**, with the hint "Rent for the year, minus the rental's costs", and for this year and finished years **Net rental income actual**; a later year's stored rent actual is left untouched.
-
-PR E: **Past years** and `import-goals`. Choices made while building:
-
-- A finished year is listed when it has any stored figure. A year with only snapshots is not listed, so importing the spreadsheet's balances alone adds no columns.
-- A year has stored actuals when any bucket has one. Its net worth actual is then their sum, and a bucket without one is blank.
-- Under each year the table says where its actuals come from: "Your figures", the snapshot's date, "No snapshot" or the missing exchange rate.
-- Only an item with a value today can be moved between buckets. Something sold or emptied before it was sorted stays in "Not in a bucket yet" in a year worked out from a snapshot; typing that year's actuals is the way round it ([backlog #51](../BACKLOG.md)).
-- Past years shows buckets and net worth only. A finished year's rent is kept and editable, but has no income table.
+- While a bucket has a target, the net worth total is not a field, and saving drops a total typed earlier.
+- The stored actuals of a set not yet passed are never shown or changed.
+- A set has stored actuals when any bucket has one. Its net worth actual is then their sum, and a bucket without one is blank.
+- A rate is a percent from 0 to 100 with at most two decimals, stored as an exact fraction, with its own **Save rates** button in **Edit buckets**. An income line's target adds up the buckets that have one, and retirement income adds up the lines that have a figure. When no bucket counts, the screen says "No income buckets." and links to **Edit buckets**.
+- Only an item with a value today can be moved between buckets. Something sold or emptied before it was sorted stays in "Not in a bucket yet" in a set worked out from a snapshot; typing that set's actuals is the way round it ([backlog #51](../BACKLOG.md)).
 
 ## Acceptance criteria
 
 - [x] For any date, the buckets plus "Not in a bucket yet" equal net worth, with securities held in two accounts, cash, a money market fund, a debt, partial ownership and two currencies.
-- [x] A finished year shows stored actuals if any, else its last snapshot with today's sorting, else blank.
-- [x] Gaps, still to go, group shares and income match worked examples with made-up round numbers.
+- [x] A passed goal set shows stored actuals if any, else the last snapshot in the year up to its date with today's sorting, else blank.
+- [x] Gaps, group shares and income match worked examples with made-up round numbers.
 - [x] The prompt contains no amount, units or account number; a bad answer (not JSON, unknown bucket, wrong number or name) saves nothing and says why.
-- [x] Buckets and targets can be edited; a bucket with figures can't be deleted.
+- [x] Every typed figure can be edited in place; a goal set can be added for any date, moved to another and deleted; a bucket with figures can't be deleted.
 - [x] `import-goals` brings in a made-up file; `--dry-run` writes nothing.
 - [x] The sample database has made-up buckets and targets.
 - [x] `cargo fmt`, `cargo clippy -- -D warnings`, `cargo test --workspace`, `npm run check`, `npm run test` and the flow tests pass.
 - [x] Docs updated (ARCHITECTURE, DECISIONS, NEXT_STEPS, AGENTS.md command table).
 
-Manual check by the owner: compare the Goals screen with the spreadsheet's Goals tab for this year, next year, a past year and a far-off year.
+Manual check by the owner: compare the Goals table with the spreadsheet's Goals tab for this year, next year, a past year and a far-off year; then add a goal set for a mid-year date, edit it in place and delete it.
 
 ## Open questions
 

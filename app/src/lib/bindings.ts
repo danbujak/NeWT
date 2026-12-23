@@ -92,8 +92,8 @@ export const commands = {
 	dashboardScreen: (range: string, trendsRange: string, displayCurrency: string, options?: InvokeOptions) => __TAURI_INVOKE<DashboardScreen>("dashboard_screen", { range, trendsRange, displayCurrency }, options),
 	/** The Goals screen as of today. */
 	goalsScreen: (options?: InvokeOptions) => __TAURI_INVOKE<GoalsScreen>("goals_screen", undefined, options),
-	/** Saves one year's goal targets. */
-	saveGoalTargets: (form: TargetsForm, options?: InvokeOptions) => __TAURI_INVOKE<null>("save_goal_targets", { form }, options),
+	/** Saves everything edited in the goals table. */
+	saveGoals: (edit: GoalsEdit, options?: InvokeOptions) => __TAURI_INVOKE<null>("save_goals", { edit }, options),
 	/** Saves the two yearly rates of Goals. */
 	saveGoalRates: (input: RatesInput, options?: InvokeOptions) => __TAURI_INVOKE<null>("save_goal_rates", { input }, options),
 	/** Adds or changes a goal bucket; returns its ID. */
@@ -525,11 +525,11 @@ export type BucketRow = {
 	last: boolean,
 };
 
-/**  A bucket's typed target, as plain digits for a form field. */
+/**  A bucket's typed figures, as plain digits for a form field. */
 export type BucketTarget = {
 	bucket_id: string,
 	target: string,
-	/**  The stored actual. Read and saved for finished years only. */
+	/**  The stored actual. Read and saved for past sets only. */
 	actual: string,
 };
 
@@ -815,13 +815,40 @@ export type FormChoices = {
 	classes: ListChoice[],
 };
 
-/**  A year after next. */
-export type FurtherYear = {
-	year: number,
-	/**  Net worth target. */
+/**
+ *  One row's figures in one column, in whole dollars. A figure that isn't
+ *  there is empty.
+ */
+export type GoalCell = {
 	target: string,
-	still_to_go: string,
+	/**
+	 *  The actual: stored or from a snapshot for a past set, today's for the
+	 *  Today column, empty for a future set.
+	 */
+	amount: string,
+	/**  Actual minus target, always signed; against today for a future set. */
+	gap: string,
+	/**  The share of net worth this set's targets give a group. */
+	target_share?: string | null,
 };
+
+/**  One column of the table: a goal set, or today. */
+export type GoalColumn = {
+	/**  The goal set's date; today's for the Today column. */
+	date: string,
+	kind: GoalColumnKind,
+	/**  For a past set, where its actuals come from, or why there are none. */
+	source: string,
+};
+
+/**  Where a column of the table stands against today. */
+export type GoalColumnKind = 
+/**  A goal set whose date has passed: target, actual and gap. */
+"past" | 
+/**  What there is today. */
+"today" | 
+/**  A goal set from today on: target and gap against today. */
+"future";
 
 /**  Something with a value today that can be in a bucket. */
 export type GoalItem = {
@@ -841,26 +868,18 @@ export type GoalItem = {
 	bucket_id: string,
 };
 
-/**  One row of "This year and next". A figure that isn't there is empty. */
+/**  One row of the bucket table. */
 export type GoalRow = {
 	kind: GoalRowKind,
 	label: string,
 	/**  A bucket under a group heading. */
 	indented: boolean,
-	/**  Today's actual, in whole dollars: `12,500`. */
-	amount: string,
-	/**  This year's target. */
-	target: string,
-	/**  Actual minus target, always signed: `+500`, `-200`. */
-	gap: string,
-	/**  Next year's target. */
-	next_target: string,
-	/**  Next year's target minus today's actual, not below zero. */
-	still_to_go: string,
-	/**  A group's share of net worth: `58%`. */
+	/**  Set for a bucket row. */
+	bucket_id: string,
+	/**  A group's share of net worth today: `58%`. */
 	share?: string | null,
-	/**  The share this year's targets give the group. */
-	target_share?: string | null,
+	/**  One per column. */
+	cells: GoalCell[],
 };
 
 /**  What a row of the bucket table is. */
@@ -868,25 +887,33 @@ export type GoalRowKind =
 /**  A group's total. */
 "group" | "bucket" | "unsorted" | "net_worth";
 
+/**  Everything edited in the table, saved in one write. */
+export type GoalsEdit = {
+	/**  The sets that stay or are new. */
+	sets: SetForm[],
+	/**  Dates of the sets to remove. */
+	deleted: string[],
+	/**  Today's net rental income for a year. */
+	rent_now: string,
+};
+
 export type GoalsScreen = {
 	/**  Always CAD. */
 	currency: string,
-	this_year: number,
-	next_year: number,
-	/**  Whether this year or next has any target. */
-	has_targets: boolean,
-	/**  Years after next with a net worth target, oldest first. */
-	further: FurtherYear[],
-	/**  Every year with figures, and this year and next, oldest first. */
-	years: TargetsForm[],
+	/**  Today's date; a set dated before it has passed. */
+	today: string,
 	/**  Why there are no amounts, when a rate is missing. */
 	missing_rate?: string | null,
+	/**  The table's columns, oldest first. Empty when `rows` is. */
+	columns: GoalColumn[],
 	/**  Empty without buckets, or when a rate is missing. */
 	rows: GoalRow[],
-	/**  Empty without a finished year that has figures, and when `rows` is. */
-	past?: PastYears | null,
 	/**  Empty when `rows` is. */
 	income: IncomeRow[],
+	/**  The goal sets as typed, oldest first. */
+	sets: SetForm[],
+	/**  Today's net rental income, as typed. */
+	rent_now: string,
 	/**  Whether any bucket counts toward retirement income. */
 	has_income_buckets: boolean,
 	rates: RatesInput,
@@ -1057,18 +1084,17 @@ export type Income =
 /**  At the withdrawal rate. */
 "withdrawal";
 
-/**  One line of "Yearly income". A figure that isn't there is empty. */
+/**  What a yearly income line is. */
+export type IncomeKind = "rent" | "rate" | 
+/**  Retirement income, the sum of the lines above. */
+"total";
+
+/**  One line of yearly income. */
 export type IncomeRow = {
+	kind: IncomeKind,
 	label: string,
-	/**  Retirement income, the sum of the lines above. */
-	total: boolean,
-	/**  This year's target, in whole dollars. */
-	target: string,
-	/**  What today's figures pay. */
-	amount: string,
-	/**  `amount` minus `target`, always signed. */
-	gap: string,
-	next_target: string,
+	/**  One per column. */
+	cells: GoalCell[],
 };
 
 /**  What a save from the list did. */
@@ -1127,39 +1153,6 @@ export type NetWorthChart = {
 	points: ChartPoint[],
 	/**  Dates left out for missing rates. */
 	left_out: number,
-};
-
-/**
- *  One row's figures for a year, in whole dollars. A figure that isn't there is
- *  empty.
- */
-export type PastCell = {
-	target: string,
-	amount: string,
-	/**  Actual minus target, always signed. */
-	gap: string,
-};
-
-export type PastRow = {
-	kind: GoalRowKind,
-	label: string,
-	/**  A bucket under a group heading. */
-	indented: boolean,
-	/**  One per year, in the order of `PastYears::years`. */
-	cells: PastCell[],
-};
-
-export type PastYear = {
-	year: number,
-	/**  Where the actuals come from, or why there are none. */
-	source: string,
-};
-
-/**  The finished years that have figures, newest first. */
-export type PastYears = {
-	years: PastYear[],
-	/**  The same rows as "This year and next". */
-	rows: PastRow[],
 };
 
 /**  The lines to put in the form. */
@@ -1368,6 +1361,21 @@ export type SecurityRow = {
 	 *  otherwise empty.
 	 */
 	locked_note: string,
+};
+
+/**  One goal set as typed. */
+export type SetForm = {
+	/**  The date it is stored under; empty for a new set. */
+	was: string,
+	/**  `2027-12-31`. */
+	date: string,
+	/**  Used only while no bucket has a target. */
+	net_worth_target: string,
+	/**  Net rental income in the year up to the date. */
+	rent_target: string,
+	/**  Read and saved for past sets only. */
+	rent_actual: string,
+	buckets: BucketTarget[],
 };
 
 /**  What the Settings screen shows. */
@@ -1595,21 +1603,6 @@ export type TargetsCheck = {
 	row_errors: RowError[],
 	/**  True when Save would be accepted (the date aside). */
 	ok: boolean,
-};
-
-/**  One year's figures, as typed: what Edit targets reads and sends. */
-export type TargetsForm = {
-	year: string,
-	/**  Used only while no bucket has a target. */
-	net_worth_target: string,
-	/**  Net rental income in the year. */
-	rent_target: string,
-	/**
-	 *  Net rental income, now or in a finished year. Read and saved for this year
-	 *  and earlier ones.
-	 */
-	rent_actual: string,
-	buckets: BucketTarget[],
 };
 
 /**  The target set a date is compared with. */

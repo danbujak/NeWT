@@ -6,7 +6,7 @@
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use chrono::{Datelike, NaiveDate};
+use chrono::NaiveDate;
 use clap::{Parser, Subcommand};
 use newt_core::calc::RollupBy;
 use newt_core::calc::RollupKey;
@@ -835,8 +835,8 @@ fn import_goals(
     let text =
         std::fs::read_to_string(file).map_err(|e| format!("can't read {}: {e}", file.display()))?;
     let mut db = db.open()?;
-    let this_year = newt_core::screens::today().year();
-    let plan = plan_goals(&db, &text, this_year).map_err(|e| e.to_string())?;
+    let today = newt_core::screens::today();
+    let plan = plan_goals(&db, &text, today).map_err(|e| e.to_string())?;
     if dry_run {
         println!("Dry run.");
     }
@@ -867,7 +867,7 @@ fn import_goals(
     for c in &plan.changes {
         println!(
             "  {}  {}: {} -> {}",
-            c.year,
+            newt_core::goals_import::set_name(c.date),
             c.what,
             figure(c.old),
             figure(c.new)

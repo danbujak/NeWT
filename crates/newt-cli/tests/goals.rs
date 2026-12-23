@@ -4,7 +4,7 @@ use std::path::Path;
 
 use assert_cmd::Command;
 use newt_core::Db;
-use newt_core::goals::{Bucket, buckets, goal_years};
+use newt_core::goals::{Bucket, buckets, goal_sets};
 
 fn run(db: &Path, file: &Path, extra: &[&str]) -> (bool, String, String) {
     let output = Command::cargo_bin("newt-cli")
@@ -60,7 +60,7 @@ fn import_goals_matches_buckets_by_name_and_writes_only_when_asked() {
         let db = Db::open(&db_path).expect("database");
         (
             buckets(&db).expect("buckets"),
-            goal_years(&db).expect("years"),
+            goal_sets(&db).expect("sets"),
         )
     };
 

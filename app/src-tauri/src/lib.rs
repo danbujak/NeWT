@@ -13,13 +13,13 @@ use newt_core::recent::RecentEntry;
 use newt_core::screens::{
     self, AccountChart, AccountDetail, AccountInput, AccountsOverview, AllocationScreen,
     BucketInput, ClassInput, DashboardScreen, DatabaseInfo, DeleteCheck, EntryForm, EntryInput,
-    FormChoices, GoalsScreen, GroupInput, GroupRow, Grouping, HistoryScreen, HoldingInput,
-    HoldingsPreview, InlineSaved, ItemKind, ListsScreen, MarkedUnchanged, PasteApplied, PasteApply,
-    PasteReview, RateBox, RateView, RatesInput, RestorePreview, RowUndo, ScreenError, ScreenResult,
-    SecuritiesScreen, SecurityChoice, SecurityInput, SettingsScreen, SnapshotCheck, SnapshotInput,
-    SnapshotRecorded, SnapshotsScreen, SortChoice, SortReading, SortScreen, StatementCheck,
-    SuggestedPaths, TargetEditor, TargetsCheck, TargetsForm, TargetsInput, TaxTreatmentInput,
-    TypeColour, TypeInput,
+    FormChoices, GoalsEdit, GoalsScreen, GroupInput, GroupRow, Grouping, HistoryScreen,
+    HoldingInput, HoldingsPreview, InlineSaved, ItemKind, ListsScreen, MarkedUnchanged,
+    PasteApplied, PasteApply, PasteReview, RateBox, RateView, RatesInput, RestorePreview, RowUndo,
+    ScreenError, ScreenResult, SecuritiesScreen, SecurityChoice, SecurityInput, SettingsScreen,
+    SnapshotCheck, SnapshotInput, SnapshotRecorded, SnapshotsScreen, SortChoice, SortReading,
+    SortScreen, StatementCheck, SuggestedPaths, TargetEditor, TargetsCheck, TargetsInput,
+    TaxTreatmentInput, TypeColour, TypeInput,
 };
 use specta_typescript::Typescript;
 use tauri::{Manager, State};
@@ -783,10 +783,10 @@ fn move_bucket(db: State<'_, Database>, id: String, direction: String) -> Result
     db.with(|db| screens::move_bucket(db, &id, &direction))
 }
 
-/// Saves one year's goal targets.
+/// Saves everything edited in the goals table.
 #[tauri::command]
-fn save_goal_targets(db: State<'_, Database>, form: TargetsForm) -> Result<(), ScreenError> {
-    db.with(|db| screens::save_goal_targets(db, &form, screens::today()))
+fn save_goals(db: State<'_, Database>, edit: GoalsEdit) -> Result<(), ScreenError> {
+    db.with(|db| screens::save_goals(db, &edit, screens::today()))
 }
 
 /// Saves the two yearly rates of Goals.
@@ -1136,7 +1136,7 @@ fn specta_builder() -> Builder<tauri::Wry> {
             fetch_update_rate,
             dashboard_screen,
             goals_screen,
-            save_goal_targets,
+            save_goals,
             save_goal_rates,
             save_bucket,
             delete_bucket,

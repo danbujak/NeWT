@@ -40,8 +40,8 @@ pub const TABLES: [&str; 17] = [
 /// The layout of the JSON export. 2 has no `entry_parts`: balances are in
 /// `entry_holdings` and `securities` (spec 027). 3 adds `goal_buckets` and the
 /// `bucket_id` of accounts and securities. 4 adds `goal_years` and
-/// `goal_amounts` (spec 029).
-const FORMAT_VERSION: u32 = 4;
+/// `goal_amounts` (spec 029). 5 gives those two a `date` in place of `year`.
+const FORMAT_VERSION: u32 = 5;
 
 /// A UTF-8 byte order mark, so Excel reads accented names correctly.
 const BOM: &[u8] = "\u{FEFF}".as_bytes();

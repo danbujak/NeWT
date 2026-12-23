@@ -2,13 +2,14 @@
 
 use chrono::NaiveDate;
 use newt_core::goals::{
-    Bucket, BucketFigures, GoalYear, Income, Item, assignments, buckets, goal_years,
+    Bucket, BucketFigures, GoalSet, Income, Item, assignments, buckets, goal_sets,
 };
 use newt_core::goals_import::plan_goals;
 use newt_core::merge::merge_accounts;
 use newt_core::model::*;
 use newt_core::screens::{
-    self, BucketInput, BucketTarget, GoalRowKind, ItemKind, RatesInput, TargetsForm,
+    self, BucketInput, BucketTarget, GoalColumnKind, GoalRowKind, GoalsEdit, ItemKind, RatesInput,
+    SetForm,
 };
 use newt_core::{Currency, Db, Decimal, Money, Ownership, Queries};
 
@@ -194,7 +195,7 @@ fn the_screen_shows_groups_buckets_and_what_is_left() {
             (
                 r.kind,
                 r.label.as_str(),
-                r.amount.as_str(),
+                r.cells[0].amount.as_str(),
                 r.share.as_deref(),
             )
         })
@@ -358,8 +359,8 @@ fn the_sample_has_buckets_with_something_left_unsorted() {
     let screen = screens::goals_screen(&db, today).unwrap();
     assert_eq!(screen.buckets.len(), 6);
     assert_eq!(screen.unsorted.unwrap().count, 2);
-    assert!(screen.has_targets);
-    assert_eq!(screen.further.len(), 2);
+    assert_eq!(screen.columns.len(), 7);
+    assert_eq!(screen.sets.len(), 6);
 }
 
 fn answer(item: u32, name: &str, bucket: &str) -> String {
@@ -473,12 +474,20 @@ fn a_bad_answer_fills_nothing_and_says_why() {
     assert!(assignments(&f.db).unwrap().is_empty());
 }
 
-fn targets(year: &str, total: &str, buckets: &[(&str, &str)]) -> TargetsForm {
-    TargetsForm {
-        year: year.into(),
+/// The end of `year`.
+fn end_of(year: &str) -> String {
+    format!("{year}-12-31")
+}
+
+fn end(year: i32) -> NaiveDate {
+    day(&format!("{year}-12-31"))
+}
+
+/// A new set dated `date`.
+fn set(date: &str, total: &str, buckets: &[(&str, &str)]) -> SetForm {
+    SetForm {
+        date: date.into(),
         net_worth_target: total.into(),
-        rent_target: String::new(),
-        rent_actual: String::new(),
         buckets: buckets
             .iter()
             .map(|(id, target)| BucketTarget {
@@ -487,12 +496,42 @@ fn targets(year: &str, total: &str, buckets: &[(&str, &str)]) -> TargetsForm {
                 actual: String::new(),
             })
             .collect(),
+        ..Default::default()
     }
+}
+
+fn save(db: &mut Db, sets: Vec<SetForm>, today: NaiveDate) -> screens::ScreenResult<()> {
+    let edit = GoalsEdit {
+        sets,
+        ..Default::default()
+    };
+    screens::save_goals(db, &edit, today)
+}
+
+fn columns(screen: &screens::GoalsScreen) -> Vec<(&str, GoalColumnKind, &str)> {
+    screen
+        .columns
+        .iter()
+        .map(|c| (c.date.as_str(), c.kind, c.source.as_str()))
+        .collect()
+}
+
+/// Target, actual and gap of one row in every column.
+fn row<'a>(screen: &'a screens::GoalsScreen, label: &str) -> Vec<[&'a str; 3]> {
+    screen
+        .rows
+        .iter()
+        .find(|r| r.label == label)
+        .unwrap_or_else(|| panic!("{label}"))
+        .cells
+        .iter()
+        .map(|c| [c.target.as_str(), c.amount.as_str(), c.gap.as_str()])
+        .collect()
 }
 
 /// Net worth is 1,950: 1,300 in Bonds, 500 in Spare and 150 unsorted.
 #[test]
-fn gaps_still_to_go_and_shares_match_a_worked_example() {
+fn gaps_and_shares_match_a_worked_example() {
     let mut f = fixture();
     let bonds = add(&mut f.db, "Bonds", "Investments");
     let growth = add(&mut f.db, "Growth", "Investments");
@@ -511,92 +550,82 @@ fn gaps_still_to_go_and_shares_match_a_worked_example() {
         &spare,
     )
     .unwrap();
-    for form in [
-        // The typed total is ignored beside bucket targets.
-        targets(
-            "2026",
-            "9",
-            &[(&bonds, "1,500"), (&growth, "100"), (&spare, "400")],
-        ),
-        targets("2027", "", &[(&bonds, "1,000"), (&spare, "900")]),
-        targets("2028", "3000", &[(&bonds, " ")]),
-        targets("2029", "1000", &[]),
-    ] {
-        screens::save_goal_targets(&mut f.db, &form, day("2026-12-31")).unwrap();
-    }
-    let screen = screens::goals_screen(&f.db, day("2026-12-31")).unwrap();
-    assert!(screen.has_targets);
-    let rows: Vec<[&str; 6]> = screen
-        .rows
-        .iter()
-        .map(|r| {
-            [
-                r.label.as_str(),
-                r.target.as_str(),
-                r.amount.as_str(),
-                r.gap.as_str(),
-                r.next_target.as_str(),
-                r.still_to_go.as_str(),
-            ]
-        })
-        .collect();
-    assert_eq!(
-        rows,
+    let today = day("2026-12-31");
+    save(
+        &mut f.db,
         vec![
-            ["Investments", "1,600", "1,300", "-300", "1,000", "0"],
-            ["Bonds", "1,500", "1,300", "-200", "1,000", "0"],
-            ["Growth", "100", "0", "-100", "", ""],
-            ["Cash", "400", "500", "+100", "900", "400"],
-            ["Spare", "400", "500", "+100", "900", "400"],
-            ["Not in a bucket yet", "", "150", "", "", ""],
-            ["Net worth", "2,000", "1,950", "-50", "1,900", "0"],
+            // The typed total is ignored beside bucket targets.
+            set(
+                "2026-12-31",
+                "9",
+                &[(&bonds, "1,500"), (&growth, "100"), (&spare, "400")],
+            ),
+            set("2029-06-30", "3000", &[(&bonds, " ")]),
+        ],
+        today,
+    )
+    .unwrap();
+    let screen = screens::goals_screen(&f.db, today).unwrap();
+    assert_eq!(
+        columns(&screen),
+        [
+            ("2026-12-31", GoalColumnKind::Today, ""),
+            ("2026-12-31", GoalColumnKind::Future, ""),
+            ("2029-06-30", GoalColumnKind::Future, ""),
         ]
     );
-    assert_eq!(screen.rows[0].share.as_deref(), Some("67%"));
-    assert_eq!(screen.rows[0].target_share.as_deref(), Some("80%"));
-    assert_eq!(screen.rows[3].target_share.as_deref(), Some("20%"));
-    let further: Vec<(i32, &str, &str)> = screen
-        .further
-        .iter()
-        .map(|y| (y.year, y.target.as_str(), y.still_to_go.as_str()))
-        .collect();
     assert_eq!(
-        further,
-        vec![(2028, "3,000", "1,050"), (2029, "1,000", "0")]
+        row(&screen, "Bonds"),
+        [["", "1,300", ""], ["1,500", "", "-200"], ["", "", ""]]
     );
-    let years: Vec<&str> = screen.years.iter().map(|y| y.year.as_str()).collect();
-    assert_eq!(years, vec!["2026", "2027", "2028", "2029"]);
-    assert_eq!(screen.years[0].net_worth_target, "");
+    assert_eq!(row(&screen, "Spare")[1], ["400", "", "+100"]);
+    assert_eq!(row(&screen, "Not in a bucket yet")[0], ["", "150", ""]);
+    assert_eq!(
+        row(&screen, "Net worth"),
+        [
+            ["", "1,950", ""],
+            ["2,000", "", "-50"],
+            ["3,000", "", "-1,050"],
+        ]
+    );
+    let group = &screen.rows[0];
+    assert_eq!(group.share.as_deref(), Some("67%"));
+    assert_eq!(group.cells[1].target_share.as_deref(), Some("80%"));
+    assert_eq!(screen.sets[0].net_worth_target, "");
 }
 
 #[test]
 fn a_bucket_with_figures_cannot_be_deleted_until_they_are_cleared() {
     let mut f = fixture();
     let bonds = add(&mut f.db, "Bonds", "");
-    screens::save_goal_targets(
+    let today = day("2026-12-31");
+    save(
         &mut f.db,
-        &targets("2027", "", &[(&bonds, "5")]),
-        day("2026-12-31"),
+        vec![set("2027-12-31", "", &[(&bonds, "5")])],
+        today,
     )
     .unwrap();
     let error = screens::delete_bucket(&mut f.db, &bonds).unwrap_err();
-    assert!(error.message.contains("has figures for 2027"), "{error}");
-    screens::save_goal_targets(
-        &mut f.db,
-        &targets("2027", "", &[(&bonds, "")]),
-        day("2026-12-31"),
-    )
-    .unwrap();
-    assert!(goal_years(&f.db).unwrap().is_empty());
+    assert!(
+        error.message.contains("has figures for 2027-12-31"),
+        "{error}"
+    );
+    let mut cleared = set("2027-12-31", "", &[(&bonds, "")]);
+    cleared.was = "2027-12-31".into();
+    save(&mut f.db, vec![cleared], today).unwrap();
+    // The set stays, with nothing in it.
+    let sets = goal_sets(&f.db).unwrap();
+    assert_eq!(sets.len(), 1);
+    assert!(sets[0].is_blank());
     screens::delete_bucket(&mut f.db, &bonds).unwrap();
 }
 
 #[test]
-fn saving_targets_keeps_stored_actuals_and_rent_and_checks_what_is_typed() {
+fn saving_keeps_hidden_figures_and_checks_what_is_typed() {
     let mut f = fixture();
     let bonds = add(&mut f.db, "Bonds", "");
     let id = buckets(&f.db).unwrap()[0].id;
-    let mut goal = GoalYear::new(2025);
+    let mut goal = GoalSet::new(end(2025));
     goal.rent_actual = Some(dec("6000"));
     goal.buckets.insert(
         id,
@@ -605,58 +634,100 @@ fn saving_targets_keeps_stored_actuals_and_rent_and_checks_what_is_typed() {
             actual: Some(dec("8")),
         },
     );
-    f.db.write(|w| w.save_goal_year(&goal)).unwrap();
-    screens::save_goal_targets(
-        &mut f.db,
-        &targets("2025", "700", &[(&bonds, "")]),
-        // 2025 isn't over, so its actuals are not this form's to change.
-        day("2024-12-31"),
-    )
-    .unwrap();
-    let saved = goal_years(&f.db).unwrap().remove(0);
+    f.db.write(|w| w.save_goal_set(&goal)).unwrap();
+    let mut form = set("2025-12-31", "700", &[(&bonds, "")]);
+    form.was = "2025-12-31".into();
+    // 2025 hasn't passed, so its actuals are not this edit's to change.
+    save(&mut f.db, vec![form], day("2024-12-31")).unwrap();
+    let saved = goal_sets(&f.db).unwrap().remove(0);
     assert_eq!(saved.rent_actual, Some(dec("6000")));
     assert_eq!(saved.net_worth_target, Some(dec("700")));
     assert_eq!(saved.buckets[&id].target, None);
     assert_eq!(saved.buckets[&id].actual, Some(dec("8")));
 
+    let today = day("2026-12-31");
+    let huge = "9000000000000000000000000000";
     for (form, field) in [
-        (targets("next", "", &[]), "year".to_string()),
-        (targets("2026", "$", &[]), "net_worth_target".to_string()),
-        (targets("2026", "lots", &[]), "net_worth_target".to_string()),
+        (set("next", "", &[]), "sets.0.date".to_string()),
+        (set("2025-12-31", "", &[]), "sets.0.date".to_string()),
         (
-            targets("2026", "9000000000000000000000000000", &[]),
-            "net_worth_target".to_string(),
+            set(&end_of("2026"), "$", &[]),
+            "sets.0.net_worth_target".to_string(),
         ),
         (
-            targets("2026", "", &[(&bonds, "x")]),
-            format!("buckets.{bonds}"),
+            set(&end_of("2026"), "lots", &[]),
+            "sets.0.net_worth_target".to_string(),
+        ),
+        (
+            set(&end_of("2026"), huge, &[]),
+            "sets.0.net_worth_target".to_string(),
+        ),
+        (
+            set(&end_of("2026"), "", &[(&bonds, "x")]),
+            format!("sets.0.buckets.{bonds}"),
         ),
     ] {
-        let error = screens::save_goal_targets(&mut f.db, &form, day("2026-12-31")).unwrap_err();
+        let error = save(&mut f.db, vec![form], today).unwrap_err();
         assert_eq!(error.field, Some(field));
     }
-    assert_eq!(goal_years(&f.db).unwrap().len(), 1);
+    assert_eq!(goal_sets(&f.db).unwrap().len(), 1);
 
     // A pasted dollar sign and thousands separators are fine.
-    let form = targets("2026", " $1,200.50 ", &[]);
-    screens::save_goal_targets(&mut f.db, &form, day("2026-12-31")).unwrap();
-    let saved = goal_years(&f.db).unwrap();
-    let typed = saved.iter().find(|g| g.year == 2026).unwrap();
-    assert_eq!(typed.net_worth_target, Some(dec("1200.50")));
+    let form = set(&end_of("2026"), " $1,200.50 ", &[]);
+    save(&mut f.db, vec![form], today).unwrap();
+    let saved = goal_sets(&f.db).unwrap();
+    assert_eq!(saved[1].net_worth_target, Some(dec("1200.50")));
 }
 
-fn income_lines(screen: &screens::GoalsScreen) -> Vec<[&str; 5]> {
+#[test]
+fn a_set_can_change_its_date_or_be_deleted() {
+    let mut f = fixture();
+    let bonds = add(&mut f.db, "Bonds", "");
+    let today = day("2026-12-31");
+    save(
+        &mut f.db,
+        vec![
+            set("2027-12-31", "", &[(&bonds, "5")]),
+            set("2028-12-31", "100", &[]),
+        ],
+        today,
+    )
+    .unwrap();
+    let id = buckets(&f.db).unwrap()[0].id;
+
+    // One set takes the date another leaves.
+    let mut first = set("2028-12-31", "", &[(&bonds, "5")]);
+    first.was = "2027-12-31".into();
+    let mut second = set("2029-03-15", "100", &[]);
+    second.was = "2028-12-31".into();
+    save(&mut f.db, vec![first, second], today).unwrap();
+    let sets = goal_sets(&f.db).unwrap();
+    assert_eq!(
+        sets.iter().map(|s| s.date).collect::<Vec<_>>(),
+        [end(2028), day("2029-03-15")]
+    );
+    assert_eq!(sets[0].buckets[&id].target, Some(dec("5")));
+    assert_eq!(sets[1].net_worth_target, Some(dec("100")));
+
+    let edit = GoalsEdit {
+        deleted: vec!["2028-12-31".into()],
+        ..Default::default()
+    };
+    screens::save_goals(&mut f.db, &edit, today).unwrap();
+    assert_eq!(goal_sets(&f.db).unwrap().len(), 1);
+}
+
+fn income_lines(screen: &screens::GoalsScreen) -> Vec<(&str, Vec<[&str; 3]>)> {
     screen
         .income
         .iter()
         .map(|r| {
-            [
-                r.label.as_str(),
-                r.target.as_str(),
-                r.amount.as_str(),
-                r.gap.as_str(),
-                r.next_target.as_str(),
-            ]
+            let cells = r
+                .cells
+                .iter()
+                .map(|c| [c.target.as_str(), c.amount.as_str(), c.gap.as_str()])
+                .collect();
+            (r.label.as_str(), cells)
         })
         .collect()
 }
@@ -695,40 +766,46 @@ fn yearly_income_is_rent_and_each_rate_times_its_buckets() {
         &spare,
     )
     .unwrap();
-    let mut now = targets(
-        "2026",
+    let mut now = set(
+        "2026-12-31",
         "",
         &[(&bonds, "1000"), (&growth, "500"), (&spare, "1000")],
     );
     now.rent_target = "6,000".into();
-    now.rent_actual = "5000".into();
-    let mut next = targets("2027", "", &[(&bonds, "2000")]);
-    next.rent_target = "8000".into();
-    // Only this year's rent actual is taken from the form.
-    next.rent_actual = "999".into();
-    for form in [now, next] {
-        screens::save_goal_targets(&mut f.db, &form, today).unwrap();
-    }
+    // A future set's rent actual is not taken.
+    now.rent_actual = "999".into();
+    let edit = GoalsEdit {
+        sets: vec![now],
+        rent_now: "5000".into(),
+        ..Default::default()
+    };
+    screens::save_goals(&mut f.db, &edit, today).unwrap();
 
     let screen = screens::goals_screen(&f.db, today).unwrap();
     assert!(screen.has_income_buckets);
+    assert_eq!(screen.rent_now, "5000");
+    assert_eq!(screen.sets[0].rent_actual, "");
     assert_eq!(
         income_lines(&screen),
         vec![
-            ["Net rental income", "6,000", "5,000", "-1,000", "8,000"],
-            ["Income from Spare (6% a year)", "60", "30", "-30", ""],
-            [
+            (
+                "Net rental income",
+                vec![["", "5,000", ""], ["6,000", "", "-1,000"]]
+            ),
+            (
+                "Income from Spare (6% a year)",
+                vec![["", "30", ""], ["60", "", "-30"]]
+            ),
+            (
                 "Income from Bonds and Growth (4% a year)",
-                "60",
-                "52",
-                "-8",
-                "80"
-            ],
-            ["Retirement income", "6,120", "5,082", "-1,038", "8,080"],
+                vec![["", "52", ""], ["60", "", "-8"]]
+            ),
+            (
+                "Retirement income",
+                vec![["", "5,082", ""], ["6,120", "", "-1,038"]]
+            ),
         ]
     );
-    assert_eq!(screen.years[0].rent_actual, "5000");
-    assert_eq!(screen.years[1].rent_actual, "");
 
     let rates = RatesInput {
         income: "10%".into(),
@@ -739,24 +816,7 @@ fn yearly_income_is_rent_and_each_rate_times_its_buckets() {
     assert_eq!(screen.rates.income, "10");
     assert_eq!(screen.rates.withdrawal, "2.5");
     assert_eq!(screen.income[1].label, "Income from Spare (10% a year)");
-    assert_eq!(screen.income[2].amount, "33");
-}
-
-#[test]
-fn without_figures_or_income_buckets_only_the_rent_and_total_lines_show() {
-    let mut f = fixture();
-    add(&mut f.db, "Bonds", "");
-    let screen = screens::goals_screen(&f.db, day("2026-12-31")).unwrap();
-    assert!(!screen.has_income_buckets);
-    assert_eq!(screen.rates.income, "6");
-    assert_eq!(screen.rates.withdrawal, "4");
-    assert_eq!(
-        income_lines(&screen),
-        vec![
-            ["Net rental income", "", "", "", ""],
-            ["Retirement income", "", "", "", ""],
-        ]
-    );
+    assert_eq!(screen.income[2].cells[0].amount, "33");
 }
 
 #[test]
@@ -785,7 +845,7 @@ fn snapshot(db: &mut Db, date: &str) {
 }
 
 #[test]
-fn past_years_show_stored_actuals_else_the_last_snapshot_else_nothing() {
+fn past_sets_show_stored_actuals_else_a_snapshot_from_the_year_before() {
     let mut f = fixture();
     let bonds = add(&mut f.db, "Bonds", "Investments");
     screens::set_item_bucket(
@@ -796,11 +856,8 @@ fn past_years_show_stored_actuals_else_the_last_snapshot_else_nothing() {
     )
     .unwrap();
     let today = day("2027-03-01");
-    let screen = screens::goals_screen(&f.db, today).unwrap();
-    assert!(screen.past.is_none());
-
-    // 2026 has two snapshots: the later one counts. 2025 has stored actuals,
-    // and 2024 has neither.
+    // Two snapshots before the end of 2026: the later one counts for it. 2025
+    // has stored actuals, and 2024 has neither.
     snapshot(&mut f.db, "2026-01-31");
     snapshot(&mut f.db, "2026-06-30");
     let id = buckets(&f.db).unwrap()[0].id;
@@ -809,7 +866,7 @@ fn past_years_show_stored_actuals_else_the_last_snapshot_else_nothing() {
         (2025, "1000", Some("900")),
         (2026, "1500", None),
     ] {
-        let mut goal = GoalYear::new(year);
+        let mut goal = GoalSet::new(end(year));
         goal.buckets.insert(
             id,
             BucketFigures {
@@ -817,101 +874,68 @@ fn past_years_show_stored_actuals_else_the_last_snapshot_else_nothing() {
                 actual: actual.map(dec),
             },
         );
-        f.db.write(|w| w.save_goal_year(&goal)).unwrap();
+        f.db.write(|w| w.save_goal_set(&goal)).unwrap();
     }
-    let past = screens::goals_screen(&f.db, today).unwrap().past.unwrap();
-    let heads: Vec<_> = past
-        .years
-        .iter()
-        .map(|y| (y.year, y.source.as_str()))
-        .collect();
+    let screen = screens::goals_screen(&f.db, today).unwrap();
     assert_eq!(
-        heads,
+        columns(&screen),
         [
-            (2026, "Snapshot of 2026-06-30"),
-            (2025, "Your figures"),
-            (2024, "No snapshot"),
+            ("2024-12-31", GoalColumnKind::Past, "No snapshot"),
+            ("2025-12-31", GoalColumnKind::Past, "Your figures"),
+            ("2026-12-31", GoalColumnKind::Past, "Snapshot of 2026-06-30"),
+            ("2027-03-01", GoalColumnKind::Today, ""),
         ]
     );
-    let row = |label: &str| -> Vec<[String; 3]> {
-        past.rows
-            .iter()
-            .find(|r| r.label == label)
-            .unwrap_or_else(|| panic!("{label}"))
-            .cells
-            .iter()
-            .map(|c| [c.target.clone(), c.amount.clone(), c.gap.clone()])
-            .collect()
-    };
-    let expected = |cells: [[&str; 3]; 3]| cells.map(|c| c.map(String::from)).to_vec();
     assert_eq!(
-        row("Bonds"),
-        expected([
+        row(&screen, "Bonds")[..3],
+        [
+            ["100", "", ""],
+            ["1,000", "900", "-100"],
             ["1,500", "1,300", "-200"],
-            ["1,000", "900", "-100"],
-            ["100", "", ""],
-        ])
+        ]
     );
-    assert_eq!(row("Investments"), row("Bonds"));
-    assert_eq!(
-        row("Net worth"),
-        expected([
-            ["1,500", "1,950", "+450"],
-            ["1,000", "900", "-100"],
-            ["100", "", ""],
-        ])
-    );
-    assert_eq!(row("Not in a bucket yet")[0][1], "650");
+    assert_eq!(row(&screen, "Investments"), row(&screen, "Bonds"));
+    assert_eq!(row(&screen, "Net worth")[2], ["1,500", "1,950", "+450"]);
+    assert_eq!(row(&screen, "Not in a bucket yet")[2], ["", "650", ""]);
 
-    // Moving an item changes a year worked out from a snapshot, not a stored one.
+    // Moving an item changes a set worked out from a snapshot, not a stored one.
     screens::set_item_bucket(&mut f.db, ItemKind::Security, &f.fund.id.to_string(), "").unwrap();
-    let past = screens::goals_screen(&f.db, today).unwrap().past.unwrap();
-    let amounts: Vec<_> = past.rows[1]
-        .cells
-        .iter()
-        .map(|c| c.amount.as_str())
-        .collect();
-    assert_eq!(amounts, ["0", "900", ""]);
+    let screen = screens::goals_screen(&f.db, today).unwrap();
+    let amounts: Vec<_> = row(&screen, "Bonds").iter().map(|c| c[1]).collect();
+    assert_eq!(amounts, ["", "900", "0", "0"]);
 }
 
 #[test]
-fn edit_targets_saves_and_clears_a_finished_years_actuals() {
+fn a_past_sets_actuals_can_be_typed_and_cleared() {
     let mut f = fixture();
     let bonds = add(&mut f.db, "Bonds", "");
     let today = day("2027-03-01");
-    let mut form = targets("2025", "", &[(&bonds, "1,000")]);
+    let mut form = set("2025-12-31", "", &[(&bonds, "1,000")]);
     form.buckets[0].actual = "900".into();
     form.rent_actual = "50".into();
-    screens::save_goal_targets(&mut f.db, &form, today).unwrap();
+    save(&mut f.db, vec![form.clone()], today).unwrap();
     let screen = screens::goals_screen(&f.db, today).unwrap();
-    let stored = screen.years.iter().find(|y| y.year == "2025").unwrap();
-    assert_eq!(stored.buckets[0].actual, "900");
-    assert_eq!(stored.rent_actual, "50");
+    assert_eq!(screen.sets[0].buckets[0].actual, "900");
+    assert_eq!(screen.sets[0].rent_actual, "50");
 
+    form.was = "2025-12-31".into();
     form.buckets[0].actual = "x".into();
-    let error = screens::save_goal_targets(&mut f.db, &form, today).unwrap_err();
-    assert_eq!(error.field, Some(format!("actuals.{bonds}")));
+    let error = save(&mut f.db, vec![form.clone()], today).unwrap_err();
+    assert_eq!(error.field, Some(format!("sets.0.actuals.{bonds}")));
 
     form.buckets[0].actual = String::new();
-    screens::save_goal_targets(&mut f.db, &form, today).unwrap();
-    assert_eq!(
-        goal_years(&f.db).unwrap()[0]
-            .buckets
-            .values()
-            .next()
-            .unwrap()
-            .actual,
-        None
-    );
+    save(&mut f.db, vec![form], today).unwrap();
+    let sets = goal_sets(&f.db).unwrap();
+    assert_eq!(sets[0].buckets.values().next().unwrap().actual, None);
 }
 
 #[test]
-fn import_replaces_only_the_listed_years_and_keeps_todays_rent() {
+fn import_replaces_only_the_listed_sets() {
     let mut db = Db::open_in_memory().unwrap();
     add(&mut db, "Bonds", "");
     let id = buckets(&db).unwrap()[0].id;
     for year in [2025, 2026, 2027] {
-        let mut goal = GoalYear::new(year);
+        let mut goal = GoalSet::new(end(year));
         goal.rent_target = Some(dec("1"));
         goal.rent_actual = Some(dec("2"));
         goal.buckets.insert(
@@ -921,45 +945,46 @@ fn import_replaces_only_the_listed_years_and_keeps_todays_rent() {
                 actual: None,
             },
         );
-        db.write(|w| w.save_goal_year(&goal)).unwrap();
+        db.write(|w| w.save_goal_set(&goal)).unwrap();
     }
+    let today = day("2026-06-01");
     let file = "[[year]]\nyear = 2025\n[year.buckets]\nBonds = { actual = \"9\" }\n\
-                [[year]]\nyear = 2026\n[year.buckets]\nBonds = { target = \"20\" }\n";
-    let plan = plan_goals(&db, file, 2026).unwrap();
+                [[year]]\ndate = \"2026-12-31\"\n[year.buckets]\nBonds = { target = \"20\" }\n";
+    let plan = plan_goals(&db, file, today).unwrap();
     let changes: Vec<_> = plan
         .changes
         .iter()
-        .map(|c| (c.year, c.what.as_str(), c.old, c.new))
+        .map(|c| (c.date, c.what.as_str(), c.old, c.new))
         .collect();
     let some = |text: &str| Some(dec(text));
     assert_eq!(
         changes,
         [
-            (2025, "rent target", some("1"), None),
-            (2025, "rent actual", some("2"), None),
-            (2025, "Bonds target", some("10"), None),
-            (2025, "Bonds actual", None, some("9")),
-            (2026, "rent target", some("1"), None),
-            (2026, "Bonds target", some("10"), some("20")),
+            (end(2025), "rent target", some("1"), None),
+            (end(2025), "rent actual", some("2"), None),
+            (end(2025), "Bonds target", some("10"), None),
+            (end(2025), "Bonds actual", None, some("9")),
+            (end(2026), "rent target", some("1"), None),
+            (end(2026), "Bonds target", some("10"), some("20")),
         ]
     );
     db.write(|w| w.import_goals(&plan, false)).unwrap();
-    let years = goal_years(&db).unwrap();
-    assert_eq!(years[0].buckets[&id].actual, some("9"));
-    assert_eq!(years[1].rent_actual, some("2"));
-    assert_eq!(years[2].rent_target, some("1"));
+    let sets = goal_sets(&db).unwrap();
+    assert_eq!(sets[0].buckets[&id].actual, some("9"));
+    assert_eq!(sets[1].rent_actual, some("2"));
+    assert_eq!(sets[2].rent_target, some("1"));
 
-    // An actual for this year is refused.
+    // An actual for a date still to come is refused.
     let file = "[[year]]\nyear = 2026\n[year.buckets]\nBonds = { actual = \"9\" }\n";
-    assert!(plan_goals(&db, file, 2026).is_err());
+    assert!(plan_goals(&db, file, today).is_err());
 
-    // A plan made before a year changed saves nothing.
-    let plan = plan_goals(&db, "[[year]]\nyear = 2027\n", 2026).unwrap();
-    let mut goal = GoalYear::new(2027);
+    // A plan made before a set changed saves nothing.
+    let plan = plan_goals(&db, "[[year]]\nyear = 2027\n", today).unwrap();
+    let mut goal = GoalSet::new(end(2027));
     goal.rent_target = some("5");
-    db.write(|w| w.save_goal_year(&goal)).unwrap();
+    db.write(|w| w.save_goal_set(&goal)).unwrap();
     assert!(db.write(|w| w.import_goals(&plan, false)).is_err());
-    assert_eq!(goal_years(&db).unwrap()[2].rent_target, some("5"));
+    assert_eq!(goal_sets(&db).unwrap()[2].rent_target, some("5"));
 }
 
 #[test]

@@ -1,19 +1,20 @@
-//! The Goals screen (spec 029): each bucket against this year's and next
-//! year's targets, what is in each bucket, and editing buckets and targets.
+//! The Goals screen (spec 029): every goal set in one table, what is in each
+//! bucket, and editing buckets and goals.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap};
 
 use chrono::{Datelike, NaiveDate};
 use rust_decimal::{Decimal, RoundingStrategy};
 use serde::{Deserialize, Serialize};
 
+use super::goals_table::{Now, bucket_table, columns, income_table};
 use super::*;
 use crate::calc::{Ledger, Valuation};
 use crate::db::Db;
 use crate::error::Error;
 use crate::goals::{
-    Bucket, GoalYear, Income, Item, Rates, assignments, buckets, goal_years, in_range, rates,
-    sum_of,
+    Bucket, GoalSet, Income, Item, Rates, assignments, buckets, goal_sets, in_range, rates,
+    rent_now,
 };
 use crate::ids::{AccountId, BucketId, SecurityId};
 use crate::model::Account;
@@ -31,7 +32,46 @@ pub enum GoalRowKind {
     NetWorth,
 }
 
-/// One row of "This year and next". A figure that isn't there is empty.
+/// Where a column of the table stands against today.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub enum GoalColumnKind {
+    /// A goal set whose date has passed: target, actual and gap.
+    Past,
+    /// What there is today.
+    Today,
+    /// A goal set from today on: target and gap against today.
+    Future,
+}
+
+/// One column of the table: a goal set, or today.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct GoalColumn {
+    /// The goal set's date; today's for the Today column.
+    pub date: String,
+    pub kind: GoalColumnKind,
+    /// For a past set, where its actuals come from, or why there are none.
+    pub source: String,
+}
+
+/// One row's figures in one column, in whole dollars. A figure that isn't
+/// there is empty.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct GoalCell {
+    pub target: String,
+    /// The actual: stored or from a snapshot for a past set, today's for the
+    /// Today column, empty for a future set.
+    pub amount: String,
+    /// Actual minus target, always signed; against today for a future set.
+    pub gap: String,
+    /// The share of net worth this set's targets give a group.
+    pub target_share: Option<String>,
+}
+
+/// One row of the bucket table.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct GoalRow {
@@ -39,36 +79,33 @@ pub struct GoalRow {
     pub label: String,
     /// A bucket under a group heading.
     pub indented: bool,
-    /// Today's actual, in whole dollars: `12,500`.
-    pub amount: String,
-    /// This year's target.
-    pub target: String,
-    /// Actual minus target, always signed: `+500`, `-200`.
-    pub gap: String,
-    /// Next year's target.
-    pub next_target: String,
-    /// Next year's target minus today's actual, not below zero.
-    pub still_to_go: String,
-    /// A group's share of net worth: `58%`.
+    /// Set for a bucket row.
+    pub bucket_id: String,
+    /// A group's share of net worth today: `58%`.
     pub share: Option<String>,
-    /// The share this year's targets give the group.
-    pub target_share: Option<String>,
+    /// One per column.
+    pub cells: Vec<GoalCell>,
 }
 
-/// One line of "Yearly income". A figure that isn't there is empty.
+/// What a yearly income line is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub enum IncomeKind {
+    Rent,
+    Rate,
+    /// Retirement income, the sum of the lines above.
+    Total,
+}
+
+/// One line of yearly income.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct IncomeRow {
+    pub kind: IncomeKind,
     pub label: String,
-    /// Retirement income, the sum of the lines above.
-    pub total: bool,
-    /// This year's target, in whole dollars.
-    pub target: String,
-    /// What today's figures pay.
-    pub amount: String,
-    /// `amount` minus `target`, always signed.
-    pub gap: String,
-    pub next_target: String,
+    /// One per column.
+    pub cells: Vec<GoalCell>,
 }
 
 /// The two rates as percents: "6", "4.5".
@@ -79,39 +116,43 @@ pub struct RatesInput {
     pub withdrawal: String,
 }
 
-/// A year after next.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "specta", derive(specta::Type))]
-pub struct FurtherYear {
-    pub year: i32,
-    /// Net worth target.
-    pub target: String,
-    pub still_to_go: String,
-}
-
-/// A bucket's typed target, as plain digits for a form field.
+/// A bucket's typed figures, as plain digits for a form field.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct BucketTarget {
     pub bucket_id: String,
     pub target: String,
-    /// The stored actual. Read and saved for finished years only.
+    /// The stored actual. Read and saved for past sets only.
     pub actual: String,
 }
 
-/// One year's figures, as typed: what Edit targets reads and sends.
+/// One goal set as typed.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
-pub struct TargetsForm {
-    pub year: String,
+pub struct SetForm {
+    /// The date it is stored under; empty for a new set.
+    pub was: String,
+    /// `2027-12-31`.
+    pub date: String,
     /// Used only while no bucket has a target.
     pub net_worth_target: String,
-    /// Net rental income in the year.
+    /// Net rental income in the year up to the date.
     pub rent_target: String,
-    /// Net rental income, now or in a finished year. Read and saved for this year
-    /// and earlier ones.
+    /// Read and saved for past sets only.
     pub rent_actual: String,
     pub buckets: Vec<BucketTarget>,
+}
+
+/// Everything edited in the table, saved in one write.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct GoalsEdit {
+    /// The sets that stay or are new.
+    pub sets: Vec<SetForm>,
+    /// Dates of the sets to remove.
+    pub deleted: Vec<String>,
+    /// Today's net rental income for a year.
+    pub rent_now: String,
 }
 
 /// One bucket, for editing and for the dropdowns.
@@ -168,22 +209,20 @@ pub struct Unsorted {
 pub struct GoalsScreen {
     /// Always CAD.
     pub currency: String,
-    pub this_year: i32,
-    pub next_year: i32,
-    /// Whether this year or next has any target.
-    pub has_targets: bool,
-    /// Years after next with a net worth target, oldest first.
-    pub further: Vec<FurtherYear>,
-    /// Every year with figures, and this year and next, oldest first.
-    pub years: Vec<TargetsForm>,
+    /// Today's date; a set dated before it has passed.
+    pub today: String,
     /// Why there are no amounts, when a rate is missing.
     pub missing_rate: Option<String>,
+    /// The table's columns, oldest first. Empty when `rows` is.
+    pub columns: Vec<GoalColumn>,
     /// Empty without buckets, or when a rate is missing.
     pub rows: Vec<GoalRow>,
-    /// Empty without a finished year that has figures, and when `rows` is.
-    pub past: Option<PastYears>,
     /// Empty when `rows` is.
     pub income: Vec<IncomeRow>,
+    /// The goal sets as typed, oldest first.
+    pub sets: Vec<SetForm>,
+    /// Today's net rental income, as typed.
+    pub rent_now: String,
     /// Whether any bucket counts toward retirement income.
     pub has_income_buckets: bool,
     pub rates: RatesInput,
@@ -214,88 +253,6 @@ pub(super) fn rates_input(rates: Rates) -> RatesInput {
     }
 }
 
-/// "A", "A and B", "A, B and C".
-fn listed(names: &[&str]) -> String {
-    match names {
-        [first @ .., last] if !first.is_empty() => format!("{} and {last}", first.join(", ")),
-        _ => names.concat(),
-    }
-}
-
-fn income_row(
-    label: String,
-    target: Option<Decimal>,
-    amount: Option<Decimal>,
-    next_target: Option<Decimal>,
-) -> IncomeRow {
-    IncomeRow {
-        label,
-        total: false,
-        target: target.map(whole).unwrap_or_default(),
-        amount: amount.map(whole).unwrap_or_default(),
-        gap: target
-            .zip(amount)
-            .map(|(t, a)| signed_whole(a - t))
-            .unwrap_or_default(),
-        next_target: next_target.map(whole).unwrap_or_default(),
-    }
-}
-
-/// Retirement income (spec 029): rent, then each rate times the buckets that
-/// count at it, then their sum. A rate with no bucket has no line.
-fn income_rows(
-    list: &[Bucket],
-    totals: &HashMap<BucketId, Decimal>,
-    rates: Rates,
-    now: Option<&GoalYear>,
-    next: Option<&GoalYear>,
-) -> Vec<IncomeRow> {
-    let rent = [
-        now.and_then(|g| g.rent_target),
-        now.and_then(|g| g.rent_actual),
-        next.and_then(|g| g.rent_target),
-    ];
-    let mut lines = vec![("Net rental income".to_string(), rent)];
-    for (way, rate) in [
-        (Income::Income, rates.income),
-        (Income::Withdrawal, rates.withdrawal),
-    ] {
-        let counted: Vec<&Bucket> = list.iter().filter(|b| b.income == way).collect();
-        if counted.is_empty() {
-            continue;
-        }
-        let names: Vec<&str> = counted.iter().map(|b| b.name.as_str()).collect();
-        let targets = |year: Option<&GoalYear>| {
-            sum_of(
-                counted
-                    .iter()
-                    .filter_map(|b| year?.buckets.get(&b.id)?.target),
-            )
-            .map(|t| t * rate)
-        };
-        let actual: Decimal = counted.iter().filter_map(|b| totals.get(&b.id)).sum();
-        lines.push((
-            format!(
-                "Income from {} ({}% a year)",
-                listed(&names),
-                percent_of_fraction(rate)
-            ),
-            [targets(now), Some(actual * rate), targets(next)],
-        ));
-    }
-    let [target, amount, next_target] =
-        [0, 1, 2].map(|i| sum_of(lines.iter().filter_map(|(_, figures)| figures[i])));
-    let mut rows: Vec<IncomeRow> = lines
-        .into_iter()
-        .map(|(label, [target, amount, next])| income_row(label, target, amount, next))
-        .collect();
-    rows.push(IncomeRow {
-        total: true,
-        ..income_row("Retirement income".to_string(), target, amount, next_target)
-    });
-    rows
-}
-
 pub(super) fn whole(amount: Decimal) -> String {
     let rounded = amount.round_dp_with_strategy(0, RoundingStrategy::MidpointAwayFromZero);
     let text = money_text(rounded);
@@ -316,43 +273,14 @@ fn typed(amount: Option<Decimal>) -> String {
     amount.map_or_else(String::new, |a| a.normalize().to_string())
 }
 
-/// `part` of `total` as a percentage, when the total is above zero.
-fn share_of(part: Option<Decimal>, total: Option<Decimal>) -> Option<String> {
-    let total = total.filter(|t| *t > Decimal::ZERO)?;
-    part?.checked_div(total).map(whole_percent)
-}
-
-/// A row of the bucket table, from today's actual and the two targets.
-fn goal_row(
-    kind: GoalRowKind,
-    label: impl Into<String>,
-    actual: Decimal,
-    target: Option<Decimal>,
-    next_target: Option<Decimal>,
-) -> GoalRow {
-    GoalRow {
-        kind,
-        label: label.into(),
-        indented: false,
-        amount: whole(actual),
-        target: target.map(whole).unwrap_or_default(),
-        gap: target.map(|t| signed_whole(actual - t)).unwrap_or_default(),
-        next_target: next_target.map(whole).unwrap_or_default(),
-        still_to_go: next_target
-            .map(|t| whole((t - actual).max(Decimal::ZERO)))
-            .unwrap_or_default(),
-        share: None,
-        target_share: None,
-    }
-}
-
-fn targets_form(goal: &GoalYear) -> TargetsForm {
-    TargetsForm {
-        year: goal.year.to_string(),
-        net_worth_target: typed(goal.net_worth_target),
-        rent_target: typed(goal.rent_target),
-        rent_actual: typed(goal.rent_actual),
-        buckets: goal
+fn set_form(set: &GoalSet) -> SetForm {
+    SetForm {
+        was: set.date.to_string(),
+        date: set.date.to_string(),
+        net_worth_target: typed(set.net_worth_target),
+        rent_target: typed(set.rent_target),
+        rent_actual: typed(set.rent_actual),
+        buckets: set
             .buckets
             .iter()
             .filter(|(_, f)| f.target.is_some() || f.actual.is_some())
@@ -394,38 +322,17 @@ pub fn goals_screen(db: &Db, today: NaiveDate) -> ScreenResult<GoalsScreen> {
             groups.push(b.group.clone());
         }
     }
-    let this_year = today.year();
-    let next_year = this_year + 1;
-    let goals: BTreeMap<i32, GoalYear> = goal_years(db)?.into_iter().map(|g| (g.year, g)).collect();
-    let now = goals.get(&this_year);
-    let next = goals.get(&next_year);
-    let mut years: BTreeSet<i32> = goals.keys().copied().collect();
-    years.extend([this_year, next_year]);
+    let sets = goal_sets(db)?;
+    let now_rent = rent_now(db)?;
     let mut screen = GoalsScreen {
-        this_year,
-        next_year,
-        has_targets: [now, next]
-            .into_iter()
-            .flatten()
-            .any(|g| g.net_worth_goal().is_some()),
-        further: Vec::new(),
-        years: years
-            .into_iter()
-            .map(|year| {
-                goals.get(&year).map_or_else(
-                    || TargetsForm {
-                        year: year.to_string(),
-                        ..Default::default()
-                    },
-                    targets_form,
-                )
-            })
-            .collect(),
         currency: Currency::CAD.to_string(),
+        today: today.to_string(),
         missing_rate: None,
+        columns: Vec::new(),
         rows: Vec::new(),
-        past: None,
         income: Vec::new(),
+        sets: sets.iter().map(set_form).collect(),
+        rent_now: typed(now_rent),
         has_income_buckets: list.iter().any(|b| b.income != Income::None),
         rates: rates_input(rates(db)?),
         unsorted: None,
@@ -462,65 +369,18 @@ pub fn goals_screen(db: &Db, today: NaiveDate) -> ScreenResult<GoalsScreen> {
         });
     }
 
-    let net_worth = split.valuation.net_worth.amount;
-    let goal_of = |year: Option<&GoalYear>, id: BucketId| {
-        year.and_then(|g| g.buckets.get(&id)).and_then(|f| f.target)
-    };
-    let net_target = now.and_then(GoalYear::net_worth_goal);
-    let next_net_target = next.and_then(GoalYear::net_worth_goal);
-    screen.further = goals
-        .range(next_year + 1..)
-        .filter_map(|(year, g)| {
-            let target = g.net_worth_goal()?;
-            Some(FurtherYear {
-                year: *year,
-                target: whole(target),
-                still_to_go: whole((target - net_worth).max(Decimal::ZERO)),
-            })
-        })
-        .collect();
     if !list.is_empty() {
-        let of = |b: &Bucket| totals.get(&b.id).copied().unwrap_or_default();
-        for (i, b) in list.iter().enumerate() {
-            let starts = i == 0 || !same_group(&list[i - 1], b);
-            if starts && !b.group.is_empty() {
-                let group = || list.iter().filter(|o| same_group(o, b));
-                let total: Decimal = group().map(of).sum();
-                let target = sum_of(group().filter_map(|o| goal_of(now, o.id)));
-                let next_target = sum_of(group().filter_map(|o| goal_of(next, o.id)));
-                let mut row = goal_row(GoalRowKind::Group, &b.group, total, target, next_target);
-                row.share = share_of(Some(total), Some(net_worth));
-                row.target_share = share_of(target, net_target);
-                screen.rows.push(row);
-            }
-            let mut row = goal_row(
-                GoalRowKind::Bucket,
-                &b.name,
-                of(b),
-                goal_of(now, b.id),
-                goal_of(next, b.id),
-            );
-            row.indented = !b.group.is_empty();
-            screen.rows.push(row);
-        }
-        if !loose.is_zero() {
-            screen.rows.push(goal_row(
-                GoalRowKind::Unsorted,
-                "Not in a bucket yet",
-                loose,
-                None,
-                None,
-            ));
-        }
-        screen.rows.push(goal_row(
-            GoalRowKind::NetWorth,
-            "Net worth",
-            net_worth,
-            net_target,
-            next_net_target,
-        ));
-        screen.income = income_rows(&list, &totals, rates(db)?, now, next);
-        screen.past = past_years(db, &ledger, &list, &sorted, &goals, this_year)?;
+        let now = Now {
+            date: today,
+            buckets: totals,
+            unsorted: (!loose.is_zero()).then_some(loose),
+            net_worth: split.valuation.net_worth.amount,
+            rent: now_rent,
+        };
+        let columns = columns(db, &ledger, &sorted, &sets, now)?;
+        screen.rows = bucket_table(&list, &columns);
+        screen.income = income_table(&list, &columns, rates(db)?);
+        screen.columns = columns.into_iter().map(|c| c.column).collect();
     }
 
     let accounts = db.accounts()?;
@@ -744,45 +604,123 @@ pub fn save_goal_rates(db: &mut Db, input: &RatesInput) -> ScreenResult<()> {
     Ok(())
 }
 
-/// Saves one year's figures in one write. The stored bucket actuals are read
-/// only for a year before `today`'s, and the rent actual only up to it; the
-/// others are left as they are.
-pub fn save_goal_targets(db: &mut Db, form: &TargetsForm, today: NaiveDate) -> ScreenResult<()> {
-    let year: i32 = form
-        .year
-        .trim()
-        .parse()
+fn date_field(field: &str, text: &str) -> ScreenResult<NaiveDate> {
+    text.trim()
+        .parse::<NaiveDate>()
         .ok()
-        .filter(|y| (1900..=2200).contains(y))
-        .ok_or_else(|| ScreenError::field("year", "enter a year such as 2027"))?;
-    let mut goal = goal_years(db)?
-        .into_iter()
-        .find(|g| g.year == year)
-        .unwrap_or_else(|| GoalYear::new(year));
-    goal.rent_target = goal_amount("rent_target", &form.rent_target)?;
-    let finished = year < today.year();
-    if year <= today.year() {
-        goal.rent_actual = goal_amount("rent_actual", &form.rent_actual)?;
+        .filter(|d| (1900..=2200).contains(&d.year()))
+        .ok_or_else(|| ScreenError::field(field, "enter a date such as 2027-12-31"))
+}
+
+/// One sent set, checked: its date before the edit and as it would be stored.
+struct Edited {
+    was: Option<NaiveDate>,
+    set: GoalSet,
+}
+
+fn edited(
+    form: &SetForm,
+    index: usize,
+    stored: &[GoalSet],
+    today: NaiveDate,
+) -> ScreenResult<Edited> {
+    let field = |name: &str| format!("sets.{index}.{name}");
+    let date = date_field(&field("date"), &form.date)?;
+    let was = match form.was.as_str() {
+        "" => None,
+        text => Some(date_field(&field("date"), text)?),
+    };
+    // Start from what is stored, so figures not shown are kept.
+    let mut set = was
+        .and_then(|w| stored.iter().find(|g| g.date == w))
+        .cloned()
+        .unwrap_or_else(|| GoalSet::new(date));
+    set.date = date;
+    let past = date < today;
+    set.rent_target = goal_amount(&field("rent_target"), &form.rent_target)?;
+    if past {
+        set.rent_actual = goal_amount(&field("rent_actual"), &form.rent_actual)?;
     }
-    for figures in goal.buckets.values_mut() {
+    for figures in set.buckets.values_mut() {
         figures.target = None;
     }
     for b in &form.buckets {
-        let id: BucketId = parse_id("buckets", &b.bucket_id)?;
-        let target = goal_amount(&format!("buckets.{}", b.bucket_id), &b.target)?;
-        let figures = goal.buckets.entry(id).or_default();
+        let id: BucketId = parse_id(&field("buckets"), &b.bucket_id)?;
+        let target = goal_amount(&field(&format!("buckets.{}", b.bucket_id)), &b.target)?;
+        let figures = set.buckets.entry(id).or_default();
         figures.target = target;
-        if finished {
-            figures.actual = goal_amount(&format!("actuals.{}", b.bucket_id), &b.actual)?;
+        if past {
+            figures.actual = goal_amount(&field(&format!("actuals.{}", b.bucket_id)), &b.actual)?;
         }
     }
     // The total counts only while no bucket has a target.
-    goal.net_worth_target = if goal.buckets.values().any(|f| f.target.is_some()) {
+    set.net_worth_target = if set.buckets.values().any(|f| f.target.is_some()) {
         None
     } else {
-        goal_amount("net_worth_target", &form.net_worth_target)?
+        goal_amount(&field("net_worth_target"), &form.net_worth_target)?
     };
-    db.write(|w| w.save_goal_year(&goal))?;
+    Ok(Edited { was, set })
+}
+
+/// Saves everything edited in the table in one write. Stored actuals are read
+/// only for a set dated before `today`; a later set's are left as they are.
+pub fn save_goals(db: &mut Db, edit: &GoalsEdit, today: NaiveDate) -> ScreenResult<()> {
+    let stored = goal_sets(db)?;
+    let rent = goal_amount("rent_now", &edit.rent_now)?;
+    let deleted: BTreeSet<NaiveDate> = edit
+        .deleted
+        .iter()
+        .map(|d| date_field("deleted", d))
+        .collect::<ScreenResult<_>>()?;
+    let sent: Vec<Edited> = edit
+        .sets
+        .iter()
+        .enumerate()
+        .map(|(i, f)| edited(f, i, &stored, today))
+        .collect::<ScreenResult<_>>()?;
+    // No two sets may end up on one date.
+    let replaced: BTreeSet<NaiveDate> = sent.iter().filter_map(|e| e.was).collect();
+    let mut taken: BTreeSet<NaiveDate> = stored
+        .iter()
+        .map(|g| g.date)
+        .filter(|d| !deleted.contains(d) && !replaced.contains(d))
+        .collect();
+    for (i, e) in sent.iter().enumerate() {
+        if !taken.insert(e.set.date) {
+            return Err(ScreenError::field(
+                &format!("sets.{i}.date"),
+                format!("there is already a goal set for {}", e.set.date),
+            ));
+        }
+    }
+    // Move in an order that frees each date before it is taken.
+    let mut moves: Vec<(NaiveDate, NaiveDate)> = sent
+        .iter()
+        .filter_map(|e| Some((e.was?, e.set.date)))
+        .filter(|(was, to)| was != to)
+        .collect();
+    let mut ordered = Vec::new();
+    while !moves.is_empty() {
+        let Some(i) = moves
+            .iter()
+            .position(|(_, to)| !moves.iter().any(|(from, _)| from == to))
+        else {
+            return Err(ScreenError::general("swap two dates in two saves"));
+        };
+        ordered.push(moves.remove(i));
+    }
+    db.write(|w| {
+        for date in &deleted {
+            w.delete_goal_set(*date)?;
+        }
+        for (from, to) in &ordered {
+            w.move_goal_set(*from, *to)?;
+        }
+        for e in &sent {
+            w.save_goal_set(&e.set)?;
+        }
+        w.set_rent_now(rent)
+    })?;
     Ok(())
 }
 

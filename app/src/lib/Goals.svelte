@@ -5,17 +5,17 @@
 	import { onDataChanged } from './dataChanged.svelte.ts';
 	import { screenError } from './api.ts';
 	import BucketsEditor from './BucketsEditor.svelte';
-	import GoalTargetsEditor from './GoalTargetsEditor.svelte';
+	import GoalsTable from './GoalsTable.svelte';
 
-	// The Goals screen (spec 029): each bucket against this year's and next
-	// year's targets, and what is in each. The core works out every amount; this
-	// screen only shows them.
+	// The Goals screen (spec 029): every goal set in one table, and what is in
+	// each bucket. The core works out every amount; this screen only shows them.
 
 	let screen = $state<GoalsScreen | null>(null);
 	let error = $state<string | null>(null);
 	/** Why a move failed, and whether it was made from the banner's list. */
 	let moveError = $state<{ text: string; banner: boolean } | null>(null);
-	let editing = $state<'buckets' | 'targets' | null>(null);
+	let editingBuckets = $state(false);
+	let editingGoals = $state(false);
 	/** Counts the loads sent, so an answer to an older request is ignored. */
 	let sent = 0;
 
@@ -74,34 +74,27 @@
 <div class="top">
 	<div>
 		<h1>Goals</h1>
-		
 	</div>
 	<div class="actions">
-		<button class="btn" type="button" onclick={() => (editing = 'buckets')}>Edit buckets</button>
-		{#if screen && screen.buckets.length > 0}
-			<button class="btn" type="button" onclick={() => (editing = 'targets')}>Edit targets</button>
-		{/if}
+		<button
+			class="btn"
+			type="button"
+			disabled={editingGoals}
+			onclick={() => (editingBuckets = true)}>Edit buckets</button
+		>
 	</div>
 </div>
 
 {#if error}<p class="alert" role="alert">{error}</p>{/if}
 
 {#if screen}
-	{#if editing === 'buckets'}
+	{#if editingBuckets}
 		<BucketsEditor
 			buckets={screen.buckets}
 			groups={screen.groups}
 			rates={screen.rates}
 			onchange={load}
-			onclose={() => (editing = null)}
-		/>
-	{:else if editing === 'targets'}
-		<GoalTargetsEditor
-			buckets={screen.buckets}
-			years={screen.years}
-			thisYear={screen.this_year}
-			onchange={load}
-			onclose={() => (editing = null)}
+			onclose={() => (editingBuckets = false)}
 		/>
 	{/if}
 
@@ -114,7 +107,7 @@
 				A bucket is a group you set a goal for, such as "Bonds" or "House fund". Each holding or
 				account goes in one bucket, and this screen shows what each bucket holds against your goal.
 			</Details>
-			<button class="btn pri" type="button" onclick={() => (editing = 'buckets')}
+			<button class="btn pri" type="button" onclick={() => (editingBuckets = true)}
 				>Edit buckets</button
 			>
 		</div>
@@ -175,161 +168,14 @@
 			</div>
 		{/if}
 
-		<div class="card">
-			<h2>This year and next</h2>
-			{#if !screen.has_targets}
-				<p class="muted">
-					No targets yet.
-					<button class="link" type="button" onclick={() => (editing = 'targets')}
-						>Set your targets</button
-					>
-				</p>
-			{/if}
-			<div class="scroll">
-				<table aria-label="Buckets this year and next">
-					<thead>
-						<tr>
-							<th></th>
-							<th class="year" colspan="3">{screen.this_year}</th>
-							<th class="year next" colspan="2">{screen.next_year}</th>
-						</tr>
-						<tr>
-							<th>Bucket ({screen.currency})</th>
-							<th class="n">Target</th>
-							<th class="n">Actual today</th>
-							<th class="n">Gap</th>
-							<th class="n next">Target</th>
-							<th class="n">Still to go</th>
-						</tr>
-					</thead>
-					<tbody>
-						{#each screen.rows as row, i (i)}
-							<tr class={{ tot: row.kind === 'group' || row.kind === 'net_worth' }}>
-								<td class={{ indented: row.indented }}
-									>{row.label}
-									{#if row.share}<span class="muted share"
-											>{row.share} of net worth{row.target_share
-												? `, target ${row.target_share}`
-												: ''}</span
-										>{/if}</td
-								>
-								<td class="n">{row.target}</td>
-								<td class={['n', { down: negative(row.amount) }]}>{row.amount}</td>
-								<td class={['n', row.gap && (negative(row.gap) ? 'down' : 'up')]}>{row.gap}</td>
-								<td class="n next">{row.next_target}</td>
-								<td class="n">{row.still_to_go}</td>
-							</tr>
-						{/each}
-					</tbody>
-				</table>
-			</div>
-		</div>
-
-		<div class="card">
-			<h2>Yearly income</h2>
-			{#if !screen.has_income_buckets}
-				<p class="muted">
-					No income buckets.
-					<button class="link" type="button" onclick={() => (editing = 'buckets')}
-						>Choose buckets</button
-					>
-				</p>
-			{/if}
-			<div class="scroll">
-				<table aria-label="Yearly income">
-					<thead>
-						<tr>
-							<th></th>
-							<th class="year" colspan="3">{screen.this_year}</th>
-							<th class="year next">{screen.next_year}</th>
-						</tr>
-						<tr>
-							<th>{screen.currency} per year</th>
-							<th class="n">Target</th>
-							<th class="n">Today</th>
-							<th class="n">Gap</th>
-							<th class="n next">Target</th>
-						</tr>
-					</thead>
-					<tbody>
-						{#each screen.income as row, i (i)}
-							<tr class={{ tot: row.total }}>
-								<td>{row.label}</td>
-								<td class="n">{row.target}</td>
-								<td class={['n', { down: negative(row.amount) }]}>{row.amount}</td>
-								<td class={['n', row.gap && (negative(row.gap) ? 'down' : 'up')]}>{row.gap}</td>
-								<td class="n next">{row.next_target}</td>
-							</tr>
-						{/each}
-					</tbody>
-				</table>
-			</div>
-		</div>
-
-		{#if screen.past}
-			<div class="card">
-				<h2>Past years</h2>
-				<div class="scroll">
-					<table aria-label="Past years">
-						<thead>
-							<tr>
-								<th></th>
-								{#each screen.past.years as y, i (y.year)}
-									<th class={['year', { next: i > 0 }]} colspan="3"
-										>{y.year}<span class="muted source">{y.source}</span></th
-									>
-								{/each}
-							</tr>
-							<tr>
-								<th>Bucket ({screen.currency})</th>
-								{#each screen.past.years as y, i (y.year)}
-									<th class={['n', { next: i > 0 }]}>Target</th>
-									<th class="n">Actual</th>
-									<th class="n">Gap</th>
-								{/each}
-							</tr>
-						</thead>
-						<tbody>
-							{#each screen.past.rows as row, i (i)}
-								<tr class={{ tot: row.kind === 'group' || row.kind === 'net_worth' }}>
-									<td class={['name', { indented: row.indented }]}>{row.label}</td>
-									{#each row.cells as cell, j (j)}
-										<td class={['n', { next: j > 0 }]}>{cell.target}</td>
-										<td class={['n', { down: negative(cell.amount) }]}>{cell.amount}</td>
-										<td class={['n', cell.gap && (negative(cell.gap) ? 'down' : 'up')]}
-											>{cell.gap}</td
-										>
-									{/each}
-								</tr>
-							{/each}
-						</tbody>
-					</table>
-				</div>
-			</div>
-		{/if}
-
-		{#if screen.further.length > 0}
-			<div class="card">
-				<h2>Further out</h2>
-				<table aria-label="Further out">
-					<thead>
-						<tr>
-							<th>Year</th>
-							<th class="n">Net worth target ({screen.currency})</th>
-							<th class="n">Still to go</th>
-						</tr>
-					</thead>
-					<tbody>
-						{#each screen.further as y (y.year)}
-							<tr>
-								<td>{y.year}</td>
-								<td class="n">{y.target}</td>
-								<td class="n">{y.still_to_go}</td>
-							</tr>
-						{/each}
-					</tbody>
-				</table>
-			</div>
+		<GoalsTable {screen} onchange={load} bind:editing={editingGoals} />
+		{#if !screen.has_income_buckets}
+			<p class="muted">
+				No income buckets.
+				<button class="link" type="button" onclick={() => (editingBuckets = true)}
+					>Choose buckets</button
+				>
+			</p>
 		{/if}
 
 		<div class="card">
@@ -392,23 +238,6 @@
 	}
 	.scroll {
 		overflow-x: auto;
-	}
-	th.year {
-		text-align: center;
-	}
-	.next {
-		border-left: 1px solid var(--line);
-	}
-	.source {
-		display: block;
-		font-size: 13px;
-		font-weight: 400;
-	}
-	.name {
-		white-space: nowrap;
-		position: sticky;
-		left: 0;
-		background: var(--bg);
 	}
 	.indented {
 		padding-left: 24px;
