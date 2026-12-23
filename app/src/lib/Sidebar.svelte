@@ -301,4 +301,7 @@
 		background: #0f2a1e;
 		color: #fff;
 	}
+	.quitask button.keep:hover {
+		color: #ffc078;
+	}
 </style>

@@ -156,7 +156,7 @@
 				<div class="actions">
 					<button class="btn" type="button" disabled={form !== null} onclick={() => open(s.form)}>Edit points</button
 					>
-					<button class="btn" type="button" onclick={() => (deleting = s.id)}>Delete series</button>
+					<button class="btn danger" type="button" onclick={() => (deleting = s.id)}>Delete series</button>
 				</div>
 			{/if}
 		</div>

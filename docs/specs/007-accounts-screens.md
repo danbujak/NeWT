@@ -186,9 +186,9 @@ All buttons have one shape. The colour says what a button does, in light and dar
 | Button | Colour |
 | --- | --- |
 | Main action of a form or screen (Save, Add) | Soft green: pale fill, green edge, dark green text |
-| Cancel, and Keep where it answers "delete?" | Orange: pale fill, orange edge, dark orange text (in the sidebar's quit question, orange edge and text only) |
-| Delete and other removals | Red edge and red text |
-| Everything else (rarely used, such as Edit account and Close account) | White (the page background) |
+| Cancel, and Keep where it backs out of a warning | Orange: pale fill, orange edge, dark orange text (in the sidebar's quit question, orange edge and text only) |
+| Delete buttons | Red edge and red text |
+| Everything else (rarely used, such as Edit account, Close account, and Add account on the Accounts page) | White (the page background) |
 
 Record snapshot in the sidebar is the exception and stays solid green. The accept, cancel and pencil icons on the Accounts list keep the colours of [spec 026](026-inline-balance-update.md).
 
