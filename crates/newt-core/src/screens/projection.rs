@@ -591,14 +591,14 @@ pub fn projection_screen(
         });
     }
 
-    let drawn_target = fields.target.filter(|_| on("target"));
-    let target = drawn_target.map(show);
+    let target = fields.target.map(show);
     // With nothing else to scale the chart, the target does.
     if highest <= Decimal::ZERO {
-        highest = drawn_target.unwrap_or_default();
+        highest = fields.target.unwrap_or_default();
     }
     let top = axis_top(highest.max(Decimal::ZERO));
-    let target_above = drawn_target
+    let target_above = fields
+        .target
         .zip(top)
         .is_some_and(|(target, top)| target > top);
 
@@ -615,10 +615,6 @@ pub fn projection_screen(
     ];
     if any_goals {
         legend.push(entry("goals", "Milestones".to_string(), None));
-    }
-    if let Some(target) = fields.target {
-        let name = format!("Target {}", show(target).text);
-        legend.push(entry("target", name, None));
     }
     legend.extend(
         lines

@@ -104,16 +104,7 @@ fn milestones_are_drawn() {
     assert_eq!(chart.to, "2029-06-01");
     assert!(chart.target_above);
     let names: Vec<&str> = chart.legend.iter().map(|l| l.name.as_str()).collect();
-    assert_eq!(
-        names,
-        [
-            "Actual",
-            "Still saving",
-            "Coast",
-            "Milestones",
-            "Target 10,000,000.00"
-        ]
-    );
+    assert_eq!(names, ["Actual", "Still saving", "Coast", "Milestones",]);
 }
 
 #[test]

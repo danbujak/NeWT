@@ -35,7 +35,7 @@ The projection is headed **Projection**, with the line "Your milestones and seri
 5. The chart: **Actual**, **Still saving**, **Coast**, **Milestones** (points), **Target** (flat line) and each series. The target line never stretches the amount axis; when it is above the chart, a note under the chart says so.
 6. **+ Add series**, which opens the new series form on Targets ([spec 033](033-series.md)).
 
-Each line's name is a button that switches the line off (struck through) and on. A line switched off takes no part in the amount axis; the figures above the chart don't change. The choice is remembered on this computer only (`local_settings`, `projection_hidden_series`).
+Each line's name is a button that switches the line off (struck through) and on. A line switched off takes no part in the amount axis; the figures above the chart don't change. A button shows its line's mark: a diamond for the milestones, which are drawn as diamonds, and a short bar for a line. The typed target has no button: it is always drawn and is labelled on its line. The choice is remembered on this computer only (`local_settings`, `projection_hidden_series`).
 
 ### Figures
 

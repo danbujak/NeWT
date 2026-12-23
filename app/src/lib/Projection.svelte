@@ -146,7 +146,7 @@
 
 {#snippet swatch(key: string, color: number | null | undefined)}
 	{const built = $derived(projectionLines.find((l) => l.key === key))}
-	<i style="background:var({color ? `--s-type-${color}` : (built?.color ?? '--ink')})"></i>
+	<i class={{ diamond: key === 'goals' }} style="background:var({color ? `--s-type-${color}` : (built?.color ?? '--ink')})"></i>
 {/snippet}
 
 {#if screen && input}
@@ -302,6 +302,12 @@
 		padding: 4px 12px;
 		font-size: 13px;
 		cursor: pointer;
+	}
+	.legend i.diamond {
+		width: 8px;
+		height: 8px;
+		margin: 0 9px 0 3px;
+		transform: rotate(45deg);
 	}
 	.legend button.off {
 		color: var(--ink2);
