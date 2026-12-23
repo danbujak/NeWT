@@ -62,6 +62,8 @@ fn setup() -> (Db, Account, Account) {
 
 fn all(through: &str) -> Selection {
     Selection {
+        from: None,
+        kinds: Vec::new(),
         through: d(through),
         accounts: Vec::new(),
     }
@@ -176,6 +178,8 @@ fn naming_an_account_limits_the_change() {
         Currency::CAD,
     );
     let only = Selection {
+        from: None,
+        kinds: Vec::new(),
         through: d("2020-01-01"),
         accounts: vec!["Example USD 2".into()],
     };
@@ -207,6 +211,8 @@ fn a_debt_changes_only_when_its_account_is_named() {
             .is_empty()
     );
     let named = Selection {
+        from: None,
+        kinds: Vec::new(),
         through: d("2020-01-01"),
         accounts: vec!["Example card".into()],
     };
@@ -214,17 +220,22 @@ fn a_debt_changes_only_when_its_account_is_named() {
 }
 
 #[test]
-fn an_entry_with_another_currency_is_refused() {
+fn one_kind_can_be_restated_and_the_other_left() {
     let mut db = Db::open_in_memory().unwrap();
-    let a = account(&mut db, "Example USD", "Cash", Currency::USD);
+    let a = account(&mut db, "Example USD", "Investment", Currency::USD);
     let e = Entry::new(
         &a,
         d("2020-01-01"),
         vec![
             EntryPart::new(PartKind::Cash, Money::new(dec!(500), Currency::CAD)),
-            EntryPart::new(PartKind::Invested, Money::new(dec!(100), Currency::USD)),
+            EntryPart::new(PartKind::Invested, Money::new(dec!(900), Currency::CAD)),
         ],
     );
     db.write(|w| w.save_entry(&e)).unwrap();
-    assert!(dates_to_restate(&db, &all("2020-01-01")).is_err());
+    let mut cash = all("2020-01-01");
+    cash.kinds = vec![PartKind::Cash];
+    db.write(|w| restate(w, &cash, &[(d("2019-12-31"), dec!(1.30))]))
+        .unwrap();
+    assert_eq!(worth(&db, "2020-01-01"), dec!(1550));
+    assert!(dates_to_restate(&db, &cash).unwrap().is_empty());
 }

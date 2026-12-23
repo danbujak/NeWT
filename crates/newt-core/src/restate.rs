@@ -18,6 +18,10 @@ use crate::store::Queries;
 /// Which entries to restate.
 #[derive(Clone, Debug)]
 pub struct Selection {
+    /// The first entry date to restate; from the start when `None`.
+    pub from: Option<NaiveDate>,
+    /// Only these kinds of balance; every kind when empty.
+    pub kinds: Vec<PartKind>,
     /// The last entry date to restate.
     pub through: NaiveDate,
     /// Only the accounts with these names; every USD asset account when empty.
@@ -55,6 +59,15 @@ pub struct RestateReport {
     pub totals: Vec<DateTotal>,
 }
 
+impl Selection {
+    /// True for a balance the selection changes.
+    fn takes(&self, part: &EntryPart) -> bool {
+        part.value.currency == Currency::CAD
+            && !part.value.amount.is_zero()
+            && (self.kinds.is_empty() || self.kinds.contains(&part.kind))
+    }
+}
+
 /// The entries the selection changes, with their accounts, oldest first.
 fn selected(q: &impl Queries, selection: &Selection) -> Result<Vec<(Account, Entry)>> {
     let accounts = q.accounts()?;
@@ -80,11 +93,10 @@ fn selected(q: &impl Queries, selection: &Selection) -> Result<Vec<(Account, Ent
             continue;
         }
         for entry in q.entries_for_account(account.id)? {
-            let in_cad = entry
-                .parts
-                .iter()
-                .any(|p| p.value.currency == Currency::CAD && !p.value.amount.is_zero());
-            if entry.date > selection.through || !in_cad {
+            if entry.date > selection.through
+                || selection.from.is_some_and(|from| entry.date < from)
+                || !entry.parts.iter().any(|p| selection.takes(p))
+            {
                 continue;
             }
             if !entry.holdings.is_empty() {
@@ -96,17 +108,20 @@ fn selected(q: &impl Queries, selection: &Selection) -> Result<Vec<(Account, Ent
                     ),
                 ));
             }
-            // The old layout had only CAD, so another currency on the same
-            // entry means its CAD figure was meant as CAD.
-            if entry
-                .parts
-                .iter()
-                .any(|p| p.value.currency != Currency::CAD && !p.value.amount.is_zero())
-            {
+            // Two balances of one kind can't be told apart once both are
+            // USD, so they are never added together.
+            if entry.parts.iter().any(|p| {
+                selection.takes(p)
+                    && entry.parts.iter().any(|q| {
+                        q.kind == p.kind
+                            && q.value.currency == Currency::USD
+                            && !q.value.amount.is_zero()
+                    })
+            }) {
                 return Err(Error::invalid(
                     "currency",
                     format!(
-                        "\"{}\" also holds another currency on {}, so it can't be restated",
+                        "\"{}\" already holds USD of the same kind on {}",
                         account.name, entry.date
                     ),
                 ));
@@ -188,7 +203,16 @@ pub fn restate(
             .any(|e| e.book_value.is_some());
         let mut parts = Vec::new();
         for part in &entry.parts {
-            if part.value.amount.is_zero() {
+            if !selection.takes(part) {
+                // A zero USD balance gives way to the restated one.
+                let replaced = part.value.amount.is_zero()
+                    && entry
+                        .parts
+                        .iter()
+                        .any(|p| selection.takes(p) && p.kind == part.kind);
+                if !replaced {
+                    parts.push(part.clone());
+                }
                 continue;
             }
             let sets_cost_basis = asset

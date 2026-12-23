@@ -28,6 +28,7 @@ const MIGRATIONS: &[(i64, &str)] = &[
     (6, include_str!("../migrations/0006_goal_targets.sql")),
     (7, include_str!("../migrations/0007_goal_dates.sql")),
     (8, include_str!("../migrations/0008_retirement.sql")),
+    (9, include_str!("../migrations/0009_series.sql")),
 ];
 
 /// The newest schema version this code knows.

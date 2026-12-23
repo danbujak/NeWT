@@ -14,7 +14,7 @@ use newt_core::fx::{BankOfCanada, FetchOutcome, bank_rate_for, fetch_usd_cad};
 use newt_core::import::{
     ImportMap, compare_with_history, import_workbook, propose_map, read_workbook,
 };
-use newt_core::model::{FxRate, FxSource};
+use newt_core::model::{FxRate, FxSource, PartKind};
 use newt_core::restate::{Selection, dates_to_restate, preview_restate, restate};
 use newt_core::{Currency, Db, Decimal, Ledger, Money, Queries};
 
@@ -164,6 +164,13 @@ enum Command {
         /// The last entry date to change (YYYY-MM-DD).
         #[arg(long)]
         through: NaiveDate,
+        /// The first entry date to change.
+        #[arg(long)]
+        from: Option<NaiveDate>,
+        /// Only this kind of balance (cash, invested or other); repeat for
+        /// more. Every kind if left out.
+        #[arg(long = "kind", value_parser = ["cash", "invested", "other"])]
+        kinds: Vec<String>,
         /// Only this account; repeat for more. Every USD asset account if left
         /// out; a debt changes only when its account is named.
         #[arg(long = "account")]
@@ -431,11 +438,29 @@ fn main() -> ExitCode {
         ),
         Some(Command::RestateUsd {
             through,
+            from,
+            kinds,
             accounts,
             dry_run,
             valet_url,
             db,
-        }) => restate_usd(Selection { through, accounts }, dry_run, valet_url, &db),
+        }) => {
+            let kinds = kinds
+                .iter()
+                .map(|k| match k.as_str() {
+                    "cash" => PartKind::Cash,
+                    "invested" => PartKind::Invested,
+                    _ => PartKind::Other,
+                })
+                .collect();
+            let selection = Selection {
+                from,
+                through,
+                kinds,
+                accounts,
+            };
+            restate_usd(selection, dry_run, valet_url, &db)
+        }
         Some(Command::RenameAccounts { file, db }) => rename_accounts(&file, &db),
         Some(Command::ImportGoals {
             file,
