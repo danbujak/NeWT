@@ -5,7 +5,8 @@
 
 	// The History screen (spec 028): every balance entry of every account, a
 	// column per account and a row per date. Select entries and delete them in
-	// one go, with Undo. Every rule is in the core.
+	// one go, with Undo. Closed accounts are hidden until asked for. Every other
+	// rule is in the core.
 
 	let screen = $state<HistoryScreen | null>(null);
 	let loadError = $state<string | null>(null);
@@ -15,6 +16,7 @@
 	let check = $state<DeleteCheck | null>(null);
 	/** The IDs just deleted, for Undo. */
 	let undo = $state<string[] | null>(null);
+	let showClosed = $state(false);
 
 	// A change's mark and, for screen readers, what the mark says.
 	const ICONS = { up: '▲', down: '▼', same: '=' };
@@ -29,8 +31,7 @@
 	onDataChanged(async () => {
 		check = null;
 		await load();
-		const shown = new Set(screen?.rows.flatMap((r) => r.cells.flat().map((c) => c.entry_id)));
-		selected = selected.filter((id) => shown.has(id));
+		dropUnshown();
 	});
 
 	async function load() {
@@ -46,13 +47,29 @@
 		}
 	}
 
+	// The columns on screen, and the dates that have an entry in one of them.
+	const columns = $derived(
+		screen?.accounts
+			.map((account, at) => ({ account, at }))
+			.filter(({ account }) => showClosed || !account.closed) ?? []
+	);
+	const rows = $derived(
+		screen?.rows
+			.map((row) => ({
+				date: row.date,
+				snapshot: row.snapshot,
+				cells: columns.map(({ at }) => row.cells[at])
+			}))
+			.filter((row) => row.cells.some((c) => c.length > 0)) ?? []
+	);
+
 	// Worked out once per load or selection, not per checkbox: the table holds
-	// all of history, so it can be thousands of cells.
+	// all of history, so it can be thousands of cells. Only entries on screen can
+	// be selected.
 	const picked = $derived(new Set(selected));
-	const rowIds = $derived(screen?.rows.map((r) => r.cells.flat().map((c) => c.entry_id)) ?? []);
+	const rowIds = $derived(rows.map((r) => r.cells.flat().map((c) => c.entry_id)));
 	const columnIds = $derived(
-		screen?.accounts.map((_, col) => screen!.rows.flatMap((r) => r.cells[col].map((c) => c.entry_id))) ??
-			[]
+		columns.map((_, col) => rows.flatMap((r) => r.cells[col].map((c) => c.entry_id)))
 	);
 	const rowState = $derived(rowIds.map(sel));
 	const columnState = $derived(columnIds.map(sel));
@@ -74,12 +91,24 @@
 		check = null;
 		selected = [];
 	}
+	/** Hiding columns also unselects them, so a delete never takes a hidden entry. */
+	function closedToggled() {
+		check = null;
+		dropUnshown();
+	}
+	function dropUnshown() {
+		const shown = new Set(rowIds.flat());
+		selected = selected.filter((id) => shown.has(id));
+	}
 
 	async function startDelete() {
 		error = null;
 		undo = null;
+		const wanted = selected;
 		try {
-			check = await commands.checkDeleteEntries($state.snapshot(selected), await commands.dashboardCurrency());
+			const next = await commands.checkDeleteEntries($state.snapshot(wanted), await commands.dashboardCurrency());
+			// The selection moved on while the core was counting.
+			if (wanted === selected) check = next;
 		} catch (e) {
 			error = screenError(e).message;
 		}
@@ -130,8 +159,11 @@
 	<div class="card">
 		<div class="bar">
 			<span>
-				{count(screen.rows.length, 'date', 'dates')} · {count(screen.accounts.length, 'account', 'accounts')}
+				{count(rows.length, 'date', 'dates')} · {count(columns.length, 'account', 'accounts')}
 			</span>
+			<label class="muted"
+				><input type="checkbox" bind:checked={showClosed} onchange={closedToggled} /> Show closed</label
+			>
 		</div>
 
 		<div class="toolbar" role="toolbar" aria-label="Selection">
@@ -183,15 +215,17 @@
 			</p>
 		{/if}
 
-		{#if screen.rows.length === 0}
-			<p class="muted">No balances entered yet.</p>
+		{#if rows.length === 0}
+			<p class="muted">
+				{screen.rows.length === 0 ? 'No balances entered yet.' : 'Only closed accounts have balances.'}
+			</p>
 		{:else}
 			<div class="scroll">
 				<table class="history">
 					<thead>
 						<tr>
 							<th class="date corner">Date</th>
-							{#each screen.accounts as account, col (account.id)}
+							{#each columns as { account }, col (account.id)}
 								<th class="acct">
 									<label class="pick">
 										<input
@@ -217,7 +251,7 @@
 						</tr>
 					</thead>
 					<tbody>
-						{#each screen.rows as row, i (row.date)}
+						{#each rows as row, i (row.date)}
 							<tr>
 								<th class="date" scope="row">
 									<label class="pick">
@@ -232,13 +266,13 @@
 									</label>
 									{#if row.snapshot}<span class="tag">Snapshot</span>{/if}
 								</th>
-								{#each row.cells as cells, col (screen.accounts[col].id)}
+								{#each row.cells as cells, col (columns[col].account.id)}
 									<td class="n">
 										{#each cells as cell (cell.entry_id)}
 											<label class="cell">
 												<input
 													type="checkbox"
-													aria-label={`Select ${screen.accounts[col].name} on ${row.date}`}
+													aria-label={`Select ${columns[col].account.name} on ${row.date}`}
 													checked={picked.has(cell.entry_id)}
 													onchange={() => toggle([cell.entry_id])}
 												/>
