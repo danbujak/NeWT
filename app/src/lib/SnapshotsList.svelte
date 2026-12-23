@@ -2,7 +2,7 @@
 	import Details from './Details.svelte';
 	import { onDataChanged } from './dataChanged.svelte.ts';
 	import { commands, type SnapshotInput, type SnapshotRow, type SnapshotsScreen } from './bindings.ts';
-	import { DISPLAY_CURRENCY, fieldErrors, screenError } from './api.ts';
+	import { fieldErrors, screenError } from './api.ts';
 	import Amount from './Amount.svelte';
 
 	// The Snapshots list (spec 014): every snapshot with its net worth and
@@ -24,7 +24,7 @@
 
 	async function load() {
 		try {
-			screen = await commands.snapshotsScreen(DISPLAY_CURRENCY);
+			screen = await commands.snapshotsScreen(await commands.dashboardCurrency());
 		} catch (e) {
 			loadError = screenError(e).message;
 		}
@@ -48,7 +48,7 @@
 		event.preventDefault();
 		if (!editing) return;
 		try {
-			screen = await commands.updateSnapshot($state.snapshot(editing), DISPLAY_CURRENCY);
+			screen = await commands.updateSnapshot($state.snapshot(editing), await commands.dashboardCurrency());
 			editing = null;
 			editErrors = {};
 		} catch (e) {
@@ -62,7 +62,7 @@
 	async function remove(id: string) {
 		confirming = null;
 		try {
-			screen = await commands.deleteSnapshot(id, DISPLAY_CURRENCY);
+			screen = await commands.deleteSnapshot(id, await commands.dashboardCurrency());
 			rowError = null;
 		} catch (e) {
 			rowError = screenError(e).message;

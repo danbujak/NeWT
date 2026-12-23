@@ -1,7 +1,7 @@
 <script lang="ts">
 	import Details from './Details.svelte';
 	import { commands, type AccountRow, type AccountsOverview, type Grouping, type RowUndo } from './bindings.ts';
-	import { DISPLAY_CURRENCY, screenError, typeColor } from './api.ts';
+	import { screenError, typeColor } from './api.ts';
 	import Amount from './Amount.svelte';
 	import InlineBalance from './InlineBalance.svelte';
 	import { onDataChanged } from './dataChanged.svelte.ts';
@@ -42,7 +42,7 @@
 
 	async function fetchAccounts(g: Grouping, closed: boolean, mine: number) {
 		try {
-			const result = await commands.accountsOverview(DISPLAY_CURRENCY, g, closed);
+			const result = await commands.accountsOverview(await commands.dashboardCurrency(), g, closed);
 			// Ignore an answer for settings that changed while it was coming.
 			if (mine === loads && g === grouping && closed === showClosed) {
 				overview = result;
@@ -134,7 +134,7 @@
 		busy[a.id] = true;
 		const session = updateMode.session;
 		try {
-			const saved = await commands.saveInlineBalance(a.id, boxValue(a), DISPLAY_CURRENCY);
+			const saved = await commands.saveInlineBalance(a.id, boxValue(a), await commands.dashboardCurrency());
 			if (saved.saved && saved.undo) undos[a.id] = saved.undo;
 			await load(grouping, showClosed);
 			if (session === updateMode.session) closeBox(a.id);

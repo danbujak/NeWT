@@ -45,7 +45,7 @@ Out (and where it goes instead):
 
 - **Today**: the computer's local date (`screens::today()`).
 - **Last snapshot**: the latest check-in dated on or before today.
-- **Display currency**: CAD or USD, picked with the switch. Every amount on the dashboard is in it. The account screen keeps its own rule from spec 007 (the account's own currency, plus your share in CAD).
+- **Display currency**: CAD or USD, picked with the switch. Every amount on the dashboard is in it. The account screen shows the account's own currency, plus your share in the chosen currency (spec 032).
 - **Type value on a date**: the `RollupBy::AccountType` total from `Ledger::net_worth(date, currency)`, so liability types are negative and all types add up to net worth.
 
 ### Dashboard layout

@@ -4,13 +4,6 @@
 
 import type { ScreenError } from './bindings.ts';
 
-/**
- * The currency "your share" amounts are shown in on the account screens. The
- * dashboard has its own CAD / USD switch, remembered on this computer (spec
- * 011); the other screens stay in CAD.
- */
-export const DISPLAY_CURRENCY = 'CAD';
-
 /** A failed command's error as a ScreenError, whatever was thrown. */
 export function screenError(error: unknown): ScreenError {
 	if (error && typeof error === 'object' && 'message' in error) {

@@ -3,7 +3,7 @@
 	import { onDataChanged, openEntryForm } from './dataChanged.svelte.ts';
 	import { updateMode as listUpdate } from './updateMode.svelte.ts';
 	import { commands, type AccountChart, type AccountDetail } from './bindings.ts';
-	import { DISPLAY_CURRENCY, kindLabel, screenError } from './api.ts';
+	import { kindLabel, screenError } from './api.ts';
 	import Amount from './Amount.svelte';
 	import EntryForm from './EntryForm.svelte';
 	import Chart from './Chart.svelte';
@@ -53,7 +53,7 @@
 	async function load(accountId: string) {
 		try {
 			const [nextDetail, nextChart] = await Promise.all([
-				commands.accountDetail(accountId, DISPLAY_CURRENCY),
+				commands.accountDetail(accountId, await commands.dashboardCurrency()),
 				commands.accountChart(accountId)
 			]);
 			detail = nextDetail;
