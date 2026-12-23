@@ -50,6 +50,22 @@ pub fn needs_update(path: &Path) -> bool {
         .unwrap_or(false)
 }
 
+/// A crash or power cut during a save leaves a `-journal` file, which SQLite
+/// uses to undo the half-written save. Only a connection that can write does
+/// that, so it happens here, before the read-only check. Failures are left for
+/// the check to report.
+fn finish_interrupted_write(path: &Path) {
+    let mut journal = path.as_os_str().to_owned();
+    journal.push("-journal");
+    if !Path::new(&journal).exists() {
+        return;
+    }
+    let flags = rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE;
+    if let Ok(conn) = rusqlite::Connection::open_with_flags(path, flags) {
+        let _ = conn.query_row("SELECT COUNT(*) FROM sqlite_master", [], |_| Ok(()));
+    }
+}
+
 /// Opens an existing NeWT database. The file is checked first without
 /// changing it (it must be a sound NeWT database from this version or older),
 /// and then opened, which brings an older one up to date.
@@ -60,6 +76,7 @@ pub fn open_existing(path: &Path) -> Result<Db> {
             format!("{} doesn't exist", path.display()),
         ));
     }
+    finish_interrupted_write(path);
     match backup::inspect(path) {
         Ok(_) => Db::open(path),
         Err(Error::NotABackup) => Err(Error::invalid(
