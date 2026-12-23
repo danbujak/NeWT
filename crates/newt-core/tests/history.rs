@@ -168,6 +168,19 @@ fn changes_are_from_the_accounts_entry_before() {
 }
 
 #[test]
+fn a_change_too_small_to_show_is_no_change() {
+    let mut f = fixture();
+    chequing_entry(&mut f, "2026-10-15", dec!(1000.003));
+    chequing_entry(&mut f, "2026-11-01", dec!(1000));
+    let s = screen(&f);
+    for date in ["2026-10-15", "2026-11-01"] {
+        let change = &cell(&s, date, "Chequing")[0].changes[0];
+        assert_eq!(change.text, "0.00");
+        assert_eq!(change.direction, ChangeDirection::Same);
+    }
+}
+
+#[test]
 fn a_change_names_each_currency_when_there_is_more_than_one() {
     let mut f = fixture();
     let mixed = Entry::new(

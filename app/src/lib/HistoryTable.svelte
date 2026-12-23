@@ -274,6 +274,8 @@
 		margin-bottom: 8px;
 	}
 	.scroll {
+		/* Keeps the screen-reader text inside the scrolling box. */
+		position: relative;
 		overflow: auto;
 		max-height: calc(100vh - 320px);
 		border: 1px solid var(--line, #ddd);
@@ -330,7 +332,12 @@
 	}
 	.change {
 		font-size: 0.8em;
-		padding-left: 21px;
+		/* The checkbox's width and the gap after it. */
+		padding-left: calc(13px / 0.8 + 6px / 0.8);
+	}
+	.cell input {
+		width: 13px;
+		margin: 0;
 	}
 	.sr-only {
 		position: absolute;

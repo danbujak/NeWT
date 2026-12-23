@@ -146,7 +146,9 @@ fn changes(before: &Balances, now: &Balances) -> Vec<HistoryChange> {
         .into_iter()
         .map(|key| {
             let zero = Decimal::ZERO;
-            let amount = now.get(key).unwrap_or(&zero) - before.get(key).unwrap_or(&zero);
+            // Rounded as the balances are shown, so the change matches them.
+            let amount = now.get(key).unwrap_or(&zero).round_dp(2)
+                - before.get(key).unwrap_or(&zero).round_dp(2);
             let (sign, direction) = if amount.is_zero() {
                 ("", ChangeDirection::Same)
             } else if amount.is_sign_positive() {
