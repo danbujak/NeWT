@@ -132,7 +132,7 @@ Spec 007's account screen gets the chart from the mockups, between the account's
 - One point per entry, oldest first: the entry's total in the account's main currency at the entry's date, before ownership and positive (the "Total" column of the entries table).
 - When any entry has a cost basis, a dashed line of cost basis (in the account's main currency) at the entries that have one.
 - Tooltip: the date, the total and, where present, the cost basis, in the core's display text.
-- Legend: "Value (whole account, before ownership)" or "Owed (whole account, before ownership)", and "Book value" when shown.
+- Legend: "Value (whole account, before ownership)" or "Owed (whole account, before ownership)", and "Cost basis" when shown.
 - An entry whose total needs a missing rate is left out of the chart; the screen already names missing pairs.
 - An account with no entries shows no chart.
 

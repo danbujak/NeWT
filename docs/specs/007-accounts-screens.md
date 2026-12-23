@@ -130,7 +130,7 @@ Amounts may be typed with thousands separators and spaces (`12,500.00`); the cor
 
 **Cost basis** is what the screens call an entry's book value (spec 001). It is typed on the account, not on entries:
 
-- The field shows the latest entry's cost basis. Saving a different value writes it to that entry only, so what was shown for earlier dates doesn't change. Clearing the field removes it from that entry.
+- The field shows the latest entry's cost basis. Saving a different value writes it to that entry only, so entries before it don't change. The new figure therefore counts from the latest entry's date, including on charts for snapshots taken since. Clearing the field removes it from that entry only; older entries keep theirs, so such an account still can't be made a debt or merged into another (deleting those entries is the only way).
 - A new entry takes the cost basis of the latest entry on or before its date. An edited entry keeps its own.
 - An account with no entry has nowhere to keep it yet, so the field is off with "Add a value first." The New account form and debts don't have the field.
 

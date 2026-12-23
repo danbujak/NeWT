@@ -25,6 +25,8 @@
 	let errors = $state<Record<string, string>>({});
 	let saving = $state(false);
 	let confirmingDelete = $state(false);
+	/** The type the account was saved with, to tell why it has no cost basis. */
+	let savedType = $state('');
 
 	$effect(() => {
 		load(id);
@@ -37,6 +39,7 @@
 				commands.formChoices()
 			]);
 			input = form;
+			savedType = form.type_id;
 			choices = lists;
 			errors = {};
 		} catch (e) {
@@ -51,6 +54,11 @@
 	// Only debts have a credit limit; the field shows for those types.
 	const isLiability = $derived(
 		choices?.types.find((t) => t.id === input?.type_id)?.category === 'liability'
+	);
+
+	// A debt being turned into an asset gets the field once it is saved.
+	const wasLiability = $derived(
+		choices?.types.find((t) => t.id === savedType)?.category === 'liability'
 	);
 
 	// The sentence on how the account will be classified, asked again whenever
@@ -179,7 +187,7 @@
 			</label>
 			{#if errors.default_ownership}<span class="err" role="alert">{errors.default_ownership}</span>{/if}
 		</div>
-		{#if id && !isLiability}
+		{#if id && !isLiability && !wasLiability}
 			<div class="field">
 				<label class="f"
 					>Cost basis (optional)
