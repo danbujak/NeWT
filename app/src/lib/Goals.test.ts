@@ -1,10 +1,31 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { clearMocks } from '@tauri-apps/api/mocks';
-import { afterEach, expect, test } from 'vitest';
+import { afterEach, expect, test, vi } from 'vitest';
 import Goals from './Goals.svelte';
 import { fakeCore, goals } from './testing.ts';
 
 afterEach(() => clearMocks());
+
+test('Details lists what is in no bucket, and can sort it', async () => {
+	const calls = fakeCore({ goals_screen: goals, set_item_bucket: null });
+	render(Goals);
+	const button = await screen.findByRole('button', { name: 'Details…' });
+	expect(screen.queryByRole('table', { name: 'Not in a bucket yet' })).not.toBeInTheDocument();
+	await fireEvent.click(button);
+	const table = screen.getByRole('table', { name: 'Not in a bucket yet' });
+	expect(table).toHaveTextContent('Chequing');
+	expect(table).toHaveTextContent('650');
+	expect(table).not.toHaveTextContent('Example Fund');
+	await fireEvent.change(screen.getByLabelText('Sort Chequing (Example Bank)'), {
+		target: { value: 'bkt-bonds' }
+	});
+	await vi.waitFor(() =>
+		expect(calls).toContainEqual({
+			cmd: 'set_item_bucket',
+			args: { kind: 'account', id: 'acc-1', bucketId: 'bkt-bonds' }
+		})
+	);
+});
 
 test('shows each bucket today, the unsorted banner and net worth', async () => {
 	fakeCore({ goals_screen: goals });
