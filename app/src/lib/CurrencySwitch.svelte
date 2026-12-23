@@ -54,25 +54,27 @@
 {#if error}<p role="alert">{error}</p>{/if}
 
 <style>
-	/* Small and quiet, in the sidebar's colours. */
+	/* A small pill in the sidebar's colours. */
 	.currency {
 		display: inline-flex;
-		border: 1px solid #24342c;
-		border-radius: 6px;
-		overflow: hidden;
+		gap: 2px;
+		padding: 3px;
+		border-radius: 999px;
+		background: #0f2a1e;
 	}
 	button {
 		border: 0;
+		border-radius: 999px;
 		background: none;
 		color: #8fa79a;
 		font-size: 12px;
-		padding: 3px 8px;
+		font-weight: 600;
+		padding: 4px 11px;
 		cursor: pointer;
 	}
 	button[aria-pressed='true'] {
-		background: #0f2a1e;
+		background: #2b4a3a;
 		color: #fff;
-		font-weight: 600;
 	}
 	button:disabled {
 		opacity: 0.5;
