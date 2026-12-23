@@ -1,5 +1,5 @@
 //! The one table of the Goals screen (spec 029): each goal set as a column,
-//! with today between those that have passed and those to come.
+//! newest on the left, with today between those to come and those passed.
 
 use std::collections::{BTreeMap, HashMap};
 
@@ -106,7 +106,7 @@ fn past_actuals(
     Ok((found, format!("Snapshot of {date}")))
 }
 
-/// Every goal set, oldest first, with today after the last one that has passed.
+/// Every goal set, newest first, with today before the newest one that has passed.
 pub(super) fn columns<'a>(
     db: &Db,
     ledger: &Ledger,
@@ -148,6 +148,7 @@ pub(super) fn columns<'a>(
             actuals: today.clone(),
         });
     }
+    found.reverse();
     Ok(found)
 }
 
