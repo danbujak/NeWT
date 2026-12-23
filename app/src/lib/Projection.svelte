@@ -7,6 +7,7 @@
 	import SeriesPanel from './SeriesPanel.svelte';
 	import { projectionLines, projectionOption } from './charts.ts';
 	import { onDataChanged } from './dataChanged.svelte.ts';
+	import { holdCurrency } from './currencyHold.svelte.ts';
 
 	// The Projection screen (spec 030). The core works out every figure; this
 	// screen sends the typed fields to it and shows what comes back.
@@ -31,6 +32,11 @@
 	let details = $state(false);
 	/** The fields as loaded or last saved: what is left unchanged stays as stored. */
 	let shown: ProjectionInput | null = null;
+	/** The currency the fields were loaded in. */
+	let shownIn = '';
+
+	// A refused field keeps the switch still, so its text and reason stay.
+	holdCurrency(() => fieldError !== null);
 	/** Writes run one after another, so they can't land out of order. */
 	let saving: Promise<unknown> = Promise.resolve();
 
@@ -43,11 +49,14 @@
 		try {
 			const next = await commands.projectionScreen(range, typed);
 			if (mine !== sent) return;
+			// The currency was switched under these fields: take the stored ones.
+			if (typed && next.display_currency !== shownIn) return load(null);
 			screen = next;
 			accepted = next.input;
 			if (!typed) {
 				input = { ...next.input };
 				shown = { ...next.input };
+				shownIn = next.display_currency;
 			}
 			fieldError = null;
 			error = null;
@@ -73,7 +82,7 @@
 	function save() {
 		if (!input) return;
 		const typed = { ...input };
-		const currency = screen!.display_currency;
+		const currency = shownIn;
 		saving = saving.then(async () => {
 			try {
 				await commands.saveProjection(typed, shown ?? typed, currency);

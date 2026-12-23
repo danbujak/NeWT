@@ -36,9 +36,9 @@ Out (and where it goes instead):
 
 Route `/allocation`, sidebar item **Allocation** between Accounts and Snapshots.
 
-1. **Header controls.** A date select and the CAD / USD switch.
+1. **Header controls.** A date select. The CAD / USD switch is in the sidebar.
    - The select lists **Today** first, then every snapshot date newest first, each labelled with the date ("2026-12-31"). Dates after today are not offered. The default is Today.
-   - The switch is the dashboard's ([spec 011](011-dashboard.md), "Display currency"), reading and saving the same `dashboard_currency` key, so both screens stay in step.
+   - The switch sits at the bottom of the sidebar ([spec 032](032-display-currency.md)). It reads and saves the `dashboard_currency` key.
 2. **Summary line.** "Net worth on 2026-12-31: 1,000,000.00 CAD". For Today the line says "Net worth today".
 3. **The table**, one row per class:
 

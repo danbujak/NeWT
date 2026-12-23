@@ -14,7 +14,6 @@ test('shows the screens, highlighting the current one', async () => {
 	expect(screen.getByRole('link', { name: 'Dashboard' })).toHaveAttribute('href', '/dashboard');
 	expect(screen.getByRole('link', { name: 'Dashboard' })).not.toHaveAttribute('aria-current');
 	expect(screen.queryByRole('link', { name: 'Update all' })).not.toBeInTheDocument();
-	expect(await screen.findByText('NeWT 9.9.9')).toBeInTheDocument();
 });
 
 test('highlights Dashboard on its screen', () => {
@@ -50,16 +49,6 @@ test('has a Goals link, highlighted on its screen', () => {
 	render(Sidebar, { path: '/goals' });
 	expect(screen.getByRole('link', { name: 'Goals' })).toHaveAttribute('href', '/goals');
 	expect(screen.getByRole('link', { name: 'Goals' })).toHaveAttribute('aria-current', 'page');
-});
-
-test('says so when the core does not answer', async () => {
-	fakeCore({
-		app_version: () => {
-			throw new Error('core unavailable');
-		}
-	});
-	render(Sidebar, { path: '/accounts' });
-	expect(await screen.findByRole('alert')).toHaveTextContent('Could not reach the core');
 });
 
 test('has Settings at the bottom, highlighted on its screen', () => {
@@ -114,7 +103,7 @@ test('has Record snapshot just above Settings, and it skips amounts typed but no
 	render(Sidebar, { path: '/history' });
 	const button = screen.getByRole('button', { name: 'Record snapshot' });
 	const settings = screen.getByRole('link', { name: 'Settings' });
-	expect(button.closest('.snapshot')?.nextElementSibling).toBe(settings);
+	expect(button.closest('.snapshot')?.nextElementSibling).toBe(settings.closest('.foot'));
 	await fireEvent.click(button);
 	await screen.findByRole('group', { name: 'Record snapshot' });
 	expect(calls.find((c) => c.cmd === 'snapshot_check')?.args.skip).toEqual(['acc-1']);

@@ -26,6 +26,8 @@
 
 	load();
 
+	const version = commands.appVersion();
+
 	async function load() {
 		try {
 			[screen, paths] = await Promise.all([commands.settingsScreen(), commands.suggestedPaths()]);
@@ -251,6 +253,14 @@
 		<p><a href="/settings/securities">Edit securities and classes</a></p>
 	</div>
 {/if}
+
+<p class="muted">
+	{#await version then value}
+		NeWT {value}
+	{:catch}
+		<!-- The screen's own alert says the core can't be reached. -->
+	{/await}
+</p>
 
 <style>
 	.ok {

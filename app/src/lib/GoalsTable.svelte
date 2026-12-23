@@ -9,6 +9,7 @@
 		type SetForm
 	} from './bindings.ts';
 	import { fieldErrors } from './api.ts';
+	import { holdCurrency } from './currencyHold.svelte.ts';
 
 	// The goals table (spec 029): every goal set as a column, each edited in place
 	// on its own. The core checks and adds up every figure.
@@ -37,6 +38,8 @@
 		index: number;
 		draft: Draft | null;
 	};
+
+	holdCurrency(() => editing);
 
 	/** The goal set being edited. Only one column is edited at a time. */
 	let draft = $state<Draft | null>(null);

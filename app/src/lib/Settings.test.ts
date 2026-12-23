@@ -7,6 +7,7 @@ import { fakeCore, restorePreview, settingsScreen, suggestedPaths } from './test
 afterEach(() => clearMocks());
 
 const base = {
+	app_version: '9.9.9',
 	settings_screen: settingsScreen,
 	suggested_paths: suggestedPaths
 };
@@ -16,6 +17,7 @@ test('shows the folder, whether it is the default, and the last backup', async (
 	render(Settings);
 	expect(await screen.findByText('/data/NeWT/backups')).toBeInTheDocument();
 	expect(screen.getByText('(default)')).toBeInTheDocument();
+	expect(screen.getByText('NeWT 9.9.9')).toBeInTheDocument();
 	expect(screen.getByText(/Last backup: 20 Dec 2026, 9:30/)).toBeInTheDocument();
 	expect(screen.queryByRole('button', { name: 'Use default' })).not.toBeInTheDocument();
 });
@@ -53,7 +55,7 @@ test('a cancelled picker does nothing', async () => {
 	await fireEvent.click(screen.getByRole('button', { name: 'Export to JSON…' }));
 	await screen.findByRole('button', { name: 'Back up now…' });
 	const names = calls.map((c) => c.cmd).filter((c) => !c.startsWith('plugin:dialog'));
-	expect(names.sort()).toEqual(['settings_screen', 'suggested_paths']);
+	expect(names.sort()).toEqual(['app_version', 'settings_screen', 'suggested_paths']);
 	expect(screen.queryByRole('status')).not.toBeInTheDocument();
 });
 

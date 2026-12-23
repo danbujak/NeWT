@@ -10,13 +10,18 @@ import {
 	fakeCore
 } from './testing.ts';
 import Allocation from './Allocation.svelte';
+import CurrencySwitch from './CurrencySwitch.svelte';
 
 afterEach(() => clearMocks());
 
 function core(over: Record<string, unknown> = {}) {
+	let code = 'CAD';
 	return fakeCore({
-		dashboard_currency: 'CAD',
-		set_dashboard_currency: null,
+		dashboard_currency: () => code,
+		set_dashboard_currency: (args: { currency: string }) => {
+			code = args.currency;
+			return null;
+		},
 		allocation_screen: (args: Record<string, unknown>) =>
 			args.displayCurrency === 'USD' ? allocationScreenUsd : allocationScreen,
 		...over
@@ -131,6 +136,7 @@ test('an older answer that arrives late is ignored', async () => {
 				pending.push(resolve);
 			})
 	});
+	render(CurrencySwitch, { place: '' });
 	render(Allocation);
 	await waitFor(() => expect(pending).toHaveLength(1));
 	pending[0](allocationScreen);
@@ -168,6 +174,7 @@ test('lists Today then the snapshot dates, and asks for the one picked', async (
 
 test('switching currency saves it, and reloads in the new currency', async () => {
 	const calls = core();
+	render(CurrencySwitch, { place: '' });
 	render(Allocation);
 	await screen.findByRole('table');
 	await fireEvent.click(screen.getByRole('button', { name: 'USD' }));
@@ -179,6 +186,7 @@ test('switching currency saves it, and reloads in the new currency', async () =>
 
 test('opens in the currency saved for the dashboard', async () => {
 	const calls = core({ dashboard_currency: 'USD' });
+	render(CurrencySwitch, { place: '' });
 	render(Allocation);
 	await screen.findByRole('table');
 	expect(screen.getByRole('button', { name: 'USD' })).toHaveAttribute('aria-pressed', 'true');
