@@ -8,8 +8,11 @@ export const updateMode = $state<{
 	on: boolean;
 	/** Counts sessions, so a save that answers after Done leaves the next one alone. */
 	session: number;
-	/** What was typed, by account ID, with the stored amount it was typed over. */
-	typed: Record<string, { value: string; base: string }>;
+	/**
+	 * What was typed, by account ID, with the stored amount it was typed over
+	 * and the account's name, for a list that no longer shows it.
+	 */
+	typed: Record<string, { value: string; base: string; name: string }>;
 	/** Accounts accepted or cancelled in this session, by account ID. */
 	closed: Record<string, true>;
 }>({ on: false, session: 0, typed: {}, closed: {} });

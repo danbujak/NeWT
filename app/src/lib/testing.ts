@@ -37,6 +37,8 @@ export const overview: AccountsOverview = {
 	net_worth: amount('201,400.00'),
 	missing_rates: [],
 	closed: [],
+	type_names: ['Cash', 'Mortgage'],
+	filtered: null,
 	sections: [
 		{
 			title: 'Cash',
@@ -528,7 +530,6 @@ function dashboardIn(currency: string): DashboardScreen {
 			unavailable: false
 		},
 		composition: {
-			assets_total: a('451,000.00'),
 			rows: [
 				{
 					type_name: 'Cash',

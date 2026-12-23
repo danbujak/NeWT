@@ -179,7 +179,6 @@ fn composition_adds_up_and_only_positive_assets_are_in_the_ring() {
             ("Mortgage", "-150,000.00", None, false),
         ]
     );
-    assert_eq!(c.assets_total.text, "255,600.00");
     assert_eq!(c.net_worth.text, "105,600.00");
     let sum: rust_decimal::Decimal = c
         .rows
@@ -505,7 +504,6 @@ fn an_asset_type_below_zero_has_no_share_and_is_not_in_the_ring() {
     let c = screen(&db, "all", "CAD").composition.unwrap();
     let row = c.rows.iter().find(|r| r.type_name == "Vehicle").unwrap();
     assert_eq!((row.share.clone(), row.in_ring), (None, false));
-    assert_eq!(c.assets_total.text, "255,600.00");
     assert_eq!(c.net_worth.text, "104,600.00");
 }
 
@@ -522,4 +520,34 @@ fn a_missing_rate_at_the_last_snapshot_is_noted() {
         "{:?}",
         s.notes
     );
+}
+
+// A debt type whose balance is negative is money owed to the owner: it joins
+// the ring and the shares. Ring total 255,600 + 4,400 = 260,000.
+#[test]
+fn a_loan_owed_to_the_owner_is_in_the_ring_with_the_assets() {
+    let mut db = full();
+    let loan = Account::new("Money lent", type_id(&db, "Loan"), Currency::CAD);
+    db.write(|w| {
+        w.create_account(&loan)?;
+        w.save_entry(&Entry::new(
+            &loan,
+            d("2026-07-01"),
+            vec![EntryPart::new(PartKind::Other, cad(dec!(-4400)))],
+        ))?;
+        Ok(())
+    })
+    .unwrap();
+    let c = screen(&db, "all", "CAD").composition.unwrap();
+    let names: Vec<&str> = c.rows.iter().map(|r| r.type_name.as_str()).collect();
+    assert_eq!(
+        names,
+        ["Cash", "Investment", "Property", "Loan", "Mortgage"]
+    );
+    let row = &c.rows[3];
+    assert_eq!(
+        (row.value.text.as_str(), row.share.as_deref(), row.in_ring),
+        ("4,400.00", Some("2%"), true)
+    );
+    assert_eq!(c.net_worth.text, "110,000.00");
 }

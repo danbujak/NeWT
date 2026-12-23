@@ -21,7 +21,8 @@ vi.mock('./echarts.ts', () => ({
 				entry.option = option;
 			},
 			resize: () => {},
-			dispose: () => {}
+			dispose: () => {},
+			onClick: () => {}
 		};
 	}
 }));

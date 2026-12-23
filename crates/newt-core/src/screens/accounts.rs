@@ -48,6 +48,23 @@ pub struct AccountsOverview {
     /// The closed accounts as one flat list in name order; empty unless asked
     /// for.
     pub closed: Vec<AccountRow>,
+    /// The types that have an account, open or closed, in list order: what the
+    /// list can be narrowed to.
+    pub type_names: Vec<String>,
+    /// Set when the list is narrowed to one type.
+    pub filtered: Option<FilteredAccounts>,
+}
+
+/// What a list narrowed to one type adds up to.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct FilteredAccounts {
+    pub type_name: String,
+    /// Open accounts listed.
+    pub open_count: u32,
+    /// The sum of their shares, negative for a debt; `None` when an FX rate is
+    /// missing.
+    pub total: Option<Amount>,
 }
 
 /// A top-level group in the accounts list, for example a type.
@@ -198,6 +215,27 @@ pub fn accounts_overview(
     accounts_overview_on(db, as_of, today(), display_currency, grouping, show_closed)
 }
 
+/// [`accounts_overview`] listing only the accounts of one type, named as in the
+/// type list. The count and net worth stay those of every account.
+pub fn accounts_overview_of_type(
+    db: &Db,
+    as_of: NaiveDate,
+    display_currency: &str,
+    grouping: Grouping,
+    show_closed: bool,
+    type_name: Option<&str>,
+) -> ScreenResult<AccountsOverview> {
+    overview(
+        db,
+        as_of,
+        today(),
+        display_currency,
+        grouping,
+        show_closed,
+        type_name,
+    )
+}
+
 /// [`accounts_overview`] with the date taken as today, for tests.
 pub fn accounts_overview_on(
     db: &Db,
@@ -206,6 +244,26 @@ pub fn accounts_overview_on(
     display_currency: &str,
     grouping: Grouping,
     show_closed: bool,
+) -> ScreenResult<AccountsOverview> {
+    overview(
+        db,
+        as_of,
+        today,
+        display_currency,
+        grouping,
+        show_closed,
+        None,
+    )
+}
+
+fn overview(
+    db: &Db,
+    as_of: NaiveDate,
+    today: NaiveDate,
+    display_currency: &str,
+    grouping: Grouping,
+    show_closed: bool,
+    only_type: Option<&str>,
 ) -> ScreenResult<AccountsOverview> {
     let currency = parse_currency("display_currency", display_currency)?;
     let ledger = Ledger::load(db)?;
@@ -232,7 +290,9 @@ pub fn accounts_overview_on(
     let mut rows: Vec<(Account, AccountRow, Option<Decimal>)> = Vec::new();
     let mut closed_rows: Vec<AccountRow> = Vec::new();
     let mut open_count = 0;
+    let mut used_types = BTreeSet::new();
     for account in db.accounts()? {
+        used_types.insert(account.type_id);
         let closed = account.closed_on.filter(|c| *c <= as_of);
         if closed.is_none() {
             open_count += 1;
@@ -240,6 +300,9 @@ pub fn accounts_overview_on(
             continue;
         }
         let account_type = lists.account_type(&account)?;
+        if only_type.is_some_and(|t| t != account_type.name) {
+            continue;
+        }
         let latest = ledger.latest_entry(account.id, as_of);
         let counted = latest.filter(|_| closed.is_none());
         let balance = counted.and_then(|e| {
@@ -316,6 +379,21 @@ pub fn accounts_overview_on(
         .as_ref()
         .map(|v| Amount::new(Money::new(v.values().map(|a| a.net.amount).sum(), currency)));
 
+    let filtered = only_type.map(|name| FilteredAccounts {
+        type_name: name.to_string(),
+        open_count: rows.len() as u32,
+        total: values.as_ref().map(|_| {
+            let sum = rows.iter().filter_map(|(_, _, net)| *net).sum();
+            Amount::new(Money::new(sum, currency))
+        }),
+    });
+    let type_names = db
+        .account_types()?
+        .into_iter()
+        .filter(|t| used_types.contains(&t.id))
+        .map(|t| t.name)
+        .collect();
+
     closed_rows.sort_by_cached_key(|r| (r.name.to_lowercase(), r.id.clone()));
 
     Ok(AccountsOverview {
@@ -326,6 +404,8 @@ pub fn accounts_overview_on(
         missing_rates: pair_texts(&missing.into_iter().collect::<Vec<_>>()),
         sections: group_rows(rows, &lists, grouping, currency, values.is_some()),
         closed: closed_rows,
+        type_names,
+        filtered,
     })
 }
 
