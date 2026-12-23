@@ -294,7 +294,7 @@
 				<button class="btn pri" type="button" disabled={busy} onclick={createSecurity}
 					>Add security</button
 				>
-				<button class="btn" type="button" onclick={() => (creating = null)}>Cancel</button>
+				<button class="btn cancel" type="button" onclick={() => (creating = null)}>Cancel</button>
 			</div>
 		{/if}
 	{/each}

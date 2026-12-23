@@ -299,7 +299,8 @@
 		margin: 4px 0 10px;
 		padding-left: 20px;
 	}
-	.panel :global(.btn.pri) {
+	/* The sidebar button stays solid green on every screen. */
+	.snap > .btn.pri {
 		background: var(--accent);
 		border-color: var(--accent);
 		color: #04140d;

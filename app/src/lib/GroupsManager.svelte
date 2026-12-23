@@ -120,7 +120,7 @@
 										{#if editErrors['']}<p class="err wide" role="alert">{editErrors['']}</p>{/if}
 										<div class="actions">
 											<button class="btn pri" type="submit">Save</button>
-											<button class="btn" type="button" onclick={() => (editing = null)}>Cancel</button>
+											<button class="btn cancel" type="button" onclick={() => (editing = null)}>Cancel</button>
 										</div>
 									</form>
 								</td>
@@ -135,7 +135,7 @@
 										<span class="confirm">
 											Delete this group?
 											<button class="btn danger" type="button" onclick={() => remove(g.id)}>Delete</button>
-											<button class="btn" type="button" onclick={() => (confirmingDelete = null)}
+											<button class="btn cancel" type="button" onclick={() => (confirmingDelete = null)}
 												>Cancel</button
 											>
 										</span>

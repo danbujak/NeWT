@@ -118,7 +118,7 @@
 			{#if levelError}<span class="err" role="alert">{levelError.message}</span>{/if}
 			<div class="actions">
 				<button class="btn pri" type="submit">Save</button>
-				<button class="btn" type="button" onclick={() => (editing = null)}>Cancel</button>
+				<button class="btn cancel" type="button" onclick={() => (editing = null)}>Cancel</button>
 			</div>
 		</form>
 	{/if}
@@ -180,7 +180,7 @@
 						<div class="confirm">
 							<span>Delete this level?</span>
 							<button class="btn danger" type="button" onclick={() => remove(level.id)}>Delete</button>
-							<button class="btn" type="button" onclick={() => (deleting = null)}>Cancel</button>
+							<button class="btn cancel" type="button" onclick={() => (deleting = null)}>Cancel</button>
 						</div>
 					{/if}
 				</li>

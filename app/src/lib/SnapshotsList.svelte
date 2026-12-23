@@ -123,7 +123,7 @@
 										{#if editErrors['']}<p class="err wide" role="alert">{editErrors['']}</p>{/if}
 										<div class="actions">
 											<button class="btn pri" type="submit">Save</button>
-											<button class="btn" type="button" onclick={() => (editing = null)}>Cancel</button>
+											<button class="btn cancel" type="button" onclick={() => (editing = null)}>Cancel</button>
 										</div>
 									</form>
 								</td>
@@ -149,7 +149,7 @@
 											<button class="btn danger" type="button" onclick={() => remove(row.id)}
 												>Delete</button
 											>
-											<button class="btn" type="button" onclick={() => (confirming = null)}
+											<button class="btn cancel" type="button" onclick={() => (confirming = null)}
 												>Cancel</button
 											>
 										</span>

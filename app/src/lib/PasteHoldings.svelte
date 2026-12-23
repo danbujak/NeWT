@@ -149,7 +149,7 @@
 			<button class="btn pri" type="button" disabled={busy || !text.trim()} onclick={read}
 				>Convert</button
 			>
-			<button class="btn" type="button" onclick={oncancel}>Cancel</button>
+			<button class="btn cancel" type="button" onclick={oncancel}>Cancel</button>
 		</div>
 	{:else}
 		<table>
@@ -224,7 +224,7 @@
 				>Accept</button
 			>
 			<button class="btn" type="button" onclick={() => (review = null)}>Back</button>
-			<button class="btn" type="button" onclick={oncancel}>Cancel</button>
+			<button class="btn cancel" type="button" onclick={oncancel}>Cancel</button>
 		</div>
 	{/if}
 </div>

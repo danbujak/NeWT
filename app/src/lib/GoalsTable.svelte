@@ -235,7 +235,7 @@
 		{#if adding}
 			<form class="add" onsubmit={add} aria-label="Add a goal set">
 				<label>Date <input type="date" bind:value={newDate} /></label>
-				<button class="btn" type="submit">Add</button>
+				<button class="btn pri" type="submit">Add</button>
 				<button class="btn" type="button" onclick={() => (adding = false)}>Close</button>
 			</form>
 		{:else}
@@ -287,12 +287,12 @@
 											disabled={busy}
 											onclick={() => write(true)}>Delete</button
 										>
-										<button class="btn" type="button" onclick={() => (deleting = false)}>Keep</button>
+										<button class="btn cancel" type="button" onclick={() => (deleting = false)}>Keep</button>
 									{:else}
 										<button class="btn pri" type="button" disabled={busy} onclick={() => write()}
 											>Save</button
 										>
-										<button class="btn" type="button" disabled={busy} onclick={stop}>Cancel</button>
+										<button class="btn cancel" type="button" disabled={busy} onclick={stop}>Cancel</button>
 										{#if s.draft?.form.was}
 											<button
 												class="btn danger"

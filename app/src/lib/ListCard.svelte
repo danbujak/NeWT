@@ -184,7 +184,7 @@
 								{#if editErrors[''] ?? editErrors.id}<p class="err wide" role="alert">{editErrors[''] ?? editErrors.id}</p>{/if}
 								<div class="actions">
 									<button class="btn pri" type="submit" disabled={busy}>Save</button>
-									<button class="btn" type="button" onclick={() => onedit(null)}>Cancel</button>
+									<button class="btn cancel" type="button" onclick={() => onedit(null)}>Cancel</button>
 								</div>
 							</form>
 						</td>
@@ -210,7 +210,7 @@
 											await once(() => ondelete(row.id));
 										}}>Delete</button
 									>
-									<button class="btn" type="button" onclick={() => (confirming = null)}
+									<button class="btn cancel" type="button" onclick={() => (confirming = null)}
 										>Cancel</button
 									>
 								</span>

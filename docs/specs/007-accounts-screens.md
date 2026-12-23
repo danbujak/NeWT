@@ -179,6 +179,19 @@ Recorded here rather than in DECISIONS.md, because none changes an earlier decis
 5. Dashboard and Update all show in the sidebar as "Coming soon" so the layout matches the mockups from the start; the app opened on Accounts until the dashboard existed; spec 011 now opens it on the dashboard.
 6. Typed amounts may contain thousands separators and spaces; the core strips them. `parse_decimal` itself stays strict.
 
+### Button colours (every screen)
+
+All buttons have one shape. The colour says what a button does, in light and dark mode:
+
+| Button | Colour |
+| --- | --- |
+| Main action of a form or screen (Save, Add) | Soft green: pale fill, green edge, dark green text |
+| Cancel, and Keep where it answers "delete?" | Orange: pale fill, orange edge, dark orange text (in the sidebar's quit question, orange edge and text only) |
+| Delete and other removals | Red edge and red text |
+| Everything else (rarely used, such as Edit account and Close account) | White (the page background) |
+
+Record snapshot in the sidebar is the exception and stays solid green. The accept, cancel and pencil icons on the Accounts list keep the colours of [spec 026](026-inline-balance-update.md).
+
 ## Acceptance criteria
 
 - [x] The app opens `newt.db` from the app-data folder, the same file the CLI uses, and shows the error in place of the accounts list if it can't.

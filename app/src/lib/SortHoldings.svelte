@@ -284,7 +284,7 @@
 					<button class="btn pri" type="button" disabled={busy || chosen.length === 0} onclick={save}
 						>Save</button
 					>
-					<a class="btn" href="/goals">Cancel</a>
+					<a class="btn cancel" href="/goals">Cancel</a>
 				</div>
 			</div>
 		{/if}

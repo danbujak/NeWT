@@ -118,7 +118,7 @@
 					>+ Add point</button
 				>
 				<button class="btn pri" type="submit" disabled={busy}>Save</button>
-				<button class="btn" type="button" onclick={close}>Cancel</button>
+				<button class="btn cancel" type="button" onclick={close}>Cancel</button>
 			</div>
 		</form>
 	{/if}
@@ -164,7 +164,7 @@
 			<div class="confirm">
 				<span>Delete this series and its points?</span>
 				<button class="btn danger" type="button" onclick={() => remove(s.id)}>Delete</button>
-				<button class="btn" type="button" onclick={() => (deleting = null)}>Cancel</button>
+				<button class="btn cancel" type="button" onclick={() => (deleting = null)}>Cancel</button>
 			</div>
 		{/if}
 		{#if form?.id === s.id}

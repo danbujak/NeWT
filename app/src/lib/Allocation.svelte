@@ -296,7 +296,7 @@
 										<button class="btn danger" type="button" onclick={() => removeSet(set.id)}
 											>Delete</button
 										>
-										<button class="btn" type="button" onclick={() => (confirming = null)}
+										<button class="btn cancel" type="button" onclick={() => (confirming = null)}
 											>Cancel</button
 										>
 									</span>

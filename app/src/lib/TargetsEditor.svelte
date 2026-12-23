@@ -177,7 +177,7 @@
 	{#if errors['']}<p class="err" role="alert">{errors['']}</p>{/if}
 	<div class="buttons">
 		<button class="btn pri" type="submit" disabled={busy || loading || !editor || effectiveOn !== editor.effective_on}>Save</button>
-		<button class="btn" type="button" onclick={onclose}>Cancel</button>
+		<button class="btn cancel" type="button" onclick={onclose}>Cancel</button>
 	</div>
 </form>
 
