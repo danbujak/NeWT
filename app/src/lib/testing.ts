@@ -948,8 +948,8 @@ export const goals: GoalsScreen = {
 	],
 	groups: ['Investments', 'Property'],
 	items: [
-		{ kind: 'account', id: 'acc-1', label: 'Chequing', detail: 'Example Bank', amount: '650', bucket_id: '' },
-		{ kind: 'security', id: 'sec-1', label: 'Example Fund', detail: 'EXF', amount: '1,300', bucket_id: 'bkt-bonds' }
+		{ kind: 'account', id: 'acc-1', label: 'Chequing', detail: 'Example Bank', accounts: 'Chequing', amount: '650', bucket_id: '' },
+		{ kind: 'security', id: 'sec-1', label: 'Example Fund', detail: 'EXF', accounts: 'TFSA', amount: '1,300', bucket_id: 'bkt-bonds' }
 	]
 };
 

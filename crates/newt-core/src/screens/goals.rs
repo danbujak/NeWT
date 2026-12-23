@@ -8,7 +8,7 @@ use rust_decimal::{Decimal, RoundingStrategy};
 use serde::{Deserialize, Serialize};
 
 use super::*;
-use crate::calc::Ledger;
+use crate::calc::{Ledger, Valuation};
 use crate::db::Db;
 use crate::error::Error;
 use crate::goals::{
@@ -16,6 +16,7 @@ use crate::goals::{
     sum_of,
 };
 use crate::ids::{AccountId, BucketId, SecurityId};
+use crate::model::Account;
 use crate::store::Queries;
 
 /// What a row of the bucket table is.
@@ -145,6 +146,8 @@ pub struct GoalItem {
     /// A security's symbol, or an account's institution and whether this is
     /// only its cash.
     pub detail: String,
+    /// The accounts it is in: "TFSA, RRSP".
+    pub accounts: String,
     /// Whole dollars.
     pub amount: String,
     /// Empty for no bucket.
@@ -522,10 +525,11 @@ pub fn goals_screen(db: &Db, today: NaiveDate) -> ScreenResult<GoalsScreen> {
 
     let accounts = db.accounts()?;
     let securities = db.securities()?;
+    let holders = holder_names(&ledger, &split.valuation, today, &accounts);
     let order: HashMap<BucketId, usize> = list.iter().enumerate().map(|(i, b)| (b.id, i)).collect();
     let mut items: Vec<(usize, GoalItem)> = Vec::new();
     for (item, value) in &split.values {
-        let (kind, id, label, detail) = match item {
+        let (kind, id, label, detail, held) = match item {
             Item::Security(id) => {
                 let Some(s) = securities.iter().find(|s| s.id == *id) else {
                     continue;
@@ -535,6 +539,7 @@ pub fn goals_screen(db: &Db, today: NaiveDate) -> ScreenResult<GoalsScreen> {
                     id.to_string(),
                     s.name.clone(),
                     s.symbol.clone().unwrap_or_default(),
+                    holders.get(&s.id).cloned().unwrap_or_default(),
                 )
             }
             Item::Account(id) => {
@@ -557,7 +562,13 @@ pub fn goals_screen(db: &Db, today: NaiveDate) -> ScreenResult<GoalsScreen> {
                 .flatten()
                 .collect::<Vec<_>>()
                 .join(", ");
-                (ItemKind::Account, id.to_string(), a.name.clone(), detail)
+                (
+                    ItemKind::Account,
+                    id.to_string(),
+                    a.name.clone(),
+                    detail,
+                    a.name.clone(),
+                )
             }
         };
         let bucket = sorted.get(item);
@@ -569,6 +580,7 @@ pub fn goals_screen(db: &Db, today: NaiveDate) -> ScreenResult<GoalsScreen> {
                 id,
                 label,
                 detail,
+                accounts: held,
                 amount: whole(*value),
                 bucket_id: bucket.map(ToString::to_string).unwrap_or_default(),
             },
@@ -583,6 +595,36 @@ pub fn goals_screen(db: &Db, today: NaiveDate) -> ScreenResult<GoalsScreen> {
     });
     screen.items = items.into_iter().map(|(_, item)| item).collect();
     Ok(screen)
+}
+
+/// The accounts each security is in, by name: "RRSP, TFSA".
+pub(super) fn holder_names(
+    ledger: &Ledger,
+    valuation: &Valuation,
+    today: NaiveDate,
+    accounts: &[Account],
+) -> HashMap<SecurityId, String> {
+    let mut holders: HashMap<SecurityId, Vec<AccountId>> = HashMap::new();
+    for line in &valuation.lines {
+        for (security, _) in ledger.holding_pieces(line, today) {
+            let held = holders.entry(security.id).or_default();
+            if !held.contains(&line.account_id) {
+                held.push(line.account_id);
+            }
+        }
+    }
+    holders
+        .into_iter()
+        .map(|(security, ids)| {
+            let mut names: Vec<&str> = ids
+                .iter()
+                .filter_map(|id| accounts.iter().find(|a| a.id == *id))
+                .map(|a| a.name.as_str())
+                .collect();
+            names.sort_by_key(|n| n.to_lowercase());
+            (security, names.join(", "))
+        })
+        .collect()
 }
 
 /// Adds or changes a bucket and returns its ID. A new one goes last.

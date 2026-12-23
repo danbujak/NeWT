@@ -45,6 +45,7 @@
 				promptByHand = false;
 				notes = {};
 				problems = [];
+				answered = false;
 			}
 			// A deleted bucket can't stay picked.
 			for (const [item, bucket] of Object.entries(picks)) {
@@ -77,17 +78,20 @@
 		answerError = '';
 		problems = [];
 		notes = {};
+		answered = false;
 		try {
 			const reading = await commands.readSortAnswer(text);
 			answerError = reading.error ?? '';
 			problems = reading.problems;
 			if (!reading.error) {
+				answered = true;
 				const said = new Map(reading.answers.map((a) => [key(a), a]));
 				for (const item of screen?.items ?? []) {
 					const k = key(item);
 					const answer = said.get(k);
 					if (answer) {
-						picks[k] = answer.bucket_id;
+						// A line with a problem leaves what was picked by hand.
+						if (answer.bucket_id) picks[k] = answer.bucket_id;
 						notes[k] = answer.note;
 					} else {
 						notes[k] = 'Not in the answer.';
@@ -102,6 +106,10 @@
 	}
 
 	const chosen = $derived((screen?.items ?? []).filter((i) => picks[key(i)]));
+	/** What Save would leave unsorted, and why. */
+	const left = $derived((screen?.items ?? []).filter((i) => !picks[key(i)]));
+	/** Whether the answer in hand has been read against this list. */
+	let answered = $state(false);
 
 	async function save() {
 		if (busy || chosen.length === 0) return;
@@ -211,6 +219,14 @@
 							>Convert</button
 						>
 					</div>
+					{#if answered}
+						<p role="status">
+							{chosen.length} of {screen.items.length} have a bucket.
+							{#if left.length > 0}{left.length}
+								{left.length === 1 ? 'does' : 'do'} not; see why above Save.{/if}
+							Nothing is saved until you press Save.
+						</p>
+					{/if}
 				</div>
 			{/if}
 
@@ -248,6 +264,19 @@
 						{/each}
 					</tbody>
 				</table>
+				{#if left.length > 0}
+					<div class="left">
+						<b
+							>{left.length} of {screen.items.length}
+							{left.length === 1 ? 'has' : 'have'} no bucket and will stay unsorted:</b
+						>
+						<ul aria-label="Left unsorted">
+							{#each left as item (key(item))}
+								<li>{label(item)}: {notes[key(item)] || 'No bucket picked.'}</li>
+							{/each}
+						</ul>
+					</div>
+				{/if}
 				{#if saveError}<p class="err" role="alert">{saveError}</p>{/if}
 				<div class="row">
 					<button class="btn pri" type="button" disabled={busy || chosen.length === 0} onclick={save}
@@ -287,6 +316,16 @@
 	}
 	a.btn {
 		text-decoration: none;
+	}
+	.left {
+		background: color-mix(in srgb, #e8a300 16%, transparent);
+		border-radius: 8px;
+		padding: 10px 14px;
+		margin-top: 10px;
+	}
+	.left ul {
+		margin: 6px 0 0;
+		padding-left: 20px;
 	}
 	.detail {
 		margin-left: 8px;

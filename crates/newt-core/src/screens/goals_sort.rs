@@ -5,7 +5,7 @@
 //! items, and never holds an amount, units, ownership or an account number.
 //! Reading an answer writes nothing; only [`save_sorting`] does.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::BTreeMap;
 
 use chrono::NaiveDate;
 use serde::{Deserialize, Serialize};
@@ -154,21 +154,7 @@ fn unsorted_items(db: &Db, today: NaiveDate) -> Result<Vec<Found>, Error> {
     let groups = db.groups()?;
     let classes = db.asset_classes()?;
 
-    let mut holders: HashMap<SecurityId, Vec<AccountId>> = HashMap::new();
-    for line in &split.valuation.lines {
-        for (security, _) in ledger.holding_pieces(line, today) {
-            let held = holders.entry(security.id).or_default();
-            if !held.contains(&line.account_id) {
-                held.push(line.account_id);
-            }
-        }
-    }
-    let account_name = |id: &AccountId| {
-        accounts
-            .iter()
-            .find(|a| a.id == *id)
-            .map(|a| a.name.clone())
-    };
+    let holders = holder_names(&ledger, &split.valuation, today, &accounts);
 
     let mut found = Vec::new();
     for item in split.values.keys().filter(|i| !sorted.contains_key(i)) {
@@ -192,19 +178,12 @@ fn unsorted_items(db: &Db, today: NaiveDate) -> Result<Vec<Found>, Error> {
                     "asset class: {}",
                     class_label(&classes, s.asset_class_id)
                 ));
-                let mut held: Vec<String> = holders
-                    .get(id)
-                    .into_iter()
-                    .flatten()
-                    .filter_map(account_name)
-                    .collect();
-                held.sort_by_key(|n| n.to_lowercase());
                 (
                     ItemKind::Security,
                     id.to_string(),
                     s.name.clone(),
                     s.symbol.clone().unwrap_or_default(),
-                    held.join(", "),
+                    holders.get(id).cloned().unwrap_or_default(),
                     without_numbers(&s.name, None),
                     facts,
                 )
@@ -337,14 +316,42 @@ pub fn sort_screen(db: &Db, today: NaiveDate) -> ScreenResult<SortScreen> {
     Ok(screen)
 }
 
+/// A name without the differences a chat app makes when copying it: curly
+/// quotes, long dashes and the spaces around them, odd or invisible spaces,
+/// trademark signs and capitals.
+fn plain(text: &str) -> String {
+    let mut out = String::new();
+    for c in text.chars() {
+        match c {
+            '‘' | '’' | '‚' | '‛' | '′' | '´' | '`' => out.push('\''),
+            '“' | '”' | '„' | '‟' | '″' => out.push('"'),
+            '‐' | '‑' | '‒' | '–' | '—' | '―' | '−' | '－' => out.push('-'),
+            '…' => out.push_str("..."),
+            '\u{ad}' | '\u{200b}'..='\u{200f}' | '\u{2060}' | '\u{feff}' => {}
+            '®' | '™' | '©' | '℠' => {}
+            _ => out.push(c),
+        }
+    }
+    let spaced = out.split_whitespace().collect::<Vec<_>>().join(" ");
+    spaced.replace(" -", "-").replace("- ", "-").to_lowercase()
+}
+
 fn same_text(a: &str, b: &str) -> bool {
-    let norm = |t: &str| {
-        t.split_whitespace()
-            .collect::<Vec<_>>()
-            .join(" ")
-            .to_lowercase()
-    };
-    norm(a) == norm(b)
+    plain(a) == plain(b)
+}
+
+/// The bucket an answer names: the same name but for capitals, else the only
+/// one that matches once copying differences are set aside.
+fn bucket_called(known: &[Bucket], said: &str) -> Option<BucketId> {
+    if let Some(b) = known
+        .iter()
+        .find(|b| b.name.to_lowercase() == said.to_lowercase())
+    {
+        return Some(b.id);
+    }
+    let mut close = known.iter().filter(|b| same_text(&b.name, said));
+    let found = close.next()?;
+    close.next().is_none().then_some(found.id)
 }
 
 fn answer_list(text: &str) -> Result<Vec<Box<RawValue>>, String> {
@@ -401,10 +408,7 @@ the prompt was copied.",
                 f.item.number
             )),
             (_, None) => Err("The answer gives no bucket.".to_string()),
-            (_, Some(said)) => known
-                .iter()
-                .find(|b| same_text(&b.name, &said))
-                .map(|b| b.id)
+            (_, Some(said)) => bucket_called(&known, &said)
                 .ok_or_else(|| format!("There is no bucket called \"{said}\".")),
         };
         by_number
@@ -458,7 +462,15 @@ pub fn save_sorting(db: &mut Db, choices: &[SortChoice]) -> ScreenResult<u32> {
 
 #[cfg(test)]
 mod tests {
-    use super::without_numbers;
+    use super::{same_text, without_numbers};
+
+    #[test]
+    fn harmless_differences_in_a_copied_name_still_match() {
+        assert!(same_text("Kids’ fund – “A”", "kids' fund - \"A\""));
+        assert!(same_text("Example—Growth®", "Example - Growth"));
+        assert!(same_text("Example\u{a0}Fund\u{200b}", "Example Fund"));
+        assert!(!same_text("Example Fund", "Example Funds"));
+    }
 
     #[test]
     fn account_numbers_are_left_out_of_names() {
