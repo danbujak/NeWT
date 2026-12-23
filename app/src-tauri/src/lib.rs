@@ -1174,6 +1174,13 @@ fn suggested_database_path(db: State<'_, Database>, file_name: String) -> Option
         .map(|path| path.display().to_string())
 }
 
+/// Quits NeWT, for the sidebar's Quit button. The open database stays in the
+/// recent list as open, so the next start opens it again (spec 025).
+#[tauri::command]
+fn quit_app(app: tauri::AppHandle) {
+    app.exit(0);
+}
+
 /// The list of commands the UI can call. Adding a command means adding it here.
 ///
 /// Serde "phases" are off, so each Rust struct becomes one TypeScript type
@@ -1282,6 +1289,7 @@ fn specta_builder() -> Builder<tauri::Wry> {
             load_sample_database,
             save_database_as,
             close_database,
+            quit_app,
             rename_database,
             recent_databases,
             remove_recent_database,

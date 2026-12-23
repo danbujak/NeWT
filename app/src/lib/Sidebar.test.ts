@@ -112,3 +112,37 @@ test('has Record snapshot just above Settings, and it skips amounts typed but no
 	expect(screen.queryByRole('group', { name: 'Record snapshot' })).toBeNull();
 	endUpdate();
 });
+
+test('Quit closes the app at once when nothing is typed', async () => {
+	const { database } = await import('./databaseInfo.svelte.ts');
+	database.info = { open: true, path: '/data/Family.db', name: 'Family plan', notice: null };
+	const calls = fakeCore({ app_version: '9.9.9', quit_app: () => null });
+	render(Sidebar, { path: '/dashboard' });
+	await fireEvent.click(screen.getByRole('button', { name: 'Quit' }));
+	expect(calls).toContainEqual({ cmd: 'quit_app', args: {} });
+	expect(screen.queryByRole('group', { name: 'Quit NeWT' })).not.toBeInTheDocument();
+	database.info = null;
+});
+
+test('Quit asks first when something typed would be lost', async () => {
+	const { currencyHold } = await import('./currencyHold.svelte.ts');
+	const calls = fakeCore({ app_version: '9.9.9', quit_app: () => null });
+	const quits = () => calls.filter((c) => c.cmd === 'quit_app').length;
+	startUpdate();
+	updateMode.typed['acc-1'] = { value: '5', base: '4' };
+	render(Sidebar, { path: '/accounts' });
+	await fireEvent.click(screen.getByRole('button', { name: 'Quit' }));
+	expect(screen.getByRole('group', { name: 'Quit NeWT' })).toHaveTextContent(
+		'Unsaved changes will be lost.'
+	);
+	await fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+	expect(quits()).toBe(0);
+	endUpdate();
+
+	// An edit on Goals or Retirement holds the currency switch, and counts too.
+	currencyHold.count = 1;
+	await fireEvent.click(screen.getByRole('button', { name: 'Quit' }));
+	await fireEvent.click(screen.getByRole('button', { name: 'Quit anyway' }));
+	expect(quits()).toBe(1);
+	currencyHold.count = 0;
+});

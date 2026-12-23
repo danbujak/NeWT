@@ -14,7 +14,7 @@ Make updating a brokerage account's holdings a copy and paste instead of typing.
 ## Background
 
 - The holdings model, rules and worked examples: [spec 017](017-holdings-model.md). The screens that hold the lines being filled: [spec 019](019-holdings-screens.md) (entry form, the securities screen).
-- **NeWT makes no LLM call.** The owner does the reading with their own LLM, outside NeWT, so no key, network access or cost is involved. The built-in LLM ([REQUIREMENTS.md](../REQUIREMENTS.md), phase 4) can later reuse this JSON format and remove the copy and paste; this spec doesn't touch it.
+- **NeWT makes no LLM call.** The owner does the reading with their own LLM, outside NeWT, so no key, network access or cost is involved. The built-in LLM ([REQUIREMENTS.md](../REQUIREMENTS.md), phase 5) can later reuse this JSON format and remove the copy and paste; this spec doesn't touch it.
 - Nothing from a paste is saved until the owner saves the entry, except securities created for new holdings (see "Creating securities").
 - Statement text is the owner's data. It goes only to the LLM the owner chooses, by the owner's own copy and paste. The prompt this spec ships contains no personal data.
 
@@ -27,7 +27,7 @@ In:
 - The core reading, matching, checking and creating, in `newt_core::screens`, with the Tauri commands that call it.
 
 Out (and where it goes instead):
-- Calling an LLM from NeWT, reading a statement file, or uploading a PDF or CSV: phase 4 ([BACKLOG.md](../BACKLOG.md) #33).
+- Calling an LLM from NeWT, reading a statement file, or uploading a PDF or CSV: phase 5 ([BACKLOG.md](../BACKLOG.md) #33).
 - Pasting into a new account, or choosing which account a paste belongs to: a paste fills the account whose form is open.
 - Pasting several accounts' holdings at once: one paste is one account's holdings. Backlog #35.
 - Putting the owner's existing securities into the prompt so the LLM reuses their tickers: backlog #36. Matching by ticker and name makes it unnecessary for a first version.

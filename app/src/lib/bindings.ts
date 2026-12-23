@@ -205,6 +205,11 @@ export const commands = {
 	saveDatabaseAs: (path: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("save_database_as", { path }, options),
 	/** Closes the open database; the start screen shows. */
 	closeDatabase: (options?: InvokeOptions) => __TAURI_INVOKE<null>("close_database", undefined, options),
+	/**
+	 * Quits NeWT, for the sidebar's Quit button. The open database stays in the
+	 * recent list as open, so the next start opens it again (spec 025).
+	 */
+	quitApp: (options?: InvokeOptions) => __TAURI_INVOKE<void>("quit_app", undefined, options),
 	/** Renames the open database; returns the name now shown. */
 	renameDatabase: (name: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("rename_database", { name }, options),
 	/** The recently opened databases of this computer, newest first. */

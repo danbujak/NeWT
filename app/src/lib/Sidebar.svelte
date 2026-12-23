@@ -4,6 +4,7 @@
 	import { screenError } from './api.ts';
 	import CurrencySwitch from './CurrencySwitch.svelte';
 	import RecordSnapshot from './RecordSnapshot.svelte';
+	import { currencyHold } from './currencyHold.svelte.ts';
 	import { updateMode } from './updateMode.svelte.ts';
 	import { dataChanged, openEntryForm } from './dataChanged.svelte.ts';
 
@@ -23,6 +24,31 @@
 			closeError = screenError(e).message;
 		}
 	}
+	// Quit asks first only when something typed would be lost: an amount not
+	// accepted, an open entry form, or an edit on Goals, Projection or Retirement.
+	let confirmingQuit = $state(false);
+	let quitError = $state<string | null>(null);
+
+	async function quit() {
+		quitError = null;
+		try {
+			await commands.quitApp();
+		} catch (e) {
+			quitError = screenError(e).message;
+		}
+	}
+
+	function askToQuit() {
+		if (skip.length > 0 || currencyHold.count > 0) confirmingQuit = true;
+		else void quit();
+	}
+
+	// Going to another screen closes the question.
+	$effect(() => {
+		void path;
+		confirmingQuit = false;
+	});
+
 	const onDashboard = $derived(path.startsWith('/dashboard'));
 	const onAccounts = $derived(path.startsWith('/accounts') || path.startsWith('/groups'));
 	const onAllocation = $derived(path.startsWith('/allocation'));
@@ -43,6 +69,8 @@
 		...(openEntryForm.accountId ? [openEntryForm.accountId] : [])
 	]);
 </script>
+
+<svelte:window onkeydown={(e) => e.key === 'Escape' && (confirmingQuit = false)} />
 
 <nav aria-label="Main">
 	<div class="logo">Ne<span>W</span>T</div>
@@ -95,6 +123,14 @@
 			<RecordSnapshot {skip} onchange={dataChanged} />
 		{/key}
 	</div>
+	{#if confirmingQuit}
+		<div class="quitask" role="group" aria-label="Quit NeWT">
+			<p>Unsaved changes will be lost.</p>
+			<button type="button" onclick={quit}>Quit anyway</button>
+			<button type="button" onclick={() => (confirmingQuit = false)}>Cancel</button>
+		</div>
+	{/if}
+	{#if quitError}<p class="closeerr" role="alert">{quitError}</p>{/if}
 	<div class="foot">
 		{#if database.info?.open}
 			<CurrencySwitch place={`${path} ${database.info.name}`} />
@@ -113,6 +149,12 @@
 				/>
 			</svg>
 		</a>
+		<button class="quit" type="button" aria-label="Quit" title="Quit" onclick={askToQuit}>
+			<svg viewBox="0 0 24 24" aria-hidden="true">
+				<path d="M12 3v9" />
+				<path d="M17.7 6.7a8 8 0 1 1-11.4 0" />
+			</svg>
+		</button>
 	</div>
 </nav>
 
@@ -171,7 +213,7 @@
 		display: block;
 		min-height: 44px;
 	}
-	a.item:hover {
+	a.item:not(.on):hover {
 		background: #0f2a1e;
 	}
 	.item.on {
@@ -185,16 +227,20 @@
 		flex-direction: column;
 		padding-bottom: 8px;
 	}
-	/* The currency on the left, Settings on the right, under a hairline. */
+	/* The currency on the left, Settings and Quit on the right, under a hairline. */
 	.foot {
 		display: flex;
 		align-items: center;
-		gap: 8px;
+		gap: 4px;
 		border-top: 1px solid #17291f;
 		padding: 12px 4px 0;
 	}
 	.gear {
 		margin-left: auto;
+	}
+	/* The two icons at the bottom share one style. */
+	.gear,
+	.quit {
 		display: grid;
 		place-items: center;
 		width: 36px;
@@ -202,7 +248,14 @@
 		border-radius: 8px;
 		color: #8fa79a;
 	}
-	.gear:hover {
+	.quit {
+		background: none;
+		border: 0;
+		padding: 0;
+		cursor: pointer;
+	}
+	.gear:hover,
+	.quit:hover {
 		background: #0f2a1e;
 		color: #fff;
 	}
@@ -210,7 +263,8 @@
 		background: var(--accent);
 		color: #04140d;
 	}
-	.gear svg {
+	.gear svg,
+	.quit svg {
 		width: 20px;
 		height: 20px;
 		fill: none;
@@ -218,5 +272,30 @@
 		stroke-width: 1.8;
 		stroke-linecap: round;
 		stroke-linejoin: round;
+	}
+	.quitask {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 8px;
+		padding: 0 4px 10px;
+	}
+	.quitask p {
+		flex-basis: 100%;
+		margin: 0;
+		font-size: 13px;
+		color: #fff;
+	}
+	.quitask button {
+		background: none;
+		border: 1px solid #2c4a3a;
+		border-radius: 8px;
+		padding: 6px 10px;
+		color: var(--sideink);
+		font-size: 13px;
+		cursor: pointer;
+	}
+	.quitask button:hover {
+		background: #0f2a1e;
+		color: #fff;
 	}
 </style>

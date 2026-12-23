@@ -43,6 +43,8 @@ Out:
 
 ### Close and the start screen
 
+**Quit.** While a database is open, a power icon at the bottom of the sidebar, to the right of the Settings gear, quits NeWT. It quits at once, unless something typed would be lost: an amount not accepted on the Accounts list, an open entry form, or an edit on Goals, Projection or Retirement. Then the sidebar shows "Unsaved changes will be lost." with **Quit anyway** and **Cancel** (Escape also cancels). Quitting with the button keeps the database recorded as open. The start screen has no sidebar and so no Quit button.
+
 **Close database** (Settings > Database, and the File-style link in the sidebar header) closes the connection and shows the **start screen** at `/`: the recent list, **Open database…**, **New database…** and **Load Sample**. With no database open every other route redirects to the start screen and every data command returns "no database is open". Quitting while a database is open reopens it at the next start; quitting after Close starts on the start screen (Close removes nothing from the recent list; it records "none open").
 
 ### Save as
@@ -97,6 +99,7 @@ Work that can take more than a moment says so, and the window keeps responding.
 - [x] Specs 008 and 021 and their tests are updated (sample-only rules, Reset, banner removed).
 - [x] `cargo fmt`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`, `npm run check`, `npm run test` and `npm run test:e2e` pass.
 - [x] Docs updated (ARCHITECTURE data location, REQUIREMENTS, BACKLOG, specs README).
+- [x] Quit: the button quits at once, and asks first when something typed would be lost (component tests).
 - [x] Busy message: the start and each slow action show their message and block the screen (component and UI tests); a conversion killed part way leaves the data unchanged and converts at the next open (core test).
 
 ## Manual check

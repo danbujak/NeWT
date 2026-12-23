@@ -37,7 +37,7 @@ Out (and where it goes instead):
 - Editing or deleting a past check-in from a screen, other than undoing one just recorded: [spec 014](014-snapshots-list.md), the Snapshots screen (backlog #15).
 - Asset allocation against targets at each snapshot: phase 2 (REQUIREMENTS). It is computed from holdings and the targets in force on the snapshot date, so nothing more is stored at a snapshot now.
 - Notes on entries: the entry form (spec 007) edits notes. A same-day entry updated from Update all keeps its notes.
-- Rates other than USD to CAD, and the assistant panel: as before (spec 009, phase 4).
+- Rates other than USD to CAD, and the assistant panel: as before (spec 009, phase 5).
 
 ## Design
 
