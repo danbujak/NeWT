@@ -131,6 +131,7 @@
 {#if screen}
 	<div class="top">
 		<h1>Retirement</h1>
+		<span class="muted">{screen.currency}</span>
 		<button
 			class="btn add"
 			type="button"

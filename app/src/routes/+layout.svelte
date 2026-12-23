@@ -2,7 +2,6 @@
 	import '../app.css';
 	import { invalidateAll } from '$app/navigation';
 	import { page } from '$app/state';
-	import CurrencySwitch from '#lib/CurrencySwitch.svelte';
 	import BusyOverlay from '#lib/BusyOverlay.svelte';
 	import { busy } from '#lib/busy.svelte.ts';
 	import { commands } from '#lib/bindings.ts';
@@ -51,7 +50,6 @@
 			<div class="app">
 				<Sidebar path={page.url.pathname} />
 				<main>
-					<CurrencySwitch place={`${page.url.pathname} ${database.info?.name ?? ''}`} />
 					{@render children()}
 				</main>
 			</div>

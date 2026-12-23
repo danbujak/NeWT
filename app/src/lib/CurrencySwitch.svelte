@@ -4,7 +4,7 @@
 	import { currencyHold } from './currencyHold.svelte.ts';
 	import { currencyPicked, dataChanged } from './dataChanged.svelte.ts';
 
-	// The display currency (spec 032), at the top right of every screen. A pick
+	// The display currency (spec 032), at the bottom of the sidebar. A pick
 	// is saved, then whatever is showing loads again in it.
 
 	/** Changes when the screen or the database does, to read the setting again. */
@@ -39,29 +39,51 @@
 	const held = $derived(currencyHold.count > 0);
 </script>
 
-<div class="currency">
-	<div
-		class="seg"
-		role="group"
-		aria-label="Display currency"
-		title={held ? 'Finish editing first' : undefined}
-	>
-		{#each ['CAD', 'USD'] as code (code)}
-			<button
-				type="button"
-				aria-pressed={currency === code}
-				disabled={held}
-				onclick={() => pick(code)}>{code}</button
-			>
-		{/each}
-	</div>
-	{#if error}<p class="err" role="alert">{error}</p>{/if}
+<div
+	class="currency"
+	role="group"
+	aria-label="Display currency"
+	title={held ? 'Finish editing first' : undefined}
+>
+	{#each ['CAD', 'USD'] as code (code)}
+		<button type="button" aria-pressed={currency === code} disabled={held} onclick={() => pick(code)}
+			>{code}</button
+		>
+	{/each}
 </div>
+{#if error}<p role="alert">{error}</p>{/if}
 
 <style>
-	/* Floated, so each screen's heading row sits beside it. */
+	/* Small and quiet, in the sidebar's colours. */
 	.currency {
-		float: right;
-		margin: 0 0 8px 16px;
+		display: inline-flex;
+		border: 1px solid #24342c;
+		border-radius: 6px;
+		overflow: hidden;
+	}
+	button {
+		border: 0;
+		background: none;
+		color: #8fa79a;
+		font-size: 12px;
+		padding: 3px 8px;
+		cursor: pointer;
+	}
+	button[aria-pressed='true'] {
+		background: #0f2a1e;
+		color: #fff;
+		font-weight: 600;
+	}
+	button:disabled {
+		opacity: 0.5;
+		cursor: default;
+	}
+	button:focus-visible {
+		outline: 2px solid var(--accent);
+		outline-offset: -2px;
+	}
+	p {
+		margin: 0;
+		color: #ffb4b4;
 	}
 </style>

@@ -2,6 +2,7 @@
 	import { commands } from './bindings.ts';
 	import { database } from './databaseInfo.svelte.ts';
 	import { screenError } from './api.ts';
+	import CurrencySwitch from './CurrencySwitch.svelte';
 	import RecordSnapshot from './RecordSnapshot.svelte';
 	import { updateMode } from './updateMode.svelte.ts';
 	import { dataChanged, openEntryForm } from './dataChanged.svelte.ts';
@@ -101,11 +102,16 @@
 		aria-current={onSettings ? 'page' : undefined}>Settings</a
 	>
 	<div class="foot">
+		{#if database.info?.open}
+			<CurrencySwitch place={`${path} ${database.info.name}`} />
+		{/if}
+		<span class="version">
 		{#await version then value}
 			NeWT {value}
 		{:catch}
 			<span role="alert">Could not reach the core</span>
 		{/await}
+		</span>
 	</div>
 </nav>
 
@@ -182,5 +188,12 @@
 		font-size: 13px;
 		color: #8fa79a;
 		padding: 10px;
+		display: flex;
+		align-items: center;
+		flex-wrap: wrap;
+		gap: 8px;
+	}
+	.version {
+		margin-left: auto;
 	}
 </style>

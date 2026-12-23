@@ -353,11 +353,3 @@ textarea {
 .nowrap {
 	white-space: nowrap;
 }
-
-/* A screen's heading row lines up with the currency switch beside it. */
-.currency ~ .top:not(.bar) {
-	align-items: flex-start;
-}
-.currency ~ .alert {
-	display: flow-root;
-}
