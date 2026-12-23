@@ -5,7 +5,7 @@ import { fakeTauri } from './fakes';
 // select a day's entries, delete them, undo, and see the table follow. The
 // core is faked with a small stateful table; all data is made up.
 const core = `
-const cell = (id, balance, extra) => ({ entry_id: id, balance, same_as_previous: false, holdings: false, notes: null, linked_to_snapshot: false, ...extra });
+const cell = (id, balance, extra) => ({ entry_id: id, balance, changes: [], notes: null, linked_to_snapshot: false, ...extra });
 state.deleted = false;
 const screenNow = () => ({
   today: '2026-12-20',
@@ -14,7 +14,7 @@ const screenNow = () => ({
     { id: 'a2', name: 'Savings', institution: null, number_hint: null, currency: 'CAD', closed: false }
   ],
   rows: [
-    ...(state.deleted ? [] : [{ date: '2026-12-01', snapshot: false, cells: [[cell('e3', '1,000.00', { same_as_previous: true })], [cell('e4', '500.00', { same_as_previous: true })]] }]),
+    ...(state.deleted ? [] : [{ date: '2026-12-01', snapshot: false, cells: [[cell('e3', '1,000.00', { changes: [{ text: '0.00', direction: 'same' }] })], [cell('e4', '500.00', { changes: [{ text: '+25.00', direction: 'up' }] })]] }]),
     { date: '2026-11-01', snapshot: false, cells: [[cell('e1', '1,000.00')], [cell('e2', '500.00')]] }
   ]
 });
@@ -24,7 +24,7 @@ handlers.delete_entries = ({ ids }) => { state.deleted = true; return ids; };
 handlers.restore_entries = ({ ids }) => { state.deleted = false; return ids.length; };
 `;
 
-test('open History, delete a day of unchanged entries, undo', async ({ page }) => {
+test('open History, delete a day of entries, undo', async ({ page }) => {
 	await fakeTauri(page, {}, core);
 	await page.goto('/');
 	await page.getByRole('link', { name: 'History' }).click();
@@ -37,7 +37,8 @@ test('open History, delete a day of unchanged entries, undo', async ({ page }) =
 	expect(await sticky('table.history thead th')).toBe('sticky');
 	expect(await sticky('table.history tbody th.date')).toBe('sticky');
 
-	await page.getByRole('button', { name: 'Select same as previous on 2026-12-01' }).click();
+	await expect(page.getByText('+25.00')).toBeVisible();
+	await page.getByRole('checkbox', { name: 'Select all entries on 2026-12-01' }).check();
 	await expect(page.getByText('2 selected')).toBeVisible();
 	await page.getByRole('button', { name: 'Delete selected' }).click();
 	await expect(page.getByRole('group', { name: 'Confirm delete' })).toContainText('Delete 2 entries');
