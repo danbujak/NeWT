@@ -111,5 +111,5 @@ Paste a short version of the relevant part into each PR description and link thi
 - Spec 019: status Done when part C merges; tick the criteria; specs index row.
 - `docs/DECISIONS.md`: the spec's decisions as one row (and one for the three-part build, noting AGENTS.md's "split into smaller specs" is met by splitting the build into three PRs that each stand on their own, with one spec).
 - `docs/ARCHITECTURE.md`: the new routes, components and `screens` modules. `docs/NEXT_STEPS.md` and `docs/PHASE_2_PLAN.md`: step 3 done. `docs/BACKLOG.md` #34 is added by the spec's PR.
-- The part C PR description lists the owner's manual check from spec 019 and says the agent can walk the owner through it, and that the Coinbase fold (spec 018's manual check) comes after it.
+- The part C PR description lists the owner's manual check from spec 019 and says the agent can walk the owner through it, and that the one-off account merge (spec 018's manual check) comes after it.
 - No lesson: lessons are paused.

@@ -56,7 +56,7 @@ fn shared_names_need_an_institution_or_digits() {
     let mut f = fixture();
     let cash = type_id(&f.db, "Cash");
     let mut other = newt_core::model::Account::new("Chequing", cash, newt_core::Currency::CAD);
-    other.number_hint = Some("9605".into());
+    other.number_hint = Some("1234".into());
     f.db.write(|w| w.create_account(&other)).unwrap();
     let err =
         f.db.write(|w| rename_accounts(w, &[r("Chequing", "Savings")]))
@@ -64,7 +64,7 @@ fn shared_names_need_an_institution_or_digits() {
             .to_string();
     assert!(err.contains("more than one"), "{err}");
     let mut pick = r("Chequing", "Savings");
-    pick.number_hint = Some("9605".into());
+    pick.number_hint = Some("1234".into());
     f.db.write(|w| rename_accounts(w, &[pick])).unwrap();
     let names: Vec<String> =
         f.db.accounts()

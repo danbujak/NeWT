@@ -1,0 +1,28 @@
+#!/bin/sh
+# Refuses a push that contains a term from a private list kept outside the repository.
+# Turn on once per clone:  git config core.hooksPath .githooks
+# The list: one term per line (names, account digits, amounts as written) in
+# ~/.config/newt/private-terms.txt, or the file named by NEWT_PRIVATE_TERMS.
+# It never goes into the repository. It checks commits, not PR text.
+terms=${NEWT_PRIVATE_TERMS:-$HOME/.config/newt/private-terms.txt}
+if [ ! -f "$terms" ]; then
+    echo "pre-push: no private terms list, personal data NOT checked" >&2
+    exit 0
+fi
+list=$(mktemp) || exit 1
+out=$(mktemp) || exit 1
+trap 'rm -f "$list" "$out"' EXIT
+# A blank line would match everything.
+tr -d '\r' <"$terms" | grep -v -e '^[[:space:]]*$' -e '^#' >"$list"
+[ -s "$list" ] || exit 0
+zero='^0*$'
+while read -r _ local_sha _ _; do
+    echo "$local_sha" | grep -q "$zero" && continue
+    # Added lines, file names and messages of commits the remote doesn't have.
+    git log -p -m --no-color --format='%B' "$local_sha" --not --remotes >"$out" || exit 1
+    if grep -v -e '^-' -e '^ ' -e '^@@' "$out" | grep -q -i -w -F -f "$list"; then
+        echo "pre-push: refused. A commit contains a term from $terms." >&2
+        exit 1
+    fi
+done
+exit 0
