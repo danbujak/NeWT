@@ -14,12 +14,13 @@ use newt_core::screens::{
     self, AccountChart, AccountDetail, AccountInput, AccountsOverview, AllocationScreen,
     BucketInput, ClassInput, DashboardScreen, DatabaseInfo, DeleteCheck, EntryForm, EntryInput,
     FormChoices, GoalsEdit, GoalsScreen, GroupInput, GroupRow, Grouping, HistoryScreen,
-    HoldingInput, HoldingsPreview, InlineSaved, ItemKind, ListsScreen, MarkedUnchanged,
+    HoldingInput, HoldingsPreview, InlineSaved, ItemKind, LevelInput, ListsScreen, MarkedUnchanged,
     PasteApplied, PasteApply, PasteReview, ProjectionInput, ProjectionScreen, RateBox, RateView,
-    RatesInput, RestorePreview, RowUndo, ScreenError, ScreenResult, SecuritiesScreen,
-    SecurityChoice, SecurityInput, SettingsScreen, SnapshotCheck, SnapshotInput, SnapshotRecorded,
-    SnapshotsScreen, SortChoice, SortReading, SortScreen, StatementCheck, SuggestedPaths,
-    TargetEditor, TargetsCheck, TargetsInput, TaxTreatmentInput, TypeColour, TypeInput,
+    RatesInput, RestorePreview, RetirementScreen, RowUndo, ScreenError, ScreenResult,
+    SecuritiesScreen, SecurityChoice, SecurityInput, SettingsScreen, SnapshotCheck, SnapshotInput,
+    SnapshotRecorded, SnapshotsScreen, SortChoice, SortReading, SortScreen, SourcesEdit,
+    StatementCheck, SuggestedPaths, TargetEditor, TargetsCheck, TargetsInput, TaxTreatmentInput,
+    TypeColour, TypeInput,
 };
 use specta_typescript::Typescript;
 use tauri::{Manager, State};
@@ -811,6 +812,36 @@ fn save_projection(db: State<'_, Database>, input: ProjectionInput) -> Result<()
     db.with(|db| screens::save_projection(db, &input, screens::today()))
 }
 
+/// The Retirement screen as of today.
+#[tauri::command]
+fn retirement_screen(db: State<'_, Database>) -> Result<RetirementScreen, ScreenError> {
+    db.with(|db| screens::retirement_screen(db, screens::today()))
+}
+
+/// Adds or changes a retirement level.
+#[tauri::command]
+fn save_retirement_level(db: State<'_, Database>, input: LevelInput) -> Result<(), ScreenError> {
+    db.with(|db| screens::save_retirement_level(db, &input))
+}
+
+/// Deletes a retirement level.
+#[tauri::command]
+fn delete_retirement_level(db: State<'_, Database>, id: String) -> Result<(), ScreenError> {
+    db.with(|db| screens::delete_retirement_level(db, &id))
+}
+
+/// Saves the desired retirement income.
+#[tauri::command]
+fn save_desired_income(db: State<'_, Database>, income: String) -> Result<(), ScreenError> {
+    db.with(|db| screens::save_desired_income(db, &income))
+}
+
+/// Saves the retirement sources, which buckets they hold and the home.
+#[tauri::command]
+fn save_retirement_sources(db: State<'_, Database>, edit: SourcesEdit) -> Result<(), ScreenError> {
+    db.with(|db| screens::save_retirement_sources(db, &edit))
+}
+
 /// Puts a security or account in a goal bucket (empty for none).
 #[tauri::command]
 fn set_item_bucket(
@@ -1160,6 +1191,11 @@ fn specta_builder() -> Builder<tauri::Wry> {
             goals_screen,
             projection_screen,
             save_projection,
+            retirement_screen,
+            save_retirement_level,
+            delete_retirement_level,
+            save_desired_income,
+            save_retirement_sources,
             save_goals,
             save_goal_rates,
             save_bucket,

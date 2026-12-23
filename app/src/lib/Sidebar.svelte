@@ -28,6 +28,7 @@
 	const onAllocation = $derived(path.startsWith('/allocation'));
 	const onGoals = $derived(path.startsWith('/goals'));
 	const onProjection = $derived(path.startsWith('/projection'));
+	const onRetirement = $derived(path.startsWith('/retirement'));
 	const onSnapshots = $derived(path.startsWith('/snapshots'));
 	const onHistory = $derived(path.startsWith('/history'));
 	const onSettings = $derived(path.startsWith('/settings'));
@@ -72,6 +73,11 @@
 		class={["item", { on: onProjection }]}
 		href="/projection"
 		aria-current={onProjection ? 'page' : undefined}>Projection</a
+	>
+	<a
+		class={["item", { on: onRetirement }]}
+		href="/retirement"
+		aria-current={onRetirement ? 'page' : undefined}>Retirement</a
 	>
 	<a
 		class={["item", { on: onSnapshots }]}

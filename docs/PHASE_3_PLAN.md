@@ -10,7 +10,7 @@ This is the map of phase 3 (planning). It has four features, designed and built 
 | --- | --- | --- | --- |
 | 1 | **Goals:** targets per bucket and year, against the actual | Goals tab | [Spec 029](specs/029-goals.md), built |
 | 2 | **Projections:** net worth carried forward, with a coast curve (no further savings) | Target tab | [Spec 030](specs/030-projections.md), built |
-| 3 | **Retirement levels:** which yearly incomes your money covers, at a safe withdrawal rate | Retirement tab | Not designed |
+| 3 | **Retirement levels:** which yearly incomes your money covers, at a safe withdrawal rate | Retirement tab | Built, [spec 031](specs/031-retirement-levels.md) |
 | 4 | **Comparisons:** other people you track, from numbers entered by hand | Target tab's comparison column | Not designed |
 
 ## Step 1: Goals
