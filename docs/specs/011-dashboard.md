@@ -24,7 +24,7 @@ Give NeWT the screen it opens on: today's net worth, what it is made of, how it 
 In:
 - The dashboard screen at `/dashboard`, which the app now opens on, and the Dashboard item in the sidebar.
 - The headline card: net worth today, the change since the last snapshot, and the four growth figures.
-- "What it's made of": a ring chart of assets by type and a list of every type with its amount, adding up to net worth.
+- "What it's made of": a ring chart of what is owned or owed to the owner, by type, and a list of every type with its amount, adding up to net worth.
 - "Net worth over time": one large chart stacked by type with net worth as a line, the 1Y, 3Y, 5Y and All ranges, a tooltip, and "Show as a table".
 - Trends: a carousel of single-total charts (one per asset type, total debt, and the change at each snapshot), with arrow buttons, arrow keys and swipe. [Spec 024](024-charts.md) adds four more cards after these and a Choose charts button that hides cards on this computer.
 - The CAD / USD switch, remembered on this computer.
@@ -79,9 +79,10 @@ Dates show as `YYYY-MM-DD`, as on the other screens. Figures and changes are sig
 
 On today's valuation:
 
-- A ring chart of each **asset** type whose value is more than zero, in the type list's order, with total assets in the middle ("Assets" over the amount). Hovering a slice shows the type, amount and share.
-- A table beside it: each asset type with a value other than zero (colour swatch, name, amount, share of total assets as a whole percent), then each liability type with a value other than zero (negative amount, no share), then a **Net worth** total row. The rows add up to net worth.
-- Shares are computed only over positive asset types; an asset type with a negative value (unusual, but possible) is listed with no share and left out of the ring.
+- A ring chart of each type whose value is more than zero, with net worth in the middle ("Net worth" over the amount): the asset types in the type list's order, then any liability type whose value is positive (money owed to the owner, such as a loan made to someone). Hovering a slice shows the type, amount and share.
+- A table beside it: a row for each type with a value other than zero (colour swatch, name, amount, share), the types in the ring first, then the rest (debts, and any asset type below zero), and a **Net worth** total row. The rows add up to net worth.
+- Shares are whole percentages of the ring's total (the positive types); a type outside the ring has no share.
+- Clicking a slice or a row opens the accounts list filtered to that type ([spec 007](007-accounts-screens.md)). The type name in each row is a link, so the keyboard reaches it too.
 
 ### Net worth over time
 
@@ -195,7 +196,7 @@ None changes an earlier decision; the ones someone might question are also in [D
 
 - [x] `/` opens the dashboard, and the sidebar's Dashboard item is a link that is highlighted there.
 - [x] Net worth today, the change since the last snapshot and the four growth figures match `newt-cli growth` and `newt-cli networth --as-of` for the same dates on the same database (core tests on made-up data; manual check on real data).
-- [x] The composition rows add up to net worth, the ring shows only positive asset types, and shares are whole percentages of total assets (core test).
+- [x] The composition rows add up to net worth, the ring shows only positive types (a loan owed to the owner among them), and shares are whole percentages of the ring's total (core test).
 - [x] The chart's points are exactly the entry dates, check-in dates, today and the range start described above, and each point's type values add up to its net worth (core test).
 - [x] 1Y, 3Y, 5Y and All above the large chart change its points and the table; the Trends switch changes the cards and leaves the large chart alone (core test and component test).
 - [x] Trends: one card per asset type shown, total debt, and the snapshot bars, with the right summaries (core test); the carousel scrolls with the buttons and the arrow keys and wraps at both ends (component test and Playwright).

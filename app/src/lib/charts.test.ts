@@ -62,7 +62,7 @@ test('the ring has the positive asset types and the total in the middle', () => 
 		{ name: 'Cash', value: '1000.00', itemStyle: { color: '--s-type-1' } },
 		{ name: 'Property', value: '450000.00', itemStyle: { color: '--s-type-3' } }
 	]);
-	expect(o.graphic.style.text).toBe('Assets\n451,000.00');
+	expect(o.graphic.style.text).toBe('Net worth\n301,000.00');
 });
 
 test('trend lines take their type colour, and total debt the debt colour', () => {

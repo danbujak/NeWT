@@ -356,14 +356,16 @@ fn accounts_overview(
     display_currency: String,
     grouping: Grouping,
     show_closed: bool,
+    type_name: Option<String>,
 ) -> Result<AccountsOverview, ScreenError> {
     db.with(|db| {
-        screens::accounts_overview(
+        screens::accounts_overview_of_type(
             db,
             screens::today(),
             &display_currency,
             grouping,
             show_closed,
+            type_name.as_deref(),
         )
     })
 }

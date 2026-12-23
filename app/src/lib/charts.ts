@@ -212,7 +212,7 @@ export function compositionOption(c: Composition, resolve: Resolve): EChartsOpti
 			left: 'center',
 			top: 'center',
 			style: {
-				text: `Assets\n${c.assets_total.text}`,
+				text: `Net worth\n${c.net_worth.text}`,
 				textAlign: 'center',
 				fill: resolve('--ink'),
 				fontSize: 13

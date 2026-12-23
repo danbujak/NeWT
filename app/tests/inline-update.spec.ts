@@ -11,7 +11,7 @@ state.today = false;
 state.stale = true;
 handlers.accounts_overview = () => ({ as_of: '2026-12-20', display_currency: 'CAD', open_count: 1,
   net_worth: amount(state.balance), missing_rates: [],
-  closed: [], sections: [{ title: 'Cash', type_name: 'Cash', total: amount(state.balance), subsections: [{ title: 'Example Bank', total: null,
+  closed: [], type_names: ['Cash'], filtered: null, sections: [{ title: 'Cash', type_name: 'Cash', total: amount(state.balance), subsections: [{ title: 'Example Bank', total: null,
     accounts: [{ id: 'acc-1', name: 'Example Chequing', number_hint: null, type_name: 'Cash', category: 'asset',
       institution: 'Example Bank', tax_treatment: null, group: null, currency: 'CAD', ownership_percent: '100',
       closed_on: null, has_entries: true, first_entry_on: null, balance: amount(state.balance), share: amount(state.balance),

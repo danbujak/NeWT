@@ -50,3 +50,8 @@ export function kindLabel(kind: string): string {
 export function reloadApp() {
 	window.location.assign('/dashboard');
 }
+
+/** The accounts list narrowed to one type (spec 007). */
+export function accountsOfType(typeName: string): string {
+	return `/accounts?type=${encodeURIComponent(typeName)}`;
+}

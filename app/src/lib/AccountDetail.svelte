@@ -86,6 +86,8 @@
 	async function close() {
 		try {
 			await commands.closeAccount(id, closeDate);
+			// It has no box any more, so Done mustn't call its amount unsaved.
+			delete listUpdate.typed[id];
 			closing = false;
 			await load(id);
 		} catch (e) {

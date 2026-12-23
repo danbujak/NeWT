@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { updateMode } from './updateMode.svelte.ts';
 	import { holdUnsaved } from './unsaved.svelte.ts';
 	import Details from './Details.svelte';
 	import { commands, type AccountInput, type FormChoices } from './bindings.ts';
@@ -107,6 +108,7 @@
 		if (!id) return;
 		try {
 			await commands.deleteAccount(id);
+			delete updateMode.typed[id];
 			onDeleted?.();
 		} catch (e) {
 			confirmingDelete = false;
