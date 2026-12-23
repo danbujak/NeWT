@@ -153,7 +153,7 @@ Add them to `collect_commands!` in `specta_builder`, after the group commands, a
   - Tax treatments card: the same with Tax class; forms `Edit tax treatment` and `Add a tax treatment` (Tax class default `taxable`, button "Add tax treatment"); the tax class note under the table.
   - Field errors shown with `role="alert"` beside the field, as `GroupsManager.svelte` does; `cardError` shown as `<p class="alert" role="alert">` at the top of its card.
   - If both cards make the file long, split one card into `app/src/lib/ListCard.svelte` with props for the columns; keep it presentational.
-- `app/src/lib/Settings.svelte`: after the Backup and export card, a card `<h2>Lists</h2>`, the line from the spec, and `<a href="/settings/lists">Edit lists</a>`.
+- `app/src/lib/Settings.svelte`: after the Backup and export card, a card `<h2>Lists</h2>`, and `<a href="/settings/lists">Edit lists</a>`.
 
 ## Step 7: UI tests
 

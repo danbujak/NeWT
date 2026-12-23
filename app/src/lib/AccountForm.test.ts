@@ -22,7 +22,7 @@ test('adds an account with what is typed', async () => {
 	expect(screen.queryByRole('button', { name: 'Delete account…' })).toBeNull();
 
 	expect(
-		screen.getByText('No institution in the name.')
+		screen.getByText('Leave out the institution.')
 	).toBeInTheDocument();
 	await fireEvent.input(screen.getByLabelText('Name'), { target: { value: 'Example Savings' } });
 	await fireEvent.change(screen.getByLabelText('Tax treatment'), {

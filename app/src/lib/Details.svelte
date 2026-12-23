@@ -1,4 +1,4 @@
-<!-- The one way to put more behind a short message (docs/ARCHITECTURE.md, "Messages on screen"). -->
+<!-- The one way to put more behind a short message (AGENTS.md, "UI messages"). -->
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 

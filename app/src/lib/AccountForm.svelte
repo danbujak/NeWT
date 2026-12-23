@@ -116,7 +116,7 @@
 				>Name
 				<input type="text" bind:value={input.name} aria-describedby="name-hint" aria-invalid={errors.name ? 'true' : undefined} />
 			</label>
-			<span id="name-hint" class="muted">No institution in the name.</span>
+			<span id="name-hint" class="muted">Leave out the institution.</span>
 			{#if errors.name}<span class="err" role="alert">{errors.name}</span>{/if}
 		</div>
 		<label class="f"

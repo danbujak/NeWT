@@ -113,7 +113,7 @@ Under the choice, a plain sentence from the core says what will happen, so the o
 
 ### Lists screen: a type's default class
 
-The Account types card on the Lists screen (spec 013) gains a **Default class** column and field: a choice of "None" or any live class, saved as the type's `default_asset_class_id`. It can change at any time, because it only decides how an account without its own class is counted. The text under the card says: "An account with no class of its own counts in its type's default class, or as Unclassified if there is none."
+The Account types card on the Lists screen (spec 013) gains a **Default class** column and field: a choice of "None" or any live class, saved as the type's `default_asset_class_id`. It can change at any time, because it only decides how an account without its own class is counted. The Details under the card say: "An account with no class of its own counts in its type's default class, or as Unclassified if there is none."
 
 ### Entry form with holdings
 

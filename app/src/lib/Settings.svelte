@@ -136,7 +136,6 @@
 
 <h1>Settings</h1>
 
-
 {#if loadError}<p class="alert" role="alert">{loadError}</p>{/if}
 
 {#if screen || loadError}

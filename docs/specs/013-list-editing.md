@@ -51,13 +51,13 @@ Out (and where it goes instead):
 
 Under the table, an **Add a type** form: Name, Category (Asset by default), Default part (Other by default) and an Add button. A new type goes to the end of the list.
 
-**Tax treatments card.** The same layout with columns Name, Tax class (Tax free, Tax deferred or Taxable), Accounts, Actions, and an **Add a tax treatment** form: Name, Tax class (Taxable by default), Add. Below the table: "Tax class groups treatments across countries for planning, for example a TFSA and a Roth IRA are both tax free." An account's tax treatment is optional, so this list may be emptied.
+**Tax treatments card.** The same layout with columns Name, Tax class (Tax free, Tax deferred or Taxable), Accounts, Actions, and an **Add a tax treatment** form: Name, Tax class (Taxable by default), Add. Details below the table: "Tax class groups treatments across countries for planning, for example a TFSA and a Roth IRA are both tax free." An account's tax treatment is optional, so this list may be emptied.
 
 **Edit** turns the row into a form with the same fields, Save and Cancel; only one row in the whole screen is edited at a time. **Delete** asks in the row "Delete Vehicle?" with Delete and Cancel buttons; nothing is deleted until Delete is pressed. No browser pop-up dialogs. **Up** is disabled on the first row and **Down** on the last. After any write the screen reloads both lists from the core.
 
 Errors show beside the field they name (`name`, `category`, `default_part_kind`, `tax_class`) in the form that sent them, or at the top of its card for an error about the whole row (a refused delete or move).
 
-On the Settings screen, a new card **Lists** under "Backup and export" says "Account types and tax treatments to choose from when adding an account." with a link "Edit lists" to `/settings/lists`. The sidebar keeps Settings highlighted on the Lists screen (it already highlights every path under `/settings`).
+On the Settings screen, a new card **Lists** under "Backup and export" has a link "Edit lists" to `/settings/lists`. The sidebar keeps Settings highlighted on the Lists screen (it already highlights every path under `/settings`).
 
 ### Rules
 

@@ -53,7 +53,7 @@ Amounts are in CAD.
 
 ### Income
 
-Each bucket counts toward retirement income in one of three ways: **at the income rate** (the income stocks bucket), **at the withdrawal rate** (other investment buckets), or **not at all**. The two rates are settings, starting at 6% and 4%. Rent left over is typed per year, a target and an actual. Retirement income is rent plus each rate times the sum of its buckets, for targets and for actuals.
+Each bucket counts toward retirement income in one of three ways: **Income investment** (the income stocks bucket, at the income rate), **Other investment** (other investment buckets, at the withdrawal rate), or **Not counted**. The two rates are settings, starting at 6% and 4%. Rent left over is typed per year, a target and an actual. Retirement income is rent plus each rate times the sum of its buckets, for targets and for actuals.
 
 ### Data (new migrations; every write logged)
 

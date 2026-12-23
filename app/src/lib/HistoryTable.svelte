@@ -130,7 +130,6 @@
 
 <h1>History</h1>
 
-
 {#if loadError}<p class="alert" role="alert">{loadError}</p>{/if}
 
 {#if screen}

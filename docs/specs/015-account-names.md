@@ -59,7 +59,7 @@ Update all was removed by [spec 026](026-inline-balance-update.md); the Accounts
 
 - Accounts list, grouped by account group: the name cell shows the institution, muted, after the name and its "(1234)": "TFSA (1234) · Example Bank". In the other two groupings the institution is already its own column (or the section heading) and isn't repeated in the name cell.
 - Account screen: under the title, a muted line "Example Bank · (1234)" (either part left out when empty, the line left out when both are).
-- Account form: under Name, the hint "No institution in the name."
+- Account form: under Name, the hint "Leave out the institution."
 
 ### The import map
 
