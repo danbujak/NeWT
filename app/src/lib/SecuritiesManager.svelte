@@ -48,7 +48,7 @@
 	let addSecurityErrors = $state<Errors>({});
 	let editSecurity = $state<SecurityForm>(blankSecurity());
 	let editSecurityErrors = $state<Errors>({});
-	holdUnsaved(() => editing !== null || addClass.name !== '' || addSecurity.name !== '' || addSecurity.ticker !== '');
+	holdUnsaved(() => editing !== null || addClass.name !== '' || addSecurity.name !== '' || addSecurity.symbol !== '');
 
 	load();
 
