@@ -29,7 +29,7 @@
 	}
 
 	function rowLink(row: CompositionRow): string {
-		return accountsOfType(row.type_name, !!row.less_loans);
+		return accountsOfType(row.type_name, !!row.less_loans || row.partly_netted);
 	}
 
 	const ranges = [

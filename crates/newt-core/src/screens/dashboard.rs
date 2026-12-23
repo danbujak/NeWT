@@ -119,6 +119,9 @@ pub struct CompositionRow {
     pub value: Amount,
     /// What `value` is left of, when loans were taken off this asset type.
     pub less_loans: Option<LessLoans>,
+    /// Some of this debt type's accounts are counted against assets, so are
+    /// not in `value`.
+    pub partly_netted: bool,
     /// "42%", for the types in the ring only.
     pub share: Option<String>,
     /// A positive value, something owned or owed to the owner: drawn in the
@@ -358,7 +361,7 @@ pub fn dashboard_screen(
             net_worth = Some(Amount::new(v.net_worth));
             composition = Some(build_composition(
                 &types,
-                &ledger.netted_loans(&v),
+                &ledger.netted_loans(&v)?,
                 &v,
                 currency,
             ));
@@ -738,6 +741,7 @@ fn build_composition(
                     assets: Amount::new(Money::new(value + owed, currency)),
                     owed: Amount::new(Money::new(owed, currency)),
                 }),
+                partly_netted: loans.iter().any(|l| l.loan_type == t.id),
                 share: (in_ring && ring_total > Decimal::ZERO)
                     .then(|| whole_percent(value / ring_total)),
                 in_ring,

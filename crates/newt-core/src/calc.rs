@@ -879,56 +879,64 @@ impl Ledger {
     }
 
     /// The debts that What it's made of takes off assets (spec 011), by the
-    /// rule Allocation uses: a debt counts in its asset class. It comes off
-    /// the asset type holding the most in the same top-level class. Cash
-    /// types are never netted, so card balances stay as debts.
-    pub fn netted_loans(&self, v: &Valuation) -> Vec<NettedLoan> {
-        let top_class = |account_id: AccountId| {
-            let account = self.accounts.iter().find(|a| a.id == account_id)?;
-            let id = account.asset_class_id.or_else(|| {
-                self.types
-                    .get(&account.type_id)
-                    .and_then(|t| t.default_asset_class_id)
-            })?;
+    /// rule Allocation uses: a debt counts in an asset class. It comes off the
+    /// asset type holding the most in the same top-level class, holdings
+    /// placed as Allocation places them. A debt in the class of a Cash type is
+    /// never netted, so card balances stay as debts.
+    pub fn netted_loans(&self, v: &Valuation) -> Result<Vec<NettedLoan>> {
+        let top = |id: AssetClassId| {
             let class = self.classes.iter().find(|c| c.id == id)?;
             Some(class.parent_id.unwrap_or(class.id))
         };
-        let accounts = v.accounts();
-        let type_of: HashMap<AccountId, AccountTypeId> =
-            v.lines.iter().map(|l| (l.account_id, l.type_id)).collect();
+        let cash: Vec<AssetClassId> = self
+            .types
+            .values()
+            .filter(|t| t.category == Category::Asset && t.default_part_kind == PartKind::Cash)
+            .filter_map(|t| top(t.default_asset_class_id?))
+            .collect();
         // What each asset type holds in each class.
         let mut held: BTreeMap<(AssetClassId, AccountTypeId), Decimal> = BTreeMap::new();
-        for a in &accounts {
-            let type_id = type_of[&a.account_id];
-            let cash = self
-                .types
-                .get(&type_id)
-                .is_none_or(|t| t.default_part_kind == PartKind::Cash);
-            if a.category == Category::Asset
-                && !cash
-                && let Some(class) = top_class(a.account_id)
-            {
-                *held.entry((class, type_id)).or_default() += a.net.amount;
+        // Each debt account's type, class and balance.
+        let mut debts: Vec<(AccountId, AccountTypeId, Option<AssetClassId>, Decimal)> = Vec::new();
+        for line in &v.lines {
+            let pieces = self.place_line(line, v.date)?;
+            match line.category {
+                Category::Asset => {
+                    for (class, _, amount) in pieces {
+                        if let Some(class) = class.and_then(top) {
+                            *held.entry((class, line.type_id)).or_default() += amount;
+                        }
+                    }
+                }
+                Category::Liability => match debts.last_mut() {
+                    Some(debt) if debt.0 == line.account_id => debt.3 += line.net.amount,
+                    _ => debts.push((
+                        line.account_id,
+                        line.type_id,
+                        pieces.first().and_then(|p| p.0).and_then(top),
+                        line.net.amount,
+                    )),
+                },
             }
         }
-        accounts
-            .iter()
+        Ok(debts
+            .into_iter()
             // A liability that is owed to the owner stays as it is.
-            .filter(|a| a.category == Category::Liability && a.net.amount < Decimal::ZERO)
-            .filter_map(|a| {
-                let class = top_class(a.account_id)?;
+            .filter(|(.., net)| *net < Decimal::ZERO)
+            .filter_map(|(account_id, loan_type, class, net)| {
+                let class = class.filter(|c| !cash.contains(c))?;
                 let ((_, asset_type), _) = held
                     .iter()
                     .filter(|((c, _), value)| *c == class && **value > Decimal::ZERO)
                     .max_by_key(|(_, value)| **value)?;
                 Some(NettedLoan {
-                    account_id: a.account_id,
-                    loan_type: type_of[&a.account_id],
+                    account_id,
+                    loan_type,
                     asset_type: *asset_type,
-                    net: a.net.amount,
+                    net,
                 })
             })
-            .collect()
+            .collect())
     }
 
     /// Where one valuation line goes: pieces that add up to `line.net`

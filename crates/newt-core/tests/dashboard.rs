@@ -618,3 +618,51 @@ fn a_debt_comes_off_the_asset_type_in_its_class_and_never_off_cash() {
     assert_eq!(filtered(true), "100,000.00");
     assert_eq!(filtered(false), "250,000.00");
 }
+
+// An investment classed as Cash doesn't let a card balance be netted, and a
+// Loan row with one loan netted lists only the other.
+#[test]
+fn cash_class_debts_stay_and_a_partly_netted_row_lists_the_rest() {
+    let mut db = full();
+    let cash = db
+        .asset_classes()
+        .unwrap()
+        .into_iter()
+        .find(|c| c.name == "Cash")
+        .unwrap();
+    let mut fund = Account::new("Money market", type_id(&db, "Investment"), Currency::CAD);
+    fund.asset_class_id = Some(cash.id);
+    db.write(|w| {
+        w.create_account(&fund)?;
+        w.save_entry(&Entry::new(
+            &fund,
+            d("2026-07-01"),
+            vec![EntryPart::new(PartKind::Invested, cad(dec!(30000)))],
+        ))?;
+        Ok(())
+    })
+    .unwrap();
+    with_balance(&mut db, "Visa", "Credit card", dec!(500));
+    with_balance(&mut db, "Car", "Vehicle", dec!(20000));
+    with_balance(&mut db, "Car loan", "Loan", dec!(8000));
+    with_balance(&mut db, "Money lent", "Loan", dec!(-4400));
+    let c = screen(&db, "all", "CAD").composition.unwrap();
+    let row = |name: &str| c.rows.iter().find(|r| r.type_name == name).unwrap();
+    assert_eq!(row("Credit card").value.text, "-500.00");
+    assert_eq!(row("Investment").less_loans, None);
+    assert_eq!(
+        (row("Loan").value.text.as_str(), row("Loan").partly_netted),
+        ("4,400.00", true)
+    );
+    let list = accounts_overview_of_type(
+        &db,
+        d(TODAY_DATE),
+        "CAD",
+        Grouping::TypeInstitution,
+        false,
+        Some("Loan"),
+        true,
+    )
+    .unwrap();
+    assert_eq!(list.filtered.unwrap().total.unwrap().text, "4,400.00");
+}

@@ -220,8 +220,9 @@ pub fn accounts_overview(
 /// [`accounts_overview`] listing only the accounts of one type, named as in the
 /// type list. The count and net worth stay those of every account.
 ///
-/// `less_loans` also lists the loans that What it's made of takes off this
-/// type (spec 011), so the total matches the dashboard's figure.
+/// `less_loans` lists the accounts as What it's made of counts them (spec
+/// 011), so the total matches its row: with the debts taken off this type, and
+/// without this type's debts that are taken off another.
 pub fn accounts_overview_of_type(
     db: &Db,
     as_of: NaiveDate,
@@ -282,16 +283,17 @@ fn overview(
     // valuation (spec 005); the list then shows balances without shares.
     // Loans listed with another type because they come off its assets.
     let mut also_listed: BTreeSet<AccountId> = BTreeSet::new();
+    // And this type's own debts that are listed there instead.
+    let mut listed_elsewhere: BTreeSet<AccountId> = BTreeSet::new();
     let values: Option<HashMap<AccountId, AccountValue>> = match ledger.net_worth(as_of, currency) {
         Ok(v) => {
             if let Some((name, true)) = only {
-                for loan in ledger.netted_loans(&v) {
-                    if lists
-                        .types
-                        .get(&loan.asset_type)
-                        .is_some_and(|t| t.name == name)
-                    {
+                let named = |id| lists.types.get(&id).is_some_and(|t| t.name == name);
+                for loan in ledger.netted_loans(&v)? {
+                    if named(loan.asset_type) {
                         also_listed.insert(loan.account_id);
+                    } else if named(loan.loan_type) {
+                        listed_elsewhere.insert(loan.account_id);
                     }
                 }
             }
@@ -322,7 +324,9 @@ fn overview(
             continue;
         }
         let account_type = lists.account_type(&account)?;
-        if only.is_some_and(|(t, _)| t != account_type.name) && !also_listed.contains(&account.id) {
+        if only.is_some_and(|(t, _)| t != account_type.name) && !also_listed.contains(&account.id)
+            || listed_elsewhere.contains(&account.id)
+        {
             continue;
         }
         let latest = ledger.latest_entry(account.id, as_of);

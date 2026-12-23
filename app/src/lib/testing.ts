@@ -537,6 +537,7 @@ function dashboardIn(currency: string): DashboardScreen {
 					category: 'asset',
 					value: a('1,000.00'),
 					less_loans: null,
+					partly_netted: false,
 					share: '0%',
 					in_ring: true
 				},
@@ -545,6 +546,7 @@ function dashboardIn(currency: string): DashboardScreen {
 					category: 'asset',
 					value: a('450,000.00'),
 					less_loans: null,
+					partly_netted: false,
 					share: '100%',
 					in_ring: true
 				},
@@ -553,6 +555,7 @@ function dashboardIn(currency: string): DashboardScreen {
 					category: 'liability',
 					value: a('-150,000.00'),
 					less_loans: null,
+					partly_netted: false,
 					share: null,
 					in_ring: false
 				}

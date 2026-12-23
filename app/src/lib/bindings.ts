@@ -730,6 +730,11 @@ export type CompositionRow = {
 	value: Amount,
 	/**  What `value` is left of, when loans were taken off this asset type. */
 	less_loans?: LessLoans | null,
+	/**
+	 *  Some of this debt type's accounts are counted against assets, so are
+	 *  not in `value`.
+	 */
+	partly_netted: boolean,
 	/**  "42%", for the types in the ring only. */
 	share?: string | null,
 	/**

@@ -455,7 +455,7 @@
 					class="chip"
 					style:--c={typeColor(overview.filtered.type_name)}
 					aria-label="Show all types, not only {overview.filtered.type_name}"
-					onclick={() => pickType(null)}><i></i>{overview.filtered.type_name}{lessLoans ? ', less loans' : ''} <b>✕</b></button
+					onclick={() => pickType(null)}><i></i>{overview.filtered.type_name}{lessLoans ? ', as on Dashboard' : ''} <b>✕</b></button
 				>
 				<span
 					>{overview.filtered.open_count}
