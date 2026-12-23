@@ -27,7 +27,8 @@ const shown: ProjectionScreen = {
 	reach_saving: '2040 · age 50',
 	reach_coast: 'Not within 100 years',
 	note: null,
-	chart: null
+	chart: null,
+	series: []
 };
 
 test('shows when the target is reached and the message beside a refused field', async () => {
@@ -54,6 +55,49 @@ test('shows when the target is reached and the message beside a refused field', 
 		expect(calls).toContainEqual({
 			cmd: 'save_projection',
 			args: { input: { ...shown.input, growth: '7' }, shown: shown.input, currency: 'CAD' }
+		})
+	);
+});
+
+test('lists a series, switches it off and saves an edit', async () => {
+	const form = {
+		id: 's1',
+		name: 'Baseline',
+		points: [{ id: 'p1', date: '2025-01-01', value: '1,000' }]
+	};
+	const series = {
+		id: 's1',
+		name: 'Baseline',
+		shown: true,
+		color: 4,
+		rows: [{ date: '2025-01-01', value: amount('1,000.00') }],
+		form
+	};
+	const calls = fakeCore({
+		projection_screen: { ...shown, series: [series] },
+		show_series: null,
+		save_series: null
+	});
+	render(Projection);
+	const chip = await screen.findByRole('button', { name: 'Baseline' });
+	expect(screen.getByRole('cell', { name: '1,000.00 CAD' })).toBeInTheDocument();
+
+	await fireEvent.click(chip);
+	await vi.waitFor(() =>
+		expect(calls).toContainEqual({ cmd: 'show_series', args: { id: 's1', shown: false } })
+	);
+
+	await fireEvent.click(screen.getByRole('button', { name: 'Edit points' }));
+	await fireEvent.input(screen.getByLabelText('Value (CAD)'), { target: { value: '2,000' } });
+	await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+	await vi.waitFor(() =>
+		expect(calls).toContainEqual({
+			cmd: 'save_series',
+			args: {
+				input: { ...form, points: [{ ...form.points[0], value: '2,000' }] },
+				shown: form,
+				currency: 'CAD'
+			}
 		})
 	);
 });

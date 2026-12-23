@@ -555,7 +555,7 @@ fn source_rows(list: &[Source], now: Option<&Standing>) -> Vec<SourceRow> {
 }
 
 /// A typed amount, with `$` and separators allowed; empty is `None`.
-fn money_field(field: &str, text: &str) -> ScreenResult<Option<Decimal>> {
+pub(super) fn money_field(field: &str, text: &str) -> ScreenResult<Option<Decimal>> {
     optional_amount(field, &text.trim().replacen('$', "", 1))
 }
 
@@ -577,7 +577,7 @@ fn rate_field(field: &str, text: &str) -> ScreenResult<Decimal> {
 
 /// What to store for a typed field: the stored figure when the text is what
 /// the screen showed, else the new amount in the screen's currency.
-fn kept(
+pub(super) fn kept(
     typed: Option<Decimal>,
     shown: Option<Decimal>,
     stored: Option<Money>,

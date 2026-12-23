@@ -2,7 +2,7 @@
 
 Last updated: 22 Dec 2026. Status: agreed (order, and the outlines of Goals and Projections). Each step starts only when the owner says go.
 
-This is the map of phase 3 (planning). It has four features, designed and built **one at a time**, in this order. Goals and Projections are designed; each of the others is designed with the owner when its turn comes. Each feature gets its own spec in [specs/](specs/) before it is built, and where a spec and this doc disagree, the spec wins.
+This is the map of phase 3 (planning). It has four features, designed and built **one at a time**, in this order. Each is designed with the owner when its turn comes. Each feature gets its own spec in [specs/](specs/) before it is built, and where a spec and this doc disagree, the spec wins.
 
 ## The steps
 
@@ -11,7 +11,7 @@ This is the map of phase 3 (planning). It has four features, designed and built 
 | 1 | **Goals:** targets per bucket and year, against the actual | Goals tab | [Spec 029](specs/029-goals.md), built |
 | 2 | **Projections:** net worth carried forward, with a coast curve (no further savings) | Target tab | [Spec 030](specs/030-projections.md), built |
 | 3 | **Retirement levels:** which yearly incomes your money covers, at a safe withdrawal rate | Retirement tab | Built, [spec 031](specs/031-retirement-levels.md) |
-| 4 | **Comparisons:** other people you track, from numbers entered by hand | Target tab's comparison column | Not designed |
+| 4 | **Your own series:** dated values typed by hand, plotted beside net worth | Target tab's comparison column | Built, [spec 033](specs/033-series.md) |
 
 ## Step 1: Goals
 
@@ -67,7 +67,11 @@ A Projection screen:
 - Growth compounds yearly. Inflation is not included, as in the spreadsheet.
 - Amounts follow the dashboard's CAD/USD switch.
 - The target is typed. It is not worked out from a retirement income; that belongs to step 3.
-- The comparison line for another person belongs to step 4.
+- Lines typed by hand, such as another person's figures, belong to step 4.
+
+## Step 4: Your own series
+
+[Spec 033](specs/033-series.md) settles the details. A series has a name and dated values; it is plotted on the Projection chart and used in no calculation.
 
 ## Later phases
 

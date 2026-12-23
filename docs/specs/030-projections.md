@@ -18,7 +18,7 @@ The owner sees net worth carried forward, with and without further saving, again
 
 In: the Projection screen and its saved fields.
 
-Out: a target worked out from a retirement income (retirement levels, step 3); another person's line (comparisons, step 4); inflation.
+Out: a target worked out from a retirement income (retirement levels, step 3); lines typed by hand ([spec 033](033-series.md)); inflation.
 
 ## Design
 

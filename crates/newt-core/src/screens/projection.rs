@@ -148,7 +148,7 @@ fn read_input(input: &ProjectionInput, today: NaiveDate) -> ScreenResult<Fields>
 }
 
 /// An exact amount with thousands separators, never rounded.
-fn grouped(value: Decimal) -> String {
+pub(super) fn grouped(value: Decimal) -> String {
     let value = value.normalize();
     let whole = money_text(value.trunc().abs());
     let whole = whole.strip_suffix(".00").unwrap_or(&whole);
@@ -260,6 +260,24 @@ pub struct ProjectionPoint {
     pub value: Amount,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct SeriesLinePoint {
+    pub date: String,
+    pub value: Amount,
+    /// A typed point, not one where the line is cut at the chart's edge.
+    pub typed: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct SeriesLine {
+    pub name: String,
+    /// The number of its `--s-type-` colour.
+    pub color: u8,
+    pub points: Vec<SeriesLinePoint>,
+}
+
 /// The chart's lines, already cut to the dates it shows.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
@@ -272,6 +290,8 @@ pub struct ProjectionChart {
     pub coast: Vec<ProjectionPoint>,
     pub plan: Vec<ProjectionPoint>,
     pub goals: Vec<ProjectionPoint>,
+    /// The series switched on (spec 033).
+    pub series: Vec<SeriesLine>,
     pub target: Option<Amount>,
     /// The top of the amount axis, in the display currency. `None` when no
     /// figure is above zero, and the chart picks its own.
@@ -295,6 +315,8 @@ pub struct ProjectionScreen {
     /// `None` when there is nothing to draw.
     pub chart: Option<ProjectionChart>,
     pub note: Option<String>,
+    /// Every series, whether switched on or not.
+    pub series: Vec<SeriesCard>,
 }
 
 /// The same month and day `years` later; 29 February becomes the 28th.
@@ -428,7 +450,10 @@ pub fn projection_screen(
         reach_coast: None,
         chart: None,
         note: None,
+        series: Vec::new(),
     };
+    let (cards, lines) = series_cards(db, &ledger, currency, today)?;
+    screen.series = cards;
 
     let show = |value: Decimal| Amount::new(Money::new(value, currency));
     let start = match ledger.net_worth(today, currency) {
@@ -484,9 +509,11 @@ pub fn projection_screen(
         .and_then(|(year, amount)| Some((NaiveDate::from_ymd_opt(year, 1, 1)?, amount)));
 
     // As many years back as ahead, but not before there is anything to show.
+    let first_point = lines.iter().filter_map(|l| l.points.first()).map(|p| p.0);
     let earliest = [first_entry, plan_start.map(|p| p.0)]
         .into_iter()
         .flatten()
+        .chain(first_point)
         .min()
         .unwrap_or(today)
         .min(today);
@@ -530,6 +557,28 @@ pub fn projection_screen(
             .collect(),
     );
 
+    let series_lines: Vec<SeriesLine> = lines
+        .iter()
+        .map(|l| {
+            let points = cut(&l.points, from, to)
+                .into_iter()
+                .map(|(d, v)| {
+                    highest = highest.max(v);
+                    SeriesLinePoint {
+                        date: d.to_string(),
+                        value: show(v),
+                        typed: l.points.iter().any(|p| p.0 == d),
+                    }
+                })
+                .collect();
+            SeriesLine {
+                name: l.name.clone(),
+                color: l.color,
+                points,
+            }
+        })
+        .collect();
+
     let mut actual = Vec::new();
     let mut left_out = 0;
     for date in dates.into_iter().filter(|d| shown(*d)) {
@@ -552,6 +601,10 @@ pub fn projection_screen(
         ));
     }
 
+    if lines.iter().any(|l| l.missing) && screen.note.is_none() {
+        screen.note = Some("Some series points are left out: no exchange rate.".to_string());
+    }
+
     let target = fields.target.map(show);
     let top = axis_top(highest.max(Decimal::ZERO));
     let target_above = fields
@@ -567,6 +620,7 @@ pub fn projection_screen(
         coast: coast_line,
         plan: plan_line,
         goals: goal_line,
+        series: series_lines,
         target,
         top: top.map(|t| t.normalize().to_string()),
         target_above,
