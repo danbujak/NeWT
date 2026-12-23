@@ -19,7 +19,7 @@ Let the owner set his target allocation, and see every date's allocation against
 
 In:
 - A **Set targets** button on the allocation tab opening an editor: an effective date, one share per class, a note, Save.
-- The allocation table gains **Target** and **To move** columns, taken from the set in force on the chosen date.
+- The allocation table gains **Target**, **Target amount** and **To move** columns, and its share bar shows closeness to the target, taken from the set in force on the chosen date.
 - A **Target history** list of the saved sets, where a set can be edited (through Set targets) or deleted.
 - Messages for sets that don't add up, a date that is already used, and dates before the first set.
 
@@ -39,8 +39,9 @@ The columns of [spec 022](022-allocation-tab.md) stay (Class, Amount, Share) and
 | --- | --- |
 | Target | The class's target share with one decimal ("75.0%"), blank when the class has no target line. At the second level it is a share of the parent, as with Share. |
 | Target amount | The target in money, in the display currency: the target share of net worth, or of the parent's amount at the second level. Blank in the same cases as To move. |
-| Bar (in the Share cell) | While a set is in force the share bar shows how close the class is to its target instead: the amount over the target amount. On target (within 2% of the target amount) is green, under is grey and shorter in proportion, over is red and runs past the full length, up to 150%. A class with no target amount has no bar. A zero target is full green when nothing is held and red when something is. With no set in force the bar is the share, as in spec 022. |
 | To move | Target amount minus actual amount, in the display currency, signed: **+** means the class is under target (buy more), **−** means over (sell). Blank when the class has no target, or when its base (net worth, or the parent's amount) is zero or negative. Not coloured red or green, because over or under target isn't good or bad. The header says "To move (+ buy, − sell)". |
+
+**The bar.** While a set is in force the share bar shows how close the class is to its target instead: the amount over the target amount. On target (within 2% of the target amount) is green, under is grey and shorter in proportion, over is red and runs past the full length, up to 150%. A class with no target amount has no bar. A zero target is full green when nothing is held and red when something is. With no set in force the bar is the share, as in spec 022. The bar is coloured on purpose, to show closeness to the target at a glance; To move stays plain.
 
 The set used is the latest live set whose effective date is on or before the chosen date ([spec 017](017-holdings-model.md), "Against targets"), so Today uses the newest set and a past snapshot the one of its time. Rules for what appears:
 
@@ -131,11 +132,12 @@ pub struct GroupTotal { pub label: String, pub total_text: String, pub ok: bool 
 
 ### UI
 
-`Allocation.svelte` gets the two columns, the targets line, the notes and the history card; a new `TargetsEditor.svelte` is the panel. Follow `Allocation.svelte`, `HoldingsEditor.svelte` and `ListsManager.svelte` for loading, error, confirmation and form styling. No chart library.
+`Allocation.svelte` gets the three columns, the bar, the targets line, the notes and the history card; a new `TargetsEditor.svelte` is the panel. Follow `Allocation.svelte`, `HoldingsEditor.svelte` and `ListsManager.svelte` for loading, error, confirmation and form styling. No chart library.
 
 ## Acceptance criteria
 
 - [x] With the worked example in [spec 017](017-holdings-model.md) ("Against targets"), `allocation_screen` returns the stated target shares, target amounts and moves (Equities +50,000.00, Real estate −50,000.00, US equity +35,000.00, International equity −35,000.00).
+- [x] The bar is green within 2% of the target amount, grey below it, red above it, capped at 150%, and absent without a target amount.
 - [x] A past snapshot is compared with the set in force on its own date; a date before the first set has no targets and the columns are hidden.
 - [x] A class with a target and no value on the date still shows, with amount 0.00 and its move.
 - [x] When every class with value has a target and nothing is Unclassified, the top-level moves add up to zero; otherwise `has_untargeted_value` is true and the note shows.
