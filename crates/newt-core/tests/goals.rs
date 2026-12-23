@@ -569,23 +569,23 @@ fn gaps_and_shares_match_a_worked_example() {
     assert_eq!(
         columns(&screen),
         [
-            ("2026-12-31", GoalColumnKind::Today, ""),
-            ("2026-12-31", GoalColumnKind::Future, ""),
             ("2029-06-30", GoalColumnKind::Future, ""),
+            ("2026-12-31", GoalColumnKind::Future, ""),
+            ("2026-12-31", GoalColumnKind::Today, ""),
         ]
     );
     assert_eq!(
         row(&screen, "Bonds"),
-        [["", "1,300", ""], ["1,500", "", "-200"], ["", "", ""]]
+        [["", "", ""], ["1,500", "", "-200"], ["", "1,300", ""]]
     );
     assert_eq!(row(&screen, "Spare")[1], ["400", "", "+100"]);
-    assert_eq!(row(&screen, "Not in a bucket yet")[0], ["", "150", ""]);
+    assert_eq!(row(&screen, "Not in a bucket yet")[2], ["", "150", ""]);
     assert_eq!(
         row(&screen, "Net worth"),
         [
-            ["", "1,950", ""],
-            ["2,000", "", "-50"],
             ["3,000", "", "-1,050"],
+            ["2,000", "", "-50"],
+            ["", "1,950", ""],
         ]
     );
     let group = &screen.rows[0];
@@ -790,19 +790,19 @@ fn yearly_income_is_rent_and_each_rate_times_its_buckets() {
         vec![
             (
                 "Net rental income",
-                vec![["", "5,000", ""], ["6,000", "", "-1,000"]]
+                vec![["6,000", "", "-1,000"], ["", "5,000", ""]]
             ),
             (
                 "Income from Spare (6% a year)",
-                vec![["", "30", ""], ["60", "", "-30"]]
+                vec![["60", "", "-30"], ["", "30", ""]]
             ),
             (
                 "Income from Bonds and Growth (4% a year)",
-                vec![["", "52", ""], ["60", "", "-8"]]
+                vec![["60", "", "-8"], ["", "52", ""]]
             ),
             (
                 "Retirement income",
-                vec![["", "5,082", ""], ["6,120", "", "-1,038"]]
+                vec![["6,120", "", "-1,038"], ["", "5,082", ""]]
             ),
         ]
     );
@@ -816,7 +816,7 @@ fn yearly_income_is_rent_and_each_rate_times_its_buckets() {
     assert_eq!(screen.rates.income, "10");
     assert_eq!(screen.rates.withdrawal, "2.5");
     assert_eq!(screen.income[1].label, "Income from Spare (10% a year)");
-    assert_eq!(screen.income[2].cells[0].amount, "33");
+    assert_eq!(screen.income[2].cells[1].amount, "33");
 }
 
 #[test]
@@ -880,29 +880,29 @@ fn past_sets_show_stored_actuals_else_a_snapshot_from_the_year_before() {
     assert_eq!(
         columns(&screen),
         [
-            ("2024-12-31", GoalColumnKind::Past, "No snapshot"),
-            ("2025-12-31", GoalColumnKind::Past, "Your figures"),
-            ("2026-12-31", GoalColumnKind::Past, "Snapshot of 2026-06-30"),
             ("2027-03-01", GoalColumnKind::Today, ""),
+            ("2026-12-31", GoalColumnKind::Past, "Snapshot of 2026-06-30"),
+            ("2025-12-31", GoalColumnKind::Past, "Your figures"),
+            ("2024-12-31", GoalColumnKind::Past, "No snapshot"),
         ]
     );
     assert_eq!(
-        row(&screen, "Bonds")[..3],
+        row(&screen, "Bonds")[1..],
         [
-            ["100", "", ""],
-            ["1,000", "900", "-100"],
             ["1,500", "1,300", "-200"],
+            ["1,000", "900", "-100"],
+            ["100", "", ""],
         ]
     );
     assert_eq!(row(&screen, "Investments"), row(&screen, "Bonds"));
-    assert_eq!(row(&screen, "Net worth")[2], ["1,500", "1,950", "+450"]);
-    assert_eq!(row(&screen, "Not in a bucket yet")[2], ["", "650", ""]);
+    assert_eq!(row(&screen, "Net worth")[1], ["1,500", "1,950", "+450"]);
+    assert_eq!(row(&screen, "Not in a bucket yet")[1], ["", "650", ""]);
 
     // Moving an item changes a set worked out from a snapshot, not a stored one.
     screens::set_item_bucket(&mut f.db, ItemKind::Security, &f.fund.id.to_string(), "").unwrap();
     let screen = screens::goals_screen(&f.db, today).unwrap();
     let amounts: Vec<_> = row(&screen, "Bonds").iter().map(|c| c[1]).collect();
-    assert_eq!(amounts, ["", "900", "0", "0"]);
+    assert_eq!(amounts, ["0", "0", "900", ""]);
 }
 
 #[test]
