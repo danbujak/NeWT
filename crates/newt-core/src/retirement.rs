@@ -258,8 +258,10 @@ impl Standing {
         self.values.get(&id).copied().unwrap_or_default()
     }
 
+    /// To cents, so a level that is met in one currency is met in the other.
     pub fn pays(&self, sources: &[Source], way: Way) -> Decimal {
-        sources.iter().map(|s| s.pays(self.value(s.id), way)).sum()
+        let total: Decimal = sources.iter().map(|s| s.pays(self.value(s.id), way)).sum();
+        total.round_dp(2)
     }
 
     /// The net worth at which `way` would pay `income`, with money split as it

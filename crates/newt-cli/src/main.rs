@@ -939,6 +939,7 @@ fn retirement(db: &DbArg) -> Result<(), String> {
     use newt_core::screens;
     let db = db.open()?;
     let screen = screens::retirement_screen(&db, screens::today()).map_err(|e| e.message)?;
+    println!("Amounts in {}.", screen.currency);
     if let Some(note) = &screen.missing_rate {
         println!("{note}");
     }

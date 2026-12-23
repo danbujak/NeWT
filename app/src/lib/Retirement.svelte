@@ -134,6 +134,7 @@
 			type="button"
 			aria-label="Add level"
 			title="Add level"
+			disabled={!!screen.missing_rate}
 			onclick={() => edit({ id: '', name: '', income: '', monthly: '' })}>+</button
 		>
 	</div>
@@ -147,7 +148,12 @@
 			{:else}
 				<li class={['level', { covered: level.status && level.rank < 4 }]} aria-label={level.name}>
 					<div class="icons">
-						<button type="button" aria-label={`Edit ${level.name}`} title="Edit" onclick={() => edit(level.form)}>
+						<button
+							type="button"
+							aria-label={`Edit ${level.name}`}
+							title="Edit"
+							disabled={!!screen.missing_rate}
+							onclick={() => edit(level.form)}>
 							<svg viewBox="0 0 24 24" aria-hidden="true"
 								><path d="M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4" /></svg
 							>
