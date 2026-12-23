@@ -97,3 +97,28 @@ test('the arrows wrap round from the last card to the first and back', async ({ 
 	await page.getByRole('button', { name: 'Next charts' }).click();
 	await expect.poll(left).toBeLessThanOrEqual(2);
 });
+
+test('a slice or a row of What it is made of opens the accounts of that type', async ({ page }) => {
+	await fakeTauri(
+		page,
+		{},
+		core +
+			`handlers.accounts_overview = ({ typeName }) => ({ as_of: '2026-12-20', display_currency: 'CAD', open_count: 0,
+  net_worth: null, missing_rates: [], sections: [], closed: [], type_names: ['Cash', 'Property'],
+  filtered: typeName ? { type_name: typeName, open_count: 0, total: null } : null });`
+	);
+	await page.goto('/dashboard');
+	await page.getByRole('cell', { name: '450,000.00 CAD' }).first().click();
+	await expect(page).toHaveURL(/\/accounts\?type=Property$/);
+	await page.getByRole('button', { name: 'Show all types, not only Property' }).click();
+	await expect(page).toHaveURL(/\/accounts$/);
+
+	// Property is nearly the whole ring, so the point to its right is its slice.
+	await page.goto('/dashboard');
+	const ring = page.getByRole('img', { name: 'Assets by type' });
+	await expect(ring.locator('svg')).toBeVisible();
+	const box = (await ring.boundingBox())!;
+	const radius = (Math.min(box.width, box.height) / 2) * 0.74;
+	await page.mouse.click(box.x + box.width / 2 + radius, box.y + box.height / 2);
+	await expect(page).toHaveURL(/\/accounts\?type=Property$/);
+});

@@ -2,7 +2,8 @@
 	import Details from './Details.svelte';
 	import { onMount } from 'svelte';
 	import { commands, type Amount as AmountT, type DashboardScreen } from './bindings.ts';
-	import { screenError, typeColor } from './api.ts';
+	import { accountsOfType, screenError, typeColor } from './api.ts';
+	import { goto } from '$app/navigation';
 	import Amount from './Amount.svelte';
 	import Chart from './Chart.svelte';
 	import { onDataChanged } from './dataChanged.svelte.ts';
@@ -21,6 +22,11 @@
 	// The dashboard (spec 011): net worth today, what it is made of, how it
 	// got here, and the trends. The core works out everything shown; this
 	// screen maps it to cards and charts, and does no arithmetic on amounts.
+
+	/** Opens the accounts behind a slice or row of What it's made of. */
+	function openType(name: string | undefined) {
+		if (name) goto(accountsOfType(name));
+	}
 
 	const ranges = [
 		['1y', '1Y'],
@@ -241,13 +247,17 @@
 							option={(r) => compositionOption(composition, r)}
 							label="Assets by type"
 							height={190}
+							onpick={(i) => openType(composition.rows.filter((r) => r.in_ring)[i]?.type_name)}
 						/>
 						<table class="types">
 							<tbody>
 								{#each composition.rows as row (row.type_name)}
-									<tr>
+									<tr class="pick" onclick={() => openType(row.type_name)}>
 										<td
-											><i style="background:{typeColor(row.type_name)}"></i>{row.type_name}</td
+											><i style="background:{typeColor(row.type_name)}"></i><a
+												href={accountsOfType(row.type_name)}
+												onclick={(e) => e.stopPropagation()}>{row.type_name}</a
+											></td
 										>
 										<td class="n"><Amount value={row.value} /></td>
 										<td class="n muted">{row.share ?? ''}</td>
@@ -525,6 +535,22 @@
 {/if}
 
 <style>
+	tr.pick {
+		cursor: pointer;
+	}
+	tr.pick:hover {
+		background: color-mix(in srgb, var(--ink) 7%, transparent);
+	}
+	tr.pick a {
+		color: inherit;
+		text-decoration: none;
+	}
+	tr.pick a:focus-visible {
+		text-decoration: underline;
+	}
+	.made :global([role='img'] path) {
+		cursor: pointer;
+	}
 	.switch {
 		align-self: center;
 		display: flex;

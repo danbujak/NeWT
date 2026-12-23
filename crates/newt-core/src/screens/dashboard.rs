@@ -103,9 +103,8 @@ pub struct GrowthFigures {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct Composition {
-    /// The sum of the positive asset types (the ring's middle).
-    pub assets_total: Amount,
-    /// Asset types, then liability types, each with a value other than zero.
+    /// Asset types, then liability types that are owed to the owner, then the
+    /// other liability types; each with a value other than zero.
     pub rows: Vec<CompositionRow>,
     pub net_worth: Amount,
 }
@@ -118,9 +117,10 @@ pub struct CompositionRow {
     pub category: String,
     /// Negative for liabilities.
     pub value: Amount,
-    /// "42%", for positive asset types only.
+    /// "42%", for the types in the ring only.
     pub share: Option<String>,
-    /// A positive asset type: drawn in the ring.
+    /// A positive value, something owned or owed to the owner: drawn in the
+    /// ring.
     pub in_ring: bool,
 }
 
@@ -679,9 +679,10 @@ fn build_composition(
 ) -> Composition {
     let rollup = v.rollup(RollupBy::AccountType);
     let value_of = |t: &crate::model::AccountType| type_value(&rollup, t.id);
-    let assets_total: Decimal = types
+    // A liability type with a positive value is money owed to the owner, so it
+    // counts with the assets.
+    let ring_total: Decimal = types
         .iter()
-        .filter(|t| t.category == Category::Asset)
         .map(value_of)
         .filter(|x| *x > Decimal::ZERO)
         .sum();
@@ -692,19 +693,20 @@ fn build_composition(
             if value.is_zero() {
                 continue;
             }
-            let in_ring = category == Category::Asset && value > Decimal::ZERO;
+            let in_ring = value > Decimal::ZERO;
             rows.push(CompositionRow {
                 type_name: t.name.clone(),
                 category: category.to_string(),
                 value: Amount::new(Money::new(value, currency)),
-                share: (in_ring && assets_total > Decimal::ZERO)
-                    .then(|| whole_percent(value / assets_total)),
+                share: (in_ring && ring_total > Decimal::ZERO)
+                    .then(|| whole_percent(value / ring_total)),
                 in_ring,
             });
         }
     }
+    // Stable, so each set keeps the type list's order.
+    rows.sort_by_key(|r| !r.in_ring);
     Composition {
-        assets_total: Amount::new(Money::new(assets_total, currency)),
         rows,
         net_worth: Amount::new(v.net_worth),
     }

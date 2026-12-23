@@ -98,8 +98,8 @@ test('has a History link after Snapshots, highlighted on its screen', () => {
 test('has Record snapshot just above Settings, and it skips amounts typed but not accepted', async () => {
 	const calls = fakeCore({ app_version: '9.9.9', snapshot_check: snapshotCheck() });
 	startUpdate();
-	updateMode.typed['acc-1'] = { value: '5', base: '4' };
-	updateMode.typed['acc-2'] = { value: '4', base: '4' };
+	updateMode.typed['acc-1'] = { value: '5', base: '4', name: 'Example' };
+	updateMode.typed['acc-2'] = { value: '4', base: '4', name: 'Example' };
 	render(Sidebar, { path: '/history' });
 	const button = screen.getByRole('button', { name: 'Record snapshot' });
 	const settings = screen.getByRole('link', { name: 'Settings' });
@@ -129,7 +129,7 @@ test('Quit warns when something typed would be lost', async () => {
 	const calls = fakeCore({ app_version: '9.9.9', quit_app: () => null });
 	const quits = () => calls.filter((c) => c.cmd === 'quit_app').length;
 	startUpdate();
-	updateMode.typed['acc-1'] = { value: '5', base: '4' };
+	updateMode.typed['acc-1'] = { value: '5', base: '4', name: 'Example' };
 	render(Sidebar, { path: '/accounts' });
 	await fireEvent.click(screen.getByRole('button', { name: 'Quit' }));
 	expect(screen.getByRole('group', { name: 'Quit NeWT' })).toHaveTextContent(

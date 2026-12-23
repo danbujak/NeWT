@@ -21,7 +21,7 @@ handlers.dashboard_screen = ({ range, trendsRange, displayCurrency }) => {
     title: 'Your net worth is up 12% over the last year', last_snapshot: '2026-12-01',
     net_worth: a(301000), since_last_snapshot: a(1234),
     growth: { date: '2026-12-01', since_previous: a(5000), over_year: a(33000), per_month_2y: a(2500), per_month_all_time: null, unavailable: false },
-    composition: { assets_total: a(451000), net_worth: a(301000), rows: [
+    composition: { net_worth: a(301000), rows: [
       row('Cash', 'asset', 1000, '0%', true), row('Property', 'asset', 450000, '100%', true), row('Mortgage', 'liability', -150000, null, false)] },
     chart: { types: [{ name: 'Cash', category: 'asset' }, { name: 'Property', category: 'asset' }, { name: 'Mortgage', category: 'liability' }], points: pts, left_out: 0 },
     trends: [{ key: 'type:cash', title: 'Cash', kind: 'line', type_name: 'Cash', latest: a(1000),

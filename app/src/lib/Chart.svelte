@@ -12,8 +12,10 @@
 		/** What a screen reader says about the chart. */
 		label: string;
 		height?: number;
+		/** Called with the index of a clicked data point. */
+		onpick?: (dataIndex: number) => void;
 	};
-	let { option, label, height = 220 }: Props = $props();
+	let { option, label, height = 220, onpick }: Props = $props();
 
 	let el: HTMLDivElement;
 	let probe: HTMLSpanElement;
@@ -29,6 +31,7 @@
 
 	$effect(() => {
 		chart = createChart(el);
+		chart.onClick((i) => onpick?.(i));
 		const observer =
 			typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => chart?.resize());
 		observer?.observe(el);
