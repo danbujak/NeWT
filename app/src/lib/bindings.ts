@@ -96,6 +96,12 @@ export const commands = {
 	projectionScreen: (range: string, typed: ProjectionInput | null, options?: InvokeOptions) => __TAURI_INVOKE<ProjectionScreen>("projection_screen", { range, typed }, options),
 	/** Saves the Projection screen's fields. */
 	saveProjection: (input: ProjectionInput, shown: ProjectionInput, currency: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("save_projection", { input, shown, currency }, options),
+	/** Adds or changes a series on the Projection chart. */
+	saveSeries: (input: SeriesInput, shown: SeriesInput, currency: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("save_series", { input, shown, currency }, options),
+	/** Deletes a series and its points. */
+	deleteSeries: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("delete_series", { id }, options),
+	/** Switches a series' line on or off. */
+	showSeries: (id: string, shown: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("show_series", { id, shown }, options),
 	/** The Retirement screen as of today. */
 	retirementScreen: (options?: InvokeOptions) => __TAURI_INVOKE<RetirementScreen>("retirement_screen", undefined, options),
 	/** Adds or changes a retirement level. */
@@ -1368,6 +1374,13 @@ export type PlacedBucket = {
 	source_id: string,
 };
 
+/**  One point as typed. An empty ID adds a point. */
+export type PointInput = {
+	id: string,
+	date: string,
+	value: string,
+};
+
 /**  The chart's lines, already cut to the dates it shows. */
 export type ProjectionChart = {
 	/**  The first and last date of the time axis. */
@@ -1378,6 +1391,8 @@ export type ProjectionChart = {
 	coast: ProjectionPoint[],
 	plan: ProjectionPoint[],
 	goals: ProjectionPoint[],
+	/**  The series switched on (spec 033). */
+	series: SeriesLine[],
 	target?: Amount | null,
 	/**
 	 *  The top of the amount axis, in the display currency. `None` when no
@@ -1423,6 +1438,8 @@ export type ProjectionScreen = {
 	/**  `None` when there is nothing to draw. */
 	chart?: ProjectionChart | null,
 	note?: string | null,
+	/**  Every series, whether switched on or not. */
+	series: SeriesCard[],
 };
 
 /**  The "1 USD in CAD" box as the screen holds it. */
@@ -1592,6 +1609,45 @@ export type SecurityRow = {
 	 *  otherwise empty.
 	 */
 	locked_note: string,
+};
+
+export type SeriesCard = {
+	id: string,
+	name: string,
+	shown: boolean,
+	/**  The number of its `--s-type-` colour. */
+	color: number,
+	/**  Newest first. */
+	rows: SeriesRow[],
+	/**  The values for the form, oldest first. */
+	form: SeriesInput,
+};
+
+/**  A series as typed. An empty ID adds a series. */
+export type SeriesInput = {
+	id: string,
+	name: string,
+	points: PointInput[],
+};
+
+export type SeriesLine = {
+	name: string,
+	/**  The number of its `--s-type-` colour. */
+	color: number,
+	points: SeriesLinePoint[],
+};
+
+export type SeriesLinePoint = {
+	date: string,
+	value: Amount,
+	/**  A typed point, not one where the line is cut at the chart's edge. */
+	typed: boolean,
+};
+
+export type SeriesRow = {
+	date: string,
+	/**  In the display currency; `None` without a rate. */
+	value?: Amount | null,
 };
 
 /**  One goal set as typed. */
