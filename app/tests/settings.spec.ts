@@ -10,7 +10,7 @@ handlers['plugin:dialog|open'] = () => '/usb/old.sqlite';
 handlers.inspect_backup = () => ({ backup: summary(5), current: summary(6), safety_folder: '/data/backups' });
 handlers.restore_backup = ({ path }) => { state.restored = path; return '/data/backups/newt-before-restore.sqlite'; };
 handlers.accounts_overview = () => ({ as_of: '2026-12-20', display_currency: 'CAD', open_count: 0,
-  net_worth: { amount: '0', currency: 'CAD', text: '0.00' }, missing_rates: [], sections: [] });
+  net_worth: { amount: '0', currency: 'CAD', text: '0.00' }, missing_rates: [], sections: [], closed: [] });
 `;
 
 test('restore a backup from Settings through the preview', async ({ page }) => {
