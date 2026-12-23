@@ -250,31 +250,33 @@ pub fn income_rates_wanted(db: &Db, today: NaiveDate) -> ScreenResult<Vec<i32>> 
     Ok(years_needing_average(db, today)?)
 }
 
-/// Fetches those averages, touching no database. A year the Bank has nothing
-/// for is left out; any other failure stops there, keeping what came before.
+/// Fetches those averages, touching no database. A year that fails is left
+/// out; without a connection the rest aren't tried.
 pub fn fetch_income_rates(
     source: &impl RateSource,
     years: &[i32],
     today: NaiveDate,
 ) -> (Vec<AverageRate>, Option<String>) {
     let mut found = Vec::new();
+    let mut failed = None;
     for &year in years {
         match year_average(source, year, today) {
             Ok((through, rate)) => found.push(AverageRate {
                 year,
                 rate,
                 through,
+                fetched_on: today,
             }),
             Err(Error::Fetch(FetchError::NotPublished { .. })) => {}
-            Err(_) => {
-                return (
-                    found,
-                    Some("Couldn't get the year's average rate.".to_string()),
-                );
+            Err(e) => {
+                failed = Some("Couldn't get the year's average rate.".to_string());
+                if matches!(e, Error::Fetch(FetchError::Unreachable(_))) {
+                    break;
+                }
             }
         }
     }
-    (found, None)
+    (found, failed)
 }
 
 /// Saves fetched averages in one write.
@@ -338,9 +340,24 @@ pub fn save_income_years(
             .parse()
             .ok()
             .filter(|y| (1900..=today.year()).contains(y))
-            .ok_or_else(|| ScreenError::field("year", "enter a past year"))?;
+            .ok_or_else(|| {
+                let message = format!("{} is not a past year", input.year.trim());
+                ScreenError::field("year", message)
+            })?;
         let old = stored.iter().find(|y| y.year == year);
+        // Saved elsewhere since the form was opened.
+        if before.is_some() && old.map(form).as_ref() != before {
+            return Err(ScreenError::general(format!(
+                "{year} changed since you opened it: cancel and edit again"
+            )));
+        }
         let mut record = parsed(input, year, old)?;
+        if before.is_some() && record.figures.is_empty() {
+            return Err(ScreenError::field(
+                "year",
+                format!("use Delete to remove {year}'s figures"),
+            ));
+        }
         if before.is_none() {
             if old.is_some_and(IncomeYear::is_typed) {
                 return Err(ScreenError::field(

@@ -21,23 +21,25 @@
 	let adding = $state<string | null>(null);
 	let addError = $state<string | null>(null);
 	let deleting = $state<number | null>(null);
+	let saving = $state(false);
 	/** Counts the loads sent, so an answer to an older request is ignored. */
 	let sent = 0;
 
 	holdCurrency(() => draft !== null);
 	holdUnsaved(() => draft !== null);
 
-	onMount(load);
-	onDataChanged(load);
+	onMount(() => load());
+	onDataChanged(() => load());
 
-	async function load() {
+	async function load(fetch = true) {
 		const mine = ++sent;
 		try {
 			const next = await commands.incomeScreen();
 			if (mine !== sent) return;
 			screen = next;
 			error = null;
-			if (next.currency === 'USD') await fetchRates();
+			if (next.currency !== 'USD') rateError = null;
+			else if (fetch) await fetchRates();
 		} catch (e) {
 			if (mine === sent) error = screenError(e).message;
 		}
@@ -47,7 +49,7 @@
 	async function fetchRates() {
 		const result = await commands.fetchIncomeRates();
 		rateError = result.error ?? null;
-		if (result.saved) await load();
+		if (result.saved) await load(false);
 	}
 
 	const copy = (form: IncomeYearInput): IncomeYearInput => ({
@@ -85,6 +87,8 @@
 	}
 
 	async function save() {
+		if (saving) return;
+		saving = true;
 		try {
 			await commands.saveIncomeYears(
 				Object.values($state.snapshot(draft!)) as IncomeYearInput[],
@@ -95,6 +99,8 @@
 		} catch (e) {
 			const { field, message } = screenError(e);
 			saveError = { field: field ?? '', message };
+		} finally {
+			saving = false;
 		}
 	}
 
@@ -106,6 +112,7 @@
 			delete draft![String(year)];
 			shown = shown.filter((f) => f.year !== String(year));
 			await load();
+			if (screen!.columns.length === 0 && Object.keys(draft!).length === 0) cancel();
 		} catch (e) {
 			saveError = { field: '', message: screenError(e).message };
 		}
@@ -141,7 +148,7 @@
 				>
 			{/if}
 			{#if draft}
-				<button class="btn pri" type="button" onclick={save}>Save</button>
+				<button class="btn pri" type="button" disabled={saving} onclick={save}>Save</button>
 				<button class="btn cancel" type="button" onclick={cancel}>Cancel</button>
 			{:else if screen.columns.length > 0}
 				<button class="btn" type="button" onclick={edit}>Edit</button>
@@ -159,7 +166,7 @@
 		<div class="actions confirm" role="group" aria-label="Delete typed figures">
 			<span
 				>Delete the typed figures for {deleting}? It is then worked out from its lines, or
-				disappears if it has none.</span
+				disappears if it has none. This happens now, not on Save.</span
 			>
 			<button class="btn danger" type="button" onclick={() => remove(deleting!)}>Delete</button>
 			<button class="btn cancel" type="button" onclick={() => (deleting = null)}>Cancel</button>

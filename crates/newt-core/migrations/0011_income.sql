@@ -60,6 +60,7 @@ CREATE TABLE income_rates (
     year       INTEGER NOT NULL,
     rate       TEXT NOT NULL,
     through    TEXT NOT NULL,
+    fetched_on TEXT NOT NULL,
     deleted_at TEXT
 ) STRICT;
 

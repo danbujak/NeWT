@@ -107,6 +107,8 @@ pub struct AverageRate {
     pub rate: Decimal,
     /// The last day it covers.
     pub through: NaiveDate,
+    /// The day it was asked for. Once that is after the year, it is final.
+    pub fetched_on: NaiveDate,
 }
 
 fn year_of(value: i64) -> Result<i32> {
@@ -148,7 +150,7 @@ fn read_years(conn: &rusqlite::Connection) -> Result<Vec<IncomeYear>> {
 pub fn average_rates(db: &Db) -> Result<BTreeMap<i32, AverageRate>> {
     rows(
         db.conn(),
-        "SELECT year, rate, through FROM income_rates WHERE deleted_at IS NULL",
+        "SELECT year, rate, through, fetched_on FROM income_rates WHERE deleted_at IS NULL",
         [],
     )?
     .iter()
@@ -158,6 +160,7 @@ pub fn average_rates(db: &Db) -> Result<BTreeMap<i32, AverageRate>> {
             year,
             rate: r.decimal(1)?,
             through: r.parse(2)?,
+            fetched_on: r.parse(3)?,
         };
         Ok((year, average))
     })
@@ -165,8 +168,8 @@ pub fn average_rates(db: &Db) -> Result<BTreeMap<i32, AverageRate>> {
 }
 
 /// The years shown whose average is to be fetched: those with no typed rate
-/// and no stored average, or one that stops short of the year's end (or, this
-/// year, more than four days back).
+/// and no stored average, or one asked for before the year was over. The
+/// latter is asked for at most once a day.
 pub fn years_needing_average(db: &Db, today: NaiveDate) -> Result<Vec<i32>> {
     let averages = average_rates(db)?;
     Ok(income_years(db)?
@@ -174,18 +177,10 @@ pub fn years_needing_average(db: &Db, today: NaiveDate) -> Result<Vec<i32>> {
         .filter(|y| y.is_typed() && y.usd_rate.is_none())
         .map(|y| y.year)
         .filter(|year| (FIRST_AVERAGE_YEAR..=today.year()).contains(year))
-        .filter(|year| match averages.get(year) {
-            None => true,
-            Some(found) => {
-                // The last business day of a year is 24 December at the earliest.
-                let full = NaiveDate::from_ymd_opt(*year, 12, 24);
-                let wanted = today
-                    .checked_sub_days(chrono::Days::new(4))
-                    .into_iter()
-                    .chain(full)
-                    .min();
-                wanted.is_some_and(|wanted| found.through < wanted)
-            }
+        .filter(|year| {
+            averages
+                .get(year)
+                .is_none_or(|a| a.fetched_on.year() <= *year && a.fetched_on < today)
         })
         .collect())
 }
@@ -382,23 +377,24 @@ impl Writer<'_> {
         if average.rate <= Decimal::ZERO {
             return Err(Error::invalid("rate", "a rate must be more than 0"));
         }
-        let columns = |rate: Decimal, through: NaiveDate| -> Columns {
+        let columns = |rate: Decimal, through: NaiveDate, fetched: NaiveDate| -> Columns {
             vec![
                 ("year", Val::Int(average.year.into())),
                 ("rate", Val::text(rate.normalize())),
                 ("through", Val::text(through)),
+                ("fetched_on", Val::text(fetched)),
             ]
         };
-        let new = columns(average.rate, average.through);
+        let new = columns(average.rate, average.through, average.fetched_on);
         let old = rows(
             self.conn(),
-            "SELECT id, rate, through FROM income_rates
+            "SELECT id, rate, through, fetched_on FROM income_rates
              WHERE year = ?1 AND deleted_at IS NULL",
             [average.year],
         )?;
         match old.first() {
             Some(r) => {
-                let before = columns(r.decimal(1)?, r.parse(2)?);
+                let before = columns(r.decimal(1)?, r.parse(2)?, r.parse(3)?);
                 self.update_row("income_rates", "id", &r.text(0)?, &before, &new)?;
                 Ok(())
             }

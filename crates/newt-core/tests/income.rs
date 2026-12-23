@@ -246,14 +246,19 @@ fn the_average_of_this_year_is_to_date_and_refreshed() {
     add(&mut db, input(2031, &[("salary", "1")]));
     let (rates, _) = fetch_income_rates(&source, &[2031], date(TODAY));
     save_income_rates(&mut db, &rates).unwrap();
+    // At most once a day while the year isn't over, however old its last rate.
+    assert!(years_needing_average(&db, date(TODAY)).unwrap().is_empty());
+    assert_eq!(
+        years_needing_average(&db, date("2031-06-16")).unwrap(),
+        [2031]
+    );
+    // Asked for after the year, it is final.
+    let (rates, _) = fetch_income_rates(&source, &[2031], date("2032-01-05"));
+    save_income_rates(&mut db, &rates).unwrap();
     assert!(
-        years_needing_average(&db, date("2031-06-18"))
+        years_needing_average(&db, date("2032-03-01"))
             .unwrap()
             .is_empty()
-    );
-    assert_eq!(
-        years_needing_average(&db, date("2031-06-30")).unwrap(),
-        [2031]
     );
 }
 
@@ -272,6 +277,17 @@ fn editing_saves_only_what_changed_and_deleting_keeps_the_rate() {
     edited[0].figures.insert("net".into(), "x".into());
     let refused = save_income_years(&mut db, &edited, &shown, date(TODAY)).unwrap_err();
     assert_eq!(refused.field.as_deref(), Some("2029.net"));
+
+    // A year saved elsewhere since the form was opened isn't overwritten.
+    let mut stale = shown.clone();
+    stale[0].figures.insert("salary".into(), "900".into());
+    let mut edit = stale.clone();
+    edit[0].figures.insert("net".into(), "1".into());
+    assert!(save_income_years(&mut db, &edit, &stale, date(TODAY)).is_err());
+
+    let mut emptied = shown.clone();
+    emptied[0].figures.clear();
+    assert!(save_income_years(&mut db, &emptied, &shown, date(TODAY)).is_err());
 
     let twice = save_income_years(&mut db, &[input(2029, &[("net", "1")])], &[], date(TODAY));
     assert_eq!(twice.unwrap_err().message, "2029 is already there");
