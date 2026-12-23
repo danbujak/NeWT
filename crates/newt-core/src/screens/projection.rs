@@ -147,6 +147,17 @@ fn read_input(input: &ProjectionInput, today: NaiveDate) -> ScreenResult<Fields>
     })
 }
 
+/// An exact amount with thousands separators, never rounded.
+fn grouped(value: Decimal) -> String {
+    let value = value.normalize();
+    let whole = money_text(value.trunc().abs());
+    let whole = whole.strip_suffix(".00").unwrap_or(&whole);
+    let plain = value.abs().to_string();
+    let fraction = plain.find('.').map_or("", |i| &plain[i..]);
+    let sign = if value < Decimal::ZERO { "-" } else { "" };
+    format!("{sign}{whole}{fraction}")
+}
+
 /// The stored fields as the screen shows them.
 pub fn projection_input(db: &Db) -> ScreenResult<ProjectionInput> {
     let mut input = ProjectionInput::default();
@@ -167,8 +178,7 @@ pub fn projection_input(db: &Db) -> ScreenResult<ProjectionInput> {
         &mut input.plan_saving,
     ] {
         if let Ok(value) = crate::money::parse_decimal("amount", amount) {
-            let text = money_text(value);
-            *amount = text.strip_suffix(".00").unwrap_or(&text).to_string();
+            *amount = grouped(value);
         }
     }
     if input.growth.is_empty() {
@@ -177,9 +187,24 @@ pub fn projection_input(db: &Db) -> ScreenResult<ProjectionInput> {
     Ok(input)
 }
 
-/// Saves the fields that changed, in one write.
+/// Saves the fields that changed, in one write. A refused field keeps its
+/// stored value and is reported once the others are saved.
 pub fn save_projection(db: &mut Db, input: &ProjectionInput, today: NaiveDate) -> ScreenResult<()> {
-    let new = read_input(input, today)?.stored();
+    let mut typed = input.clone();
+    let mut accepted = projection_input(db)?;
+    let mut refused = None;
+    for (i, value) in typed.fields().into_iter().enumerate() {
+        // Each value is checked among fields already accepted.
+        let mut tried = accepted.clone();
+        tried.fields()[i].clone_from(value);
+        match read_input(&tried, today) {
+            Ok(_) => accepted = tried,
+            Err(error) => {
+                refused.get_or_insert(error);
+            }
+        }
+    }
+    let new = read_input(&accepted, today)?.stored();
     let mut changed = Vec::new();
     for (key, value) in KEYS.into_iter().zip(new) {
         if db.setting(key)?.unwrap_or_default() != value {
@@ -189,7 +214,7 @@ pub fn save_projection(db: &mut Db, input: &ProjectionInput, today: NaiveDate) -
     if !changed.is_empty() {
         db.write(|w| changed.iter().try_for_each(|(k, v)| w.set_setting(k, v)))?;
     }
-    Ok(())
+    refused.map_or(Ok(()), Err)
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -212,7 +237,10 @@ pub struct ProjectionChart {
     pub plan: Vec<ProjectionPoint>,
     pub goals: Vec<ProjectionPoint>,
     pub target: Option<Amount>,
-    /// The target is above every other figure shown.
+    /// The top of the amount axis, in the display currency. `None` when no
+    /// figure is above zero, and the chart picks its own.
+    pub top: Option<String>,
+    /// The target is above the top of the axis.
     pub target_above: bool,
 }
 
@@ -285,6 +313,21 @@ fn reach_text(years: Option<i32>, today: NaiveDate, birth_year: Option<i32>) -> 
             }
         }
     }
+}
+
+/// A round number at or above `highest`, for the top of the axis.
+fn axis_top(highest: Decimal) -> Option<Decimal> {
+    if highest <= Decimal::ZERO {
+        return None;
+    }
+    let mut unit = Decimal::ONE;
+    while unit * Decimal::TEN < highest {
+        unit *= Decimal::TEN;
+    }
+    [10, 12, 15, 20, 25, 30, 40, 50, 60, 80, 100]
+        .into_iter()
+        .map(|tenths| unit * Decimal::new(tenths, 1))
+        .find(|top| *top >= highest)
 }
 
 /// The screen as of `today`. `range` is `close` or `all`. `typed` previews
@@ -447,6 +490,17 @@ pub fn projection_screen(
         ));
     }
 
+    // `highest` is CAD; the axis is in the display currency.
+    let target = fields.target.and_then(show);
+    let top = show(highest.max(Decimal::ZERO))
+        .and_then(|a| crate::money::parse_decimal("amount", &a.amount).ok())
+        .and_then(axis_top);
+    let target_above = target
+        .as_ref()
+        .and_then(|a| crate::money::parse_decimal("amount", &a.amount).ok())
+        .zip(top)
+        .is_some_and(|(target, top)| target > top);
+
     screen.chart = Some(ProjectionChart {
         from: from.to_string(),
         to: to.to_string(),
@@ -455,8 +509,9 @@ pub fn projection_screen(
         coast: coast_line,
         plan: plan_line,
         goals: goal_line,
-        target: fields.target.and_then(show),
-        target_above: fields.target.is_some_and(|t| t > highest),
+        target,
+        top: top.map(|t| t.normalize().to_string()),
+        target_above,
     });
     Ok(screen)
 }
@@ -490,6 +545,20 @@ mod tests {
     fn stops_before_the_figures_grow_too_large() {
         let points = carried(dec!(1000000), dec!(0), dec!(1), day("2026-01-01"), 100);
         assert!(points.len() < 40);
+    }
+
+    #[test]
+    fn amounts_are_grouped_without_rounding() {
+        assert_eq!(grouped(dec!(0.001)), "0.001");
+        assert_eq!(grouped(dec!(-1234567.5)), "-1,234,567.5");
+        assert_eq!(grouped(dec!(3000)), "3,000");
+    }
+
+    #[test]
+    fn the_axis_top_is_round() {
+        assert_eq!(axis_top(dec!(920000)), Some(dec!(1000000)));
+        assert_eq!(axis_top(dec!(1000001)), Some(dec!(1200000)));
+        assert_eq!(axis_top(dec!(0)), None);
     }
 
     #[test]

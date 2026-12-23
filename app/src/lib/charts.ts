@@ -136,6 +136,7 @@ export function projectionOption(c: ProjectionChart, resolve: Resolve): EChartsO
 		animation: false,
 		...axes(),
 		xAxis: { type: 'time', min: c.from, max: c.to },
+		yAxis: { ...axes().yAxis, ...(c.top ? { max: c.top } : {}) },
 		tooltip: {
 			trigger: 'axis',
 			formatter: (params: unknown) =>

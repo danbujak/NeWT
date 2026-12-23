@@ -86,7 +86,7 @@ fn plan_and_goals_are_drawn() {
     goal.net_worth_target = Some(dec("2500"));
     db.write(|w| w.save_goal_year(&goal)).unwrap();
     let input = ProjectionInput {
-        target: "1000000".into(),
+        target: "10000000".into(),
         plan_year: "2024".into(),
         plan_amount: "100".into(),
         plan_saving: "10".into(),
@@ -162,5 +162,25 @@ fn refused_values_name_their_field() {
         let error = screens::save_projection(&mut db, &input, day(TODAY)).unwrap_err();
         assert_eq!(error.field.as_deref(), Some(field));
     }
-    assert_eq!(screens::projection_input(&db).unwrap().target, "");
+    // The other fields were saved all the same.
+    let stored = screens::projection_input(&db).unwrap();
+    assert_eq!(
+        (stored.target.as_str(), stored.saving.as_str()),
+        ("3,000", "500")
+    );
+}
+
+#[test]
+fn small_and_fine_amounts_read_back_exactly() {
+    let mut db = fixture();
+    let input = ProjectionInput {
+        target: "0.001".into(),
+        plan_saving: "1234.567".into(),
+        ..typed()
+    };
+    screens::save_projection(&mut db, &input, day(TODAY)).unwrap();
+    let stored = screens::projection_input(&db).unwrap();
+    assert_eq!(stored.target, "0.001");
+    assert_eq!(stored.plan_saving, "1,234.567");
+    screens::projection_screen(&db, "close", None, day(TODAY)).unwrap();
 }

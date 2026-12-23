@@ -17,7 +17,7 @@ handlers.projection_screen = ({ typed }) => {
       actual: [at('2025-12-31', '900.00'), at('2026-12-23', '1,000.00')],
       saving: [at('2026-12-23', '1,000.00'), at('2027-12-23', '1,200.00')],
       coast: [at('2026-12-23', '1,000.00'), at('2027-12-23', '1,060.00')],
-      plan: [], goals: [], target: input.target ? amount(input.target) : null, target_above: false
+      plan: [], goals: [], target: input.target ? amount(input.target) : null, top: '6000', target_above: false
     }
   };
 };

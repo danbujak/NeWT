@@ -1239,7 +1239,12 @@ export type ProjectionChart = {
 	plan: ProjectionPoint[],
 	goals: ProjectionPoint[],
 	target?: Amount | null,
-	/**  The target is above every other figure shown. */
+	/**
+	 *  The top of the amount axis, in the display currency. `None` when no
+	 *  figure is above zero, and the chart picks its own.
+	 */
+	top?: string | null,
+	/**  The target is above the top of the axis. */
 	target_above: boolean,
 };
 

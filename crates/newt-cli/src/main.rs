@@ -283,7 +283,7 @@ struct ProjectionArgs {
     growth: Option<String>,
     #[arg(long)]
     plan_year: Option<String>,
-    #[arg(long)]
+    #[arg(long, allow_hyphen_values = true)]
     plan_amount: Option<String>,
     #[arg(long, allow_hyphen_values = true)]
     plan_saving: Option<String>,

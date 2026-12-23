@@ -22,6 +22,9 @@
 	let error = $state<string | null>(null);
 	/** Counts the loads sent, so an answer to an older request is ignored. */
 	let sent = 0;
+	/** The last typed fields the core accepted, for the range switch. */
+	let accepted: ProjectionInput | null = null;
+	let details = $state(false);
 	/** Writes run one after another, so they can't land out of order. */
 	let saving: Promise<unknown> = Promise.resolve();
 
@@ -35,6 +38,7 @@
 			const next = await commands.projectionScreen(range, typed);
 			if (mine !== sent) return;
 			screen = next;
+			accepted = next.input;
 			if (!typed) input = { ...next.input };
 			fieldError = null;
 			error = null;
@@ -46,8 +50,11 @@
 
 	function fail(e: unknown) {
 		const { field, message } = screenError(e);
-		if (field && input && field in input) fieldError = { field, message };
-		else error = message;
+		if (field && input && field in input) {
+			fieldError = { field, message };
+			// The message sits beside its field, so that has to be showing.
+			if (field.startsWith('plan_') || field === 'birth_year') details = true;
+		} else error = message;
 	}
 
 	function preview() {
@@ -68,7 +75,7 @@
 
 	function pickRange(key: string) {
 		range = key;
-		preview();
+		if (accepted) load({ ...accepted });
 	}
 
 	const chart = $derived(screen?.chart ?? null);
@@ -143,7 +150,7 @@
 	</div>
 
 	<div class="about">
-		<Details>
+		<Details bind:open={details}>
 			{#snippet summary()}
 				<span class="muted">Coast = you stop saving today and your money just grows.</span>
 			{/snippet}
