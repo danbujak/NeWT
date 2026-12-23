@@ -798,11 +798,7 @@ fn read(
                 Some(Amount::new(Money::new(total, account.currency))),
                 String::new(),
             ),
-            None => (
-                None,
-                "The statement total in the paste couldn't be read, so it wasn't filled in."
-                    .to_string(),
-            ),
+            None => (None, "Couldn't read the statement total.".to_string()),
         },
     };
     let can_fill = !lines.is_empty() && lines.iter().all(|l| l.status != "problem");

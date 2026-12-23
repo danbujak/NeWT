@@ -22,7 +22,7 @@ Turn the desktop app from a version number into a real app: the sidebar layout f
 In:
 - Opening `newt.db` in the OS app-data folder when the app starts, and a clear error screen if it can't be opened.
 - The app shell: a fixed sidebar (Dashboard, Accounts, Allocation, Snapshots, Settings; the Update all item built by spec 010 was removed by [spec 026](026-inline-balance-update.md)), and the content area.
-- The accounts list: grouped by type then institution, institution then type, or account group, with a total per section (the second level is a column, not separator rows), "Show closed", and links to each account. Grouped by account group, each row also shows its institution after the name and last 4 digits (in the other two groupings it is a column of its own). The account screen shows "Institution · (1234)" under its title (either part left out when empty), and the account form hints under Name: "Leave out the institution: it has its own field below." ([Spec 015](015-account-names.md).)
+- The accounts list: grouped by type then institution, institution then type, or account group, with a total per section (the second level is a column, not separator rows), "Show closed", and links to each account. Grouped by account group, each row also shows its institution after the name and last 4 digits (in the other two groupings it is a column of its own). The account screen shows "Institution · (1234)" under its title (either part left out when empty), and the account form hints under Name: "No institution in the name." ([Spec 015](015-account-names.md).)
 - The account screen: the account's details, its entries newest first, and the actions on it.
 - Forms: add and edit an account; close and reopen an account; delete an account entered by mistake; add, edit and delete a single entry (any date, outside a check-in); add, rename and delete account groups.
 - A new core module, `newt_core::screens`, holding the screen-shaped reads and the form parsing, so no rule lives in Svelte or in a Tauri command.
@@ -83,7 +83,7 @@ Each account row carries: name, the last 4 digits of the account number if set, 
 - An open account with no entry yet shows "No entries yet" and no balance. One whose entries are all after today shows "First entry" and that date instead.
 - If a needed FX rate is missing, the list still shows every account. Balances that need the missing rate and every "your share" amount show as unavailable, net worth is unavailable, and a note names the missing pairs ("No USD to CAD rate on or before 2026-12-20"). NeWT never guesses a rate (spec 005).
 
-The screen has the Group by switch and a "Show closed" checkbox (both inside the table's card, drawn smaller than the buttons above it), an **Add account** button, and a **Manage groups** link; Record snapshot is in the sidebar ([spec 026](026-inline-balance-update.md); the **Update all** button added by spec 010 was removed). Clicking an account name opens its screen. Debts show as negative, as the note under the table says.
+The screen has the Group by switch and a "Show closed" checkbox (both inside the table's card, drawn smaller than the buttons above it), an **Add account** button, and a **Manage groups** link; Record snapshot is in the sidebar ([spec 026](026-inline-balance-update.md); the **Update all** button added by spec 010 was removed). Clicking an account name opens its screen. Debts show as negative, as the Details under the table say.
 
 ### Account screen
 
@@ -127,7 +127,7 @@ Fields, all typed as text and parsed by the core (`save_account`):
 
 Amounts may be typed with thousands separators and spaces (`12,500.00`); the core removes them before parsing. The form for a new account starts with type Cash, currency CAD and 100%. The closing date isn't on the form; it is set with Close account and cleared with Reopen. Saving a new account opens its screen. Editing keeps the account's ID, so its history is untouched.
 
-**Delete account** sits at the bottom of the edit form, for an account entered by mistake. It asks for confirmation in place ("This deletes the account and all of its entries. To keep its history, close it instead.") and then deletes the account with its entries and annotations (spec 004).
+**Delete account** sits at the bottom of the edit form, for an account entered by mistake. It asks for confirmation in place ("Deletes the account and all its entries. To keep history, close it instead.") and then deletes the account with its entries and annotations (spec 004).
 
 ### Entry form
 

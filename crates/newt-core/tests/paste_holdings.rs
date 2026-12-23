@@ -562,10 +562,7 @@ fn a_pasted_total_that_cant_be_read_is_noted() {
         r#"{"newt_holdings":1,"statement_total":"lots","holdings":[{"symbol":"Q","name":"Q","kind":"invested","currency":"CAD","value":"1"}]}"#,
     );
     assert!(r.statement_total.is_none());
-    assert_eq!(
-        r.statement_total_note,
-        "The statement total in the paste couldn't be read, so it wasn't filled in."
-    );
+    assert_eq!(r.statement_total_note, "Couldn't read the statement total.");
     assert!(r.can_fill);
 }
 

@@ -92,7 +92,7 @@ test('a type in use shows its category as text; an unused one has a choice', asy
 	await fireEvent.click(screen.getByRole('button', { name: 'Edit Cash' }));
 	let form = screen.getByRole('form', { name: 'Edit type' });
 	expect(within(form).queryByLabelText('Category')).toBeNull();
-	expect(form).toHaveTextContent("it can't change between asset and liability");
+	expect(form).toHaveTextContent("can't switch asset/liability");
 	await fireEvent.input(within(form).getByLabelText('Name'), {
 		target: { value: 'Everyday' }
 	});

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Details from './Details.svelte';
 	import { onDataChanged } from './dataChanged.svelte.ts';
 	import { onMount } from 'svelte';
 	import { commands, type AllocationScreen, type DateChoice } from './bindings.ts';
@@ -98,7 +99,7 @@
 <div class="top">
 	<div>
 		<h1>Allocation</h1>
-		<p class="sub">Net worth split by asset class.</p>
+		
 	</div>
 	<div class="actions">
 		<button class="btn pri" type="button" onclick={() => (editingOn = '')}>Set targets</button>
@@ -154,9 +155,9 @@
 				Targets in force: set of {screen.targets.effective_on}
 				{#if screen.targets.notes}· {screen.targets.notes}{/if}
 			{:else if screen.target_sets.length === 0}
-				No targets in force on this date. Set targets to compare your allocation with them.
+				No targets set.
 			{:else}
-				No targets in force on this date.
+				No targets on this date.
 			{/if}
 		</p>
 		<div class="card">
@@ -214,16 +215,19 @@
 			</table>
 		</div>
 		{#if screen.has_untargeted_value}
-			<p class="note" role="status">
-				The amounts to move don't add up to zero because some value has no target.
-			</p>
+			<div class="note" role="status">
+				Some value has no target.
+				<Details>So the amounts to move don't add up to zero.</Details>
+			</div>
 		{/if}
 		{#if screen.has_unclassified}
-			<p class="note" role="status">
-				Unclassified is value that no asset class covers yet. Give an account a class on its
-				account form, or enter its holdings, so it is counted in the right place.
-				<a href="/accounts">Accounts</a>
-			</p>
+			<div class="note" role="status">
+				Some value has no asset class. <a href="/accounts">Accounts</a>
+				<Details>
+					It shows as Unclassified. Give the account a class on its account form, or enter its
+					holdings, so it is counted in the right place.
+				</Details>
+			</div>
 		{/if}
 	{/if}
 
@@ -244,8 +248,7 @@
 							<td style="white-space: nowrap">
 								{#if confirming === set.id}
 									<span class="confirm">
-										Delete the targets from {set.effective_on}? Dates after it will be compared with
-										the set before it, or with none.
+										Delete the targets from {set.effective_on}? Later dates use the set before, or none.
 										<button class="btn danger" type="button" onclick={() => removeSet(set.id)}
 											>Delete</button
 										>

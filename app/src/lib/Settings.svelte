@@ -135,7 +135,7 @@
 </script>
 
 <h1>Settings</h1>
-<p class="sub">Backup and export. Everything NeWT knows is in one file on this computer.</p>
+
 
 {#if loadError}<p class="alert" role="alert">{loadError}</p>{/if}
 
@@ -228,8 +228,7 @@
 					</tbody>
 				</table>
 				<p>
-					Restoring replaces all of your current data with this backup. A copy of your current data
-					is saved first to {preview.summary.safety_folder}.
+					Replaces all current data. A copy is saved first to {preview.summary.safety_folder}.
 				</p>
 				<div class="actions">
 					<button class="btn danger" type="button" disabled={busy === 'restore'} onclick={restore}
@@ -244,14 +243,12 @@
 {#if screen || loadError}
 	<div class="card">
 		<h2>Lists</h2>
-		<p>Account types and tax treatments to choose from when adding an account.</p>
+		
 		<p><a href="/settings/lists">Edit lists</a></p>
 	</div>
 	<div class="card">
 		<h2>Securities and asset classes</h2>
-		<p>
-			The asset classes your net worth is split into, and the funds, stocks and cash accounts hold.
-		</p>
+		
 		<p><a href="/settings/securities">Edit securities and classes</a></p>
 	</div>
 {/if}

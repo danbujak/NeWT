@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Details from './Details.svelte';
 	import { onMount } from 'svelte';
 	import { commands, type GoalItem, type GoalsScreen } from './bindings.ts';
 	import { onDataChanged } from './dataChanged.svelte.ts';
@@ -66,7 +67,7 @@
 <div class="top">
 	<div>
 		<h1>Goals</h1>
-		<p class="sub">What you planned for each bucket, against what you have today.</p>
+		
 	</div>
 	<div class="actions">
 		<button class="btn" type="button" onclick={() => (editing = 'buckets')}>Edit buckets</button>
@@ -102,10 +103,10 @@
 	{:else if screen.buckets.length === 0}
 		<div class="card">
 			<h2>No buckets yet</h2>
-			<p>
+			<Details>
 				A bucket is a group you set a goal for, such as "Bonds" or "House fund". Each holding or
 				account goes in one bucket, and this screen shows what each bucket holds against your goal.
-			</p>
+			</Details>
 			<button class="btn pri" type="button" onclick={() => (editing = 'buckets')}
 				>Edit buckets</button
 			>
@@ -175,12 +176,12 @@
 		</div>
 
 		<div class="card">
-			<h2>Yearly income these buckets would pay</h2>
+			<h2>Yearly income</h2>
 			{#if !screen.has_income_buckets}
 				<p class="muted">
-					No bucket counts toward retirement income yet.
+					No income buckets.
 					<button class="link" type="button" onclick={() => (editing = 'buckets')}
-						>Choose which do</button
+						>Choose buckets</button
 					>
 				</p>
 			{/if}

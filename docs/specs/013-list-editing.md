@@ -37,7 +37,7 @@ Out (and where it goes instead):
 
 ### Screen
 
-`/settings/lists` shows a breadcrumb "Settings / Lists", the title "Account types and tax treatments", and one line: "These are the choices on the account form. The order here is the order accounts and charts are listed in."
+`/settings/lists` shows a breadcrumb "Settings / Lists", the title "Account types and tax treatments", and one line: "Choices on the account form, in list order."
 
 **Account types card.** A table with one row per live type, in list order:
 
@@ -64,7 +64,7 @@ On the Settings screen, a new card **Lists** under "Backup and export" says "Acc
 Checked in the core (`newt_core::screens`), on top of the write path's own rules:
 
 1. **Name.** Trimmed; required ("Enter a name."); unique among the live items of the same list, ignoring case ("there is already a type called \"Cash\""), the same way groups are checked. This case rule is the Lists screen's; the store itself (spec 004) checks names exactly, so the import and the CLI are not affected. Renaming keeps the item's ID, so every account using it shows the new name at once.
-2. **Category is locked while the type is in use.** Changing a type between asset and liability is refused while any live account (open or closed) has the type: "3 accounts use this type. Changing it between asset and liability would change the sign of their balances in net worth: move them to another type first." Field `category`. On the edit form, when the type's account count is more than 0, the Category choice is replaced by the current category as text followed by "Used by accounts, so it can't change between asset and liability." The write path's book value and credit limit checks stay as they are as a second guard; with this rule in front of them they are not reached from the screen, since they only count live accounts.
+2. **Category is locked while the type is in use.** Changing a type between asset and liability is refused while any live account (open or closed) has the type: "3 accounts use this type. Changing it between asset and liability would change the sign of their balances in net worth: move them to another type first." Field `category`. On the edit form, when the type's account count is more than 0, the Category choice is replaced by the current category as text followed by "Used by accounts: can't switch asset/liability." The write path's book value and credit limit checks stay as they are as a second guard; with this rule in front of them they are not reached from the screen, since they only count live accounts.
 3. **Default part and tax class can always change.** They affect only new entries (the default part) or nothing yet (tax class is used by phase 3 planning).
 4. **Delete is refused while in use**: "2 accounts use this type (closed accounts count too): change their type first." (or "tax treatment"). Field none. The core's own check also refuses it; the screen gives the count and the fix.
 5. **The last type can't be deleted**: "Keep at least one account type: every account needs one." Tax treatments have no minimum.
@@ -105,7 +105,7 @@ One per core function, each a single call into `newt_core::screens` with the man
 ### Effects elsewhere
 
 - The account form, accounts list and dashboard read the lists afresh each time they load, so a change shows the next time those screens open. Nothing to change in them.
-- **Import map.** The spreadsheet import (spec 006) finds types and tax treatments by exact name, and `newt-cli import-map` drafts a map using the starting names (Cash, Investment, Property, Vehicle, TFSA, RRSP). After renaming or deleting an item, a map that still uses the old name fails with an unknown type or tax treatment error until the map is edited. The Lists screen says so once, under its opening line: "Renaming or deleting an item? The spreadsheet import map refers to types and tax treatments by name, so update it too if you import again."
+- **Import map.** The spreadsheet import (spec 006) finds types and tax treatments by exact name, and `newt-cli import-map` drafts a map using the starting names (Cash, Investment, Property, Vehicle, TFSA, RRSP). After renaming or deleting an item, a map that still uses the old name fails with an unknown type or tax treatment error until the map is edited. The Lists screen says so once, under its opening line: "Renaming or deleting? Update your import map too.", with the reason in Details.
 - **Colours.** A renamed or added type has a colour of its own on every screen (see Colours).
 - **Backups and exports** (spec 008) already include both tables; nothing to change.
 

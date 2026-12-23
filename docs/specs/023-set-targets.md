@@ -44,14 +44,14 @@ The set used is the latest live set whose effective date is on or before the cho
 
 - A class that has a target but no value on the date still appears, with amount 0.00, so the table shows the full amount to move to reach it. Classes with neither value nor target stay out, as before.
 - Unclassified and "(not split)" rows have no target.
-- Above the table, a line says "Targets in force: set of 2027-01-01", or "No targets in force on this date." before the first set (and with no sets at all, the line is followed by the **Set targets** button's hint: "Set targets to compare your allocation with them."). With no set in force the two new columns are hidden.
+- Above the table, a line says "Targets in force: set of 2027-01-01", or "No targets on this date." before the first set (with no sets at all, "No targets set."). With no set in force the two new columns are hidden.
 - The Total row shows no target or move.
-- When a set is in force and the Unclassified row has value, or a class with value has no target, a note says "The amounts to move don't add up to zero because some value has no target." (the core decides when; spec 017 says the top-level moves add up to zero only when every class with value has a target and nothing is Unclassified.)
+- When a set is in force and the Unclassified row has value, or a class with value has no target, a note says "Some value has no target." (Details: "So the amounts to move don't add up to zero.") (the core decides when; spec 017 says the top-level moves add up to zero only when every class with value has a target and nothing is Unclassified.)
 - Shares and moves depend only on amounts, so the currency switch recomputes them; a set's shares don't depend on the currency.
 
 ### Target history
 
-Below the table, a **Target history** card lists every live set, newest first: effective date, a one-line summary of its top-level shares ("Equities 75%, Real estate 15%, Cash 10%"), its note, and a marker "In force today" on the one that is. Each has **Edit** (opens Set targets on that date) and **Delete** (after a confirmation: "Delete the targets from 2027-01-01? Dates after it will be compared with the set before it, or with none."). Deleting a set is a soft delete through the write path and is logged like every write. A set that is not the newest can be deleted too; the dates it covered fall back to the set before it.
+Below the table, a **Target history** card lists every live set, newest first: effective date, a one-line summary of its top-level shares ("Equities 75%, Real estate 15%, Cash 10%"), its note, and a marker "In force today" on the one that is. Each has **Edit** (opens Set targets on that date) and **Delete** (after a confirmation: "Delete the targets from 2027-01-01? Later dates use the set before, or none."). Deleting a set is a soft delete through the write path and is logged like every write. A set that is not the newest can be deleted too; the dates it covered fall back to the set before it.
 
 ### Set targets (the editor)
 

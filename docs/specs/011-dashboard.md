@@ -71,7 +71,7 @@ From top to bottom, as in the mockups:
 | Per month, 2 years | `avg_monthly_2y` |
 | Per month, all time | `avg_monthly_since_start` |
 
-A figure that is `None` shows "Not enough history". With no snapshot at all, the grid is replaced by "Record a snapshot to start tracking growth."
+A figure that is `None` shows "Not enough history". With no snapshot at all, the grid is replaced by "Record a snapshot to track growth."
 
 Dates show as `YYYY-MM-DD`, as on the other screens. Figures and changes are signed: a positive amount shows a leading "+", and is coloured as up; a negative one is coloured as down.
 
@@ -118,7 +118,7 @@ The dashboard has no button of its own: Record snapshot is in the sidebar ([spec
 ### Empty and error states
 
 - **No accounts:** the dashboard shows "No accounts yet" with links to Add account (`/accounts/new`) and to Accounts, instead of the cards. The top bar still shows the switch.
-- **Accounts but no entries:** net worth is 0.00; the charts are replaced by "No history yet. Add balances on the Accounts page." with a link.
+- **Accounts but no entries:** net worth is 0.00; the charts are replaced by "No history yet. Add balances" with a link.
 - **Missing rate today:** net worth, the "since the last snapshot" line and What it's made of show as unavailable, with the note "No USD to CAD rate on or before 2026-12-20."
 - **Missing rate for growth:** the growth figures need net worth at older dates (the start, a year and two years back), so they can fail when today values fine. Each figure then shows "Unavailable", with the note "Growth figures need a USD to CAD rate on or before 2024-01-01."
 - Every note is a full sentence worded by the core; the screen shows them as given.

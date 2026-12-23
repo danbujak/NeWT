@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Details from './Details.svelte';
 	import { commands, type AccountRow, type AccountsOverview, type Grouping, type RowUndo } from './bindings.ts';
 	import { DISPLAY_CURRENCY, screenError, typeColor } from './api.ts';
 	import Amount from './Amount.svelte';
@@ -250,11 +251,13 @@
 
 {#if overview}
 	{#if overview.missing_rates.length > 0}
-		<p class="note" role="status">
-			No stored FX rate on or before {overview.as_of} for {overview.missing_rates.join(', ')}, so
-			shares in {overview.display_currency} and net worth can't be worked out. NeWT never guesses a
-			rate.
-		</p>
+		<div class="note" role="status">
+			No exchange rate for {overview.missing_rates.join(', ')} on or before {overview.as_of}.
+			<Details>
+				Net worth and shares in {overview.display_currency} can't be worked out without it. NeWT
+				never guesses a rate.
+			</Details>
+		</div>
 		{#if needsUsdCad}
 			<form class="rate" onsubmit={saveRate} aria-label="USD to CAD rate">
 				<label class="f"
@@ -297,7 +300,7 @@
 			<label class="actions muted"><input type="checkbox" bind:checked={showClosed} /> Show closed</label>
 		</div>
 		{#if isEmpty}
-			<p>No accounts yet. Add one, or import your spreadsheet with <code>newt import</code>.</p>
+			<p>No accounts yet.</p>
 		{:else}
 			<div class="scroll">
 				<table bind:this={table}>
@@ -420,10 +423,10 @@
 					</tbody>
 				</table>
 			</div>
-			<p class="muted">
+			<Details>
 				Debts show as negative. Balance is in the account's own currency; your share applies
 				ownership and the latest stored exchange rate.
-			</p>
+			</Details>
 		{/if}
 	</div>
 {:else if !error}

@@ -88,7 +88,7 @@ Use the made-up workbook builder already there. One test each, with made-up name
 - `RecordSnapshot.svelte`: the same after each stale account's name, before the institution.
 - `AccountsList.svelte`: when `grouping === 'group'`, after the number span, `{#if a.institution}<span class="muted"> · {a.institution}</span>{/if}`. Check the list's row type carries `institution`; if not, add `institution: Option<String>` to the core's accounts-list row in `screens/accounts.rs` (it is already on the account) and regenerate the bindings.
 - `AccountDetail.svelte`: under `<h1>`, a `<p class="muted">` with `[detail.institution, detail.number_hint && `(${detail.number_hint})`].filter(Boolean).join(' · ')`, left out when empty. Keep the existing details list as it is.
-- `AccountForm.svelte`: under the Name input, `<span class="hint muted">Leave out the institution: it has its own field below.</span>` (reuse an existing hint class if the form has one).
+- `AccountForm.svelte`: under the Name input, `<span class="hint muted">No institution in the name.</span>` (reuse an existing hint class if the form has one).
 
 ## Step 10: UI tests
 

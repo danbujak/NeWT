@@ -69,8 +69,8 @@ test('delete confirms with counts and each warning, then offers Undo', async () 
 	await fireEvent.click(box('Select all entries on 2026-09-30'));
 	await fireEvent.click(screen.getByRole('button', { name: 'Delete selected' }));
 	const group = await screen.findByRole('group', { name: 'Confirm delete' });
-	expect(group).toHaveTextContent('Delete 2 entries on 1 date from 2 accounts? Balances on other dates are kept.');
-	expect(group).toHaveTextContent('1 belong to snapshots from the import, which stay in place');
+	expect(group).toHaveTextContent('Delete 2 entries on 1 date from 2 accounts? Other dates are kept.');
+	expect(group).toHaveTextContent('1 are in imported snapshots');
 	expect(group).toHaveTextContent('changes the net worth of 1 snapshot (2026-09-30)');
 	expect(group).toHaveTextContent('Account Old savings would have no balance.');
 	expect(calls).toContainEqual({

@@ -708,8 +708,14 @@ fn yearly_income_is_rent_and_each_rate_times_its_buckets() {
         income_lines(&screen),
         vec![
             ["Rent left over", "6,000", "5,000", "-1,000", "8,000"],
-            ["Spare at 6%", "60", "30", "-30", ""],
-            ["Bonds and Growth at 4%", "60", "52", "-8", "80"],
+            ["Income from Spare (6% a year)", "60", "30", "-30", ""],
+            [
+                "Income from Bonds and Growth (4% a year)",
+                "60",
+                "52",
+                "-8",
+                "80"
+            ],
             ["Retirement income", "6,120", "5,082", "-1,038", "8,080"],
         ]
     );
@@ -724,7 +730,7 @@ fn yearly_income_is_rent_and_each_rate_times_its_buckets() {
     let screen = screens::goals_screen(&f.db, today).unwrap();
     assert_eq!(screen.rates.income, "10");
     assert_eq!(screen.rates.withdrawal, "2.5");
-    assert_eq!(screen.income[1].label, "Spare at 10%");
+    assert_eq!(screen.income[1].label, "Income from Spare (10% a year)");
     assert_eq!(screen.income[2].amount, "33");
 }
 

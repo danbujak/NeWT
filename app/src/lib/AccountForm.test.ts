@@ -22,7 +22,7 @@ test('adds an account with what is typed', async () => {
 	expect(screen.queryByRole('button', { name: 'Delete account…' })).toBeNull();
 
 	expect(
-		screen.getByText('Leave out the institution: it has its own field below.')
+		screen.getByText('No institution in the name.')
 	).toBeInTheDocument();
 	await fireEvent.input(screen.getByLabelText('Name'), { target: { value: 'Example Savings' } });
 	await fireEvent.change(screen.getByLabelText('Tax treatment'), {
@@ -73,7 +73,7 @@ test('editing offers Delete account, which asks first', async () => {
 	expect(screen.getByLabelText('Name')).toHaveValue('Mistake');
 
 	await fireEvent.click(screen.getByRole('button', { name: 'Delete account…' }));
-	expect(screen.getByText(/To keep its history, close it instead/)).toBeInTheDocument();
+	expect(screen.getByText(/To keep history, close it instead/)).toBeInTheDocument();
 	expect(calls.some((c) => c.cmd === 'delete_account')).toBe(false);
 	await fireEvent.click(screen.getByRole('button', { name: 'Delete account' }));
 	await vi.waitFor(() => expect(onDeleted).toHaveBeenCalled());

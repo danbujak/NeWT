@@ -131,7 +131,7 @@ test('sets how a bucket counts and the two rates', async () => {
 	await fireEvent.click(await screen.findByRole('button', { name: 'Edit buckets' }));
 	await fireEvent.click(screen.getByRole('button', { name: 'Edit Home' }));
 	const edit = screen.getByRole('form', { name: 'Edit bucket' });
-	await fireEvent.change(within(edit).getByLabelText('Counts toward retirement income'), {
+	await fireEvent.change(within(edit).getByLabelText('Retirement income'), {
 		target: { value: 'income' }
 	});
 	await fireEvent.click(within(edit).getByRole('button', { name: 'Save' }));
@@ -150,7 +150,7 @@ test('sets how a bucket counts and the two rates', async () => {
 		})
 	);
 	const rates = screen.getByRole('form', { name: 'Rates' });
-	await fireEvent.input(within(rates).getByLabelText('Income rate (%)'), {
+	await fireEvent.input(within(rates).getByLabelText('Income investments (% a year)'), {
 		target: { value: '5.5' }
 	});
 	await fireEvent.click(within(rates).getByRole('button', { name: 'Save rates' }));

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Details from './Details.svelte';
 	import type { ListChoice } from './bindings.ts';
 	import { fieldErrors } from './api.ts';
 
@@ -246,7 +247,7 @@
 		</tbody>
 	</table>
 	{#if rows.length === 0}<p class="muted">None yet.</p>{/if}
-	{#if note}<p class="muted">{note}</p>{/if}
+	{#if note}<Details>{note}</Details>{/if}
 
 	<h3>{addTitle}</h3>
 	<form class="form" onsubmit={add} aria-label={addTitle}>

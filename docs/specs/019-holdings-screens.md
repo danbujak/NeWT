@@ -56,7 +56,7 @@ The securities screen is separate from the Lists screen because securities are a
 
 ### Securities and asset classes screen
 
-`/settings/securities` shows a breadcrumb "Settings / Securities and asset classes", the title, and one line: "Asset classes are the groups your net worth is split into. A security is something an account holds, such as a fund, a stock or cash in one currency, and each belongs to one class."
+`/settings/securities` shows a breadcrumb "Settings / Securities and asset classes", the title, and a Details that reads "Asset classes are the groups your net worth is split into. A security is something an account holds, such as a fund, a stock or cash in one currency, and each belongs to one class."
 
 **Asset classes card.** A table of live classes as a tree: each top-level class in order, its children indented below it.
 
@@ -68,7 +68,7 @@ The securities screen is separate from the Lists screen because securities are a
 
 Under it, **Add a class**: Name, **Under** (a choice: "Top level", or one of the top-level classes), Add. A new class goes last among its siblings.
 
-- **Edit** turns the row into a form with Name and Under; only one row on the whole screen is edited at a time. Under is offered as Top level only, with a note, when the class has children ("A class with classes below it must stay top level."). Moving a class to another parent while a target set uses it is refused by the core (spec 017) and the message shows beside Under.
+- **Edit** turns the row into a form with Name and Under; only one row on the whole screen is edited at a time. Under is offered as Top level only, with a note, when the class has children ("Has classes below it, so it stays top level."). Moving a class to another parent while a target set uses it is refused by the core (spec 017) and the message shows beside Under.
 - **Up** and **Down** swap a class with its neighbour among its siblings and renumber that sibling list `1..n` in one write, writing only rows whose order changed, as in spec 013. Up is disabled on the first sibling and Down on the last.
 - **Delete** asks in the row "Delete US equity?" with Delete and Cancel. The core refuses a class in use, or one with children, and the message names the count and the fix ("2 securities use this class: move them to another class first."). No browser pop-ups.
 
@@ -107,7 +107,7 @@ Errors show beside the field they name (`name`, `parent`, `kind`, `symbol`, `cur
 Two additions, shown for asset accounts only (a liability's class always comes from its type):
 
 - **Asset class**: a choice of "Use the type's default (*Equities*)", or any live class, labelled "Equities / US equity". The first option's text names the type's current default class, or "(none set)". Saved as the account's `asset_class_id`; "use the type's default" saves none. An account can't opt out of its type's default, since the model stores "none" and "use the default" the same way; to count it elsewhere, give it a class.
-- **Split by holdings** (a checkbox, on by default): "When an entry lists holdings, count each holding in its own asset class. Turn this off to count the whole account in the class above, for an account kept as one pot." Saved as `classify_by_holdings`.
+- **Split by holdings** (a checkbox, on by default): "Each holding counts in its own class." with Details "Turn this off to count the whole account in the class above, for an account kept as one pot." Saved as `classify_by_holdings`.
 
 Under the choice, a plain sentence from the core says what will happen, so the owner can tell what allocation will do before step 4 shows it: "Entries with holdings are split by each holding's class. Older entries without holdings count in Equities." or "No class: entries without holdings show as Unclassified, except their cash, which counts as Cash." This is the "Classifying value" rule of spec 017 written out for this account (`classification_note` in the core).
 
@@ -128,9 +128,9 @@ The entry form is described in [spec 027, "The entry form"](027-holdings-only-ba
 | Units | optional, not for Cash securities; "for reference, nothing uses it" under the heading |
 | Remove | removes the row |
 
-  **+ Add holding** adds a row. The last row can't be removed ("An entry in holdings mode needs at least one holding."), and the form refuses to save two rows with the same security. **New security…** starts with the account's currency, and adding the security never saves the entry.
+  **+ Add holding** adds a row. The last row can't be removed ("Needs at least one holding."), and the form refuses to save two rows with the same security. **New security…** starts with the account's currency, and adding the security never saves the entry.
 - **Incomplete rows.** The form notes how many rows have no security or readable value ("2 holdings are incomplete"); they are left out of the holdings total. Typing amounts with thousands separators works as everywhere else.
-- **Turn holdings off.** On a saved entry that has holdings, **Stop tracking holdings for this entry** asks in place ("The entry keeps its balance but no longer lists what it holds. Continue?"), then replaces the holdings with the matching balances in one write. The form then shows those balances, so they can be edited.
+- **Turn holdings off.** On a saved entry that has holdings, **Stop tracking holdings for this entry** asks in place ("Removes this entry's holdings. The balance stays."), then replaces the holdings with the matching balances in one write. The form then shows those balances, so they can be edited.
 - **Saving** sends the holdings and no balances. Errors from the core show beside the row and field they name (`holdings.2.value`, `holdings.1.security`, `holdings`), or at the top of the form. The existing rules stay (date not on or after the closing date, no second entry on the same date).
 
 ### Account screen

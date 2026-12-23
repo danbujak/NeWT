@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Details from './Details.svelte';
 	import { onDataChanged, openEntryForm } from './dataChanged.svelte.ts';
 	import { updateMode as listUpdate } from './updateMode.svelte.ts';
 	import { commands, type AccountChart, type AccountDetail } from './bindings.ts';
@@ -169,8 +170,7 @@
 		<div class="card">
 			<h2>Close this account</h2>
 			<p class="muted">
-				From the closing date on, the account counts as zero. Its history is kept, and you can
-				reopen it later.
+				Counts as zero from this date. History is kept.
 			</p>
 			<div class="actions">
 				<label class="f"
@@ -205,10 +205,13 @@
 	{/if}
 
 	{#if detail.missing_rates.length > 0}
-		<p class="note" role="status">
-			No stored FX rate for {detail.missing_rates.join(', ')} on or before some entries' dates, so
-			their totals or shares can't be worked out. NeWT never guesses a rate.
-		</p>
+		<div class="note" role="status">
+			No exchange rate for {detail.missing_rates.join(', ')}.
+			<Details>
+				Some entries have no stored rate on or before their date, so their totals or shares can't
+				be worked out. NeWT never guesses a rate.
+			</Details>
+		</div>
 	{/if}
 
 	{#if chart && chart.points.length > 0}

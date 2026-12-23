@@ -93,7 +93,7 @@ test('asks for a first snapshot when there is none', async () => {
 	});
 	render(Dashboard);
 	expect(
-		await screen.findByText('Record a snapshot to start tracking growth.')
+		await screen.findByText('Record a snapshot to track growth.')
 	).toBeInTheDocument();
 	expect(screen.getByText(/No snapshots yet/)).toBeInTheDocument();
 });
@@ -280,7 +280,7 @@ test('invites you to add accounts, or balances', async () => {
 	core({ dashboard_screen: { ...emptyDashboard, has_accounts: true } });
 	render(Dashboard);
 	expect(await screen.findByText(/No history yet/)).toBeInTheDocument();
-	expect(screen.getByRole('link', { name: /Add balances on the Accounts page/ })).toHaveAttribute(
+	expect(screen.getByRole('link', { name: /Add balances/ })).toHaveAttribute(
 		'href',
 		'/accounts'
 	);
@@ -317,7 +317,7 @@ test("the new cards show the core's summaries, the pie note and a table for each
 	const car = await screen.findByLabelText('Trend charts');
 	expect(within(car).getByText('12.3% over the year before the last snapshot')).toBeInTheDocument();
 	expect(within(car).getByText('Worth 450,000.00 CAD now.')).toBeInTheDocument();
-	expect(within(car).getByText(/Not shown: Equities/)).toBeInTheDocument();
+	expect(within(car).getByText(/Not shown \(debts exceed assets\): Equities/)).toBeInTheDocument();
 	expect(within(car).getByText(/Largest at the last snapshot, 2026-12-01/)).toBeInTheDocument();
 	// The pie's slices and the columns are also listed as tables.
 	expect(within(car).getAllByText('Unclassified').length).toBeGreaterThan(0);

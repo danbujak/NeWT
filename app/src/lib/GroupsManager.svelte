@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Details from './Details.svelte';
 	import { commands, type GroupInput, type GroupRow } from './bindings.ts';
 	import { fieldErrors, screenError } from './api.ts';
 
@@ -63,10 +64,10 @@
 
 <p class="muted"><a href="/accounts">Accounts</a> / Groups</p>
 <h1>Account groups</h1>
-<p class="sub">
+<Details>
 	A group ties related accounts together, such as a property and its mortgage. Put an account in a
 	group from its Edit account form.
-</p>
+</Details>
 
 {#if error}<p class="alert" role="alert">{error}</p>{/if}
 
