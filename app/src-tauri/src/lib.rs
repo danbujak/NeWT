@@ -17,10 +17,10 @@ use newt_core::screens::{
     HoldingInput, HoldingsPreview, InlineSaved, ItemKind, LevelInput, ListsScreen, MarkedUnchanged,
     PasteApplied, PasteApply, PasteReview, ProjectionInput, ProjectionScreen, RateBox, RateView,
     RatesInput, RestorePreview, RetirementScreen, RowUndo, ScreenError, ScreenResult,
-    SecuritiesScreen, SecurityChoice, SecurityInput, SettingsScreen, SnapshotCheck, SnapshotInput,
-    SnapshotRecorded, SnapshotsScreen, SortChoice, SortReading, SortScreen, SourcesEdit,
-    StatementCheck, SuggestedPaths, TargetEditor, TargetsCheck, TargetsInput, TaxTreatmentInput,
-    TypeColour, TypeInput,
+    SecuritiesScreen, SecurityChoice, SecurityInput, SeriesInput, SettingsScreen, SnapshotCheck,
+    SnapshotInput, SnapshotRecorded, SnapshotsScreen, SortChoice, SortReading, SortScreen,
+    SourcesEdit, StatementCheck, SuggestedPaths, TargetEditor, TargetsCheck, TargetsInput,
+    TaxTreatmentInput, TypeColour, TypeInput,
 };
 use specta_typescript::Typescript;
 use tauri::{Manager, State};
@@ -817,6 +817,29 @@ fn save_projection(
     db.with(|db| screens::save_projection(db, &input, &shown, &currency, screens::today()))
 }
 
+/// Adds or changes a series on the Projection chart.
+#[tauri::command]
+fn save_series(
+    db: State<'_, Database>,
+    input: SeriesInput,
+    shown: SeriesInput,
+    currency: String,
+) -> Result<(), ScreenError> {
+    db.with(|db| screens::save_series(db, &input, &shown, &currency))
+}
+
+/// Deletes a series and its points.
+#[tauri::command]
+fn delete_series(db: State<'_, Database>, id: String) -> Result<(), ScreenError> {
+    db.with(|db| screens::delete_series(db, &id))
+}
+
+/// Switches a series' line on or off.
+#[tauri::command]
+fn show_series(db: State<'_, Database>, id: String, shown: bool) -> Result<(), ScreenError> {
+    db.with(|db| screens::show_series(db, &id, shown))
+}
+
 /// The Retirement screen as of today.
 #[tauri::command]
 fn retirement_screen(db: State<'_, Database>) -> Result<RetirementScreen, ScreenError> {
@@ -1206,6 +1229,9 @@ fn specta_builder() -> Builder<tauri::Wry> {
             goals_screen,
             projection_screen,
             save_projection,
+            save_series,
+            delete_series,
+            show_series,
             retirement_screen,
             save_retirement_level,
             delete_retirement_level,
