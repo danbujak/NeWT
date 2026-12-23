@@ -18,7 +18,7 @@ The owner sees net worth carried forward, with and without further saving, again
 
 In: the Projection screen and its saved fields.
 
-Out: a target worked out from a retirement income (retirement levels, step 3); another person's line (comparisons, step 4); inflation.
+Out: a target worked out from a retirement income (retirement levels, step 3); lines typed by hand ([spec 033](033-series.md)); inflation.
 
 ## Design
 
@@ -26,7 +26,7 @@ Out: a target worked out from a retirement income (retirement levels, step 3); a
 
 The sidebar gains **Projection**, after Goals (`/projection`). Top to bottom:
 
-1. A **1Y / 3Y / 5Y / 10Y / 20Y** switch, starting at 5Y: how many years ahead of today the chart looks. It shows as many years back, but no earlier than the first history or plan date.
+1. A **1Y / 3Y / 5Y / 10Y / 20Y** switch, starting at 5Y: how many years ahead of today the chart looks. It shows as many years back, but no earlier than the first history, plan or series date.
 2. Three figures: **Today** (net worth), **Reach target, still saving** and **Reach target, coasting**, each as `2041 · age 51` (age only with a birth year), `Already there`, or `Not within 100 years`. Without a target they say `Type a target`.
 3. Three fields: **Target**, **Saving per year**, **Growth per year**. The chart follows as they are typed; a field is saved when it is left or Enter is pressed. A refused value is named beside its field and the chart keeps the last good figures. Under them: "Coast = you stop saving today and your money just grows."
 4. **Details…**: **Original plan from** (year), **Starting with**, **Plan saving per year**, **Plan growth per year**, **Birth year**, and a note that inflation is not included.

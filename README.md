@@ -19,7 +19,7 @@ NeWT is a personal, local-first net worth tracker that replaces Dan's NetWorthTr
 | --- | --- |
 | 1. Core net worth | Accounts, dated balance entries (with parts such as cash and invested), multi-currency with stored FX rates, one Update button for all account balances, history imported from the spreadsheet, charts, growth metrics and export |
 | 2. Holdings | Holdings per brokerage account (cash included) entered as values from statements, asset classes for the whole net worth, an allocation tab with dated targets, more charts. Plan: [docs/PHASE_2_PLAN.md](docs/PHASE_2_PLAN.md) |
-| 3. Planning | Goals by bucket and year, projections and coast curve, retirement levels, and comparing progress with other people you track. Plan: [docs/PHASE_3_PLAN.md](docs/PHASE_3_PLAN.md) |
+| 3. Planning | Goals by bucket and year, projections and coast curve, retirement levels, and your own series on the projection chart. Plan: [docs/PHASE_3_PLAN.md](docs/PHASE_3_PLAN.md) |
 | 4. Income and import | Income, tax and savings rate, plus statement upload parsed by an LLM into entries you confirm |
 
 ## Install

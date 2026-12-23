@@ -10,9 +10,10 @@ use rust_decimal::Decimal;
 use crate::db::Db;
 use crate::error::Result;
 use crate::goals::{Bucket, BucketFigures, GoalSet, Income, Item};
-use crate::ids::{AssetClassId, SecurityId};
+use crate::ids::{AssetClassId, SecurityId, SeriesId, SeriesPointId};
 use crate::model::*;
 use crate::money::{Currency, Money, Ownership};
+use crate::series::{Point, Series};
 use crate::store::Queries;
 
 /// A decimal number written as text.
@@ -475,6 +476,24 @@ pub fn fill(db: &mut Db, today: NaiveDate) -> Result<()> {
     }
     let retirement = crate::retirement::read_file(db, &file)?;
     db.write(|w| w.replace_retirement(&retirement))?;
+
+    // A made-up series beside net worth (spec 033).
+    let points = dates
+        .iter()
+        .step_by(2)
+        .zip(1i64..)
+        .map(|(date, n)| Point {
+            id: SeriesPointId::new(),
+            date: *date,
+            value: Money::new(Decimal::from(360_000 + 14_000 * n), Currency::CAD),
+        })
+        .collect();
+    let baseline = Series {
+        id: SeriesId::new(),
+        name: "Baseline".to_string(),
+        points,
+    };
+    db.write(|w| w.save_series(&baseline))?;
 
     let lines = [
         ("Equities", dec("0.55")),

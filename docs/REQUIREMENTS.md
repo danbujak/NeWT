@@ -1,6 +1,6 @@
 # Requirements
 
-Last updated: 21 Dec 2026 (phase 2 holdings and allocation, phase 3 comparisons). This is a living document. Change it as needs change, and record significant changes in [DECISIONS.md](DECISIONS.md).
+Last updated: 23 Dec 2026 (phase 3 series). This is a living document. Change it as needs change, and record significant changes in [DECISIONS.md](DECISIONS.md).
 
 Priorities:
 - **Must:** phase 1, a better version of the spreadsheet.
@@ -60,7 +60,7 @@ Phase numbers refer to the plan in the [README](../README.md).
 - **Should (phase 2):** Target allocations keep their history. Each set of targets has an effective date, and a new set doesn't overwrite the old one. A past date's allocation is compared with the targets in force on that date, and the history of target changes can be viewed.
 - **Should (phase 2):** The spreadsheet's other Summary charts (year-over-year growth over time, assets with appreciation, breakdown by asset class), allocation charts, and choosing which charts the dashboard shows.
 - **Should (phase 3):** Goals by bucket and date, projections with a coast curve (built, [spec 030](specs/030-projections.md)), and retirement levels with typed rates of return (built, [spec 031](specs/031-retirement-levels.md)).
-- **Should (phase 3):** Compare your progress with other people you track (for example a friend's net worth or coast progress, entered by hand). Their names and numbers are only ever stored in your own database.
+- **Should (phase 3):** Create named series of dated values by hand (for example a benchmark, an old plan or a friend's net worth) and see them plotted beside net worth. They are only ever stored in your own database.
 - **Could (phase 4):** Tracking of income, tax and savings rate.
 - **Could:** A built-in LLM that answers questions about trends, using read-only queries over the user's data. Each user supplies their own API key.
 
