@@ -947,3 +947,31 @@ fn import_replaces_only_the_listed_years_and_keeps_todays_rent() {
     assert!(db.write(|w| w.import_goals(&plan, false)).is_err());
     assert_eq!(goal_years(&db).unwrap()[2].rent_target, some("5"));
 }
+
+#[test]
+fn a_copied_bucket_name_matches_loosely_only_when_one_bucket_fits() {
+    let mut f = fixture();
+    let spaced = add(&mut f.db, "Growth - US", "");
+    let tight = add(&mut f.db, "Growth-US", "");
+    let kids = add(&mut f.db, "Kids' fund", "");
+    let today = day("2026-12-31");
+    let name = screens::sort_screen(&f.db, today).unwrap().items[0]
+        .label
+        .clone();
+    let bucket = |said: &str| {
+        let text = format!("[{}]", answer(1, &name, said));
+        let reading = screens::read_sort_answer(&f.db, today, &text).unwrap();
+        reading.answers[0].bucket_id.clone()
+    };
+    assert_eq!(bucket("growth-us"), tight);
+    assert_eq!(bucket("Growth - US"), spaced);
+    assert_eq!(bucket("Growth—US"), "");
+    assert_eq!(bucket("Kids’ fund"), kids);
+    let goals = screens::goals_screen(&f.db, today).unwrap();
+    assert!(
+        goals
+            .items
+            .iter()
+            .any(|i| i.label == "Example Fund" && i.accounts == "Broker one, Broker two")
+    );
+}

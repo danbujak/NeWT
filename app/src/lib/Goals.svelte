@@ -13,7 +13,8 @@
 
 	let screen = $state<GoalsScreen | null>(null);
 	let error = $state<string | null>(null);
-	let moveError = $state<string | null>(null);
+	/** Why a move failed, and whether it was made from the banner's list. */
+	let moveError = $state<{ text: string; banner: boolean } | null>(null);
 	let editing = $state<'buckets' | 'targets' | null>(null);
 	/** Counts the loads sent, so an answer to an older request is ignored. */
 	let sent = 0;
@@ -35,14 +36,14 @@
 		}
 	}
 
-	async function move(item: GoalItem, event: Event) {
+	async function move(item: GoalItem, event: Event, banner = false) {
 		const select = event.currentTarget as HTMLSelectElement;
 		const bucket = select.value;
 		try {
 			await commands.setItemBucket(item.kind, item.id, bucket);
 			moveError = null;
 		} catch (e) {
-			moveError = screenError(e).message;
+			moveError = { text: screenError(e).message, banner };
 			// Show the bucket it is still in.
 			select.value = item.bucket_id;
 		}
@@ -134,7 +135,7 @@
 					{#snippet actions()}
 						<a class="btn pri" href="/goals/sort">Sort holdings</a>
 					{/snippet}
-					{#if moveError}<p class="err" role="alert">{moveError}</p>{/if}
+					{#if moveError?.banner}<p class="err" role="alert">{moveError.text}</p>{/if}
 					<div class="scroll">
 						<table aria-label="Not in a bucket yet">
 							<thead>
@@ -158,7 +159,7 @@
 											<select
 												aria-label={`Sort ${label(item)}`}
 												value=""
-												onchange={(e) => move(item, e)}
+												onchange={(e) => move(item, e, true)}
 											>
 												<option value="">No bucket</option>
 												{#each screen?.buckets as b (b.id)}
@@ -334,7 +335,7 @@
 
 		<div class="card">
 			<h2>What is in each bucket</h2>
-			{#if moveError && !(details && screen.unsorted)}<p class="err" role="alert">{moveError}</p>{/if}
+			{#if moveError && !moveError.banner}<p class="err" role="alert">{moveError.text}</p>{/if}
 			{#if inBuckets.length === 0}
 				<p class="muted">Nothing has a value today.</p>
 			{:else}

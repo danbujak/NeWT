@@ -89,7 +89,8 @@
 					const k = key(item);
 					const answer = said.get(k);
 					if (answer) {
-						picks[k] = answer.bucket_id;
+						// A line with a problem leaves what was picked by hand.
+						if (answer.bucket_id) picks[k] = answer.bucket_id;
 						notes[k] = answer.note;
 					} else {
 						notes[k] = 'Not in the answer.';
@@ -217,9 +218,10 @@
 						>
 					</div>
 					{#if answered}
-						<p class="result" role="status">
+						<p role="status">
 							{chosen.length} of {screen.items.length} have a bucket.
-							{#if left.length > 0}{left.length} do not; the reasons are listed above Save.{/if}
+							{#if left.length > 0}{left.length}
+								{left.length === 1 ? 'does' : 'do'} not; see why above Save.{/if}
 							Nothing is saved until you press Save.
 						</p>
 					{/if}

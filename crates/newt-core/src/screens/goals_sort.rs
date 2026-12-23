@@ -340,6 +340,20 @@ fn same_text(a: &str, b: &str) -> bool {
     plain(a) == plain(b)
 }
 
+/// The bucket an answer names: the same name but for capitals, else the only
+/// one that matches once copying differences are set aside.
+fn bucket_called(known: &[Bucket], said: &str) -> Option<BucketId> {
+    if let Some(b) = known
+        .iter()
+        .find(|b| b.name.to_lowercase() == said.to_lowercase())
+    {
+        return Some(b.id);
+    }
+    let mut close = known.iter().filter(|b| same_text(&b.name, said));
+    let found = close.next()?;
+    close.next().is_none().then_some(found.id)
+}
+
 fn answer_list(text: &str) -> Result<Vec<Box<RawValue>>, String> {
     let root = extract_json(text)?;
     let list: Vec<Box<RawValue>> = serde_json::from_str(root.get())
@@ -394,10 +408,7 @@ the prompt was copied.",
                 f.item.number
             )),
             (_, None) => Err("The answer gives no bucket.".to_string()),
-            (_, Some(said)) => known
-                .iter()
-                .find(|b| same_text(&b.name, &said))
-                .map(|b| b.id)
+            (_, Some(said)) => bucket_called(&known, &said)
                 .ok_or_else(|| format!("There is no bucket called \"{said}\".")),
         };
         by_number
