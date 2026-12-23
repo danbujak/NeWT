@@ -331,3 +331,10 @@ fn undo_leaves_a_marked_entry_alone_once_a_balance_was_saved_over_it() {
     assert_eq!(names(&check), ["Brokerage", "12 Main St.", "Visa"]);
     assert_eq!(check.net_worth.as_ref().unwrap().text, "302,550.00");
 }
+
+#[test]
+fn the_currency_on_view_never_stops_a_snapshot() {
+    let mut f = fixture();
+    let recorded = record_snapshot(&mut f.db, TODAY, &no_rate(), today_date(), "USD").unwrap();
+    assert!(recorded.created);
+}

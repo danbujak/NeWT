@@ -243,8 +243,10 @@ pub fn record_snapshot(
         });
     }
 
+    // Always checked in CAD, so the currency on view never decides whether a
+    // snapshot can be recorded (spec 032).
     let mut save_rate = None;
-    match ledger.net_worth(day, display) {
+    match ledger.net_worth(day, Currency::CAD) {
         Ok(_) => {}
         Err(Error::MissingFxRates { pairs, .. }) => {
             let only_usd_cad = pairs.iter().all(|(a, b)| {
@@ -257,7 +259,7 @@ pub fn record_snapshot(
                 ledger
                     .clone()
                     .with_unsaved(Vec::new(), &[fx])
-                    .net_worth(day, display)
+                    .net_worth(day, Currency::CAD)
                     .is_ok()
             });
             if filled {
