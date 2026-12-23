@@ -3,7 +3,7 @@
 Status: Done
 Phase: 2
 Depends on: [spec 017](017-holdings-model.md) (allocation rules), [spec 018](018-holdings-core.md) (`Ledger::allocation`), [spec 019](019-holdings-screens.md) (classes on accounts), [spec 011](011-dashboard.md) (the display currency switch), [spec 014](014-snapshots-list.md) (snapshots)
-Last updated: 2026-12-22
+Last updated: 2026-12-23
 
 ## Goal
 
@@ -22,13 +22,13 @@ In:
 - A date choice: Today, or any snapshot date.
 - The display currency, shared with the dashboard.
 - A table of top-level classes with their second-level classes below, amounts and shares, the Unclassified row, and the total.
+- Opening a class to see the accounts and holdings that make up its amount.
 - Clear messages for a missing exchange rate and for a database with no holdings or classes set yet.
 
 Out (and where it goes instead):
 - Targets, the comparison with them and Set targets: spec 023. The table is laid out so a target column can be added.
 - Charts of allocation, and allocation over time: spec 024.
 - Picking an arbitrary date that is not a snapshot: backlog #40.
-- Showing which accounts make up one class: backlog #41.
 
 ## Design
 
@@ -53,7 +53,8 @@ Route `/allocation`, sidebar item **Allocation** between Accounts and Snapshots.
 5. **Unclassified hint.** When the Unclassified row is shown, a note below the table says "Some value has no asset class." with a link to Accounts. Its Details read: "It shows as Unclassified. Give the account a class on its account form, or enter its holdings, so it is counted in the right place."
 6. **Empty state.** When there is no value at all on the chosen date (no entries yet), the screen says "Nothing to show on this date." and shows no table.
 7. **Missing rate.** When a rate is missing for the date, the screen shows the core's message naming the missing rates (the same wording as the dashboard) and no table. It does not guess.
-8. **No holdings yet.** When no entry has holdings and no account has a class, everything of investments shows as Unclassified; the hint above covers it. Nothing else special is needed.
+8. **What is behind a class.** Each class with something behind it has a ▸ before its name. Clicking the name opens the row and lists what makes up its amount, largest first (debts, being negative, last): the account's name, the holding's ticker (its name without a ticker) after it when the value comes from a holding, and the amount. A top-level class counts everything in the classes below it; a second-level class, "(not split)" and Unclassified count only their own. The account name links to the account's page. The lines add up to the row's amount, since they are the same pieces the allocation placed. Clicking again closes the row. Several rows can be open, and they stay open when the date or currency changes; nothing is saved between visits.
+9. **No holdings yet.** When no entry has holdings and no account has a class, everything of investments shows as Unclassified; the hint above covers it. Nothing else special is needed.
 
 Changing the date or currency reloads the screen. The chosen date is not saved between visits (Today is the default every time); the currency is.
 
@@ -90,10 +91,18 @@ pub struct AllocationLine {
     pub amount: Amount,
     pub share: Option<String>,            // exact fraction as a string, None when not shown
     pub share_text: Option<String>,       // "62.5%", rounded to one decimal here, not in the UI
+    pub parts: Vec<ClassPart>,            // what makes up `amount`, largest first
+}
+
+pub struct ClassPart {
+    pub account_id: String,
+    pub account: String,
+    pub holding: Option<String>,          // ticker, or name; None for a balance not listed as a holding
+    pub amount: Amount,
 }
 ```
 
-It calls `Ledger::load` and `Ledger::allocation(date, currency)` and flattens each `AllocationRow` into lines (the top amount, then its children). A missing rate is not an error: the screen comes back with `missing_rate` set to the dashboard's wording, `net_worth` empty and no rows, so `dates` stays on offer and another date can be picked. Shares are rounded half away from zero to one decimal place only for `share_text`. No float anywhere, and the UI does no arithmetic.
+It calls `Ledger::load` and `Ledger::allocation(date, currency)` (whose `sources` give each account's and holding's part of each class) and flattens each `AllocationRow` into lines (the top amount, then its children). A missing rate is not an error: the screen comes back with `missing_rate` set to the dashboard's wording, `net_worth` empty and no rows, so `dates` stays on offer and another date can be picked. Shares are rounded half away from zero to one decimal place only for `share_text`. No float anywhere, and the UI does no arithmetic.
 
 A Tauri command `allocation_screen(date: Option<String>, display_currency: String)` wraps it and the currency read/save reuse the dashboard's commands. Bindings are regenerated.
 
@@ -110,6 +119,7 @@ A Tauri command `allocation_screen(date: Option<String>, display_currency: Strin
 - [x] A future date is refused with a field error; a missing FX rate gives the dashboard's error and no table.
 - [x] The date list holds Today and every snapshot date newest first, none in the future.
 - [x] Unclassified shows last and only when it has value, with the hint; "(not split)" shows only where the core returns it.
+- [x] Opening a row lists its accounts and holdings, which add up to its amount; a top-level class includes those of the classes below it.
 - [x] The currency switch is shared with the dashboard, and switching reloads the table in the new currency.
 - [x] Component tests for the table (indentation, negative amounts, dashes for missing shares, Unclassified hint, empty state, error state) and for the date and currency controls; a Playwright flow: open Allocation, pick a snapshot, switch currency.
 - [x] `cargo fmt`, `cargo clippy -- -D warnings` and `cargo test` pass; `npm run check` and the UI tests pass; `bindings.ts` is current.

@@ -36,6 +36,7 @@ export const overview: AccountsOverview = {
 	open_count: 3,
 	net_worth: amount('201,400.00'),
 	missing_rates: [],
+	closed: [],
 	sections: [
 		{
 			title: 'Cash',
@@ -842,6 +843,7 @@ export function allocationIn(
 		target_amount: null,
 		gauge: null,
 		to_move: null,
+		parts: [],
 	});
 	return {
 		date,

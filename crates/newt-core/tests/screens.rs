@@ -291,8 +291,14 @@ fn closed_accounts_are_hidden_unless_asked_for() {
     assert_eq!(o.open_count, 6);
     assert_eq!(text(&o.net_worth), Some("206,400.00"));
 
+    assert!(o.closed.is_empty());
+
+    // Asked for, it is listed apart and leaves the grouped accounts as they were.
     let all = app.overview(Grouping::TypeInstitution, true);
-    let wallet = row(&all, "Wallet");
+    assert_eq!(all.sections, o.sections);
+    assert_eq!(all.closed.len(), 1);
+    let wallet = &all.closed[0];
+    assert_eq!(wallet.name, "Wallet");
     assert_eq!(wallet.closed_on.as_deref(), Some("2026-12-10"));
     assert_eq!(wallet.balance, None);
     assert_eq!(wallet.share, None);
@@ -301,6 +307,26 @@ fn closed_accounts_are_hidden_unless_asked_for() {
     reopen_account(&mut app.db, &id).unwrap();
     let o = app.overview(Grouping::TypeInstitution, false);
     assert!(names(&o).contains(&"Wallet".to_string()));
+}
+
+#[test]
+fn closed_accounts_are_one_list_in_name_order_whatever_the_grouping() {
+    let mut app = household();
+    let before = app.overview(Grouping::TypeInstitution, false);
+    for name in ["Wallet", "Brokerage", "12 Main St."] {
+        let id = row(&before, name).id.clone();
+        close_account(&mut app.db, &id, "2026-12-10").unwrap();
+    }
+    for grouping in [
+        Grouping::TypeInstitution,
+        Grouping::InstitutionType,
+        Grouping::Group,
+    ] {
+        let o = app.overview(grouping, true);
+        let closed: Vec<_> = o.closed.iter().map(|a| a.name.as_str()).collect();
+        assert_eq!(closed, ["12 Main St.", "Brokerage", "Wallet"]);
+        assert_eq!(names(&o).len(), 4);
+    }
 }
 
 #[test]

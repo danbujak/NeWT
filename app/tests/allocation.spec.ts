@@ -14,7 +14,8 @@ handlers.allocation_screen = ({ date, displayCurrency }) => {
   const c = displayCurrency, k = FX[c];
   const a = (n) => amt(Math.round(n * k), c);
   const past = date === '2026-09-30';
-  const line = (label, depth, parent, n, share) => ({ label, depth, parent_label: parent, amount: a(n), share: String(share / 100), share_text: share.toFixed(1) + '%' });
+  const line = (label, depth, parent, n, share) => ({ label, depth, parent_label: parent, amount: a(n), share: String(share / 100), share_text: share.toFixed(1) + '%',
+    parts: [{ account_id: 'a1', account: 'Brokerage', holding: null, amount: a(n) }] });
   const rows = past
     ? [line('Cash', 0, null, 1000, 100)]
     : [line('Equities', 0, null, 700, 70), line('US equity', 1, 'Equities', 700, 100), line('Cash', 0, null, 300, 30)];
@@ -32,6 +33,9 @@ test('open Allocation, pick a snapshot, switch currency', async ({ page }) => {
 	await expect(page.getByText('Net worth today')).toContainText('1,000.00 CAD');
 	await expect(page.getByRole('cell', { name: 'Equities' })).toBeVisible();
 	await expect(page.getByRole('cell', { name: 'US equity' })).toBeVisible();
+
+	await page.getByRole('button', { name: 'Equities' }).click();
+	await expect(page.getByRole('link', { name: 'Brokerage' })).toHaveAttribute('href', '/accounts/a1');
 
 	await page.getByRole('combobox', { name: 'Date' }).selectOption('2026-09-30');
 	await expect(page.getByText('Net worth on 2026-09-30')).toBeVisible();

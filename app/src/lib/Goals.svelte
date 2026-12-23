@@ -191,8 +191,8 @@
 			</p>
 		{/if}
 
-		<div class="card">
-			<h2>What is in each bucket</h2>
+		<details class="card contents">
+			<summary><h2>What is in each bucket</h2></summary>
 			{#if moveError && !moveError.banner}<p class="err" role="alert">{moveError.text}</p>{/if}
 			{#if inBuckets.length === 0}
 				<p class="muted">Nothing has a value today.</p>
@@ -229,7 +229,7 @@
 					</tbody>
 				</table>
 			{/if}
-		</div>
+		</details>
 	{/if}
 {:else if !error}
 	<p class="muted">Loading…</p>
@@ -244,6 +244,16 @@
 	}
 	.card {
 		margin-bottom: 16px;
+	}
+	.contents summary {
+		cursor: pointer;
+	}
+	.contents summary h2 {
+		display: inline;
+		margin-left: 4px;
+	}
+	.contents[open] summary {
+		margin-bottom: 12px;
 	}
 	tr.tot td {
 		background: var(--panel);

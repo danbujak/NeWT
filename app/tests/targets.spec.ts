@@ -12,7 +12,7 @@ const inForce = (date) => state.sets.filter((s) => s.effective_on <= date).sort(
 handlers.allocation_screen = ({ date }) => {
   const on = date || '2026-12-20';
   const set = inForce(on);
-  const line = (label, n, share, target) => ({ label, depth: 0, parent_label: null, amount: amt(n), share: String(share / 100), share_text: share.toFixed(1) + '%',
+  const line = (label, n, share, target) => ({ label, depth: 0, parent_label: null, amount: amt(n), share: String(share / 100), share_text: share.toFixed(1) + '%', parts: [],
     target_share_text: set ? target(set) + '.0%' : null,
     to_move: set ? amt(Math.round(1000 * target(set) / 100 - n)) : null });
   const sets = [...state.sets].sort((a, b) => b.effective_on.localeCompare(a.effective_on));
