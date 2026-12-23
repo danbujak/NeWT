@@ -75,6 +75,14 @@
 		return text === '0.00' ? text : `+${text}`;
 	}
 
+	/** Green up for money to add, red down for money to take out, plain at zero. */
+	function moveDirection(text: string): 'up' | 'down' | null {
+		if (text === '0.00') return null;
+		return negative(text) ? 'down' : 'up';
+	}
+
+	const MOVE_ICONS = { up: '▲', down: '▼' };
+
 	/** "(not split)" repeats under each parent, so the parent is part of the key. */
 	function rowKey(row: AllocationScreen['rows'][number]): string {
 		return JSON.stringify([row.parent_label, row.label]);
@@ -213,7 +221,13 @@
 										? `${row.target_amount.text} ${row.target_amount.currency}`
 										: ''}</td
 								>
-								<td class="n">{row.to_move ? `${moveText(row.to_move.text)} ${row.to_move.currency}` : ''}</td>
+								<td class={["n", row.to_move && moveDirection(row.to_move.text)]}>
+									{#if row.to_move}
+										{const direction = $derived(moveDirection(row.to_move.text))}
+										{#if direction}<span aria-hidden="true">{MOVE_ICONS[direction]}</span>{/if}
+										{moveText(row.to_move.text)} {row.to_move.currency}
+									{/if}
+								</td>
 							{/if}
 						</tr>
 						{#if open[key]}

@@ -53,7 +53,7 @@ Route `/allocation`, sidebar item **Allocation** between Accounts and Snapshots.
 5. **Unclassified hint.** When the Unclassified row is shown, a note below the table says "Some value has no asset class." with a link to Accounts. Its Details read: "It shows as Unclassified. Give the account a class on its account form, or enter its holdings, so it is counted in the right place."
 6. **Empty state.** When there is no value at all on the chosen date (no entries yet), the screen says "Nothing to show on this date." and shows no table.
 7. **Missing rate.** When a rate is missing for the date, the screen shows the core's message naming the missing rates (the same wording as the dashboard) and no table. It does not guess.
-8. **What is behind a class.** Each class with something behind it has a ▸ before its name. Clicking the name opens the row and lists what makes up its amount, largest first (debts, being negative, last): the account's name, the holding's ticker (its name without a ticker) after it when the value comes from a holding, and the amount. A top-level class counts everything in the classes below it; a second-level class, "(not split)" and Unclassified count only their own. The account name links to the account's page. The lines add up to the row's amount, since they are the same pieces the allocation placed. Clicking again closes the row. Several rows can be open, and they stay open when the date or currency changes; nothing is saved between visits.
+8. **What is behind a class.** Each class with something behind it has a ▸ before its name. Clicking the name opens the row and lists what makes up its amount, grouped by account: accounts in name order (ignoring case), and within one account the largest first (debts, being negative, last). Each line has the account's name, the holding's ticker (its name without a ticker) after it when the value comes from a holding, and the amount. A top-level class counts everything in the classes below it; a second-level class, "(not split)" and Unclassified count only their own. The account name links to the account's page. The lines add up to the row's amount, since they are the same pieces the allocation placed. Clicking again closes the row. Several rows can be open, and they stay open when the date or currency changes; nothing is saved between visits.
 9. **No holdings yet.** When no entry has holdings and no account has a class, everything of investments shows as Unclassified; the hint above covers it. Nothing else special is needed.
 
 Changing the date or currency reloads the screen. The chosen date is not saved between visits (Today is the default every time); the currency is.
@@ -91,7 +91,7 @@ pub struct AllocationLine {
     pub amount: Amount,
     pub share: Option<String>,            // exact fraction as a string, None when not shown
     pub share_text: Option<String>,       // "62.5%", rounded to one decimal here, not in the UI
-    pub parts: Vec<ClassPart>,            // what makes up `amount`, largest first
+    pub parts: Vec<ClassPart>,            // by account name, then largest first
 }
 
 pub struct ClassPart {

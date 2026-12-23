@@ -457,7 +457,7 @@ fn each_line_lists_the_accounts_and_holdings_behind_it() {
         parts_of(&s, "US equity"),
         vec![("Brokerage TFSA/EXA".to_string(), dec!(14000))]
     );
-    // A top-level class counts the classes below it, largest first.
+    // A top-level class counts the classes below it.
     assert_eq!(
         parts_of(&s, "Equities"),
         vec![
@@ -496,6 +496,16 @@ fn unclassified_and_not_split_list_their_own_accounts() {
         PartKind::Invested,
         Money::new(dec!(200), Currency::CAD),
     );
+    let mut small = Account::new("alpha", type_id(&db, "Investment"), Currency::CAD);
+    small.asset_class_id = direct.asset_class_id;
+    db.write(|w| w.create_account(&small)).unwrap();
+    plain(
+        &mut db,
+        &small,
+        "2027-03-31",
+        PartKind::Invested,
+        Money::new(dec!(50), Currency::CAD),
+    );
     let s = screen(&db, None, "CAD").unwrap();
     assert_eq!(
         parts_of(&s, "Unclassified"),
@@ -503,8 +513,20 @@ fn unclassified_and_not_split_list_their_own_accounts() {
     );
     assert_eq!(
         parts_of(&s, "(not split)"),
-        vec![("Direct".to_string(), dec!(200))]
+        vec![
+            ("alpha".to_string(), dec!(50)),
+            ("Direct".to_string(), dec!(200)),
+        ]
     );
-    assert_eq!(parts_of(&s, "Equities").len(), 3);
+    // By account name, then largest first within an account.
+    assert_eq!(
+        parts_of(&s, "Equities"),
+        vec![
+            ("alpha".to_string(), dec!(50)),
+            ("Brokerage TFSA/EXA".to_string(), dec!(14000)),
+            ("Brokerage TFSA/EXC".to_string(), dec!(4000)),
+            ("Direct".to_string(), dec!(200)),
+        ]
+    );
     assert_parts_add_up(&s);
 }

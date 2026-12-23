@@ -4,6 +4,7 @@
 //! the dates on offer, flattens the rows for the screen and words the shares,
 //! so the UI only maps fields.
 
+use std::cmp::Reverse;
 use std::collections::{BTreeMap, HashMap};
 
 use chrono::NaiveDate;
@@ -102,8 +103,8 @@ pub struct AllocationLine {
     /// Target amount minus amount: positive means buy, negative sell. `None`
     /// without a target, or when the base is zero or negative.
     pub to_move: Option<Amount>,
-    /// The accounts and holdings that make up `amount`, largest first. A
-    /// top-level class counts those of the classes below it.
+    /// The accounts and holdings that make up `amount`, by account name and
+    /// then largest first. A top-level class counts those of the classes below it.
     pub parts: Vec<ClassPart>,
 }
 
@@ -279,10 +280,14 @@ fn parts(
             (total.amount, part)
         })
         .collect();
-    found.sort_by(|(a, x), (b, y)| {
-        b.cmp(a)
-            .then_with(|| x.account.cmp(&y.account))
-            .then_with(|| x.holding.cmp(&y.holding))
+    // One account's parts stay together, even if two accounts share a name.
+    found.sort_by_cached_key(|(value, part)| {
+        (
+            part.account.to_lowercase(),
+            part.account_id.clone(),
+            Reverse(*value),
+            part.holding.clone(),
+        )
     });
     found.into_iter().map(|(_, part)| part).collect()
 }

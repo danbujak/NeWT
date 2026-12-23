@@ -39,9 +39,9 @@ The columns of [spec 022](022-allocation-tab.md) stay (Class, Amount, Share) and
 | --- | --- |
 | Target | The class's target share with one decimal ("75.0%"), blank when the class has no target line. At the second level it is a share of the parent, as with Share. |
 | Target amount | The target in money, in the display currency: the target share of net worth, or of the parent's amount at the second level. Blank in the same cases as To move. |
-| To move | Target amount minus actual amount, in the display currency, signed: **+** means the class is under target (buy more), **−** means over (sell). Blank when the class has no target, or when its base (net worth, or the parent's amount) is zero or negative. Not coloured red or green, because over or under target isn't good or bad. The header says "To move (+ buy, − sell)". |
+| To move | Target amount minus actual amount, in the display currency, signed: **+** means the class is under target (buy more), **−** means over (sell). Blank when the class has no target, or when its base (net worth, or the parent's amount) is zero or negative. **+** is green with ▲ and **−** is red with ▼, to show the direction at a glance; zero is plain. The header says "To move (+ buy, − sell)". |
 
-**The bar.** While a set is in force the share bar shows how close the class is to its target instead: the amount over the target amount. A mark shows where 100% of target is, and the bar's length is in proportion to the amount. Below 75% of the target amount it is red, from 75% up to 95% yellow, and from 95% up to 102% green. Above 102% it is striped red and runs past the mark, up to 150%. A class with no target amount has no bar. A zero target is full green when nothing is held and red when something is. With no set in force the bar is the share, as in spec 022. The bar is coloured on purpose, to show closeness to the target at a glance; To move stays plain.
+**The bar.** While a set is in force the share bar shows how close the class is to its target instead: the amount over the target amount. A mark shows where 100% of target is, and the bar's length is in proportion to the amount. Below 75% of the target amount it is red, from 75% up to 95% yellow, and from 95% up to 102% green. Above 102% it is striped red and runs past the mark, up to 150%. A class with no target amount has no bar. A zero target is full green when nothing is held and red when something is. With no set in force the bar is the share, as in spec 022. The bar's colour shows closeness to the target; To move's shows only the direction.
 
 The set used is the latest live set whose effective date is on or before the chosen date ([spec 017](017-holdings-model.md), "Against targets"), so Today uses the newest set and a past snapshot the one of its time. Rules for what appears:
 
@@ -161,7 +161,7 @@ These fit decisions already recorded, so they were decided here rather than aske
 - The effective date may be in the past but not in the future.
 - The editor is a panel on the allocation tab, not a route, because it is one small form that returns to the table.
 - Deleting a set is allowed for any set, not only the newest; sets are only data about plans, and the dates it covered fall back to the set before.
-- To move is shown signed with no colour, and no Total for it.
+- To move is shown signed, green ▲ for buy and red ▼ for sell, plain at zero, and no Total for it.
 - The bar is green from 95% to 102% of the target amount (950 to 1,020 for a target of 1,000), yellow from 75% and red below, so small market moves don't change its colour and being close shows before being there.
 - Target-only classes appear with amount 0.00, so a new target for an empty class can be seen.
 

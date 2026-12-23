@@ -474,8 +474,8 @@ export type AllocationLine = {
 	 */
 	to_move?: Amount | null,
 	/**
-	 *  The accounts and holdings that make up `amount`, largest first. A
-	 *  top-level class counts those of the classes below it.
+	 *  The accounts and holdings that make up `amount`, by account name and
+	 *  then largest first. A top-level class counts those of the classes below it.
 	 */
 	parts: ClassPart[],
 };
