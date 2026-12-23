@@ -43,6 +43,7 @@ test('add a bucket on Goals and put an account in it', async ({ page }) => {
 	await page.getByRole('button', { name: 'Done' }).click();
 
 	await expect(page.getByRole('status')).toContainText('1 item is not in a bucket yet');
+	await page.getByRole('heading', { name: 'What is in each bucket' }).click();
 	await page.getByRole('combobox', { name: 'Bucket for Savings (Example Bank)' }).selectOption('bkt-1');
 	await expect(page.getByRole('status')).toHaveCount(0);
 	const table = page.getByRole('table', { name: 'Goals' });
