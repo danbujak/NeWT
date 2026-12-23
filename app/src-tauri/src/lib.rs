@@ -1427,7 +1427,9 @@ pub fn run() {
                 return commands(invoke);
             }
             let webview = invoke.message.webview_ref().clone();
-            let recorder = webview.state::<Recorder>();
+            let Some(recorder) = webview.try_state::<Recorder>() else {
+                return commands(invoke);
+            };
             recorder.send(freeze::Event::CommandStarted(name));
             let handled = commands(invoke);
             recorder.send(freeze::Event::CommandReturned);

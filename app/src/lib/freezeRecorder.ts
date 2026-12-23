@@ -27,7 +27,7 @@ export function startFreezeRecorder(route: () => string): () => void {
 		});
 	}
 
-	const timer = setInterval(() => {
+	function report() {
 		const now = performance.now();
 		const beat = {
 			route: route(),
@@ -49,7 +49,13 @@ export function startFreezeRecorder(route: () => string): () => void {
 		} catch {
 			// Not running inside the desktop app.
 		}
-	}, 1000);
+	}
+
+	const timer = setInterval(report, 1000);
+	// A hidden page's timer slows down, so say at once that it was hidden.
+	document.addEventListener('visibilitychange', report);
+	window.addEventListener('focus', report);
+	window.addEventListener('blur', report);
 	askForFrame();
 
 	return () => {
@@ -58,5 +64,8 @@ export function startFreezeRecorder(route: () => string): () => void {
 		window.removeEventListener('pointerdown', input, true);
 		window.removeEventListener('keydown', input, true);
 		window.removeEventListener('pointermove', move, true);
+		document.removeEventListener('visibilitychange', report);
+		window.removeEventListener('focus', report);
+		window.removeEventListener('blur', report);
 	};
 }

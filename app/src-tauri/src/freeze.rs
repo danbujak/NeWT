@@ -119,18 +119,25 @@ impl Watch {
     /// Returns what to write, and whether to ping the window's thread.
     fn tick(&mut self, now: Instant) -> (Vec<String>, bool) {
         let mut lines = Vec::new();
-        // A long gap in this thread means the computer slept: the other
-        // silences then mean nothing.
-        let slept = self
+        // This thread not running for a while (sleep, App Nap or the whole
+        // system stalling) says nothing about the app, so the silences it was
+        // timing start over. Nothing else is forgotten.
+        if let Some(gap) = self
             .last_tick
             .replace(now)
-            .is_some_and(|last| now.duration_since(last) > Duration::from_secs(5));
-        if slept {
-            lines.push("recorder was paused (computer asleep?)".to_string());
-            self.ping_sent = None;
-            self.window_stalled = false;
-            self.last_beat = None;
-            self.page_stalled = false;
+            .map(|last| now.duration_since(last))
+            .filter(|gap| *gap > Duration::from_secs(5))
+        {
+            lines.push(format!(
+                "STALL recorder itself did not run for {} ms (sleep, App Nap or system stall)",
+                gap.as_millis()
+            ));
+            if self.ping_sent.is_some() {
+                self.ping_sent = Some(now);
+            }
+            if let Some((_, at)) = &mut self.last_beat {
+                *at = now;
+            }
         }
         if let Some(sent) = self.ping_sent
             && !self.window_stalled
@@ -315,13 +322,19 @@ mod tests {
     }
 
     #[test]
-    fn sleeping_is_not_a_freeze() {
+    fn after_a_pause_of_its_own_it_still_reports_a_silent_page() {
         let mut watch = Watch::default();
         let start = Instant::now();
         watch.event(Event::Beat(beat()), start);
         watch.tick(start);
         let (lines, _) = watch.tick(after(start, 600));
-        assert_eq!(lines, ["recorder was paused (computer asleep?)"]);
+        assert_eq!(lines.len(), 1, "{lines:?}");
+        assert!(lines[0].starts_with("STALL recorder itself did not run for 600000 ms"));
+        let (lines, _) = watch.tick(after(start, 604));
+        assert!(
+            lines.iter().any(|l| l.contains("no word from the page")),
+            "{lines:?}"
+        );
     }
 
     #[test]
