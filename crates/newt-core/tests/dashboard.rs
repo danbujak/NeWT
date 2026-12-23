@@ -152,8 +152,8 @@ fn since_the_last_snapshot_shows_movement_after_it() {
 }
 
 // Today: Cash 3,000, Investment 2,600, Property 250,000, Mortgage -150,000.
-// Assets 255,600: shares 3,000 / 255,600 = 1.2%, 2,600 / 255,600 = 1.0%,
-// 250,000 / 255,600 = 97.8%.
+// The mortgage comes off Property: 250,000 - 150,000. Ring total 105,600:
+// shares 3,000 = 2.8%, 2,600 = 2.5%, 100,000 = 94.7%.
 #[test]
 fn composition_adds_up_and_only_positive_assets_are_in_the_ring() {
     let s = screen(&full(), "all", "CAD");
@@ -173,11 +173,15 @@ fn composition_adds_up_and_only_positive_assets_are_in_the_ring() {
     assert_eq!(
         rows,
         [
-            ("Cash", "3,000.00", Some("1%"), true),
-            ("Investment", "2,600.00", Some("1%"), true),
-            ("Property", "250,000.00", Some("98%"), true),
-            ("Mortgage", "-150,000.00", None, false),
+            ("Cash", "3,000.00", Some("3%"), true),
+            ("Investment", "2,600.00", Some("2%"), true),
+            ("Property", "100,000.00", Some("95%"), true),
         ]
+    );
+    let less = c.rows[2].less_loans.as_ref().unwrap();
+    assert_eq!(
+        (less.assets.text.as_str(), less.owed.text.as_str()),
+        ("250,000.00", "150,000.00")
     );
     assert_eq!(c.net_worth.text, "105,600.00");
     let sum: rust_decimal::Decimal = c
@@ -186,7 +190,6 @@ fn composition_adds_up_and_only_positive_assets_are_in_the_ring() {
         .map(|r| r.value.amount.parse::<rust_decimal::Decimal>().unwrap())
         .sum();
     assert_eq!(sum, dec!(105600));
-    assert_eq!(rows.iter().filter(|r| r.1.starts_with('-')).count(), 1);
 }
 
 #[test]
@@ -523,7 +526,7 @@ fn a_missing_rate_at_the_last_snapshot_is_noted() {
 }
 
 // A debt type whose balance is negative is money owed to the owner: it joins
-// the ring and the shares. Ring total 255,600 + 4,400 = 260,000.
+// the ring and the shares. Ring total 105,600 + 4,400 = 110,000.
 #[test]
 fn a_loan_owed_to_the_owner_is_in_the_ring_with_the_assets() {
     let mut db = full();
@@ -540,14 +543,78 @@ fn a_loan_owed_to_the_owner_is_in_the_ring_with_the_assets() {
     .unwrap();
     let c = screen(&db, "all", "CAD").composition.unwrap();
     let names: Vec<&str> = c.rows.iter().map(|r| r.type_name.as_str()).collect();
-    assert_eq!(
-        names,
-        ["Cash", "Investment", "Property", "Loan", "Mortgage"]
-    );
+    assert_eq!(names, ["Cash", "Investment", "Property", "Loan"]);
     let row = &c.rows[3];
     assert_eq!(
         (row.value.text.as_str(), row.share.as_deref(), row.in_ring),
-        ("4,400.00", Some("2%"), true)
+        ("4,400.00", Some("4%"), true)
     );
     assert_eq!(c.net_worth.text, "110,000.00");
+}
+
+/// `full()` with one more balance saved on 2026-07-01.
+fn with_balance(db: &mut Db, name: &str, type_name: &str, amount: rust_decimal::Decimal) {
+    let account = Account::new(name, type_id(db, type_name), Currency::CAD);
+    db.write(|w| {
+        w.create_account(&account)?;
+        w.save_entry(&Entry::new(
+            &account,
+            d("2026-07-01"),
+            vec![EntryPart::new(PartKind::Other, cad(amount))],
+        ))?;
+        Ok(())
+    })
+    .unwrap();
+}
+
+#[test]
+fn a_loan_bigger_than_its_asset_leaves_the_ring() {
+    let mut db = full();
+    with_balance(&mut db, "Second mortgage", "Mortgage", dec!(200000));
+    let c = screen(&db, "all", "CAD").composition.unwrap();
+    let row = c.rows.iter().find(|r| r.type_name == "Property").unwrap();
+    assert_eq!(
+        (row.value.text.as_str(), row.in_ring),
+        ("-100,000.00", false)
+    );
+}
+
+// A car loan is in the class "Other", as vehicles are. A card balance is in
+// "Cash", but cash is never netted.
+#[test]
+fn a_debt_comes_off_the_asset_type_in_its_class_and_never_off_cash() {
+    let mut db = full();
+    with_balance(&mut db, "Car", "Vehicle", dec!(20000));
+    with_balance(&mut db, "Car loan", "Loan", dec!(8000));
+    with_balance(&mut db, "Visa", "Credit card", dec!(500));
+    let c = screen(&db, "all", "CAD").composition.unwrap();
+    let row = c.rows.iter().find(|r| r.type_name == "Vehicle").unwrap();
+    assert_eq!(row.value.text, "12,000.00");
+    let debts: Vec<(&str, &str)> = c
+        .rows
+        .iter()
+        .filter(|r| r.category == "liability")
+        .map(|r| (r.type_name.as_str(), r.value.text.as_str()))
+        .collect();
+    assert_eq!(debts, [("Credit card", "-500.00")]);
+
+    let filtered = |less_loans| {
+        accounts_overview_of_type(
+            &db,
+            d(TODAY_DATE),
+            "CAD",
+            Grouping::TypeInstitution,
+            false,
+            Some("Property"),
+            less_loans,
+        )
+        .unwrap()
+        .filtered
+        .unwrap()
+        .total
+        .unwrap()
+        .text
+    };
+    assert_eq!(filtered(true), "100,000.00");
+    assert_eq!(filtered(false), "250,000.00");
 }

@@ -9,7 +9,7 @@ export const commands = {
 	/** Returns NeWT's version, as reported by the core. */
 	appVersion: (options?: InvokeOptions) => __TAURI_INVOKE<string>("app_version", undefined, options),
 	/** The accounts list as of today, with shares in `display_currency`. */
-	accountsOverview: (displayCurrency: string, grouping: Grouping, showClosed: boolean, typeName: string | null, options?: InvokeOptions) => __TAURI_INVOKE<AccountsOverview>("accounts_overview", { displayCurrency, grouping, showClosed, typeName }, options),
+	accountsOverview: (displayCurrency: string, grouping: Grouping, showClosed: boolean, typeName: string | null, lessLoans: boolean, options?: InvokeOptions) => __TAURI_INVOKE<AccountsOverview>("accounts_overview", { displayCurrency, grouping, showClosed, typeName, lessLoans }, options),
 	/** One account and its entries, newest first. */
 	accountDetail: (id: string, displayCurrency: string, options?: InvokeOptions) => __TAURI_INVOKE<AccountDetail>("account_detail", { id, displayCurrency }, options),
 	/** The lists the account and entry forms choose from. */
@@ -728,6 +728,8 @@ export type CompositionRow = {
 	category: string,
 	/**  Negative for liabilities. */
 	value: Amount,
+	/**  What `value` is left of, when loans were taken off this asset type. */
+	less_loans?: LessLoans | null,
 	/**  "42%", for the types in the ring only. */
 	share?: string | null,
 	/**
@@ -1245,6 +1247,14 @@ export type InlineSaved = {
 };
 
 export type ItemKind = "security" | "account";
+
+/**  The two figures behind a row that had loans taken off it. */
+export type LessLoans = {
+	/**  What the assets of this type are worth. */
+	assets: Amount,
+	/**  What is owed against them, as a positive amount. */
+	owed: Amount,
+};
 
 /**  One level card. */
 export type LevelCard = {

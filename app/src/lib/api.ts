@@ -51,7 +51,10 @@ export function reloadApp() {
 	window.location.assign('/dashboard');
 }
 
-/** The accounts list narrowed to one type (spec 007). */
-export function accountsOfType(typeName: string): string {
-	return `/accounts?type=${encodeURIComponent(typeName)}`;
+/**
+ * The accounts list narrowed to one type (spec 007). `lessLoans` adds the loans
+ * the dashboard takes off that type.
+ */
+export function accountsOfType(typeName: string, lessLoans = false): string {
+	return `/accounts?type=${encodeURIComponent(typeName)}${lessLoans ? '&loans=1' : ''}`;
 }

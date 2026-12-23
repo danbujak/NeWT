@@ -16,7 +16,7 @@ handlers.dashboard_screen = ({ range, trendsRange, displayCurrency }) => {
   const all = [['2025-12-01', 250000], ['2026-06-01', 280000], ['2026-12-01', 301000]];
   const pts = (range === '1y' ? all.slice(1) : all).map(([date, n]) => ({
     date, net_worth: a(n), by_type: [a(n * 0.01), a(n * 0.99 + 150000), a(-150000)] }));
-  const row = (type_name, category, n, share, in_ring) => ({ type_name, category, value: a(n), share, in_ring });
+  const row = (type_name, category, n, share, in_ring) => ({ type_name, category, value: a(n), less_loans: null, share, in_ring });
   return { today: '2026-12-20', display_currency: c, range, trends_range: trendsRange, has_accounts: true, has_entries: true,
     title: 'Your net worth is up 12% over the last year', last_snapshot: '2026-12-01',
     net_worth: a(301000), since_last_snapshot: a(1234),

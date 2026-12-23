@@ -25,7 +25,8 @@ test('lists accounts by type then institution, with totals from the core', async
 			displayCurrency: 'CAD',
 			grouping: 'type_institution',
 			showClosed: false,
-			typeName: null
+			typeName: null,
+			lessLoans: false
 		}
 	});
 	expect(screen.getByText(/3 open accounts/)).toHaveTextContent('Net worth 201,400.00 CAD');
@@ -76,8 +77,8 @@ test('the group-by switch and show closed ask the core again', async () => {
 	await screen.findByRole('columnheader', { name: 'Type' });
 
 	const asked = calls.filter((c) => c.cmd === 'accounts_overview').map((c) => c.args);
-	expect(asked).toContainEqual({ displayCurrency: 'CAD', grouping: 'group', showClosed: false, typeName: null });
-	expect(asked).toContainEqual({ displayCurrency: 'CAD', grouping: 'group', showClosed: true, typeName: null });
+	expect(asked).toContainEqual({ displayCurrency: 'CAD', grouping: 'group', showClosed: false, typeName: null, lessLoans: false });
+	expect(asked).toContainEqual({ displayCurrency: 'CAD', grouping: 'group', showClosed: true, typeName: null, lessLoans: false });
 });
 
 test('a missing FX rate is explained, not guessed', async () => {

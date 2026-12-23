@@ -1,7 +1,7 @@
 <script lang="ts">
 	import Details from './Details.svelte';
 	import { onMount } from 'svelte';
-	import { commands, type Amount as AmountT, type DashboardScreen } from './bindings.ts';
+	import { commands, type Amount as AmountT, type CompositionRow, type DashboardScreen } from './bindings.ts';
 	import { accountsOfType, screenError, typeColor } from './api.ts';
 	import { goto } from '$app/navigation';
 	import Amount from './Amount.svelte';
@@ -24,8 +24,12 @@
 	// screen maps it to cards and charts, and does no arithmetic on amounts.
 
 	/** Opens the accounts behind a slice or row of What it's made of. */
-	function openType(name: string | undefined) {
-		if (name) goto(accountsOfType(name));
+	function openType(row: CompositionRow | undefined) {
+		if (row) goto(rowLink(row));
+	}
+
+	function rowLink(row: CompositionRow): string {
+		return accountsOfType(row.type_name, !!row.less_loans);
 	}
 
 	const ranges = [
@@ -247,7 +251,7 @@
 							option={(r) => compositionOption(composition, r)}
 							label="Assets by type"
 							height={190}
-							onpick={(i) => openType(composition.rows.filter((r) => r.in_ring)[i]?.type_name)}
+							onpick={(i) => openType(composition.rows.filter((r) => r.in_ring)[i])}
 						/>
 						<table class="types">
 							<tbody>
@@ -256,15 +260,19 @@
 										class="pick"
 										onclick={(e) => {
 											// The link navigates by itself.
-											if (!(e.target as Element).closest('a')) openType(row.type_name);
+											if (!(e.target as Element).closest('a')) openType(row);
 										}}
 									>
 										<td
 											><i style="background:{typeColor(row.type_name)}"></i><a
-												href={accountsOfType(row.type_name)}>{row.type_name}</a
+												href={rowLink(row)}>{row.type_name}</a
 											></td
 										>
-										<td class="n"><Amount value={row.value} /></td>
+										<td class="n"
+											><Amount value={row.value} />{#if row.less_loans}<div class="muted less">
+													{row.less_loans.assets.text} less {row.less_loans.owed.text} owed
+												</div>{/if}</td
+										>
 										<td class="n muted">{row.share ?? ''}</td>
 									</tr>
 								{/each}
@@ -540,6 +548,9 @@
 {/if}
 
 <style>
+	.less {
+		font-size: 12px;
+	}
 	tr.pick {
 		cursor: pointer;
 	}

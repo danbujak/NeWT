@@ -219,6 +219,9 @@ pub fn accounts_overview(
 
 /// [`accounts_overview`] listing only the accounts of one type, named as in the
 /// type list. The count and net worth stay those of every account.
+///
+/// `less_loans` also lists the loans that What it's made of takes off this
+/// type (spec 011), so the total matches the dashboard's figure.
 pub fn accounts_overview_of_type(
     db: &Db,
     as_of: NaiveDate,
@@ -226,6 +229,7 @@ pub fn accounts_overview_of_type(
     grouping: Grouping,
     show_closed: bool,
     type_name: Option<&str>,
+    less_loans: bool,
 ) -> ScreenResult<AccountsOverview> {
     overview(
         db,
@@ -234,7 +238,7 @@ pub fn accounts_overview_of_type(
         display_currency,
         grouping,
         show_closed,
-        type_name,
+        type_name.map(|name| (name, less_loans)),
     )
 }
 
@@ -265,7 +269,8 @@ fn overview(
     display_currency: &str,
     grouping: Grouping,
     show_closed: bool,
-    only_type: Option<&str>,
+    // The type to list, and whether to add the loans taken off it.
+    only: Option<(&str, bool)>,
 ) -> ScreenResult<AccountsOverview> {
     let currency = parse_currency("display_currency", display_currency)?;
     let ledger = Ledger::load(db)?;
@@ -275,13 +280,28 @@ fn overview(
     // Shares come from the net worth calculation itself, so the list adds up
     // to the same total as everywhere else. A missing rate fails the whole
     // valuation (spec 005); the list then shows balances without shares.
+    // Loans listed with another type because they come off its assets.
+    let mut also_listed: BTreeSet<AccountId> = BTreeSet::new();
     let values: Option<HashMap<AccountId, AccountValue>> = match ledger.net_worth(as_of, currency) {
-        Ok(v) => Some(
-            v.accounts()
-                .into_iter()
-                .map(|a| (a.account_id, a))
-                .collect(),
-        ),
+        Ok(v) => {
+            if let Some((name, true)) = only {
+                for loan in ledger.netted_loans(&v) {
+                    if lists
+                        .types
+                        .get(&loan.asset_type)
+                        .is_some_and(|t| t.name == name)
+                    {
+                        also_listed.insert(loan.account_id);
+                    }
+                }
+            }
+            Some(
+                v.accounts()
+                    .into_iter()
+                    .map(|a| (a.account_id, a))
+                    .collect(),
+            )
+        }
         Err(Error::MissingFxRates { pairs, .. }) => {
             missing.extend(pairs);
             None
@@ -302,7 +322,7 @@ fn overview(
             continue;
         }
         let account_type = lists.account_type(&account)?;
-        if only_type.is_some_and(|t| t != account_type.name) {
+        if only.is_some_and(|(t, _)| t != account_type.name) && !also_listed.contains(&account.id) {
             continue;
         }
         let latest = ledger.latest_entry(account.id, as_of);
@@ -380,7 +400,7 @@ fn overview(
         .as_ref()
         .map(|v| Amount::new(Money::new(v.values().map(|a| a.net.amount).sum(), currency)));
 
-    let filtered = only_type.map(|name| FilteredAccounts {
+    let filtered = only.map(|(name, _)| FilteredAccounts {
         type_name: name.to_string(),
         open_count: rows.len() as u32,
         total: values.as_ref().map(|_| {

@@ -23,8 +23,10 @@
 	type Props = {
 		/** Only accounts of this type are listed; `null` lists all of them. */
 		type?: string | null;
+		/** Also lists the loans the dashboard takes off that type (spec 011). */
+		lessLoans?: boolean;
 	};
-	let { type = null }: Props = $props();
+	let { type = null, lessLoans = false }: Props = $props();
 
 	function pickType(name: string | null) {
 		goto(name ? accountsOfType(name) : '/accounts', {
@@ -39,7 +41,7 @@
 	let error = $state<string | null>(null);
 
 	$effect(() => {
-		load(grouping, showClosed, type);
+		load(grouping, showClosed, type, lessLoans);
 	});
 	onDataChanged(() => load(grouping, showClosed));
 
@@ -49,17 +51,29 @@
 	let latest: Promise<void>;
 
 	/** Resolves once the newest load has answered, even if this one was overtaken. */
-	function load(g: Grouping, closed: boolean, only: string | null = type): Promise<void> {
-		return (latest = fetchAccounts(g, closed, only, ++loads));
+	function load(
+		g: Grouping,
+		closed: boolean,
+		only: string | null = type,
+		loans: boolean = lessLoans
+	): Promise<void> {
+		return (latest = fetchAccounts(g, closed, only, loans, ++loads));
 	}
 
-	async function fetchAccounts(g: Grouping, closed: boolean, only: string | null, mine: number) {
+	async function fetchAccounts(
+		g: Grouping,
+		closed: boolean,
+		only: string | null,
+		loans: boolean,
+		mine: number
+	) {
 		try {
 			const result = await commands.accountsOverview(
 				await commands.dashboardCurrency(),
 				g,
 				closed,
-				only
+				only,
+				loans
 			);
 			// Ignore an answer for settings that changed while it was coming.
 			if (mine === loads && g === grouping && closed === showClosed && only === type) {
@@ -441,7 +455,7 @@
 					class="chip"
 					style:--c={typeColor(overview.filtered.type_name)}
 					aria-label="Show all types, not only {overview.filtered.type_name}"
-					onclick={() => pickType(null)}><i></i>{overview.filtered.type_name} <b>✕</b></button
+					onclick={() => pickType(null)}><i></i>{overview.filtered.type_name}{lessLoans ? ', less loans' : ''} <b>✕</b></button
 				>
 				<span
 					>{overview.filtered.open_count}

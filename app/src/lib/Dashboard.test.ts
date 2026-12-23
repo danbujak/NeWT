@@ -170,6 +170,23 @@ test('lists every type and gives the ring only the positive assets', async () =>
 	expect(ring.series![0].data.map((d) => d.name)).toEqual(['Cash', 'Property']);
 });
 
+test('a row with loans taken off shows both figures and links to them', async () => {
+	const base = structuredClone(dashboardScreen);
+	const property = base.composition!.rows[1];
+	property.less_loans = {
+		assets: { ...property.value, text: '600,000.00' },
+		owed: { ...property.value, text: '150,000.00' }
+	};
+	core({ dashboard_screen: () => base });
+	render(Dashboard);
+	expect(await screen.findByText('600,000.00 less 150,000.00 owed')).toBeInTheDocument();
+	expect(screen.getByRole('link', { name: 'Property' })).toHaveAttribute(
+		'href',
+		'/accounts?type=Property&loans=1'
+	);
+	expect(screen.getByRole('link', { name: 'Cash' })).toHaveAttribute('href', '/accounts?type=Cash');
+});
+
 test('changing the range asks the core again and redraws the charts', async () => {
 	const calls = core();
 	render(Dashboard);

@@ -282,7 +282,8 @@ fn overview_can_group_by_institution_or_group() {
 fn the_list_narrows_to_one_type_with_its_total() {
     let mut app = household();
     let narrow = |app: &App, grouping, name| {
-        accounts_overview_of_type(&app.db, d(TODAY), "CAD", grouping, true, Some(name)).unwrap()
+        accounts_overview_of_type(&app.db, d(TODAY), "CAD", grouping, true, Some(name), false)
+            .unwrap()
     };
     let whole = app.overview(Grouping::TypeInstitution, false);
     assert_eq!(whole.filtered, None);
