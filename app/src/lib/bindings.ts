@@ -95,7 +95,7 @@ export const commands = {
 	/** The Projection screen as of today. `typed` previews fields unsaved. */
 	projectionScreen: (range: string, typed: ProjectionInput | null, options?: InvokeOptions) => __TAURI_INVOKE<ProjectionScreen>("projection_screen", { range, typed }, options),
 	/** Saves the Projection screen's fields. */
-	saveProjection: (input: ProjectionInput, currency: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("save_projection", { input, currency }, options),
+	saveProjection: (input: ProjectionInput, shown: ProjectionInput, currency: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("save_projection", { input, shown, currency }, options),
 	/** Saves everything edited in the goals table. */
 	saveGoals: (edit: GoalsEdit, options?: InvokeOptions) => __TAURI_INVOKE<null>("save_goals", { edit }, options),
 	/** Saves the two yearly rates of Goals. */
@@ -915,6 +915,12 @@ export type GoalsEdit = {
 	rent_now: string,
 	/**  The currency the figures were shown in: `CAD` or `USD`. */
 	currency: string,
+	/**
+	 *  The sets as the table first showed them. A figure sent back unchanged
+	 *  from these keeps what is stored.
+	 */
+	shown: SetForm[],
+	shown_rent: string,
 };
 
 export type GoalsScreen = {

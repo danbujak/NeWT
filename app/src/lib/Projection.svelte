@@ -28,6 +28,8 @@
 	/** The last typed fields the core accepted, for the range switch. */
 	let accepted: ProjectionInput | null = null;
 	let details = $state(false);
+	/** The fields as loaded or last saved: what is left unchanged stays as stored. */
+	let shown: ProjectionInput | null = null;
 	/** Writes run one after another, so they can't land out of order. */
 	let saving: Promise<unknown> = Promise.resolve();
 
@@ -42,7 +44,10 @@
 			if (mine !== sent) return;
 			screen = next;
 			accepted = next.input;
-			if (!typed) input = { ...next.input };
+			if (!typed) {
+				input = { ...next.input };
+				shown = { ...next.input };
+			}
 			fieldError = null;
 			error = null;
 		} catch (e) {
@@ -70,7 +75,8 @@
 		const currency = screen!.display_currency;
 		saving = saving.then(async () => {
 			try {
-				await commands.saveProjection(typed, currency);
+				await commands.saveProjection(typed, shown ?? typed, currency);
+				shown = typed;
 			} catch (e) {
 				fail(e);
 			}

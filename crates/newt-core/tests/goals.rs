@@ -1043,13 +1043,25 @@ fn a_goal_typed_in_usd_stays_that_amount() {
     let screen = screens::goals_screen(&f.db, today).unwrap();
     assert_eq!(screen.currency, "USD");
     let mut sets = screen.sets.clone();
+    let shown = screen.sets.clone();
     let edit = |sets: Vec<SetForm>| GoalsEdit {
         currency: "USD".into(),
+        shown: shown.clone(),
         sets,
         ..Default::default()
     };
 
-    // Saved as shown, the CAD figure stays as typed.
+    // Saved as shown, the CAD figure stays as typed, even after a new rate.
+    f.db.write(|w| {
+        w.save_fx_rate(&FxRate::new(
+            day("2026-05-01"),
+            Currency::USD,
+            Currency::CAD,
+            dec("1.6"),
+            FxSource::Manual,
+        ))
+    })
+    .unwrap();
     screens::save_goals(&mut f.db, &edit(sets.clone()), today).unwrap();
     assert!(goal_sets(&f.db).unwrap()[0].usd.is_empty());
 

@@ -199,18 +199,20 @@ fn projection_input_in(
 }
 
 /// Saves the fields that changed, in one write. A refused field keeps its
-/// stored value and is reported once the others are saved. A changed amount is
-/// stored in `currency`; one sent back as shown is left as it was typed.
+/// stored value and is reported once the others are saved. `shown` is what the
+/// screen held before typing: an amount unchanged from it is left as stored,
+/// and a changed one is stored in `currency`.
 pub fn save_projection(
     db: &mut Db,
     input: &ProjectionInput,
+    shown: &ProjectionInput,
     currency: &str,
     today: NaiveDate,
 ) -> ScreenResult<()> {
     let currency = dashboard_currency_code("currency", currency)?;
     let mut typed = input.clone();
-    let shown = projection_input_in(db, currency, today)?;
-    let mut accepted = shown.clone();
+    let mut accepted = projection_input_in(db, currency, today)?;
+    let mut shown = shown.clone();
     let mut refused = None;
     for (i, value) in typed.fields().into_iter().enumerate() {
         // Each value is checked among fields already accepted.
@@ -224,11 +226,17 @@ pub fn save_projection(
         }
     }
     let new = read_input(&accepted, today)?.stored();
-    let old = read_input(&shown, today)?.stored();
+    // Read the same way as what was typed, so "3,000" and "3000" are the same.
+    let old = shown
+        .fields()
+        .into_iter()
+        .map(|text| amount_field("shown", text).ok().flatten())
+        .collect::<Vec<_>>();
     let mut changed = Vec::new();
     for (i, (key, mut value)) in KEYS.into_iter().zip(new).enumerate() {
         if AMOUNTS.contains(&i) {
-            if value == old[i] {
+            let typed_amount = amount_field("typed", typed.fields()[i]).ok().flatten();
+            if typed_amount == old[i] {
                 continue;
             }
             if currency == Currency::USD && !value.is_empty() {

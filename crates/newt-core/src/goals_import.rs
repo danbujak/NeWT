@@ -66,6 +66,8 @@ pub struct Change {
     /// "net worth target", "Bonds actual" and so on.
     pub what: String,
     pub old: Option<Decimal>,
+    /// Whether `old` was typed in USD; `new` is from the file, so CAD unless kept.
+    pub old_usd: bool,
     pub new: Option<Decimal>,
 }
 
@@ -291,6 +293,7 @@ pub fn plan_goals(db: &Db, text: &str, today: NaiveDate) -> Result<GoalsPlan> {
                     date,
                     what,
                     old: was,
+                    old_usd: old.usd.contains(&slot),
                     new: is,
                 });
             }

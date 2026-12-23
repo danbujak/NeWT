@@ -47,6 +47,14 @@ fn typed() -> ProjectionInput {
     }
 }
 
+/// Saves as a screen just loaded would.
+fn save(db: &mut Db, input: &ProjectionInput, currency: &str) -> screens::ScreenResult<()> {
+    let before = screens::projection_screen(db, "5", None, day(TODAY))
+        .unwrap()
+        .input;
+    screens::save_projection(db, input, &before, currency, day(TODAY))
+}
+
 const TODAY: &str = "2026-06-01";
 
 #[test]
@@ -72,7 +80,7 @@ fn typed_fields_are_previewed_without_saving_then_saved() {
     assert_eq!(s.reach_coast.as_deref(), Some("2031 · age 41"));
     assert_eq!(screens::projection_input(&db).unwrap().target, "");
 
-    screens::save_projection(&mut db, &typed(), "CAD", day(TODAY)).unwrap();
+    save(&mut db, &typed(), "CAD").unwrap();
     let stored = screens::projection_input(&db).unwrap();
     assert_eq!(stored.target, "3,000");
     assert_eq!(stored.growth, "10");
@@ -123,7 +131,7 @@ fn usd_view_converts_at_the_latest_rate() {
         FxSource::Manual,
     );
     db.write(|w| w.save_fx_rate(&rate)).unwrap();
-    screens::save_projection(&mut db, &typed(), "CAD", day(TODAY)).unwrap();
+    save(&mut db, &typed(), "CAD").unwrap();
     let s = screens::projection_screen(&db, "5", None, day(TODAY)).unwrap();
     assert_eq!(s.today_value.unwrap().amount, "1600");
     assert_eq!(s.chart.unwrap().target.unwrap().amount, "2400");
@@ -162,7 +170,7 @@ fn refused_values_name_their_field() {
             },
         ),
     ] {
-        let error = screens::save_projection(&mut db, &input, "CAD", day(TODAY)).unwrap_err();
+        let error = save(&mut db, &input, "CAD").unwrap_err();
         assert_eq!(error.field.as_deref(), Some(field));
     }
     // The other fields were saved all the same.
@@ -181,7 +189,7 @@ fn small_and_fine_amounts_read_back_exactly() {
         plan_saving: "1234.567".into(),
         ..typed()
     };
-    screens::save_projection(&mut db, &input, "CAD", day(TODAY)).unwrap();
+    save(&mut db, &input, "CAD").unwrap();
     let stored = screens::projection_input(&db).unwrap();
     assert_eq!(stored.target, "0.001");
     assert_eq!(stored.plan_saving, "1,234.567");
@@ -218,7 +226,7 @@ fn usd_rate(db: &mut Db, date: &str, rate: &str) {
 fn a_figure_typed_in_usd_stays_that_amount_and_switching_changes_nothing() {
     let mut db = fixture();
     usd_rate(&mut db, "2025-01-01", "1.25");
-    screens::save_projection(&mut db, &typed(), "CAD", day(TODAY)).unwrap();
+    save(&mut db, &typed(), "CAD").unwrap();
     screens::set_dashboard_currency(&mut db, "USD").unwrap();
     let s = screens::projection_screen(&db, "5", None, day(TODAY)).unwrap();
     assert_eq!(
@@ -228,11 +236,11 @@ fn a_figure_typed_in_usd_stays_that_amount_and_switching_changes_nothing() {
 
     // Sent back as shown, the CAD figures stay CAD.
     let mut input = s.input.clone();
-    screens::save_projection(&mut db, &input, "USD", day(TODAY)).unwrap();
+    save(&mut db, &input, "USD").unwrap();
     assert_eq!(db.setting("projection_target").unwrap().unwrap(), "3000");
 
     input.target = "5,000".into();
-    screens::save_projection(&mut db, &input, "USD", day(TODAY)).unwrap();
+    save(&mut db, &input, "USD").unwrap();
     assert_eq!(
         db.setting("projection_target").unwrap().unwrap(),
         "USD 5000"
@@ -240,6 +248,11 @@ fn a_figure_typed_in_usd_stays_that_amount_and_switching_changes_nothing() {
     assert_eq!(db.setting("projection_saving").unwrap().unwrap(), "500");
 
     usd_rate(&mut db, "2026-05-01", "1.6");
+
+    // A rate that arrives while the screen is open rewrites nothing.
+    let stale = input.clone();
+    screens::save_projection(&mut db, &stale, &stale, "USD", day(TODAY)).unwrap();
+    assert_eq!(db.setting("projection_saving").unwrap().unwrap(), "500");
     let s = screens::projection_screen(&db, "5", None, day(TODAY)).unwrap();
     assert_eq!(s.input.target, "5,000");
     assert_eq!(s.chart.unwrap().target.unwrap().amount, "5000");

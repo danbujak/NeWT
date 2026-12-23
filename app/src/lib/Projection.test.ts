@@ -53,7 +53,7 @@ test('shows when the target is reached and the message beside a refused field', 
 	await vi.waitFor(() =>
 		expect(calls).toContainEqual({
 			cmd: 'save_projection',
-			args: { input: { ...shown.input, growth: '7' }, currency: 'CAD' }
+			args: { input: { ...shown.input, growth: '7' }, shown: shown.input, currency: 'CAD' }
 		})
 	);
 });

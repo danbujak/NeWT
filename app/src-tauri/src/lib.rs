@@ -810,9 +810,10 @@ fn projection_screen(
 fn save_projection(
     db: State<'_, Database>,
     input: ProjectionInput,
+    shown: ProjectionInput,
     currency: String,
 ) -> Result<(), ScreenError> {
-    db.with(|db| screens::save_projection(db, &input, &currency, screens::today()))
+    db.with(|db| screens::save_projection(db, &input, &shown, &currency, screens::today()))
 }
 
 /// Puts a security or account in a goal bucket (empty for none).
