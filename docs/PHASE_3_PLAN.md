@@ -1,15 +1,15 @@
 # Phase 3 build plan
 
-Last updated: 22 Dec 2026. Status: agreed (order, and the outline of Goals). Each step starts only when the owner says go.
+Last updated: 22 Dec 2026. Status: agreed (order, and the outlines of Goals and Projections). Each step starts only when the owner says go.
 
-This is the map of phase 3 (planning). It has four features, designed and built **one at a time**, in this order. Only Goals is designed; each of the others is designed with the owner when its turn comes. Each feature gets its own spec in [specs/](specs/) before it is built, and where a spec and this doc disagree, the spec wins.
+This is the map of phase 3 (planning). It has four features, designed and built **one at a time**, in this order. Goals and Projections are designed; each of the others is designed with the owner when its turn comes. Each feature gets its own spec in [specs/](specs/) before it is built, and where a spec and this doc disagree, the spec wins.
 
 ## The steps
 
 | Step | Feature | Replaces in the spreadsheet | Status |
 | --- | --- | --- | --- |
-| 1 | **Goals:** targets per bucket and year, against the actual | Goals tab | [Spec 029](specs/029-goals.md), ready to build |
-| 2 | **Projections:** net worth carried forward, with a coast curve (no further savings) | Target tab | Not designed |
+| 1 | **Goals:** targets per bucket and year, against the actual | Goals tab | [Spec 029](specs/029-goals.md), built |
+| 2 | **Projections:** net worth carried forward, with a coast curve (no further savings) | Target tab | Designed, not specified |
 | 3 | **Retirement levels:** which yearly incomes your money covers, at a safe withdrawal rate | Retirement tab | Not designed |
 | 4 | **Comparisons:** other people you track, from numbers entered by hand | Target tab's comparison column | Not designed |
 
@@ -40,6 +40,32 @@ A Goals screen:
 ### Spec and build
 
 [Spec 029](specs/029-goals.md) settles the details, including the tables, how past figures come in and how re-sorting affects past years. Its [build plan](specs/029-goals-plan.md) splits the work into five small PRs.
+
+## Step 2: Projections
+
+### What you see
+
+A Projection screen:
+
+- One chart of net worth by year:
+  - **Actual**, from your history.
+  - **Still saving:** today's net worth carried forward, adding your yearly saving.
+  - **Coast:** what you get if you stop saving today and your money just grows.
+  - **Original plan:** a faint line from the plan you started with, to show how far ahead or behind you are.
+  - **Yearly goals:** the net worth targets from Goals, as points at the end of their year.
+  - **Target:** a flat line at the amount you type.
+- **Close up** shows the years around today; **All years** shows the whole path.
+- The year (and your age) when you reach the target, both still saving and coasting.
+- Three fields to play with: **Target**, **Saving per year** and **Growth per year**. The chart follows as you type.
+- Under **Details...**: the original plan's start year, starting amount, yearly saving and growth, and your birth year.
+
+### How it works
+
+- Both forward lines start from the latest net worth, so they move with each update.
+- Growth compounds yearly. Inflation is not included, as in the spreadsheet.
+- Amounts follow the dashboard's CAD/USD switch.
+- The target is typed. It is not worked out from a retirement income; that belongs to step 3.
+- The comparison line for another person belongs to step 4.
 
 ## Later phases
 
