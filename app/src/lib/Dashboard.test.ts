@@ -111,6 +111,14 @@ test('the switch starts off when it was left off', async () => {
 	expect(await screen.findByRole('switch', { name: 'Hover values' })).not.toBeChecked();
 });
 
+/** Opens the one-line missing-rate message at the top. */
+async function openNotes() {
+	const line = await screen.findByText('Some figures are left out: no exchange rate.');
+	await fireEvent.click(
+		within(line.closest<HTMLElement>('.note')!).getByRole('button', { name: 'Details…' })
+	);
+}
+
 test('says Unavailable for each growth figure when a rate is missing', async () => {
 	const unavailable: DashboardScreen = {
 		...dashboardScreen,
@@ -127,6 +135,7 @@ test('says Unavailable for each growth figure when a rate is missing', async () 
 	core({ dashboard_screen: unavailable });
 	render(Dashboard);
 	expect(await screen.findAllByText('Unavailable')).toHaveLength(4);
+	await openNotes();
 	expect(
 		screen.getByText('Growth figures need a USD to CAD rate on or before 2024-01-01.')
 	).toBeInTheDocument();
@@ -309,6 +318,7 @@ test("shows each note once and net worth as unavailable when today's rate is mis
 		}
 	});
 	render(Dashboard);
+	await openNotes();
 	expect(await screen.findAllByText(note)).toHaveLength(1);
 	expect(screen.queryByText('USD to CAD')).not.toBeInTheDocument();
 	expect(screen.getByText(/Net worth today/).parentElement).toHaveTextContent('Unavailable');

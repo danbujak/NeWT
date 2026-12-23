@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Details from './Details.svelte';
 	import { onMount } from 'svelte';
 	import { commands, type Amount as AmountT, type DashboardScreen } from './bindings.ts';
 	import { screenError, typeColor } from './api.ts';
@@ -174,9 +175,16 @@
 		</div>
 	</div>
 
-	{#each screen.notes as note (note)}
-		<p class="note" role="status">{note}</p>
-	{/each}
+	{#if screen.notes.length > 0}
+		<div class="note" role="status">
+			<Details>
+				{#snippet summary()}Some figures are left out: no exchange rate.{/snippet}
+				{#each screen.notes as note (note)}
+					<p>{note}</p>
+				{/each}
+			</Details>
+		</div>
+	{/if}
 
 	{#if !screen.has_accounts}
 		<div class="card">

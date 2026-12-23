@@ -9,8 +9,8 @@ use std::thread;
 
 use chrono::NaiveDate;
 use newt_core::fx::{
-    BankOfCanada, FetchError, FetchOutcome, RateSource, USD_CAD_SERIES, fetch_usd_cad,
-    parse_observations,
+    BankOfCanada, FetchError, FetchOutcome, RateSource, USD_CAD_SERIES, dates_without_rate,
+    fetch_usd_cad, parse_observations, save_bank_rates,
 };
 use newt_core::model::*;
 use newt_core::{Currency, Db, Error, Ledger, Money, Queries};
@@ -129,12 +129,12 @@ fn weekends_and_holidays_get_the_previous_business_day() {
 fn dates_before_the_series_starts_send_no_request() {
     let mut db = Db::open_in_memory().unwrap();
     let source = Sample::new();
-    let err = fetch_usd_cad(&mut db, &source, date("2016-06-30")).unwrap_err();
+    let err = fetch_usd_cad(&mut db, &source, date("2006-06-30")).unwrap_err();
     assert!(matches!(
         err,
-        Error::Fetch(FetchError::NotPublished { date: d }) if d == date("2016-06-30")
+        Error::Fetch(FetchError::NotPublished { date: d }) if d == date("2006-06-30")
     ));
-    assert!(err.to_string().contains("2017-01-03"), "{err}");
+    assert!(err.to_string().contains("2007-05-01"), "{err}");
     assert!(source.asked.borrow().is_empty());
     // The first days of the series never ask for anything earlier.
     let source = Sample::new();
@@ -435,4 +435,46 @@ fn rates_are_never_floats() {
     let body = r#"{"observations":[{"d":"2026-12-18","FXUSDCAD":{"v":"1.37501234"}}]}"#;
     let rates = parse_observations(body, USD_CAD_SERIES).unwrap();
     assert_eq!(rates[0].1, Decimal::new(137501234, 8));
+}
+
+/// Answers for the legacy noon series only.
+struct Legacy;
+
+impl RateSource for Legacy {
+    fn observations(
+        &self,
+        series: &str,
+        _start: NaiveDate,
+        _end: NaiveDate,
+    ) -> Result<String, FetchError> {
+        assert_eq!(series, "IEXE0101");
+        Ok(r#"{"observations":[{"d":"2015-03-31","IEXE0101":{"v":"1.2000"}}]}"#.to_string())
+    }
+}
+
+#[test]
+fn dates_before_2017_use_the_noon_rate() {
+    let mut db = Db::open_in_memory().unwrap();
+    let fetched = fetch_usd_cad(&mut db, &Legacy, date("2015-04-01")).unwrap();
+    assert_eq!(fetched.stored.date, date("2015-03-31"));
+    assert_eq!(fetched.stored.rate, dec!(1.2000));
+}
+
+#[test]
+fn dates_with_no_recent_rate_are_missing_and_stored_rates_are_kept() {
+    let mut db = Db::open_in_memory().unwrap();
+    for day in ["2015-04-01", "2026-01-01"] {
+        let checkin = Checkin::new(date(day));
+        db.write(|w| w.create_checkin(&checkin)).unwrap();
+    }
+    assert_eq!(dates_without_rate(&db).unwrap().len(), 2);
+    let rates = [(date("2015-03-31"), dec!(1.2))];
+    assert_eq!(save_bank_rates(&mut db, &rates).unwrap(), 1);
+    assert_eq!(save_bank_rates(&mut db, &rates).unwrap(), 0);
+    // The 2015 rate doesn't stand in for 2026.
+    let missing = dates_without_rate(&db).unwrap();
+    assert_eq!(
+        missing.into_iter().collect::<Vec<_>>(),
+        [date("2026-01-01")]
+    );
 }
