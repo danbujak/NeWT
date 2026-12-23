@@ -34,7 +34,7 @@ test('lists accounts not updated since the last snapshot and offers Record anywa
 	const calls = fakeCore({ snapshot_check: snapshotCheck({ stale }) });
 	render(RecordSnapshot, { date: '2026-12-20' });
 	const panel = await open();
-	expect(calls[0]).toEqual({
+	expect(calls.find((c) => c.cmd === 'snapshot_check')).toEqual({
 		cmd: 'snapshot_check',
 		args: { date: '2026-12-20', skip: [], displayCurrency: 'CAD' }
 	});

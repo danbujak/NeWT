@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { onCurrencyPicked } from './dataChanged.svelte.ts';
 	import { untrack } from 'svelte';
 	import {
 		commands,
@@ -7,7 +8,7 @@
 		type SnapshotCheck,
 		type SnapshotRecorded
 	} from './bindings.ts';
-	import { DISPLAY_CURRENCY, screenError } from './api.ts';
+	import { screenError } from './api.ts';
 	import Amount from './Amount.svelte';
 
 	// Record snapshot (spec 010): a button in the sidebar that opens a panel
@@ -73,7 +74,7 @@
 	async function refresh() {
 		const mine = ++sent;
 		try {
-			const answer = await commands.snapshotCheck(day, $state.snapshot(skip), DISPLAY_CURRENCY);
+			const answer = await commands.snapshotCheck(day, $state.snapshot(skip), await commands.dashboardCurrency());
 			if (mine !== sent) return;
 			check = answer;
 			error = null;
@@ -94,7 +95,7 @@
 		busy = true;
 		const asked = day;
 		try {
-			const answer = await commands.recordSnapshot(asked, $state.snapshot(rate), DISPLAY_CURRENCY);
+			const answer = await commands.recordSnapshot(asked, $state.snapshot(rate), await commands.dashboardCurrency());
 			// The date was changed while this ran: show nothing for the old one.
 			if (asked === day) recorded = answer;
 			marked = null;
@@ -107,6 +108,13 @@
 			busy = false;
 		}
 	}
+
+	// The amounts shown are in the currency picked beside this panel.
+	onCurrencyPicked(() => {
+		recorded = null;
+		marked = null;
+		if (open) refresh();
+	});
 
 	// The count follows the rows typed into while the panel is open.
 	let skipKey = '';
@@ -122,7 +130,7 @@
 		const asked = day;
 		++sent;
 		try {
-			const answer = await commands.markUnchanged(asked, $state.snapshot(skip), DISPLAY_CURRENCY);
+			const answer = await commands.markUnchanged(asked, $state.snapshot(skip), await commands.dashboardCurrency());
 			if (asked === day) {
 				check = answer.check;
 				marked = answer;
@@ -148,7 +156,7 @@
 				asked,
 				marked.entry_ids,
 				$state.snapshot(skip),
-				DISPLAY_CURRENCY
+				await commands.dashboardCurrency()
 			);
 			marked = null;
 			error = null;

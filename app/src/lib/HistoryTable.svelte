@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onDataChanged } from './dataChanged.svelte.ts';
 	import { commands, type DeleteCheck, type HistoryScreen } from './bindings.ts';
-	import { DISPLAY_CURRENCY, screenError } from './api.ts';
+	import { screenError } from './api.ts';
 
 	// The History screen (spec 028): every balance entry of every account, a
 	// column per account and a row per date. Select entries and delete them in
@@ -85,7 +85,7 @@
 		error = null;
 		undo = null;
 		try {
-			check = await commands.checkDeleteEntries($state.snapshot(selected), DISPLAY_CURRENCY);
+			check = await commands.checkDeleteEntries($state.snapshot(selected), await commands.dashboardCurrency());
 		} catch (e) {
 			error = screenError(e).message;
 		}

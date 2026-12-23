@@ -448,6 +448,7 @@ export function fakeCore(
 		account_chart: noAccountChart,
 		database_opening_message: 'Opening your database…',
 		type_colours: [],
+		dashboard_currency: 'CAD',
 		...given
 	};
 	const calls: Call[] = [];

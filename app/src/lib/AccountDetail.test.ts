@@ -11,7 +11,7 @@ test("shows the account's details and its entries, newest first", async () => {
 	render(AccountDetail, { id: 'acc-broker' });
 
 	expect(await screen.findByRole('heading', { name: 'Example Brokerage' })).toBeInTheDocument();
-	expect(calls[0]).toEqual({
+	expect(calls.find((c) => c.cmd === 'account_detail')).toEqual({
 		cmd: 'account_detail',
 		args: { id: 'acc-broker', displayCurrency: 'CAD' }
 	});
