@@ -4,6 +4,7 @@ Newest first. Each entry records what was decided and why. To change a decision,
 
 | Date | Decision | Why |
 | --- | --- | --- |
+| 2026-12-23 | On Allocation, **To move** is green with ▲ for money to add and red with ▼ for money to take out, plain at zero (spec 023). The accounts behind a class are grouped by account in name order, then largest first (spec 022). Supersedes To move having no colour and the flat largest-first list. | The owner asked to see the direction at a glance and to keep each account's holdings together. |
 | 2026-12-23 | The sample database covers ten years of made-up monthly history, with accounts that open and close and markets with bad years (spec 025). | Two years was too short to try trends, past goals and the projection against history. |
 | 2026-12-23 | Old USD figures imported as CAD are corrected in the database by a one-off command that keeps each number and changes its currency, not by an import-map setting ([spec 034](specs/034-restate-usd.md)). | The import refuses a database with holdings, so a second import can't apply the fix. |
 | 2026-12-23 | Windows checks and builds are paused until NeWT is more stable; Windows stays a target and code stays portable. PR checks run on Ubuntu, a push to `main` runs only the Rust checks (which also saves the cache PRs start from), and the macOS checks and app build stay nightly and on demand (spec 003). Supersedes Windows checks on every PR. | The owner doesn't run NeWT on Windows, and the Windows Rust job took 14 to 24 minutes on each push to a PR, even with its cache restored. |
