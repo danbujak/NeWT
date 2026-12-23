@@ -287,8 +287,7 @@ fn a_class_below_zero_is_named_and_left_out_of_the_pie() {
         .collect();
     assert!(!negative.is_empty(), "the fixture has a class below zero");
     let note = pie.excluded.as_ref().expect("a note");
-    assert!(note.starts_with("Not shown: "));
-    assert!(note.contains("Not shown (debts exceed assets):"));
+    assert!(note.starts_with("Not shown (debts exceed assets):"));
     for line in negative {
         assert!(note.contains(&line.label));
         assert!(!pie.slices.iter().any(|x| x.label == line.label));
