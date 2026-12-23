@@ -1,0 +1,208 @@
+# 036: Income and the yearly money flow
+
+Status: Ready
+Phase: 4
+Depends on: [005 calculations](005-calculations.md), [032 display currency](032-display-currency.md), [009 FX rates](009-fx-fetch.md)
+Last updated: 2026-12-23
+
+## Goal
+
+An **Income** screen that replaces the spreadsheet's yearly income table and the separate yearly money-flow diagram: what came in each year, where it went, and how much of net worth growth came from saving and how much from investments.
+
+## Background
+
+The owner's spreadsheet has one row per year, typed by hand (see [SPREADSHEET.md](../SPREADSHEET.md)). A second spreadsheet has one tab per year listing what came in and went out, one total per category, which is pasted into a diagram tool to draw a Sankey diagram (boxes joined by bands whose width is the amount). The two don't always agree with each other. [Build plan](036-income-plan.md).
+
+## Scope
+
+In:
+
+- Past years kept exactly as typed.
+- Yearly lines (one amount per category, or several that add up), from which new years are worked out.
+- A table of years, four headline figures, two charts and a money-flow diagram for each year.
+- Bringing both spreadsheets' figures in from a private file.
+
+Out:
+
+- Help with gathering each year's figures, and importing from a budgeting app ([backlog](../BACKLOG.md)).
+- Entering single transactions or months.
+- Tax calculation.
+- Any change to Targets, Retirement or their typed rental income ([spec 029](029-goals.md)).
+
+## Design
+
+### Three kinds of record
+
+**Category.** Something lines are filed under. It has:
+
+| Field | Meaning |
+| --- | --- |
+| name | Unique within its type, ignoring capitals |
+| type | `income`, `deductions`, `saving`, `spending` or `rental` |
+| counts as | Which table figure it feeds: `salary`, `interest` (interest and dividends), `capital_gains`, `rent`, `rental_cost`, `rental_tax` or `none` |
+| usual direction | `in` or `out` |
+| sort order | Order in lists and diagrams |
+
+`salary`, `interest` and `capital_gains` are allowed only on `income`; `rent`, `rental_cost` and `rental_tax` only on `rental`. Deductions and saving need no "counts as": the whole type is total tax, or savings growth.
+
+A database starts with no categories. The first time **Add a line** is opened on an empty list, these are created, all editable: income (Salary and Bonus as `salary`, Interest and dividends as `interest`, Capital gains as `capital_gains`, Employer match and Other income as `none`), deductions (Income tax, Payroll tax, Benefits), saving (Investments, Retirement savings, Cash savings), spending (Housing, Food, Transport, Other spending), rental (Rent as `rent`, Rental expenses as `rental_cost`, Rental tax as `rental_tax`, Mortgage prepayment as `none`). Income and Rent are `in`; the rest are `out`.
+
+**Line.** One amount in one year:
+
+| Field | Meaning |
+| --- | --- |
+| year | The year it counts in. Starts as the date's year, and can differ (a tax refund counted in the year it was for) |
+| date | A date |
+| category | As above |
+| amount | Exact decimal, **signed: money in is positive, money out is negative** |
+| currency | CAD or USD |
+| rate | Optional USD to CAD rate for this line alone |
+| source | Optional short text: who paid or was paid |
+| note | Optional |
+
+**Year.** At most one record per year, with an optional **year's USD to CAD rate** (the average for the year) and optional typed figures, all in CAD: salary, gross rent, interest and dividends, gross, net salary, net rental, net interest and dividends, net, total tax, take home, capital gains, net worth at close, savings growth. A year with any typed figure is a **typed year**.
+
+All three are written through the core's write path with `changes` rows, use UUIDv7 ids and are in the JSON export. Old backups restore with none.
+
+### Converting currencies
+
+A line is converted with, in order: its own rate; the year's rate; the latest stored rate on or before its date. This keeps a year matching a sheet that used one average rate for the whole year, while single payments can carry their own rate. With none of the three, the line is shown unconverted and every total that needs it is blank, with one line naming the missing rate.
+
+Figures follow the app's CAD / USD switch ([spec 032](032-display-currency.md)). In the USD view a CAD line is divided by the first of the same three rates. A typed year's figures are divided by the year's rate, or else the latest rate on or before 31 December of that year; with neither, the column is blank. Nothing is rewritten by switching.
+
+### Yearly figures
+
+A **typed year** shows its figures exactly as typed, including ones that aren't the sum of their parts. An empty figure stays empty. Lines for that year feed only the money flow.
+
+Any other year that has lines is **worked out**. A "sum" below adds the signed, converted lines:
+
+| Figure | Worked out as |
+| --- | --- |
+| Salary (gross and net) | Sum of `salary` categories |
+| Gross rent | Sum of `rent` |
+| Interest and dividends (gross and net) | Sum of `interest` |
+| Gross | Salary + gross rent + interest and dividends |
+| Net rental | Sum of `rent`, `rental_cost` and `rental_tax` (costs and tax are negative lines, so they subtract) |
+| Net | Salary + net rental + interest and dividends |
+| Total tax | Minus the sum of all `deductions` lines, so a refund lowers it |
+| Take home | Net − total tax |
+| Capital gains | Sum of `capital_gains` |
+| Savings growth | Minus the sum of all `saving` lines |
+| At close | Net worth at the last snapshot of that year ([spec 005](005-calculations.md)) |
+
+A figure with no lines behind it is blank, not zero. A total leaves out blank parts and is blank only when all its parts are.
+
+For every year, typed or worked out:
+
+- **Growth** = at close − the year before's at close (typed if that year is typed, else its snapshot). Blank if either is blank or both are zero.
+- **% growth** = growth ÷ the year before's at close, whole percent. Blank if that is zero or blank.
+- **Investment growth** = growth − savings growth. Blank if either is.
+- **Added up over all years shown**: running totals of Salary, Gross, Net and Take home from the earliest year to this one.
+
+In the USD view growth is the difference of the two converted closes.
+
+### The Income screen
+
+A sidebar entry **Income**, after Retirement, with a **Years / Money flow** switch.
+
+**Years:**
+
+- Four tiles for the latest year before the current one that has figures: Gross income, Take home, Savings growth, Investment growth.
+- Chart **Income by year**: lines for Gross, Net and Take home.
+- Chart **Where net worth growth came from**: stacked bars of savings growth and investment growth, negative parts below zero.
+- The table: a column per year, newest first, scrolling sideways with the row names kept in view. Rows, under headings: *Gross income* (Salary, Rental (gross), Interest + dividends, **Gross**), *Net income* (Salary, Rental, Interest + dividends, **Net**, Total tax, **Take home**, Capital gains), *Net worth* (**At close**, Growth, % growth, Savings growth, Investment growth), *Added up over all years shown* (Salary, Gross, Net, Take home). The year's rate is the first row. The current year's heading says "so far".
+- **Edit** turns the typed figures and rates into fields, with **Save** and **Cancel**. A rate can be typed for any year shown. **Add a past year** adds a typed column for a year that has no lines. **Delete typed figures** on a typed year (asks first, and says the year will then be worked out from its lines, or disappear if it has none) keeps the rate.
+
+Charts and tiles skip blank values. With no years and no lines the screen says "No income yet."
+
+**Money flow:**
+
+- A switch of the years that have lines, the newest selected.
+- **Where 2030's money came from and went** (made-up year): the diagram for everything but rental.
+- **Rental**: a second diagram, shown only if the year has rental lines.
+- **Lines for 2030**: a table of category, type, amount, currency, rate, converted amount, date, source and note, ordered by type then category. Each row can be edited or deleted (delete asks first).
+- **Add a line** and **Edit categories**.
+
+The **line form** takes a positive amount; the category's usual direction gives the sign. A tick box reverses it: **Money back** on an `out` category, **Money out** on an `in` one. Tables show amounts in the category's usual direction, so a refund of tax shows as a negative amount. Year and date start as the last line added, or today.
+
+**Edit categories:** add, rename, change what it counts as and its usual direction, reorder within a type, and delete. A category with lines can't be deleted and its type can't change. Changing the usual direction changes how amounts are shown, not the stored amounts.
+
+### The diagrams
+
+Each category's lines for the year are first netted into one signed, converted amount. Categories netting to zero are left out.
+
+*Main diagram*, left to right: sources → **Income** → **Deductions**, **Saving**, **Spending** → categories.
+
+- Every non-rental category that nets positive is a source into Income. For a category that is usually `out` (refunds bigger than payments) its label adds "(money back)".
+- A deductions, saving or spending category that nets negative hangs off its group.
+- An income category that nets negative (a purchase bigger than a sale) hangs straight off Income.
+- If more came in than went out, **Left over** takes the difference. If less, a source **From savings** supplies it.
+
+*Rental diagram*: rental categories that net positive → **Rental income** → those that net negative, with **Cash** taking what is left, or a source **Shortfall** supplying what is missing.
+
+The diagrams are drawn with ECharts' Sankey chart. Each box shows its name and amount. The core returns the boxes and bands; the UI only draws them.
+
+### Bringing figures in
+
+`newt-cli import-income <file.toml> --db <path> [--dry-run]`, run by an agent for the owner. The file is private and never committed. All values here are made up:
+
+```toml
+[[year]]
+year = 2029
+usd_rate = "1.25"
+salary = "100000"
+gross = "110000"
+at_close = "500000"
+savings_growth = "20000"
+
+[[category]]
+type = "spending"
+name = "Food"
+
+[[category]]
+type = "rental"
+name = "Rental tax"
+counts_as = "rental_tax"
+direction = "out"
+
+[[line]]
+year = 2029
+date = "2029-12-31"
+type = "rental"
+category = "Rental tax"
+amount = "1000"
+currency = "CAD"
+sign = "opposite"
+```
+
+- Amounts are strings. A line's `amount` carries **the sign it has in the spreadsheet**. A year's figures are copied as typed; a dash or an empty cell is left out.
+- `counts_as` defaults to `none`; `direction` defaults to `in` for income and `out` otherwise. Categories are matched by type and name ignoring capitals; an existing one keeps its settings. A line naming a category that is neither there nor in the file refuses the import.
+- Both `[[year]]` entries and lines are **replaced by year**: a year in the file's `[[year]]` list has its typed figures and rate set to the file's; a year that has `[[line]]` entries has all its lines replaced by them. Other years are untouched.
+- A safety backup is written first, then everything in one write. A file that changes nothing writes nothing.
+
+**Signs are never changed silently.** A line is *against the usual direction* when an `out` category has a positive amount or an `in` category a negative one.
+
+- In deductions this is a refund: it is stored as written and listed under "Money back".
+- Anywhere else the line needs a `sign` answer: `"as-typed"` stores it as written; `"opposite"` stores it negated and adds "Typed as 1000 in the spreadsheet" to its note. Without an answer the import is refused.
+
+`--dry-run` lists the categories matched and created; per year, the typed figures to be set and the totals of the lines by type; every "Money back" line; and every line against the usual direction with its answer, or "needs an answer" and the year's totals both ways.
+
+## Acceptance criteria
+
+- [ ] A typed year shows exactly the typed figures; empty ones are blank
+- [ ] A year without typed figures is worked out as in the table above, with blanks where there are no lines
+- [ ] Growth, % growth, investment growth and the running totals follow the rules above
+- [ ] Conversion uses line rate, then year rate, then the dated rate, in both directions
+- [ ] The screen has the tiles, both charts, the table, both diagrams, the lines table, the line form and Edit categories
+- [ ] Both diagrams balance: every box's inflow equals its outflow or it is an end box
+- [ ] `import-income` never changes a sign without a `sign = "opposite"` answer, and `--dry-run` writes nothing
+- [ ] `cargo fmt`, `cargo clippy -- -D warnings`, `cargo test` and the UI checks and tests pass
+- [ ] Docs updated (DECISIONS, REQUIREMENTS, ARCHITECTURE, NEXT_STEPS, BACKLOG, AGENTS command row)
+
+## Open questions
+
+None. The owner approved the plan and the mockups, and decided that new years are worked out from yearly lines, that spending is one total per category, and that there is a new diagram every year.
+
+## Lesson
+
+Drawing flows from data: turning signed lines into a diagram's boxes and bands in the core, and keeping typed history apart from worked-out figures.
