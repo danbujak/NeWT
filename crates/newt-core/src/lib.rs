@@ -17,6 +17,7 @@
 //! - [`import`]: the spreadsheet history import.
 //! - [`merge`]: folding one account into another (spec 018).
 //! - [`rename`]: renaming accounts in bulk from a file (spec 016).
+//! - [`restate`]: old CAD figures of USD accounts restated as USD (spec 034).
 //! - [`retirement`]: income levels and the sources that pay them (spec 031).
 //! - [`series`]: typed lines plotted beside net worth (spec 033).
 //! - [`store`]: create, read, update and delete for each record, with the
@@ -44,6 +45,7 @@ pub mod model;
 pub mod money;
 pub mod recent;
 pub mod rename;
+pub mod restate;
 pub mod retirement;
 pub mod sample;
 pub mod screens;
