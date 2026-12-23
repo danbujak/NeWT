@@ -324,10 +324,26 @@ fn types_with_value<'a>(
         .collect()
 }
 
-fn rollups_of(points: &[(NaiveDate, Valuation)]) -> Vec<Vec<(RollupKey, Money)>> {
+/// Each point's totals by type, with the cash in other accounts counted as
+/// Cash, as in What it's made of.
+fn rollups_of(ledger: &Ledger, points: &[(NaiveDate, Valuation)]) -> Vec<Vec<(RollupKey, Money)>> {
     points
         .iter()
-        .map(|(_, v)| v.rollup(RollupBy::AccountType))
+        .map(|(_, v)| {
+            let mut rollup = v.rollup(RollupBy::AccountType);
+            for cash in ledger.cash_in_accounts(v) {
+                let mut add = |id, amount| {
+                    let key = RollupKey::AccountType(id);
+                    match rollup.iter_mut().find(|(k, _)| *k == key) {
+                        Some((_, m)) => m.amount += amount,
+                        None => rollup.push((key, Money::new(amount, v.currency))),
+                    }
+                };
+                add(cash.from_type, -cash.net);
+                add(cash.to_type, cash.net);
+            }
+            rollup
+        })
         .collect()
 }
 
@@ -475,7 +491,7 @@ pub fn dashboard_screen(
     let left_out = (dates.len() - points.len()) as u32;
 
     // The large chart, with its types in list order.
-    let rollups = rollups_of(&points);
+    let rollups = rollups_of(&ledger, &points);
     let shown = types_with_value(&types, &rollups);
     let chart_points: Vec<ChartPoint> = points
         .iter()
@@ -492,7 +508,7 @@ pub fn dashboard_screen(
 
     // Trends.
     let mut trends = Vec::new();
-    let trend_rollups = rollups_of(&trend_points);
+    let trend_rollups = rollups_of(&ledger, &trend_points);
     let trend_types = types_with_value(&types, &trend_rollups);
     for t in &trend_types {
         if t.category != Category::Asset {

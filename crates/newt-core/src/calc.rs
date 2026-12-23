@@ -572,13 +572,6 @@ fn target_row(
 /// holding's security if it is one, and the signed value.
 type Placed = (Option<AssetClassId>, Option<SecurityId>, Decimal);
 
-/// Whether a line is cash that counts as Cash: any cash in an asset account,
-/// money market funds included. The dashboard, its filtered lists and
-/// Allocation all go by this. A liability stays in its account's class.
-fn is_cash(line: &Line) -> bool {
-    line.category == Category::Asset && line.kind == PartKind::Cash
-}
-
 /// An asset type that holds cash.
 fn is_cash_type(t: &AccountType) -> bool {
     t.category == Category::Asset && t.default_part_kind == PartKind::Cash
@@ -965,8 +958,7 @@ impl Ledger {
         };
         let mut found: Vec<CashInAccount> = Vec::new();
         for line in &v.lines {
-            let own_cash = self.types.get(&line.type_id).is_some_and(is_cash_type);
-            if !is_cash(line) || own_cash {
+            if !self.is_cash_elsewhere(line) {
                 continue;
             }
             match found.last_mut() {
@@ -983,6 +975,17 @@ impl Ledger {
         found
     }
 
+    /// Whether a line is cash inside an asset account of another type than
+    /// Cash, money market funds included. It counts as Cash: the dashboard, its
+    /// filtered lists and Allocation all go by this. A Cash account is cash by
+    /// its type already (and keeps a class it was given); a liability stays in
+    /// its account's class.
+    fn is_cash_elsewhere(&self, line: &Line) -> bool {
+        line.category == Category::Asset
+            && line.kind == PartKind::Cash
+            && !self.types.get(&line.type_id).is_some_and(is_cash_type)
+    }
+
     fn first_cash_type(&self) -> Option<&AccountType> {
         self.types
             .values()
@@ -993,7 +996,10 @@ impl Ledger {
     /// The class cash counts in when its own is not a Cash one: the first Cash
     /// type's, else that of the currency's cash security.
     fn cash_class(&self, currency: Currency) -> Option<AssetClassId> {
-        self.first_cash_type()
+        self.types
+            .values()
+            .filter(|t| is_cash_type(t) && t.default_asset_class_id.is_some())
+            .min_by_key(|t| (t.sort_order, &t.name))
             .and_then(|t| t.default_asset_class_id)
             .or_else(|| {
                 self.currency_securities
@@ -1012,7 +1018,7 @@ impl Ledger {
     fn cash_classes(&self) -> Vec<AssetClassId> {
         self.types
             .values()
-            .filter(|t| t.category == Category::Asset && t.default_part_kind == PartKind::Cash)
+            .filter(|t| is_cash_type(t))
             .filter_map(|t| self.top_class(t.default_asset_class_id?))
             .collect()
     }
@@ -1020,12 +1026,21 @@ impl Ledger {
     /// Where one valuation line goes: pieces that add up to `line.net`
     /// exactly, each on a class (`None` is Unclassified).
     ///
-    /// Cash in an asset account is always in a Cash class, whatever class its
-    /// account or security has (spec 017).
+    /// Cash in an account of another type than Cash is in a Cash class,
+    /// whatever class its account or security has (spec 017).
     fn place_line(&self, line: &Line, date: NaiveDate) -> Result<Vec<Placed>> {
         let mut pieces = self.place_by_class(line, date)?;
-        if is_cash(line) {
-            let cash = self.cash_classes();
+        if self.is_cash_elsewhere(line) {
+            let mut cash = self.cash_classes();
+            // With no class set on a Cash type, the currency's cash security
+            // says which class is cash.
+            if cash.is_empty() {
+                cash.extend(
+                    self.currency_securities
+                        .values()
+                        .filter_map(|s| self.top_class(s.asset_class_id)),
+                );
+            }
             let fallback = self.cash_class(line.amount.currency);
             for (class, ..) in &mut pieces {
                 let is_one = class

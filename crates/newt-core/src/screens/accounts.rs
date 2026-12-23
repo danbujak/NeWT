@@ -11,7 +11,7 @@ use crate::calc::{AccountValue, Ledger};
 use crate::db::Db;
 use crate::error::Error;
 use crate::ids::{AccountId, AccountTypeId, EntryId};
-use crate::model::{Account, AccountGroup, AccountType, Category, Entry, TaxTreatment};
+use crate::model::{Account, AccountGroup, AccountType, Category, Entry, PartKind, TaxTreatment};
 use crate::store::Queries;
 
 // ---------------------------------------------------------------------------
@@ -306,13 +306,16 @@ fn overview(
     // theirs, with the cash of each.
     let mut cash_in: HashMap<AccountId, (AccountTypeId, Decimal)> = HashMap::new();
     let mut cash_out: HashMap<AccountId, Decimal> = HashMap::new();
+    // Types that hold another type's cash.
+    let mut cash_types: BTreeSet<AccountTypeId> = BTreeSet::new();
     let values: Option<HashMap<AccountId, AccountValue>> = match ledger.net_worth(as_of, currency) {
         Ok(v) => {
             let named = |id| {
                 only.is_some_and(|(name, _)| lists.types.get(&id).is_some_and(|t| t.name == name))
             };
-            if only.is_some() {
-                for cash in ledger.cash_in_accounts(&v) {
+            for cash in ledger.cash_in_accounts(&v) {
+                cash_types.insert(cash.to_type);
+                if only.is_some() {
                     if named(cash.to_type) {
                         cash_in.insert(cash.account_id, (cash.to_type, cash.net));
                     } else if named(cash.from_type) {
@@ -474,6 +477,7 @@ fn overview(
             Amount::new(Money::new(sum, currency))
         }),
     });
+    used_types.extend(cash_types);
     let type_names = db
         .account_types()?
         .into_iter()
@@ -1043,6 +1047,7 @@ pub fn classification_note(db: &Db, input: &AccountInput) -> ScreenResult<String
     Ok(note_text(
         db,
         account_type.category,
+        account_type.default_part_kind == PartKind::Cash,
         own,
         account_type.default_asset_class_id,
         input.classify_by_holdings,
@@ -1052,6 +1057,8 @@ pub fn classification_note(db: &Db, input: &AccountInput) -> ScreenResult<String
 fn note_text(
     db: &Db,
     category: Category,
+    // A Cash type's account, whose cash stays in its class.
+    cash_type: bool,
     own: Option<crate::ids::AssetClassId>,
     type_default: Option<crate::ids::AssetClassId>,
     split: bool,
@@ -1070,9 +1077,25 @@ fn note_text(
     } else {
         ""
     };
+    // Cash in another type's account stays in Cash.
+    let except = |c| {
+        if cash_type || name(c) == "Cash" {
+            ""
+        } else {
+            ", except cash"
+        }
+    };
     Ok(match (class, split) {
-        (Some(c), true) => format!("Entries without holdings count in {}{inherited}.", name(c)),
-        (Some(c), false) => format!("The whole account counts in {}{inherited}.", name(c)),
+        (Some(c), true) => format!(
+            "Entries without holdings count in {}{inherited}{}.",
+            name(c),
+            except(c)
+        ),
+        (Some(c), false) => format!(
+            "The whole account counts in {}{inherited}{}.",
+            name(c),
+            except(c)
+        ),
         (None, true) => "Entries without holdings show as Unclassified, except cash.".to_string(),
         (None, false) => "The account shows as Unclassified, except cash.".to_string(),
     })

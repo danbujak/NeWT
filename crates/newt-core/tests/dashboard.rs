@@ -731,7 +731,7 @@ fn cash_in_investment_accounts_counts_as_cash() {
     .unwrap();
 
     let s = screen(&db, "all", "CAD");
-    let c = s.composition.unwrap();
+    let c = s.composition.clone().unwrap();
     let value = |name: &str| {
         &c.rows
             .iter()
@@ -744,6 +744,22 @@ fn cash_in_investment_accounts_counts_as_cash() {
     assert_eq!(value("Investment"), "9,300.00");
     // 105,600 before, and the 12,200 added: moving cash changes nothing.
     assert_eq!(c.net_worth.text, "117,800.00");
+
+    // The charts say the same, and each date still adds up.
+    let last = s.chart.points.last().unwrap();
+    let by_type = |name: &str| {
+        let i = s.chart.types.iter().position(|t| t.name == name).unwrap();
+        last.by_type[i].text.as_str()
+    };
+    assert_eq!(by_type("Cash"), "8,500.00");
+    assert_eq!(by_type("Investment"), "9,300.00");
+    assert_eq!(last.net_worth.text, "117,800.00");
+    let trend = |name: &str| {
+        let t = s.trends.iter().find(|t| t.title == name).unwrap();
+        t.latest.as_ref().unwrap().text.as_str()
+    };
+    assert_eq!(trend("Cash"), "8,500.00");
+    assert_eq!(trend("Investment"), "9,300.00");
 
     let ledger = Ledger::load(&db).unwrap();
     let allocation = ledger.allocation(d(TODAY_DATE), Currency::CAD).unwrap();
@@ -832,4 +848,67 @@ fn cash_in_investment_accounts_counts_as_cash() {
             row("Trading", "6,000.00", Some("10,000.00")),
         ]
     );
+}
+
+// A Cash account given another class keeps it: only cash held in other types'
+// accounts is moved. A card balance stays where it is.
+#[test]
+fn a_cash_account_with_a_class_of_its_own_keeps_it() {
+    let mut db = full();
+    let fixed = db
+        .asset_classes()
+        .unwrap()
+        .into_iter()
+        .find(|c| c.name == "Fixed income")
+        .unwrap()
+        .id;
+    let mut term = Account::new("Term deposit", type_id(&db, "Cash"), Currency::CAD);
+    term.asset_class_id = Some(fixed);
+    db.write(|w| {
+        w.create_account(&term)?;
+        w.save_entry(&Entry::new(
+            &term,
+            d("2026-07-01"),
+            vec![EntryPart::new(PartKind::Cash, cad(dec!(700)))],
+        ))?;
+        Ok(())
+    })
+    .unwrap();
+    let ledger = Ledger::load(&db).unwrap();
+    let allocation = ledger.allocation(d(TODAY_DATE), Currency::CAD).unwrap();
+    let row = allocation
+        .rows
+        .iter()
+        .find(|r| r.top.class == AllocationClass::Class(fixed))
+        .unwrap();
+    assert_eq!(Amount::new(row.top.amount).text, "700.00");
+}
+
+// All the cash sits in a brokerage: the Type menu still offers Cash.
+#[test]
+fn the_type_menu_offers_cash_held_only_in_another_type() {
+    let mut db = Db::open_in_memory().unwrap();
+    let broker = Account::new("Brokerage", type_id(&db, "Investment"), Currency::CAD);
+    db.write(|w| {
+        w.create_account(&broker)?;
+        w.save_entry(&Entry::new(
+            &broker,
+            d("2026-07-01"),
+            vec![EntryPart::new(PartKind::Cash, cad(dec!(900)))],
+        ))?;
+        Ok(())
+    })
+    .unwrap();
+    let list = accounts_overview_of_type(
+        &db,
+        d(TODAY_DATE),
+        "CAD",
+        Grouping::TypeInstitution,
+        false,
+        Some("Cash"),
+        false,
+    )
+    .unwrap();
+    assert_eq!(list.type_names, ["Cash", "Investment"]);
+    assert_eq!(list.filtered.unwrap().total.unwrap().text, "900.00");
 }

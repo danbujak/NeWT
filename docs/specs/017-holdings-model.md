@@ -175,7 +175,7 @@ This is a deliberate exception to spec 001's "no derived columns" convention: th
 
 For an account's latest entry on or before a date (the same entry net worth uses), its value is placed in classes like this:
 
-**Cash in an asset account is always Cash.** Every `cash` part of an asset account, money market funds included, counts in the Cash class, whatever class its account or security has. A security already classed in Cash, or below it, keeps that class. Rules 2 to 4 place everything else. Liabilities follow rules 1 to 4 as written. What it's made of on the dashboard goes by the same rule ([spec 011](011-dashboard.md)).
+**Cash is Cash wherever it is held.** Every `cash` part of an asset account whose type is not a Cash type (default part kind `cash`), money market funds included, counts in the Cash class, whatever class its account or security has. A Cash type's account follows rules 1 to 4, so one given another class keeps it. A security already classed in Cash, or below it, keeps that class. Rules 2 to 4 place everything else. Liabilities follow rules 1 to 4 as written. What it's made of on the dashboard goes by the same rule ([spec 011](011-dashboard.md)).
 
 1. **The account's class**, `C`, is `accounts.asset_class_id`, or else its type's `default_asset_class_id`, or else none.
 2. If `classify_by_holdings` is `1` and the entry has holdings, each holding's value goes to its security's class.
