@@ -30,6 +30,8 @@ export type ChartHandle = {
 	setOption(option: EChartsOption, opts?: { notMerge?: boolean }): void;
 	resize(): void;
 	dispose(): void;
+	/** Calls `handler` with the index of the data point that was clicked. */
+	onClick(handler: (dataIndex: number) => void): void;
 };
 
 /** Starts a chart inside `el`, drawn as SVG. */
@@ -38,6 +40,9 @@ export function createChart(el: HTMLElement): ChartHandle {
 	return {
 		setOption: (option, opts) => chart.setOption(option, opts),
 		resize: () => chart.resize(),
-		dispose: () => chart.dispose()
+		dispose: () => chart.dispose(),
+		onClick: (handler) => {
+			chart.on('click', (params) => handler(params.dataIndex));
+		}
 	};
 }

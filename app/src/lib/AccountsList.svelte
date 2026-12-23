@@ -1,7 +1,7 @@
 <script lang="ts">
 	import Details from './Details.svelte';
 	import { commands, type AccountRow, type AccountsOverview, type Grouping, type RowUndo } from './bindings.ts';
-	import { screenError, typeColor } from './api.ts';
+	import { accountsOfType, screenError, typeColor } from './api.ts';
 	import Amount from './Amount.svelte';
 	import InlineBalance from './InlineBalance.svelte';
 	import { onDataChanged } from './dataChanged.svelte.ts';
@@ -20,13 +20,26 @@
 		{ value: 'group', label: 'Account group' }
 	];
 
+	type Props = {
+		/** Only accounts of this type are listed; `null` lists all of them. */
+		type?: string | null;
+	};
+	let { type = null }: Props = $props();
+
+	function pickType(name: string | null) {
+		goto(name ? accountsOfType(name) : '/accounts', {
+			replace: true,
+			reset: false
+		});
+	}
+
 	let grouping = $state<Grouping>('type_institution');
 	let showClosed = $state(false);
 	let overview = $state<AccountsOverview | null>(null);
 	let error = $state<string | null>(null);
 
 	$effect(() => {
-		load(grouping, showClosed);
+		load(grouping, showClosed, type);
 	});
 	onDataChanged(() => load(grouping, showClosed));
 
@@ -36,20 +49,25 @@
 	let latest: Promise<void>;
 
 	/** Resolves once the newest load has answered, even if this one was overtaken. */
-	function load(g: Grouping, closed: boolean): Promise<void> {
-		return (latest = fetchAccounts(g, closed, ++loads));
+	function load(g: Grouping, closed: boolean, only: string | null = type): Promise<void> {
+		return (latest = fetchAccounts(g, closed, only, ++loads));
 	}
 
-	async function fetchAccounts(g: Grouping, closed: boolean, mine: number) {
+	async function fetchAccounts(g: Grouping, closed: boolean, only: string | null, mine: number) {
 		try {
-			const result = await commands.accountsOverview(await commands.dashboardCurrency(), g, closed);
+			const result = await commands.accountsOverview(
+				await commands.dashboardCurrency(),
+				g,
+				closed,
+				only
+			);
 			// Ignore an answer for settings that changed while it was coming.
-			if (mine === loads && g === grouping && closed === showClosed) {
+			if (mine === loads && g === grouping && closed === showClosed && only === type) {
 				overview = result;
 				error = null;
 			}
 		} catch (e) {
-			if (mine === loads && g === grouping && closed === showClosed) error = screenError(e).message;
+			if (mine === loads && g === grouping && closed === showClosed && only === type) error = screenError(e).message;
 		}
 		if (mine !== loads) await latest;
 	}
@@ -79,17 +97,26 @@
 		return typed && typed.base === stored ? typed.value : stored;
 	}
 
-	function type(a: AccountRow, value: string) {
-		updateMode.typed[a.id] = { value, base: a.edit_amount ?? '' };
+	function typeInto(a: AccountRow, value: string) {
+		updateMode.typed[a.id] = { value, base: a.edit_amount ?? '', name: a.name };
 		confirming = false;
 	}
 
-	/** Accounts with a box whose text differs from what is stored. */
-	const unsaved = $derived(
-		accounts.filter(
-			(a) => hasBox(a) && !busy[a.id] && boxValue(a).trim() !== (a.edit_amount ?? '')
-		)
-	);
+	/**
+	 * The names of the accounts with a box whose text differs from what is
+	 * stored, those the type filter has hidden included.
+	 */
+	const unsaved = $derived([
+		...accounts
+			.filter((a) => hasBox(a) && !busy[a.id] && boxValue(a).trim() !== (a.edit_amount ?? ''))
+			.map((a) => a.name),
+		...Object.entries(updateMode.typed)
+			.filter(
+				([id, t]) =>
+					!accounts.some((a) => a.id === id) && !busy[id] && t.value.trim() !== t.base
+			)
+			.map(([, t]) => t.name)
+	]);
 
 	async function start() {
 		startUpdate();
@@ -233,7 +260,7 @@
 				&nbsp;
 			{:else if hasBox(a)}
 				<InlineBalance
-					bind:value={() => boxValue(a), (v) => type(a, v)}
+					bind:value={() => boxValue(a), (v) => typeInto(a, v)}
 					name={a.name}
 					currency={a.currency}
 					owed={a.category === 'liability'}
@@ -335,7 +362,7 @@
 {#if confirming && unsaved.length > 0}
 	<div class="note" role="alert">
 		<p>
-			Not saved yet: {unsaved.map((a) => a.name).join(', ')}. Finishing drops what you typed.
+			Not saved yet: {unsaved.join(', ')}. Finishing drops what you typed.
 		</p>
 		<div class="actions">
 			<button class="btn danger" type="button" onclick={finish}>Drop and finish</button>
@@ -396,10 +423,35 @@
 					{/each}
 				</div>
 			</div>
+			<label class="actions muted"
+				>Type
+				<select value={type ?? ''} onchange={(e) => pickType(e.currentTarget.value || null)}>
+					<option value="">All types</option>
+					{#each overview.type_names as name (name)}
+						<option value={name}>{name}</option>
+					{/each}
+				</select></label
+			>
 			<label class="actions muted"><input type="checkbox" bind:checked={showClosed} /> Show closed</label>
 		</div>
+		{#if overview.filtered}
+			<p class="filtered">
+				<button
+					type="button"
+					class="chip"
+					style:--c={typeColor(overview.filtered.type_name)}
+					aria-label="Show all types, not only {overview.filtered.type_name}"
+					onclick={() => pickType(null)}><i></i>{overview.filtered.type_name} <b>✕</b></button
+				>
+				<span
+					>{overview.filtered.open_count}
+					{overview.filtered.open_count === 1 ? 'account' : 'accounts'},
+					<strong><Amount value={overview.filtered.total} /></strong></span
+				>
+			</p>
+		{/if}
 		{#if isEmpty}
-			<p>No accounts yet.</p>
+			<p>{overview.filtered ? 'No accounts of this type.' : 'No accounts yet.'}</p>
 		{:else}
 			<div class="scroll">
 				<table bind:this={table}>
@@ -464,6 +516,31 @@
 	.view {
 		align-items: center;
 		margin-bottom: 8px;
+	}
+	.filtered {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 8px 14px;
+		align-items: center;
+		margin: 4px 0 12px;
+	}
+	.chip {
+		display: inline-flex;
+		gap: 8px;
+		align-items: center;
+		border: 1px solid var(--line);
+		border-radius: 999px;
+		padding: 5px 12px;
+		background: var(--bg);
+		color: var(--ink);
+		cursor: pointer;
+		font-size: 14px;
+	}
+	.chip i {
+		width: 12px;
+		height: 12px;
+		border-radius: 3px;
+		background: var(--c);
 	}
 	.seg.small button {
 		min-height: 32px;

@@ -1,11 +1,15 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { clearMocks } from '@tauri-apps/api/mocks';
-import { afterEach, expect, test } from 'vitest';
+import { afterEach, expect, test, vi } from 'vitest';
 import AccountsList from './AccountsList.svelte';
 import { endUpdate } from './updateMode.svelte.ts';
 import { fakeCore, overview } from './testing.ts';
 
+const nav = vi.hoisted(() => ({ goto: vi.fn() }));
+vi.mock('$app/navigation', () => nav);
+
 afterEach(() => {
+	nav.goto.mockClear();
 	clearMocks();
 	endUpdate();
 });
@@ -17,7 +21,12 @@ test('lists accounts by type then institution, with totals from the core', async
 	expect(await screen.findByText('Chequing')).toBeInTheDocument();
 	expect(calls.find((c) => c.cmd === 'accounts_overview')).toEqual({
 		cmd: 'accounts_overview',
-		args: { displayCurrency: 'CAD', grouping: 'type_institution', showClosed: false }
+		args: {
+			displayCurrency: 'CAD',
+			grouping: 'type_institution',
+			showClosed: false,
+			typeName: null
+		}
 	});
 	expect(screen.getByText(/3 open accounts/)).toHaveTextContent('Net worth 201,400.00 CAD');
 
@@ -67,8 +76,8 @@ test('the group-by switch and show closed ask the core again', async () => {
 	await screen.findByRole('columnheader', { name: 'Type' });
 
 	const asked = calls.filter((c) => c.cmd === 'accounts_overview').map((c) => c.args);
-	expect(asked).toContainEqual({ displayCurrency: 'CAD', grouping: 'group', showClosed: false });
-	expect(asked).toContainEqual({ displayCurrency: 'CAD', grouping: 'group', showClosed: true });
+	expect(asked).toContainEqual({ displayCurrency: 'CAD', grouping: 'group', showClosed: false, typeName: null });
+	expect(asked).toContainEqual({ displayCurrency: 'CAD', grouping: 'group', showClosed: true, typeName: null });
 });
 
 test('a missing FX rate is explained, not guessed', async () => {
@@ -465,4 +474,45 @@ test('asks for shares in the currency picked on the dashboard', async () => {
 	expect(calls.find((c) => c.cmd === 'accounts_overview')!.args).toMatchObject({
 		displayCurrency: 'USD'
 	});
+});
+
+test('a type filter asks the core for that type and can be changed or cleared', async () => {
+	const calls = fakeCore({
+		accounts_overview: {
+			...overview,
+			filtered: { type_name: 'Cash', open_count: 1, total: overview.sections[0].total }
+		}
+	});
+	render(AccountsList, { type: 'Cash' });
+	await screen.findByText('Chequing');
+	expect(calls.find((c) => c.cmd === 'accounts_overview')!.args).toMatchObject({
+		typeName: 'Cash'
+	});
+
+	const clear = screen.getByRole('button', { name: 'Show all types, not only Cash' });
+	expect(clear.parentElement).toHaveTextContent('1 account, 1,000.00 CAD');
+	await fireEvent.click(clear);
+	expect(nav.goto).toHaveBeenLastCalledWith('/accounts', expect.anything());
+
+	await fireEvent.change(screen.getByRole('combobox', { name: 'Type' }), {
+		target: { value: 'Mortgage' }
+	});
+	expect(nav.goto).toHaveBeenLastCalledWith('/accounts?type=Mortgage', expect.anything());
+});
+
+test('Done warns about a typed amount the type filter has hidden', async () => {
+	fakeCore({
+		accounts_overview: ({ typeName }: { typeName: string | null }) =>
+			typeName ? { ...overview, sections: [] } : overview
+	});
+	const { rerender } = render(AccountsList);
+	await screen.findByText('Chequing');
+	await fireEvent.click(screen.getByRole('button', { name: 'Update' }));
+	const box = screen.getAllByRole('textbox')[0];
+	await fireEvent.input(box, { target: { value: '1234' } });
+
+	await rerender({ type: 'Mortgage' });
+	await waitFor(() => expect(screen.queryByText('Chequing')).not.toBeInTheDocument());
+	await fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+	expect(screen.getByRole('alert')).toHaveTextContent('Not saved yet: Chequing');
 });

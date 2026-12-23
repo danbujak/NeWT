@@ -9,7 +9,7 @@ export const commands = {
 	/** Returns NeWT's version, as reported by the core. */
 	appVersion: (options?: InvokeOptions) => __TAURI_INVOKE<string>("app_version", undefined, options),
 	/** The accounts list as of today, with shares in `display_currency`. */
-	accountsOverview: (displayCurrency: string, grouping: Grouping, showClosed: boolean, options?: InvokeOptions) => __TAURI_INVOKE<AccountsOverview>("accounts_overview", { displayCurrency, grouping, showClosed }, options),
+	accountsOverview: (displayCurrency: string, grouping: Grouping, showClosed: boolean, typeName: string | null, options?: InvokeOptions) => __TAURI_INVOKE<AccountsOverview>("accounts_overview", { displayCurrency, grouping, showClosed, typeName }, options),
 	/** One account and its entries, newest first. */
 	accountDetail: (id: string, displayCurrency: string, options?: InvokeOptions) => __TAURI_INVOKE<AccountDetail>("account_detail", { id, displayCurrency }, options),
 	/** The lists the account and entry forms choose from. */
@@ -445,6 +445,13 @@ export type AccountsOverview = {
 	 *  for.
 	 */
 	closed: AccountRow[],
+	/**
+	 *  The types that have an account, open or closed, in list order: what the
+	 *  list can be narrowed to.
+	 */
+	type_names: string[],
+	/**  Set when the list is narrowed to one type. */
+	filtered?: FilteredAccounts | null,
 };
 
 export type AllocationLine = {
@@ -707,9 +714,10 @@ export type ClassSlice = {
 
 /**  What today's net worth is made of. */
 export type Composition = {
-	/**  The sum of the positive asset types (the ring's middle). */
-	assets_total: Amount,
-	/**  Asset types, then liability types, each with a value other than zero. */
+	/**
+	 *  Asset types, then liability types that are owed to the owner, then the
+	 *  other liability types; each with a value other than zero.
+	 */
 	rows: CompositionRow[],
 	net_worth: Amount,
 };
@@ -720,9 +728,12 @@ export type CompositionRow = {
 	category: string,
 	/**  Negative for liabilities. */
 	value: Amount,
-	/**  "42%", for positive asset types only. */
+	/**  "42%", for the types in the ring only. */
 	share?: string | null,
-	/**  A positive asset type: drawn in the ring. */
+	/**
+	 *  A positive value, something owned or owed to the owner: drawn in the
+	 *  ring.
+	 */
 	in_ring: boolean,
 };
 
@@ -885,6 +896,18 @@ export type ExtraCharts = {
 	appreciation?: AppreciationChart | null,
 	allocation_pie?: ClassPie | null,
 	allocation_time?: ClassHistory | null,
+};
+
+/**  What a list narrowed to one type adds up to. */
+export type FilteredAccounts = {
+	type_name: string,
+	/**  Open accounts listed. */
+	open_count: number,
+	/**
+	 *  The sum of their shares, negative for a debt; `None` when an FX rate is
+	 *  missing.
+	 */
+	total?: Amount | null,
 };
 
 /**  The lists the account and entry forms choose from. */

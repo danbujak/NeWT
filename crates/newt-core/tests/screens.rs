@@ -279,6 +279,41 @@ fn overview_can_group_by_institution_or_group() {
 }
 
 #[test]
+fn the_list_narrows_to_one_type_with_its_total() {
+    let mut app = household();
+    let narrow = |app: &App, grouping, name| {
+        accounts_overview_of_type(&app.db, d(TODAY), "CAD", grouping, true, Some(name)).unwrap()
+    };
+    let whole = app.overview(Grouping::TypeInstitution, false);
+    assert_eq!(whole.filtered, None);
+    assert_eq!(
+        whole.type_names,
+        ["Cash", "Investment", "Property", "Mortgage", "Credit card"]
+    );
+
+    let cash = narrow(&app, Grouping::InstitutionType, "Cash");
+    assert_eq!(names(&cash), ["Chequing", "Savings", "Wallet"]);
+    let filtered = cash.filtered.unwrap();
+    assert_eq!(filtered.open_count, 3);
+    assert_eq!(text(&filtered.total), Some("5,050.00"));
+    // The count and net worth above the list stay those of every account.
+    assert_eq!(cash.open_count, whole.open_count);
+    assert_eq!(cash.net_worth, whole.net_worth);
+    assert_eq!(cash.type_names, whole.type_names);
+
+    let debt = narrow(&app, Grouping::Group, "Mortgage").filtered.unwrap();
+    assert_eq!(text(&debt.total), Some("-300,000.00"));
+
+    let wallet = row(&whole, "Wallet").id.clone();
+    close_account(&mut app.db, &wallet, "2026-12-10").unwrap();
+    let property = narrow(&app, Grouping::TypeInstitution, "Property");
+    assert!(property.closed.is_empty());
+    let cash = narrow(&app, Grouping::TypeInstitution, "Cash");
+    assert_eq!(cash.closed.len(), 1);
+    assert_eq!(cash.filtered.unwrap().open_count, 2);
+}
+
+#[test]
 fn closed_accounts_are_hidden_unless_asked_for() {
     let mut app = household();
     let id = row(&app.overview(Grouping::TypeInstitution, false), "Wallet")
