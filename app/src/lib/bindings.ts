@@ -911,7 +911,7 @@ export type GoalsScreen = {
 	today: string,
 	/**  Why there are no amounts, when a rate is missing. */
 	missing_rate?: string | null,
-	/**  The table's columns, oldest first. Empty when `rows` is. */
+	/**  The table's columns, newest first. Empty when `rows` is. */
 	columns: GoalColumn[],
 	/**  Empty without buckets, or when a rate is missing. */
 	rows: GoalRow[],

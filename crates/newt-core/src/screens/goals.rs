@@ -213,7 +213,7 @@ pub struct GoalsScreen {
     pub today: String,
     /// Why there are no amounts, when a rate is missing.
     pub missing_rate: Option<String>,
-    /// The table's columns, oldest first. Empty when `rows` is.
+    /// The table's columns, newest first. Empty when `rows` is.
     pub columns: Vec<GoalColumn>,
     /// Empty without buckets, or when a rate is missing.
     pub rows: Vec<GoalRow>,
