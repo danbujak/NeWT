@@ -173,7 +173,9 @@
 	async function startFromLatest(): Promise<boolean> {
 		if (mode !== 'balance' || entryId || fromUpdate || !input || !loaded || input.id) return true;
 		try {
-			const latest = (await commands.entryFormFromUpdate(accountId, null)).input;
+			const fromLatest = await commands.entryFormFromUpdate(accountId, null);
+			const latest = fromLatest.input;
+			currencies = fromLatest.currencies;
 			if (input.ownership === loaded.ownership) input.ownership = latest.ownership;
 			loaded.ownership = input.ownership;
 			if (latest.id && input.date === loaded.date) {

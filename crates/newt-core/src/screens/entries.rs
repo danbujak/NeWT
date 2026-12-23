@@ -443,7 +443,11 @@ pub fn entry_form_from_update(
             form.input.balances.as_mut_slice(),
             form.input.holdings.as_mut_slice(),
         ) {
-            ([balance], []) => balance.amount = typed.to_string(),
+            // The box it was typed in is in the account's currency.
+            ([balance], []) => {
+                balance.amount = typed.to_string();
+                balance.currency = form.account_currency.clone();
+            }
             ([], [row]) if parse_general(&row.security_id).is_some() => {
                 row.value = typed.to_string()
             }

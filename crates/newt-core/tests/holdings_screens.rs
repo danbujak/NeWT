@@ -900,4 +900,12 @@ fn a_new_balance_starts_in_the_accounts_currency_and_a_saved_one_keeps_its_own()
     save_entry(&mut f.db, &typed).unwrap();
     let stored = f.db.entry_on(f.chequing.id, d(TODAY)).unwrap().unwrap();
     assert_eq!(stored.parts[0].value.currency, Currency::CAD);
+
+    // Today's entry is shown as stored, but a carried amount was typed in
+    // the account's currency.
+    let shown = entry_form_from_update(&f.db, &chequing, None, d(TODAY)).unwrap();
+    assert_eq!(shown.input.balances[0].currency, "CAD");
+    let carried = entry_form_from_update(&f.db, &chequing, Some("300"), d(TODAY)).unwrap();
+    assert_eq!(carried.input.balances[0].currency, "USD");
+    assert_eq!(carried.input.balances[0].amount, "300");
 }

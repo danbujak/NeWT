@@ -87,7 +87,7 @@ Entry form (spec 007, 019, 020):
 
 On an account with holdings the pencil, and Update, first offer **Manual input** and **JSON input** ([spec 027](027-holdings-only-balances.md#the-entry-form)).
 
-- Opened from a pencil in update mode, the form is dated today and **starts from the account's latest entry** (its balances, holdings, ownership and book value), because the owner asked to update the account. A plain balance held in one currency other than the account's starts empty in the account's currency (today's own entry is shown as stored). An **Add entry** from the account page keeps starting empty (spec 007 decision 3), so an old balance can't be saved by accident on a new date. A typed amount carried by the pencil replaces the amount of a single balance.
+- Opened from a pencil in update mode, the form is dated today and **starts from the account's latest entry** (its balances, holdings, ownership and book value), because the owner asked to update the account. A plain balance held in one currency other than the account's starts empty in the account's currency (today's own entry is shown as stored). An amount carried by the pencil is always in the account's currency, including onto today's entry. An **Add entry** from the account page keeps starting empty (spec 007 decision 3), so an old balance can't be saved by accident on a new date. A typed amount carried by the pencil replaces the amount of a single balance.
 - Holdings mode has a **Statement total** check ([spec 027](027-holdings-only-balances.md#the-entry-form)), computed by the core and never blocking Save. Spec 020's `statement_total` fills it.
 
 ### The Updated column
