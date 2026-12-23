@@ -31,8 +31,7 @@
 	onDataChanged(async () => {
 		check = null;
 		await load();
-		const shown = new Set(screen?.rows.flatMap((r) => r.cells.flat().map((c) => c.entry_id)));
-		selected = selected.filter((id) => shown.has(id));
+		dropUnshown();
 	});
 
 	async function load() {
@@ -95,6 +94,9 @@
 	/** Hiding columns also unselects them, so a delete never takes a hidden entry. */
 	function closedToggled() {
 		check = null;
+		dropUnshown();
+	}
+	function dropUnshown() {
 		const shown = new Set(rowIds.flat());
 		selected = selected.filter((id) => shown.has(id));
 	}
