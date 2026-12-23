@@ -179,6 +179,13 @@ enum Command {
         #[command(flatten)]
         db: DbArg,
     },
+    /// Show the Projection screen's fields, or save the ones given.
+    Projection {
+        #[command(flatten)]
+        fields: ProjectionArgs,
+        #[command(flatten)]
+        db: DbArg,
+    },
     /// Fetch, type or show FX rates.
     Fx {
         #[command(subcommand)]
@@ -262,6 +269,28 @@ enum FxCommand {
         #[command(flatten)]
         db: DbArg,
     },
+}
+
+/// The Projection fields (spec 030). Amounts are CAD and growth is a percent.
+/// An empty value clears a field.
+#[derive(clap::Args)]
+struct ProjectionArgs {
+    #[arg(long)]
+    target: Option<String>,
+    #[arg(long, allow_hyphen_values = true)]
+    saving: Option<String>,
+    #[arg(long, allow_hyphen_values = true)]
+    growth: Option<String>,
+    #[arg(long)]
+    plan_year: Option<String>,
+    #[arg(long, allow_hyphen_values = true)]
+    plan_amount: Option<String>,
+    #[arg(long, allow_hyphen_values = true)]
+    plan_saving: Option<String>,
+    #[arg(long, allow_hyphen_values = true)]
+    plan_growth: Option<String>,
+    #[arg(long)]
+    birth_year: Option<String>,
 }
 
 #[derive(clap::Args)]
@@ -372,6 +401,7 @@ fn main() -> ExitCode {
             dry_run,
             db,
         }) => import_goals(&file, create_buckets, dry_run, &db),
+        Some(Command::Projection { fields, db }) => projection(fields, &db),
         Some(Command::Fx { action }) => fx(action),
         Some(Command::Backup { file, daily, db }) => backup(file.as_deref(), daily, &db),
         Some(Command::Restore { file, yes, db }) => restore(&file, yes, &db),
@@ -822,6 +852,46 @@ fn rename_accounts(file: &Path, db: &DbArg) -> Result<(), String> {
         "Renamed {} accounts ({} already had their new name).",
         report.renamed, report.unchanged
     );
+    Ok(())
+}
+
+fn projection(given: ProjectionArgs, db: &DbArg) -> Result<(), String> {
+    use newt_core::screens;
+    let mut db = db.open()?;
+    let mut input = screens::projection_input(&db).map_err(|e| e.message)?;
+    let mut changed = false;
+    for (field, value) in [
+        (&mut input.target, given.target),
+        (&mut input.saving, given.saving),
+        (&mut input.growth, given.growth),
+        (&mut input.plan_year, given.plan_year),
+        (&mut input.plan_amount, given.plan_amount),
+        (&mut input.plan_saving, given.plan_saving),
+        (&mut input.plan_growth, given.plan_growth),
+        (&mut input.birth_year, given.birth_year),
+    ] {
+        if let Some(value) = value {
+            *field = value;
+            changed = true;
+        }
+    }
+    if changed {
+        screens::save_projection(&mut db, &input, screens::today())
+            .map_err(|e| format!("{}: {}", e.field.unwrap_or_default(), e.message))?;
+        input = screens::projection_input(&db).map_err(|e| e.message)?;
+    }
+    for (name, value) in [
+        ("target", input.target),
+        ("saving", input.saving),
+        ("growth", input.growth),
+        ("plan-year", input.plan_year),
+        ("plan-amount", input.plan_amount),
+        ("plan-saving", input.plan_saving),
+        ("plan-growth", input.plan_growth),
+        ("birth-year", input.birth_year),
+    ] {
+        println!("{name}: {value}");
+    }
     Ok(())
 }
 

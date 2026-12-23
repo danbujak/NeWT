@@ -419,6 +419,20 @@ pub fn fill(db: &mut Db, today: NaiveDate) -> Result<()> {
     }
     db.write(|w| goals.iter().try_for_each(|g| w.save_goal_year(g)))?;
 
+    // The projection's fields.
+    let plan_year = (year - 8).to_string();
+    let projection = [
+        ("projection_target", "1500000"),
+        ("projection_saving", "40000"),
+        ("projection_growth", "0.06"),
+        ("projection_plan_year", plan_year.as_str()),
+        ("projection_plan_amount", "100000"),
+        ("projection_plan_saving", "30000"),
+        ("projection_plan_growth", "0.06"),
+        ("projection_birth_year", "1990"),
+    ];
+    db.write(|w| projection.iter().try_for_each(|(k, v)| w.set_setting(k, v)))?;
+
     let lines = [
         ("Equities", dec("0.55")),
         ("Fixed income", dec("0.10")),
