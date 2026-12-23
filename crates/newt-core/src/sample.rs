@@ -1,5 +1,5 @@
-//! The sample database (spec 020): made-up accounts, two years of month-end
-//! check-ins, holdings and targets, so the app can be tried without touching
+//! The sample database (spec 020): made-up accounts, ten years of month-end
+//! check-ins, holdings, goals, retirement levels and targets, so the app can be tried without touching
 //! real data. Everything goes through the normal write path.
 
 use std::path::Path;
@@ -22,7 +22,7 @@ fn dec(text: &str) -> Decimal {
 }
 
 /// How many month-end check-ins the sample holds.
-pub const SAMPLE_MONTHS: u32 = 24;
+pub const SAMPLE_MONTHS: u32 = 120;
 
 /// Builds a sample database at `path`, named "Sample", filled with the made-up
 /// data (spec 025). It is an ordinary database afterwards. A file already
@@ -55,7 +55,7 @@ fn month_end(date: NaiveDate) -> NaiveDate {
 }
 
 /// The month ends to check in on, oldest first: the last full month end on or
-/// before `today`, and the 23 before it.
+/// before `today`, and the 119 before it.
 pub fn check_in_dates(today: NaiveDate) -> Vec<NaiveDate> {
     let mut latest = month_end(today);
     if latest > today {
@@ -72,11 +72,184 @@ pub fn check_in_dates(today: NaiveDate) -> Vec<NaiveDate> {
     dates
 }
 
-/// A small steady wobble, so the charts aren't straight lines: -2 to +2
-/// percent of `amount`, by month number.
-fn wobble(amount: Decimal, month: usize) -> Decimal {
+// The months, counted from 0 at the first check-in, when the made-up life
+// changes.
+const OLD_SAVINGS_CLOSED: usize = 24;
+const CAR_BOUGHT: usize = 30;
+const HOME_BOUGHT: usize = 36;
+const US_OPENED: usize = 40;
+const CRYPTO_OPENED: usize = 54;
+const CAR_PAID_OFF: usize = CAR_BOUGHT + 48;
+
+/// Made-up market returns for each of the ten years, in percent, with a bad
+/// year or two so the charts go down as well as up.
+const STOCK_YEARS: [i64; 10] = [8, 14, -7, 17, 6, 20, -13, 15, 18, 7];
+const BOND_YEARS: [i64; 10] = [2, 1, 3, 6, 7, -2, -10, 6, 3, 4];
+const CRYPTO_YEARS: [i64; 10] = [0, 0, 0, 0, 40, 90, -70, 110, 60, -15];
+
+/// A small steady wobble, so the charts aren't straight lines: -2 to +2, by
+/// month number.
+fn wobble(month: usize) -> Decimal {
     let steps = [0, 1, -1, 2, -2, 1, 0, -1, 2, -1, 1, -2];
-    amount * Decimal::from(steps[month % steps.len()]) / dec("100")
+    Decimal::from(steps[month % steps.len()])
+}
+
+/// One month's growth: a twelfth of that year's return, plus `swing` percent
+/// for each step of the wobble.
+fn growth(years: &[i64; 10], month: usize, swing: &str) -> Decimal {
+    let year = years[(month / 12).min(years.len() - 1)];
+    Decimal::ONE + Decimal::from(year) / dec("1200") + wobble(month) * dec(swing) / dec("100")
+}
+
+/// What everything is worth at one month end, in each account's currency.
+/// Zero for an account not open that month.
+#[derive(Clone, Copy, Default)]
+struct Month {
+    chequing: Decimal,
+    old_savings: Decimal,
+    savings: Decimal,
+    tfsa: Decimal,
+    rrsp: Decimal,
+    us: Decimal,
+    crypto: Decimal,
+    car: Decimal,
+    car_loan: Decimal,
+    house: Decimal,
+    mortgage: Decimal,
+    card: Decimal,
+    /// CAD for 1 USD.
+    rate: Decimal,
+}
+
+// How each invested account is split between what it holds.
+const TFSA_SPLIT: [&str; 4] = ["0.40", "0.35", "0.20", "0.05"];
+const RRSP_SPLIT: [&str; 4] = ["0.30", "0.25", "0.25", "0.20"];
+const US_SPLIT: [&str; 2] = ["0.92", "0.08"];
+
+/// The ten made-up years, month by month.
+fn months() -> Vec<Month> {
+    let rates = [
+        "1.34", "1.29", "1.36", "1.32", "1.27", "1.25", "1.35", "1.33", "1.38", "1.37",
+    ];
+    let n = |i: usize| Decimal::from(i as u64);
+    let mut all: Vec<Month> = Vec::new();
+    for i in 0..SAMPLE_MONTHS as usize {
+        let before = all.last().copied().unwrap_or_default();
+        let mut m = Month {
+            chequing: dec("3200") + wobble(i) * dec("260"),
+            card: dec("900") + wobble(i + 4) * dec("180"),
+            rate: dec(rates[(i / 12).min(rates.len() - 1)]) + wobble(i + 1) * dec("0.004"),
+            ..Month::default()
+        };
+        if i < OLD_SAVINGS_CLOSED {
+            m.old_savings = dec("8000") + n(i) * dec("10");
+        }
+
+        m.savings = match i {
+            0 => dec("30000"),
+            _ if i < HOME_BOUGHT => before.savings + dec("1600"),
+            _ => before.savings + dec("400"),
+        };
+        if i == OLD_SAVINGS_CLOSED {
+            m.savings += before.old_savings;
+        }
+        if i == CAR_BOUGHT {
+            m.savings -= dec("6000");
+        }
+        if i == HOME_BOUGHT {
+            m.savings -= dec("80000");
+        }
+
+        let grow = |was: Decimal, start: &str, saved: &str, mix: Decimal| {
+            if was.is_zero() {
+                dec(start)
+            } else {
+                (was * mix + dec(saved)).round_dp(2)
+            }
+        };
+        let stocks = growth(&STOCK_YEARS, i, "0.8");
+        let bonds = growth(&BOND_YEARS, i, "0.3");
+        let blend = |bond_share: &str| stocks - (stocks - bonds) * dec(bond_share);
+        m.tfsa = grow(before.tfsa, "10000", "450", blend("0.25"));
+        m.rrsp = grow(before.rrsp, "22000", "700", blend("0.20"));
+        if i >= US_OPENED {
+            m.us = grow(before.us, "8000", "350", stocks);
+        }
+        if i >= CRYPTO_OPENED {
+            m.crypto = grow(before.crypto, "5000", "100", growth(&CRYPTO_YEARS, i, "5"));
+        }
+
+        if i >= CAR_BOUGHT {
+            m.car = dec("30000") - n(i - CAR_BOUGHT) * dec("200");
+        }
+        if (CAR_BOUGHT..CAR_PAID_OFF).contains(&i) {
+            m.car_loan = dec("24000") - n(i - CAR_BOUGHT) * dec("500");
+        }
+        if i >= HOME_BOUGHT {
+            let owned = i - HOME_BOUGHT;
+            // Prices climb, sag for a year and a half, then climb again.
+            let step = if (72..90).contains(&i) {
+                "-1500"
+            } else {
+                "1900"
+            };
+            m.house = if owned == 0 {
+                dec("400000")
+            } else {
+                before.house + dec(step)
+            };
+            m.mortgage = dec("320000") - n(owned) * dec("1100");
+        }
+        all.push(m);
+    }
+    all
+}
+
+impl Month {
+    /// The signed value in CAD of each goal bucket, by name.
+    fn buckets(&self) -> [(&'static str, Decimal); 8] {
+        let part = |total: Decimal, share: &str| total * dec(share);
+        let us = self.us * self.rate;
+        [
+            (
+                "Bonds",
+                part(self.tfsa, TFSA_SPLIT[2]) + part(self.rrsp, RRSP_SPLIT[3]),
+            ),
+            (
+                "Income stocks",
+                part(self.tfsa, TFSA_SPLIT[0]) + part(self.rrsp, RRSP_SPLIT[0]),
+            ),
+            (
+                "Growth stocks",
+                part(self.tfsa, TFSA_SPLIT[1])
+                    + part(self.rrsp, RRSP_SPLIT[2])
+                    + part(us, US_SPLIT[0]),
+            ),
+            ("Crypto", self.crypto),
+            (
+                "Emergency fund",
+                self.chequing + self.savings + self.old_savings,
+            ),
+            (
+                "House fund",
+                part(self.tfsa, TFSA_SPLIT[3]) + part(us, US_SPLIT[1]),
+            ),
+            ("Home", self.house - self.mortgage),
+            ("Car", self.car - self.car_loan),
+        ]
+    }
+
+    /// Net worth in CAD.
+    fn total(&self) -> Decimal {
+        // The two things in no bucket: the world fund and the card.
+        let sorted: Decimal = self.buckets().iter().map(|(_, v)| *v).sum();
+        sorted + self.rrsp * dec(RRSP_SPLIT[1]) - self.card
+    }
+}
+
+/// To the nearest thousand.
+fn thousands(amount: Decimal) -> Decimal {
+    (amount / dec("1000")).round() * dec("1000")
 }
 
 fn class(classes: &[AssetClass], name: &str) -> AssetClassId {
@@ -92,7 +265,8 @@ fn security(name: &str, symbol: &str, currency: Currency, class: AssetClassId) -
 }
 
 /// Fills an empty database with the made-up data. Dates are relative to
-/// `today`, so the dashboard always shows recent months.
+/// `today`, so the dashboard always shows recent months. The amounts depend
+/// only on how far into the ten years a month is.
 pub fn fill(db: &mut Db, today: NaiveDate) -> Result<()> {
     let classes = db.asset_classes()?;
     let type_id = |db: &Db, name: &str| {
@@ -106,12 +280,17 @@ pub fn fill(db: &mut Db, today: NaiveDate) -> Result<()> {
     let property_type = type_id(db, "Property")?.unwrap_or_default();
     let mortgage_type = type_id(db, "Mortgage")?.unwrap_or_default();
     let card_type = type_id(db, "Credit card")?.unwrap_or_default();
+    let vehicle_type = type_id(db, "Vehicle")?.unwrap_or_default();
+    let loan_type = type_id(db, "Loan")?.unwrap_or_default();
     let treatment = |name: &str| {
         db.tax_treatments()
             .map(|all| all.into_iter().find(|t| t.name == name).map(|t| t.id))
     };
     let tfsa = treatment("TFSA")?;
     let rrsp = treatment("RRSP")?;
+    let unregistered = treatment("Unregistered")?;
+    let dates = check_in_dates(today);
+    let months = months();
 
     let mut chequing = Account::new("Chequing", cash_type, cad);
     chequing.institution = Some("Example Bank".into());
@@ -128,6 +307,30 @@ pub fn fill(db: &mut Db, today: NaiveDate) -> Result<()> {
     let mut house = Account::new("12 Main St.", property_type, cad);
     let mut mortgage = Account::new("12 Main St. mortgage", mortgage_type, cad);
     let card = Account::new("Visa", card_type, cad);
+    brokerage.tax_treatment_id = unregistered;
+    let mut old_savings = Account::new("Old savings", cash_type, cad);
+    old_savings.institution = Some("Sample Credit Union".into());
+    old_savings.closed_on = Some(dates[OLD_SAVINGS_CLOSED]);
+    let mut wallet = Account::new("Crypto", invest_type, cad);
+    wallet.institution = Some("Example Exchange".into());
+    wallet.tax_treatment_id = unregistered;
+    let car = Account::new("Car", vehicle_type, cad);
+    let mut car_loan = Account::new("Car loan", loan_type, cad);
+    car_loan.closed_on = Some(dates[CAR_PAID_OFF]);
+    for (account, since) in [
+        (&mut chequing, 0),
+        (&mut old_savings, 0),
+        (&mut savings, 0),
+        (&mut tfsa_account, 0),
+        (&mut rrsp_account, 0),
+        (&mut brokerage, US_OPENED),
+        (&mut house, HOME_BOUGHT),
+        (&mut mortgage, HOME_BOUGHT),
+    ] {
+        account.opened_on = Some(dates[since]);
+    }
+    wallet.opened_on = Some(dates[CRYPTO_OPENED]);
+    car_loan.opened_on = Some(dates[CAR_BOUGHT]);
     let group = AccountGroup {
         id: Default::default(),
         name: "12 Main St. and mortgage".into(),
@@ -167,8 +370,8 @@ pub fn fill(db: &mut Db, today: NaiveDate) -> Result<()> {
         class(&classes, "International equity"),
     );
 
-    let dates = check_in_dates(today);
-    let last = dates.len() - 1;
+    let coin = security("Example Coin", "EXC", cad, class(&classes, "Other"));
+
     let mut cash_ids = None;
     db.write(|w| {
         w.create_group(&group)?;
@@ -181,10 +384,14 @@ pub fn fill(db: &mut Db, today: NaiveDate) -> Result<()> {
             &house,
             &mortgage,
             &card,
+            &old_savings,
+            &wallet,
+            &car,
+            &car_loan,
         ] {
             w.create_account(a)?;
         }
-        for s in [&canadian, &us_fund, &us_stock, &bonds, &world] {
+        for s in [&canadian, &us_fund, &us_stock, &bonds, &world, &coin] {
             w.create_security(s)?;
         }
         cash_ids = Some((
@@ -196,129 +403,98 @@ pub fn fill(db: &mut Db, today: NaiveDate) -> Result<()> {
     let (cad_cash, usd_cash) = cash_ids.unwrap_or_default();
 
     db.write(|w| {
-        for (i, date) in dates.iter().enumerate() {
-            let n = Decimal::from(i as u64);
+        for (i, (date, m)) in dates.iter().zip(&months).enumerate() {
             let checkin = w.create_checkin(&Checkin::new(*date))?;
-            // 1 USD = 1.30 to 1.38 CAD, drifting up through the two years.
-            let rate = dec("1.30") + n * dec("0.0035");
-            w.save_fx_rate(&FxRate::new(*date, usd, cad, rate, FxSource::Manual))?;
-            let money = |amount: Decimal, c: Currency| Money::new(amount.round_dp(2), c);
-            let mut entries = Vec::new();
-
-            let mut e = Entry::new(
-                &chequing,
-                *date,
-                vec![EntryPart::new(
-                    PartKind::Cash,
-                    money(dec("3200") + wobble(dec("3200"), i) * dec("4"), cad),
-                )],
-            );
-            e.checkin_id = Some(checkin);
-            entries.push(e);
-
-            let mut e = Entry::new(
-                &savings,
-                *date,
-                vec![EntryPart::new(
-                    PartKind::Cash,
-                    money(dec("15000") + n * dec("450"), cad),
-                )],
-            );
-            e.checkin_id = Some(checkin);
-            entries.push(e);
-
-            let holdings_entry = |account: &Account, holdings: Vec<Holding>| -> Entry {
-                let mut e = Entry::new(account, *date, vec![]);
-                e.holdings = holdings;
+            w.save_fx_rate(&FxRate::new(*date, usd, cad, m.rate, FxSource::Manual))?;
+            let entry = |account: &Account, parts: Vec<EntryPart>| {
+                let mut e = Entry::new(account, *date, parts);
                 e.checkin_id = Some(checkin);
                 e
             };
-            let hold = |s: SecurityId, amount: Decimal| Holding::new(s, amount.round_dp(2));
+            let balance = |account: &Account, kind: PartKind, amount: Decimal| {
+                let money = Money::new(amount.round_dp(2), account.currency);
+                entry(account, vec![EntryPart::new(kind, money)])
+            };
+            let split =
+                |account: &Account, total: Decimal, what: &[SecurityId], shares: &[&str]| {
+                    let mut e = entry(account, vec![]);
+                    e.holdings = what
+                        .iter()
+                        .zip(shares)
+                        .map(|(s, share)| Holding::new(*s, (total * dec(share)).round_dp(2)))
+                        .collect();
+                    e
+                };
 
-            let tfsa_base = dec("30000") + n * dec("900");
-            entries.push(holdings_entry(
-                &tfsa_account,
-                vec![
-                    hold(canadian.id, tfsa_base * dec("0.40") + wobble(tfsa_base, i)),
-                    hold(
-                        us_fund.id,
-                        tfsa_base * dec("0.35") - wobble(tfsa_base, i + 3),
-                    ),
-                    hold(bonds.id, tfsa_base * dec("0.20")),
-                    hold(cad_cash, tfsa_base * dec("0.05")),
-                ],
-            ));
-            let rrsp_base = dec("80000") + n * dec("1500");
-            entries.push(holdings_entry(
-                &rrsp_account,
-                vec![
-                    hold(
-                        canadian.id,
-                        rrsp_base * dec("0.30") + wobble(rrsp_base, i + 2),
-                    ),
-                    hold(world.id, rrsp_base * dec("0.25") - wobble(rrsp_base, i + 5)),
-                    hold(us_fund.id, rrsp_base * dec("0.25")),
-                    hold(bonds.id, rrsp_base * dec("0.20")),
-                ],
-            ));
-            let us_base = dec("25000") + n * dec("600");
-            entries.push(holdings_entry(
-                &brokerage,
-                vec![
-                    hold(us_stock.id, us_base * dec("0.92") + wobble(us_base, i + 1)),
-                    hold(usd_cash, us_base * dec("0.08")),
-                ],
-            ));
-
-            let mut e = Entry::new(
-                &house,
-                *date,
-                vec![EntryPart::new(
-                    PartKind::Other,
-                    money(dec("520000") + n * dec("1800"), cad),
-                )],
-            );
-            e.checkin_id = Some(checkin);
-            e.ownership = Ownership::new(dec("1")).unwrap_or_default();
-            e.book_value = Some(dec("400000"));
-            entries.push(e);
-
-            let mut e = Entry::new(
-                &mortgage,
-                *date,
-                vec![EntryPart::new(
-                    PartKind::Other,
-                    money(dec("310000") - n * dec("1100"), cad),
-                )],
-            );
-            e.checkin_id = Some(checkin);
-            entries.push(e);
-
-            let mut e = Entry::new(
-                &card,
-                *date,
-                vec![EntryPart::new(
-                    PartKind::Other,
-                    money(dec("900") + wobble(dec("900"), i) * dec("10"), cad),
-                )],
-            );
-            e.checkin_id = Some(checkin);
-            entries.push(e);
+            let mut entries = vec![
+                balance(&chequing, PartKind::Cash, m.chequing),
+                balance(&savings, PartKind::Cash, m.savings),
+                split(
+                    &tfsa_account,
+                    m.tfsa,
+                    &[canadian.id, us_fund.id, bonds.id, cad_cash],
+                    &TFSA_SPLIT,
+                ),
+                split(
+                    &rrsp_account,
+                    m.rrsp,
+                    &[canadian.id, world.id, us_fund.id, bonds.id],
+                    &RRSP_SPLIT,
+                ),
+                balance(&card, PartKind::Other, m.card),
+            ];
+            if i < OLD_SAVINGS_CLOSED {
+                entries.push(balance(&old_savings, PartKind::Cash, m.old_savings));
+            }
+            if i >= US_OPENED {
+                entries.push(split(&brokerage, m.us, &[us_stock.id, usd_cash], &US_SPLIT));
+            }
+            if i >= CRYPTO_OPENED {
+                entries.push(split(&wallet, m.crypto, &[coin.id], &["1"]));
+            }
+            if i >= CAR_BOUGHT {
+                let mut e = balance(&car, PartKind::Other, m.car);
+                e.book_value = Some(dec("30000"));
+                entries.push(e);
+            }
+            if (CAR_BOUGHT..CAR_PAID_OFF).contains(&i) {
+                entries.push(balance(&car_loan, PartKind::Other, m.car_loan));
+            }
+            if i >= HOME_BOUGHT {
+                let mut e = balance(&house, PartKind::Other, m.house);
+                e.ownership = Ownership::new(dec("1")).unwrap_or_default();
+                e.book_value = Some(dec("400000"));
+                entries.push(e);
+                entries.push(balance(&mortgage, PartKind::Other, m.mortgage));
+            }
 
             for e in entries {
                 w.save_entry(&e)?;
             }
         }
+        for (month, account, text) in [
+            (OLD_SAVINGS_CLOSED, old_savings.id, "moved the old savings"),
+            (CAR_BOUGHT, car.id, "bought the car"),
+            (HOME_BOUGHT, house.id, "bought 12 Main St."),
+            (US_OPENED, brokerage.id, "opened the US brokerage account"),
+            (CAR_PAID_OFF, car_loan.id, "paid off the car loan"),
+        ] {
+            w.create_annotation(&Annotation::new(
+                dates[month],
+                Some(account),
+                format!("Sample note: {text}"),
+            ))?;
+        }
         w.create_annotation(&Annotation::new(
-            dates[last - 6],
-            Some(brokerage.id),
-            "Sample note: opened the US brokerage account",
+            dates[75],
+            None,
+            "Sample note: a bad year for markets",
         ))?;
         Ok(())
     })?;
 
     // Goal buckets (spec 029). The world fund and the card are left unsorted.
-    let sorted: [(&str, &str, Vec<Item>); 6] = [
+    let sorted: [(&str, &str, Vec<Item>); 8] = [
         ("Investments", "Bonds", vec![Item::Security(bonds.id)]),
         (
             "Investments",
@@ -330,10 +506,15 @@ pub fn fill(db: &mut Db, today: NaiveDate) -> Result<()> {
             "Growth stocks",
             vec![Item::Security(us_fund.id), Item::Security(us_stock.id)],
         ),
+        ("Investments", "Crypto", vec![Item::Security(coin.id)]),
         (
             "Cash",
             "Emergency fund",
-            vec![Item::Account(chequing.id), Item::Account(savings.id)],
+            vec![
+                Item::Account(chequing.id),
+                Item::Account(savings.id),
+                Item::Account(old_savings.id),
+            ],
         ),
         (
             "Cash",
@@ -344,6 +525,11 @@ pub fn fill(db: &mut Db, today: NaiveDate) -> Result<()> {
             "Property",
             "Home",
             vec![Item::Account(house.id), Item::Account(mortgage.id)],
+        ),
+        (
+            "Property",
+            "Car",
+            vec![Item::Account(car.id), Item::Account(car_loan.id)],
         ),
     ];
     db.write(|w| {
@@ -366,57 +552,46 @@ pub fn fill(db: &mut Db, today: NaiveDate) -> Result<()> {
     // Goal targets: this year and next by bucket, two later years as totals.
     let year = today.year();
     let end_of = |year| NaiveDate::from_ymd_opt(year, 12, 31).unwrap_or(today);
-    let targets = [
-        ("Bonds", "35000", "45000"),
-        ("Income stocks", "50000", "65000"),
-        ("Growth stocks", "110000", "135000"),
-        ("Emergency fund", "30000", "32000"),
-        ("House fund", "10000", "20000"),
-        ("Home", "260000", "285000"),
-    ];
+    let now = months.last().copied().unwrap_or_default();
     let ids = crate::goals::buckets(db)?;
-    let mut goals = vec![GoalSet::new(end_of(year)), GoalSet::new(end_of(year + 1))];
-    for (name, now, next) in targets {
-        if let Some(bucket) = ids.iter().find(|b| b.name == name) {
-            for (goal, target) in goals.iter_mut().zip([now, next]) {
+    let targets = |date: NaiveDate, values: &Month, times: &str| {
+        let mut goal = GoalSet::new(date);
+        for (name, value) in values.buckets() {
+            if let Some(bucket) = ids.iter().find(|b| b.name == name) {
                 let figures = BucketFigures {
-                    target: Some(dec(target)),
+                    target: Some(thousands(value * dec(times))),
                     actual: None,
                 };
                 goal.buckets.insert(bucket.id, figures);
             }
         }
-    }
+        goal
+    };
+    let mut goals = vec![
+        targets(end_of(year), &now, "1.05"),
+        targets(end_of(year + 1), &now, "1.18"),
+    ];
     for (goal, rent) in goals.iter_mut().zip(["6000", "8000"]) {
         goal.rent_target = Some(dec(rent));
     }
-    for (later, total) in [(2, "680000"), (3, "780000")] {
+    for (later, times) in [(2, "1.3"), (3, "1.45")] {
         let mut goal = GoalSet::new(end_of(year + later));
-        goal.net_worth_target = Some(dec(total));
+        goal.net_worth_target = Some(thousands(now.total() * dec(times)));
         goals.push(goal);
     }
-    // Two finished years: one with stored actuals, and last year, which is
-    // worked out from its snapshot.
-    for ago in [2, 1] {
-        let mut goal = GoalSet::new(end_of(year - ago));
-        for (name, stored) in [
-            ("Bonds", "22000"),
-            ("Income stocks", "31000"),
-            ("Growth stocks", "70000"),
-            ("Emergency fund", "25000"),
-            ("House fund", "6000"),
-            ("Home", "215000"),
-        ] {
-            if let Some(bucket) = ids.iter().find(|b| b.name == name) {
-                let figure = dec(stored);
-                let figures = BucketFigures {
-                    target: Some(figure + dec("5000")),
-                    actual: (ago == 2).then_some(figure),
-                };
-                goal.buckets.insert(bucket.id, figures);
-            }
+    // Five finished years, worked out from their snapshots: some targets were
+    // met and some were missed.
+    for (ago, times) in [
+        (5, "0.94"),
+        (4, "1.07"),
+        (3, "0.97"),
+        (2, "1.05"),
+        (1, "0.96"),
+    ] {
+        let end = end_of(year - ago);
+        if let Some((_, then)) = dates.iter().zip(&months).find(|(date, _)| **date == end) {
+            goals.push(targets(end, then, times));
         }
-        goals.push(goal);
     }
     db.write(|w| {
         goals.iter().try_for_each(|g| w.save_goal_set(g))?;
@@ -424,13 +599,20 @@ pub fn fill(db: &mut Db, today: NaiveDate) -> Result<()> {
     })?;
 
     // The projection's fields.
-    let plan_year = (year - 8).to_string();
+    // The original plan starts at the first year end in the history.
+    let (plan_date, plan_month) = dates
+        .iter()
+        .zip(&months)
+        .find(|(date, _)| date.month() == 12)
+        .unwrap_or((&dates[0], &now));
+    let plan_year = plan_date.year().to_string();
+    let plan_amount = thousands(plan_month.total()).to_string();
     let projection = [
         ("projection_target", "1500000"),
         ("projection_saving", "40000"),
         ("projection_growth", "0.06"),
         ("projection_plan_year", plan_year.as_str()),
-        ("projection_plan_amount", "100000"),
+        ("projection_plan_amount", plan_amount.as_str()),
         ("projection_plan_saving", "30000"),
         ("projection_plan_growth", "0.06"),
         ("projection_birth_year", "1990"),
@@ -444,7 +626,7 @@ pub fn fill(db: &mut Db, today: NaiveDate) -> Result<()> {
             "investment",
             "4",
             "2",
-            vec!["Income stocks", "Growth stocks"],
+            vec!["Income stocks", "Growth stocks", "Crypto"],
         ),
         (
             "Savings",
@@ -480,12 +662,12 @@ pub fn fill(db: &mut Db, today: NaiveDate) -> Result<()> {
     // A made-up series beside net worth (spec 033).
     let points = dates
         .iter()
-        .step_by(2)
+        .step_by(6)
         .zip(1i64..)
         .map(|(date, n)| Point {
             id: SeriesPointId::new(),
             date: *date,
-            value: Money::new(Decimal::from(360_000 + 14_000 * n), Currency::CAD),
+            value: Money::new(Decimal::from(90_000 + 28_000 * n), Currency::CAD),
         })
         .collect();
     let baseline = Series {
@@ -495,18 +677,32 @@ pub fn fill(db: &mut Db, today: NaiveDate) -> Result<()> {
     };
     db.write(|w| w.save_series(&baseline))?;
 
-    let lines = [
-        ("Equities", dec("0.55")),
-        ("Fixed income", dec("0.10")),
-        ("Real estate", dec("0.25")),
-        ("Cash", dec("0.10")),
-        ("Canadian equity", dec("0.40")),
-        ("US equity", dec("0.40")),
-        ("International equity", dec("0.20")),
-    ]
-    .into_iter()
-    .map(|(name, s)| Ok(TargetLine::new(class(&classes, name), Share::new(s)?)))
-    .collect::<Result<Vec<_>>>()?;
-    db.write(|w| w.save_target_set(&TargetSet::new(dates[0], lines)))?;
+    // Targets set near the start, then changed half way.
+    let early = [
+        ("Equities", "0.50"),
+        ("Fixed income", "0.20"),
+        ("Real estate", "0.10"),
+        ("Cash", "0.20"),
+        ("Canadian equity", "0.50"),
+        ("US equity", "0.30"),
+        ("International equity", "0.20"),
+    ];
+    let later = [
+        ("Equities", "0.55"),
+        ("Fixed income", "0.10"),
+        ("Real estate", "0.25"),
+        ("Cash", "0.07"),
+        ("Other", "0.03"),
+        ("Canadian equity", "0.40"),
+        ("US equity", "0.40"),
+        ("International equity", "0.20"),
+    ];
+    for (date, shares) in [(dates[0], &early[..]), (dates[60], &later[..])] {
+        let lines = shares
+            .iter()
+            .map(|(name, s)| Ok(TargetLine::new(class(&classes, name), Share::new(dec(s))?)))
+            .collect::<Result<Vec<_>>>()?;
+        db.write(|w| w.save_target_set(&TargetSet::new(date, lines)))?;
+    }
     Ok(())
 }

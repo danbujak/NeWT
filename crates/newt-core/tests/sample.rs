@@ -13,15 +13,21 @@ fn today() -> chrono::NaiveDate {
 }
 
 #[test]
-fn check_in_dates_are_the_last_24_month_ends() {
+fn check_in_dates_are_the_last_120_month_ends() {
     let dates = sample::check_in_dates(today());
-    assert_eq!(dates.len(), 24);
-    assert_eq!(dates[23], d("2026-11-30"));
-    assert_eq!(dates[0], d("2024-12-31"));
+    assert_eq!(dates.len(), 120);
+    assert_eq!(dates[119], d("2026-11-30"));
+    assert_eq!(dates[0], d("2016-12-31"));
     // On a month end, that day counts.
-    assert_eq!(sample::check_in_dates(d("2026-12-31"))[23], d("2026-12-31"));
+    assert_eq!(
+        sample::check_in_dates(d("2026-12-31"))[119],
+        d("2026-12-31")
+    );
     // Leap years and short months.
-    assert_eq!(sample::check_in_dates(d("2028-03-10"))[23], d("2028-02-29"));
+    assert_eq!(
+        sample::check_in_dates(d("2028-03-10"))[119],
+        d("2028-02-29")
+    );
 }
 
 #[test]
@@ -30,7 +36,7 @@ fn the_sample_fills_every_screen_and_logs_every_write() {
     let path = dir.path().join("sample.db");
     let db = sample::create_at(&path, today()).unwrap();
 
-    assert_eq!(db.checkins().unwrap().len(), 24);
+    assert_eq!(db.checkins().unwrap().len(), 120);
     assert!(db.accounts().unwrap().len() >= 6);
     assert!(
         db.securities()
@@ -38,7 +44,7 @@ fn the_sample_fills_every_screen_and_logs_every_write() {
             .iter()
             .any(|s| s.kind == SecurityKind::Invested)
     );
-    assert_eq!(db.target_sets().unwrap().len(), 1);
+    assert_eq!(db.target_sets().unwrap().len(), 2);
     assert!(
         db.entries().unwrap().iter().any(|e| !e.holdings.is_empty()),
         "some entries carry holdings"
@@ -50,7 +56,7 @@ fn the_sample_fills_every_screen_and_logs_every_write() {
     assert!(screen.has_entries);
     assert!(screen.net_worth.is_some());
     assert!(screen.missing_rates.is_empty());
-    assert!(screen.chart.points.len() >= 24);
+    assert!(screen.chart.points.len() >= 120);
 }
 
 #[test]
@@ -64,7 +70,7 @@ fn the_sample_is_named_and_is_an_ordinary_database() {
     drop(db);
     // It opens like any file.
     let db = newt_core::files::open_existing(&path).unwrap();
-    assert_eq!(db.checkins().unwrap().len(), 24);
+    assert_eq!(db.checkins().unwrap().len(), 120);
 }
 
 #[test]
