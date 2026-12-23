@@ -293,6 +293,36 @@ fn carried(
     points
 }
 
+/// The line through `points`, ending exactly at `from` and `to` where it
+/// crosses them, as the chart would draw it.
+fn cut(
+    points: &[(NaiveDate, Decimal)],
+    from: NaiveDate,
+    to: NaiveDate,
+) -> Vec<(NaiveDate, Decimal)> {
+    let at = |edge: NaiveDate| {
+        points.windows(2).find_map(|w| {
+            let ((a, start), (b, end)) = (w[0], w[1]);
+            if !(a < edge && edge < b) {
+                return None;
+            }
+            let part = Decimal::from((edge - a).num_days()) / Decimal::from((b - a).num_days());
+            let rise = end.checked_sub(start)?.checked_mul(part)?;
+            Some((edge, start.checked_add(rise)?.round_dp(6)))
+        })
+    };
+    at(from)
+        .into_iter()
+        .chain(
+            points
+                .iter()
+                .copied()
+                .filter(|(d, _)| *d >= from && *d <= to),
+        )
+        .chain(at(to))
+        .collect()
+}
+
 /// The years until the first point at or above `target`.
 fn years_to(points: &[(NaiveDate, Decimal)], target: Decimal) -> Option<i32> {
     points
@@ -417,7 +447,8 @@ pub fn projection_screen(
         .into_iter()
         .flatten()
         .min()
-        .unwrap_or(today);
+        .unwrap_or(today)
+        .min(today);
     let from = years_before(today, years).map_or(earliest, |back| back.max(earliest));
     let to = years_after(today, years as i32).unwrap_or(today);
     let shown = |date: NaiveDate| date >= from && date <= to;
@@ -440,13 +471,15 @@ pub fn projection_screen(
     let saving_line = line(with_saving);
     let coast_line = line(coasting);
     let plan_line = line(plan_start.map_or_else(Vec::new, |(date, amount)| {
-        carried(
+        let points = carried(
             amount,
             fields.plan_saving.unwrap_or_default(),
             fields.plan_growth.unwrap_or_default(),
             date,
-            to.year() - date.year(),
-        )
+            // One past the window, so the line can be cut at its edge.
+            to.year() - date.year() + 1,
+        );
+        cut(&points, from, to)
     }));
     let goal_line = line(
         goal_sets(db)?
@@ -528,6 +561,18 @@ mod tests {
         assert_eq!(years_to(&points, dec!(1200)), Some(1));
         assert_eq!(years_to(&points, dec!(1000)), Some(0));
         assert_eq!(years_to(&points, dec!(2000)), None);
+    }
+
+    #[test]
+    fn a_line_is_cut_at_the_edges() {
+        let points = carried(dec!(100), dec!(100), dec!(0), day("2025-01-01"), 3);
+        assert_eq!(
+            cut(&points, day("2025-07-02"), day("2026-01-01")),
+            vec![
+                (day("2025-07-02"), dec!(149.863014)),
+                (day("2026-01-01"), dec!(200)),
+            ]
+        );
     }
 
     #[test]

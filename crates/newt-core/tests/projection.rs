@@ -99,6 +99,7 @@ fn plan_and_goals_are_drawn() {
     assert_eq!(chart.from, "2024-01-01");
     assert_eq!(chart.to, "2029-06-01");
     assert_eq!(chart.plan[2].value.amount, "120");
+    assert_eq!(chart.plan.last().unwrap().date, chart.to);
     assert_eq!(chart.goals[0].date, "2026-12-31");
     assert!(chart.target_above);
 }
