@@ -10,11 +10,14 @@ use chrono::NaiveDate;
 use clap::{Parser, Subcommand};
 use newt_core::calc::RollupBy;
 use newt_core::calc::RollupKey;
-use newt_core::fx::{BankOfCanada, FetchOutcome, fetch_usd_cad};
+use newt_core::fx::{
+    BankOfCanada, FetchOutcome, bank_rate_for, dates_without_rate, fetch_usd_cad, save_bank_rates,
+};
 use newt_core::import::{
     ImportMap, compare_with_history, import_workbook, propose_map, read_workbook,
 };
-use newt_core::model::{FxRate, FxSource};
+use newt_core::model::{FxRate, FxSource, PartKind};
+use newt_core::restate::{Selection, dates_to_restate, preview_restate, restate};
 use newt_core::{Currency, Db, Decimal, Ledger, Money, Queries};
 
 /// The app's bundle identifier, which names its data folder on every platform.
@@ -157,6 +160,32 @@ enum Command {
         #[command(flatten)]
         db: DbArg,
     },
+    /// Change the old CAD figures of USD accounts to USD, keeping each number
+    /// (after a safety backup). See spec 034.
+    RestateUsd {
+        /// The last entry date to change (YYYY-MM-DD).
+        #[arg(long)]
+        through: NaiveDate,
+        /// The first entry date to change.
+        #[arg(long)]
+        from: Option<NaiveDate>,
+        /// Only this kind of balance (cash, invested or other); repeat for
+        /// more. Every kind if left out.
+        #[arg(long = "kind", value_parser = ["cash", "invested", "other"])]
+        kinds: Vec<String>,
+        /// Only this account; repeat for more. Every USD asset account if left
+        /// out; a debt changes only when its account is named.
+        #[arg(long = "account")]
+        accounts: Vec<String>,
+        /// Show what would change without saving anything.
+        #[arg(long)]
+        dry_run: bool,
+        /// Where to fetch the rates from.
+        #[arg(long, hide = true)]
+        valet_url: Option<String>,
+        #[command(flatten)]
+        db: DbArg,
+    },
     /// Rename accounts from a file of `[[rename]]` entries (from, to, and
     /// optionally institution and number_hint), all or none.
     RenameAccounts {
@@ -259,6 +288,18 @@ enum FxCommand {
         /// and holidays get the previous business day's rate.
         #[arg(long)]
         date: Option<NaiveDate>,
+        #[command(flatten)]
+        db: DbArg,
+        /// Fetch from another server instead of the Bank of Canada (for tests).
+        #[arg(long, hide = true)]
+        valet_url: Option<String>,
+    },
+    /// Fetch a rate for every snapshot and entry date that has none (after a
+    /// safety backup).
+    Fill {
+        /// Show the rates without saving them.
+        #[arg(long)]
+        dry_run: bool,
         #[command(flatten)]
         db: DbArg,
         /// Fetch from another server instead of the Bank of Canada (for tests).
@@ -409,6 +450,31 @@ fn main() -> ExitCode {
             dry_run,
             &db,
         ),
+        Some(Command::RestateUsd {
+            through,
+            from,
+            kinds,
+            accounts,
+            dry_run,
+            valet_url,
+            db,
+        }) => {
+            let kinds = kinds
+                .iter()
+                .map(|k| match k.as_str() {
+                    "cash" => PartKind::Cash,
+                    "invested" => PartKind::Invested,
+                    _ => PartKind::Other,
+                })
+                .collect();
+            let selection = Selection {
+                from,
+                through,
+                kinds,
+                accounts,
+            };
+            restate_usd(selection, dry_run, valet_url, &db)
+        }
         Some(Command::RenameAccounts { file, db }) => rename_accounts(&file, &db),
         Some(Command::ImportGoals {
             file,
@@ -1085,6 +1151,65 @@ fn import_goals(
     Ok(())
 }
 
+fn restate_usd(
+    selection: Selection,
+    dry_run: bool,
+    valet_url: Option<String>,
+    db: &DbArg,
+) -> Result<(), String> {
+    let mut db = db.open()?;
+    let dates = dates_to_restate(&db, &selection).map_err(|e| e.to_string())?;
+    if dates.is_empty() {
+        println!("Nothing to change.");
+        return Ok(());
+    }
+    let source = valet_url.map_or_else(BankOfCanada::new, |url| BankOfCanada::with_base_url(&url));
+    let rates = dates
+        .iter()
+        .map(|&date| bank_rate_for(&source, date).map_err(|e| e.to_string()))
+        .collect::<Result<Vec<_>, _>>()?;
+    let report = if dry_run {
+        preview_restate(&mut db, &selection, &rates).map_err(|e| e.to_string())?
+    } else {
+        let copy = newt_core::backup::write_safety_copy(
+            &db,
+            "before-restate-usd",
+            newt_core::screens::now_local(),
+        )
+        .map_err(|e| e.to_string())?;
+        println!("Safety backup: {}", copy.display());
+        db.write(|w| restate(w, &selection, &rates))
+            .map_err(|e| e.to_string())?
+    };
+    if dry_run {
+        println!("Dry run.");
+    }
+    println!("CAD to USD, keeping the number:");
+    for f in &report.figures {
+        println!(
+            "  {}  {}  {}  {}{}",
+            f.date,
+            f.account,
+            f.kind.as_str(),
+            f.amount,
+            if f.sets_cost_basis {
+                "  (also its cost basis)"
+            } else {
+                ""
+            }
+        );
+    }
+    let total = |t: Option<Decimal>| t.map_or("no rate".to_string(), |t| t.round_dp(2).to_string());
+    println!("Net worth in CAD, before and after:");
+    for t in &report.totals {
+        println!("  {}  {}  ->  {}", t.date, total(t.before), total(t.after));
+    }
+    if dry_run {
+        println!("Nothing was saved.");
+    }
+    Ok(())
+}
+
 fn fx(action: FxCommand) -> Result<(), String> {
     match action {
         FxCommand::Fetch {
@@ -1127,6 +1252,40 @@ fn fx(action: FxCommand) -> Result<(), String> {
                     in_force.date
                 );
             }
+            Ok(())
+        }
+        FxCommand::Fill {
+            dry_run,
+            db,
+            valet_url,
+        } => {
+            let mut db = db.open()?;
+            let dates = dates_without_rate(&db).map_err(|e| e.to_string())?;
+            if dates.is_empty() {
+                println!("Every date has a rate.");
+                return Ok(());
+            }
+            let source =
+                valet_url.map_or_else(BankOfCanada::new, |url| BankOfCanada::with_base_url(&url));
+            let mut rates = Vec::new();
+            for date in dates {
+                let (published, rate) = bank_rate_for(&source, date).map_err(|e| e.to_string())?;
+                println!("  {date}  {rate}  (published {published})");
+                rates.push((published, rate));
+            }
+            if dry_run {
+                println!("Nothing was saved.");
+                return Ok(());
+            }
+            let copy = newt_core::backup::write_safety_copy(
+                &db,
+                "before-rates",
+                newt_core::screens::now_local(),
+            )
+            .map_err(|e| e.to_string())?;
+            println!("Safety backup: {}", copy.display());
+            let saved = save_bank_rates(&mut db, &rates).map_err(|e| e.to_string())?;
+            println!("Saved {saved} rates.");
             Ok(())
         }
         FxCommand::Set { rate, date, db } => {
