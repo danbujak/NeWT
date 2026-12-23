@@ -1,7 +1,7 @@
 //! The Projection screen (spec 030), with made-up data.
 
 use chrono::NaiveDate;
-use newt_core::goals::GoalYear;
+use newt_core::goals::GoalSet;
 use newt_core::model::*;
 use newt_core::screens::{self, ProjectionInput};
 use newt_core::{Currency, Db, Decimal, Money, Queries};
@@ -82,9 +82,9 @@ fn typed_fields_are_previewed_without_saving_then_saved() {
 #[test]
 fn plan_and_goals_are_drawn() {
     let mut db = fixture();
-    let mut goal = GoalYear::new(2026);
+    let mut goal = GoalSet::new("2026-12-31".parse().unwrap());
     goal.net_worth_target = Some(dec("2500"));
-    db.write(|w| w.save_goal_year(&goal)).unwrap();
+    db.write(|w| w.save_goal_set(&goal)).unwrap();
     let input = ProjectionInput {
         target: "10000000".into(),
         plan_year: "2024".into(),

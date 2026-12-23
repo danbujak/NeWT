@@ -9,7 +9,7 @@ use rust_decimal::Decimal;
 
 use crate::db::Db;
 use crate::error::Result;
-use crate::goals::{Bucket, BucketFigures, GoalYear, Income, Item};
+use crate::goals::{Bucket, BucketFigures, GoalSet, Income, Item};
 use crate::ids::{AssetClassId, SecurityId};
 use crate::model::*;
 use crate::money::{Currency, Money, Ownership};
@@ -364,6 +364,7 @@ pub fn fill(db: &mut Db, today: NaiveDate) -> Result<()> {
 
     // Goal targets: this year and next by bucket, two later years as totals.
     let year = today.year();
+    let end_of = |year| NaiveDate::from_ymd_opt(year, 12, 31).unwrap_or(today);
     let targets = [
         ("Bonds", "35000", "45000"),
         ("Income stocks", "50000", "65000"),
@@ -373,7 +374,7 @@ pub fn fill(db: &mut Db, today: NaiveDate) -> Result<()> {
         ("Home", "260000", "285000"),
     ];
     let ids = crate::goals::buckets(db)?;
-    let mut goals = vec![GoalYear::new(year), GoalYear::new(year + 1)];
+    let mut goals = vec![GoalSet::new(end_of(year)), GoalSet::new(end_of(year + 1))];
     for (name, now, next) in targets {
         if let Some(bucket) = ids.iter().find(|b| b.name == name) {
             for (goal, target) in goals.iter_mut().zip([now, next]) {
@@ -388,16 +389,15 @@ pub fn fill(db: &mut Db, today: NaiveDate) -> Result<()> {
     for (goal, rent) in goals.iter_mut().zip(["6000", "8000"]) {
         goal.rent_target = Some(dec(rent));
     }
-    goals[0].rent_actual = Some(dec("6000"));
     for (later, total) in [(2, "680000"), (3, "780000")] {
-        let mut goal = GoalYear::new(year + later);
+        let mut goal = GoalSet::new(end_of(year + later));
         goal.net_worth_target = Some(dec(total));
         goals.push(goal);
     }
     // Two finished years: one with stored actuals, and last year, which is
     // worked out from its snapshot.
     for ago in [2, 1] {
-        let mut goal = GoalYear::new(year - ago);
+        let mut goal = GoalSet::new(end_of(year - ago));
         for (name, stored) in [
             ("Bonds", "22000"),
             ("Income stocks", "31000"),
@@ -417,7 +417,10 @@ pub fn fill(db: &mut Db, today: NaiveDate) -> Result<()> {
         }
         goals.push(goal);
     }
-    db.write(|w| goals.iter().try_for_each(|g| w.save_goal_year(g)))?;
+    db.write(|w| {
+        goals.iter().try_for_each(|g| w.save_goal_set(g))?;
+        w.set_rent_now(Some(dec("6000")))
+    })?;
 
     // The projection's fields.
     let plan_year = (year - 8).to_string();

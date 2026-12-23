@@ -12,7 +12,7 @@ use super::*;
 use crate::calc::{Ledger, years_before};
 use crate::db::Db;
 use crate::error::Error;
-use crate::goals::{goal_years, in_range};
+use crate::goals::{goal_sets, in_range};
 use crate::store::Queries;
 
 /// The fields' `settings` keys, in the order of [`ProjectionInput::fields`].
@@ -460,9 +460,9 @@ pub fn projection_screen(
         )
     }));
     let goal_line = line(
-        goal_years(db)?
+        goal_sets(db)?
             .iter()
-            .filter_map(|g| NaiveDate::from_ymd_opt(g.year, 12, 31).zip(g.net_worth_goal()))
+            .filter_map(|g| Some(g.date).zip(g.net_worth_goal()))
             .collect(),
     );
 

@@ -1,13 +1,13 @@
 //! Goal buckets (spec 029): the groups the owner sets targets for, which
 //! securities and accounts are in them, what each holds on a date, and each
-//! year's targets.
+//! goal set's targets.
 //!
 //! A bucket is set with [`Writer::set_bucket`], never through the account or
 //! security writes, so saving those forms can't clear it.
 
 use std::collections::{BTreeMap, HashMap};
 
-use chrono::NaiveDate;
+use chrono::{Datelike, NaiveDate};
 use rusqlite::{Connection, OptionalExtension};
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
@@ -72,6 +72,12 @@ impl Default for Rates {
 
 const INCOME_RATE: &str = "goals_income_rate";
 const WITHDRAWAL_RATE: &str = "goals_withdrawal_rate";
+const RENT_NOW: &str = "goals_rent_now";
+
+/// Today's net rental income for a year, as typed on the Goals screen.
+pub fn rent_now(db: &Db) -> Result<Option<Decimal>> {
+    amount(db.setting(RENT_NOW)?.filter(|t| !t.is_empty()))
+}
 
 /// The rates in use: the stored ones, else the starting ones.
 pub fn rates(db: &Db) -> Result<Rates> {
@@ -112,18 +118,18 @@ impl Bucket {
     }
 }
 
-/// One bucket's figures for a year, in CAD.
+/// One bucket's figures in a goal set, in CAD.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct BucketFigures {
     pub target: Option<Decimal>,
-    /// A stored actual, for a finished year.
+    /// A stored actual, for a date that has passed.
     pub actual: Option<Decimal>,
 }
 
-/// Everything typed for one year, in CAD.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct GoalYear {
-    pub year: i32,
+/// A goal set: everything typed for one date, in CAD.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct GoalSet {
+    pub date: NaiveDate,
     /// Counts only while no bucket has a target.
     pub net_worth_target: Option<Decimal>,
     pub rent_target: Option<Decimal>,
@@ -131,15 +137,29 @@ pub struct GoalYear {
     pub buckets: BTreeMap<BucketId, BucketFigures>,
 }
 
-impl GoalYear {
-    pub fn new(year: i32) -> Self {
-        GoalYear {
-            year,
-            ..Default::default()
+impl GoalSet {
+    pub fn new(date: NaiveDate) -> Self {
+        GoalSet {
+            date,
+            net_worth_target: None,
+            rent_target: None,
+            rent_actual: None,
+            buckets: BTreeMap::new(),
         }
     }
 
-    /// The year's net worth target: the sum of its bucket targets, or the
+    /// Whether it holds no figure.
+    pub fn is_blank(&self) -> bool {
+        self.net_worth_target.is_none()
+            && self.rent_target.is_none()
+            && self.rent_actual.is_none()
+            && self
+                .buckets
+                .values()
+                .all(|f| *f == BucketFigures::default())
+    }
+
+    /// The net worth target: the sum of its bucket targets, or the
     /// typed total when there are none.
     pub fn net_worth_goal(&self) -> Option<Decimal> {
         sum_of(self.buckets.values().filter_map(|b| b.target)).or(self.net_worth_target)
@@ -184,6 +204,13 @@ impl Item {
             Item::Account(id) => id.to_string(),
         }
     }
+}
+
+fn check_date(date: NaiveDate) -> Result<()> {
+    if !(1900..=2200).contains(&date.year()) {
+        return Err(Error::invalid("date", "enter a date such as 2027-12-31"));
+    }
+    Ok(())
 }
 
 fn columns(b: &Bucket) -> Columns {
@@ -235,46 +262,49 @@ fn amount(text: Option<String>) -> Result<Option<Decimal>> {
     text.map(|t| parse_decimal("amount", &t)).transpose()
 }
 
-/// Every year with a figure, oldest first. Figures of deleted buckets are left
-/// out.
-pub fn goal_years(db: &Db) -> Result<Vec<GoalYear>> {
-    read_goal_years(db.conn())
+fn date_of(text: String) -> Result<NaiveDate> {
+    text.parse()
+        .map_err(|_| Error::Corrupt(format!("\"{text}\" is not a date")))
 }
 
-/// [`goal_years`] on any connection, so a write can read them too.
-pub(crate) fn read_goal_years(conn: &Connection) -> Result<Vec<GoalYear>> {
-    let mut years: BTreeMap<i32, GoalYear> = BTreeMap::new();
+/// Every goal set, oldest first. Figures of deleted buckets are left out.
+pub fn goal_sets(db: &Db) -> Result<Vec<GoalSet>> {
+    read_goal_sets(db.conn())
+}
+
+/// [`goal_sets`] on any connection, so a write can read them too.
+pub(crate) fn read_goal_sets(conn: &Connection) -> Result<Vec<GoalSet>> {
+    let mut sets: BTreeMap<NaiveDate, GoalSet> = BTreeMap::new();
     for r in rows(
         conn,
-        "SELECT year, net_worth_target, rent_target, rent_actual FROM goal_years
+        "SELECT date, net_worth_target, rent_target, rent_actual FROM goal_years
          WHERE deleted_at IS NULL",
         [],
     )? {
-        let year = r.int(0)? as i32;
-        let entry = years.entry(year).or_insert_with(|| GoalYear::new(year));
+        let date = date_of(r.text(0)?)?;
+        let entry = sets.entry(date).or_insert_with(|| GoalSet::new(date));
         entry.net_worth_target = amount(r.opt_text(1)?)?;
         entry.rent_target = amount(r.opt_text(2)?)?;
         entry.rent_actual = amount(r.opt_text(3)?)?;
     }
     for r in rows(
         conn,
-        "SELECT a.year, a.bucket_id, a.target, a.actual FROM goal_amounts a
+        "SELECT a.date, a.bucket_id, a.target, a.actual FROM goal_amounts a
          JOIN goal_buckets b ON b.id = a.bucket_id AND b.deleted_at IS NULL
          WHERE a.deleted_at IS NULL",
         [],
     )? {
-        let year = r.int(0)? as i32;
+        let date = date_of(r.text(0)?)?;
         let figures = BucketFigures {
             target: amount(r.opt_text(2)?)?,
             actual: amount(r.opt_text(3)?)?,
         };
-        years
-            .entry(year)
-            .or_insert_with(|| GoalYear::new(year))
+        sets.entry(date)
+            .or_insert_with(|| GoalSet::new(date))
             .buckets
             .insert(r.parse(1)?, figures);
     }
-    Ok(years.into_values().collect())
+    Ok(sets.into_values().collect())
 }
 
 /// The bucket of every item that has one.
@@ -318,25 +348,25 @@ impl Writer<'_> {
     }
 
     /// Deletes a bucket. Whatever was in it is in no bucket afterwards. Refused
-    /// while any year has a target or stored actual for it.
+    /// while any goal set has a target or stored actual for it.
     pub fn delete_bucket(&mut self, id: BucketId) -> Result<()> {
         let bucket = self.bucket(id)?;
-        let years: Vec<String> = rows(
+        let dates: Vec<String> = rows(
             self.conn(),
-            "SELECT year FROM goal_amounts
-             WHERE bucket_id = ?1 AND deleted_at IS NULL ORDER BY year",
+            "SELECT date FROM goal_amounts
+             WHERE bucket_id = ?1 AND deleted_at IS NULL ORDER BY date",
             [id.to_string()],
         )?
         .iter()
-        .map(|r| r.int(0).map(|y| y.to_string()))
+        .map(|r| r.text(0))
         .collect::<Result<_>>()?;
-        if !years.is_empty() {
+        if !dates.is_empty() {
             return Err(Error::invalid(
                 "bucket",
                 format!(
                     "\"{}\" has figures for {}. Rename it, or clear those first.",
                     bucket.name,
-                    years.join(", ")
+                    dates.join(", ")
                 ),
             ));
         }
@@ -362,12 +392,10 @@ impl Writer<'_> {
         self.soft_delete_row("goal_buckets", &id.to_string())
     }
 
-    /// Replaces one year's figures with those given. A figure left out is
-    /// removed.
-    pub fn save_goal_year(&mut self, goal: &GoalYear) -> Result<()> {
-        if !(1900..=2200).contains(&goal.year) {
-            return Err(Error::invalid("year", "enter a year such as 2027"));
-        }
+    /// Replaces one goal set's figures with those given, adding the set if it
+    /// is new. A figure left out is removed.
+    pub fn save_goal_set(&mut self, goal: &GoalSet) -> Result<()> {
+        check_date(goal.date)?;
         let year_figures = [goal.net_worth_target, goal.rent_target, goal.rent_actual];
         let bucket_figures = goal.buckets.values().flat_map(|b| [b.target, b.actual]);
         if !year_figures
@@ -378,12 +406,12 @@ impl Writer<'_> {
         {
             return Err(Error::invalid("amount", "that amount is too large"));
         }
-        self.save_year_row(goal)?;
+        self.save_set_row(goal)?;
         let old: HashMap<BucketId, (GoalAmountId, BucketFigures)> = rows(
             self.conn(),
             "SELECT bucket_id, id, target, actual FROM goal_amounts
-             WHERE year = ?1 AND deleted_at IS NULL",
-            [goal.year],
+             WHERE date = ?1 AND deleted_at IS NULL",
+            [goal.date.to_string()],
         )?
         .iter()
         .map(|r| {
@@ -417,7 +445,7 @@ impl Writer<'_> {
                 }
                 None => {
                     let mut all = vec![
-                        ("year", Val::Int(goal.year.into())),
+                        ("date", Val::text(goal.date)),
                         ("bucket_id", Val::text(bucket)),
                     ];
                     all.extend(stored(figures));
@@ -443,7 +471,7 @@ impl Writer<'_> {
         Ok(())
     }
 
-    fn save_year_row(&mut self, goal: &GoalYear) -> Result<()> {
+    fn save_set_row(&mut self, goal: &GoalSet) -> Result<()> {
         let columns = |net: Option<Decimal>, rent: Option<Decimal>, got: Option<Decimal>| {
             vec![
                 ("net_worth_target", Val::opt(net)),
@@ -452,32 +480,101 @@ impl Writer<'_> {
             ]
         };
         let new = columns(goal.net_worth_target, goal.rent_target, goal.rent_actual);
-        let empty = new.iter().all(|(_, v)| *v == Val::Null);
         // The row's ID and its three figures, as stored.
         let old: Option<(String, [Option<String>; 3])> = self
             .conn()
             .query_row(
                 "SELECT id, net_worth_target, rent_target, rent_actual FROM goal_years
-                 WHERE year = ?1 AND deleted_at IS NULL",
-                [goal.year],
+                 WHERE date = ?1 AND deleted_at IS NULL",
+                [goal.date.to_string()],
                 |r| Ok((r.get(0)?, [r.get(1)?, r.get(2)?, r.get(3)?])),
             )
             .optional()?;
         match old {
-            Some((id, _)) if empty => self.soft_delete_row("goal_years", &id),
             Some((id, [net, rent, got])) => {
                 let before = columns(amount(net)?, amount(rent)?, amount(got)?);
                 self.update_row("goal_years", "id", &id, &before, &new)?;
                 Ok(())
             }
-            None if empty => Ok(()),
             None => {
-                let mut all = vec![("year", Val::Int(goal.year.into()))];
+                let mut all = vec![("date", Val::text(goal.date))];
                 all.extend(new);
                 let id = GoalYearId::new().to_string();
                 self.insert_row("goal_years", "id", &id, all)
             }
         }
+    }
+
+    /// The rows of the goal set on `date`: its own and its bucket figures.
+    fn goal_set_rows(&self, date: NaiveDate) -> Result<[(&'static str, Vec<String>); 2]> {
+        let ids = |table: &str| -> Result<Vec<String>> {
+            rows(
+                self.conn(),
+                &format!(
+                    "SELECT id FROM {table} WHERE date = ?1 AND deleted_at IS NULL ORDER BY id"
+                ),
+                [date.to_string()],
+            )?
+            .iter()
+            .map(|r| r.text(0))
+            .collect()
+        };
+        Ok([
+            ("goal_years", ids("goal_years")?),
+            ("goal_amounts", ids("goal_amounts")?),
+        ])
+    }
+
+    /// Removes the goal set on `date`, if there is one.
+    pub fn delete_goal_set(&mut self, date: NaiveDate) -> Result<()> {
+        for (table, ids) in self.goal_set_rows(date)? {
+            for id in ids {
+                self.soft_delete_row(table, &id)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Gives a goal set another date. Refused when that date has a set.
+    pub fn move_goal_set(&mut self, from: NaiveDate, to: NaiveDate) -> Result<()> {
+        if from == to {
+            return Ok(());
+        }
+        check_date(to)?;
+        if self
+            .goal_set_rows(to)?
+            .iter()
+            .any(|(_, ids)| !ids.is_empty())
+        {
+            return Err(Error::invalid(
+                "date",
+                format!("there is already a goal set for {to}"),
+            ));
+        }
+        for (table, ids) in self.goal_set_rows(from)? {
+            for id in ids {
+                self.update_row(
+                    table,
+                    "id",
+                    &id,
+                    &vec![("date", Val::text(from))],
+                    &vec![("date", Val::text(to))],
+                )?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Stores today's net rental income, or clears it.
+    pub fn set_rent_now(&mut self, rent: Option<Decimal>) -> Result<()> {
+        if rent.is_some_and(|r| !in_range(r)) {
+            return Err(Error::invalid("amount", "that amount is too large"));
+        }
+        let text = rent.map(|r| r.to_string()).unwrap_or_default();
+        if self.setting(RENT_NOW)?.unwrap_or_default() != text {
+            self.set_setting(RENT_NOW, &text)?;
+        }
+        Ok(())
     }
 
     pub fn set_rates(&mut self, rates: Rates) -> Result<()> {

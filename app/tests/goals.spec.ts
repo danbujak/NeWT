@@ -6,19 +6,19 @@ import { fakeTauri } from './fakes';
 const core = `
 state.buckets = [];
 state.of = '';
-state.target = '';
-const row = (kind, label, amount) => ({ kind, label, indented: false, amount, target: kind === 'bucket' ? state.target : '', gap: '', next_target: '', still_to_go: '', share: null, target_share: null });
-const years = () => ({ this_year: 2026, next_year: 2027, has_targets: !!state.target, further: [], years: [
-  { year: '2026', net_worth_target: '', rent_target: '', rent_actual: '', buckets: state.target ? [{ bucket_id: 'bkt-1', target: state.target }] : [] },
-  { year: '2027', net_worth_target: '', rent_target: '', rent_actual: '', buckets: [] }
-] });
-handlers.save_goal_targets = ({ form }) => { state.target = form.buckets[0].target; return null; };
+state.sets = [];
+const cell = (target, amount) => ({ target, amount, gap: '' });
+const set = () => state.sets[0];
+const row = (kind, label, amount, id) => ({ kind, label, indented: false, bucket_id: id, share: null,
+  cells: [cell('', amount), ...(set() ? [cell(kind === 'bucket' ? set().buckets[0].target : '', '')] : [])] });
+handlers.save_goals = ({ edit }) => { state.sets = edit.sets.map((s) => ({ ...s, was: s.date })); return null; };
 handlers.goals_screen = () => ({
-  ...years(),
-  currency: 'CAD', missing_rate: null, income: [], has_income_buckets: false, rates: { income: '6', withdrawal: '4' },
+  currency: 'CAD', today: '2026-12-23', missing_rate: null, income: [], has_income_buckets: false, rates: { income: '6', withdrawal: '4' }, rent_now: '',
+  sets: state.sets,
+  columns: state.buckets.length ? [{ date: '2026-12-23', kind: 'today', source: '' }, ...state.sets.map((s) => ({ date: s.date, kind: 'future', source: '' }))] : [],
   rows: state.buckets.length ? [
-    ...state.buckets.map((b) => row('bucket', b.name, state.of === b.id ? '500' : '0')),
-    row('net_worth', 'Net worth', '500')
+    ...state.buckets.map((b) => row('bucket', b.name, state.of === b.id ? '500' : '0', b.id)),
+    row('net_worth', 'Net worth', '500', '')
   ] : [],
   unsorted: state.of ? null : { count: 1, total: '500' },
   buckets: state.buckets.map((b, i) => ({ ...b, group: '', description: '', income: 'none', first: i === 0, last: i === state.buckets.length - 1 })),
@@ -45,13 +45,15 @@ test('add a bucket on Goals and put an account in it', async ({ page }) => {
 	await expect(page.getByRole('status')).toContainText('1 item is not in a bucket yet');
 	await page.getByRole('combobox', { name: 'Bucket for Savings (Example Bank)' }).selectOption('bkt-1');
 	await expect(page.getByRole('status')).toHaveCount(0);
-	const table = page.getByRole('table', { name: 'Buckets this year and next' });
+	const table = page.getByRole('table', { name: 'Goals' });
 	await expect(table.getByRole('row', { name: 'House fund 500' })).toBeVisible();
 
-	await page.getByRole('button', { name: 'Edit targets' }).click();
-	await page.getByLabel('House fund', { exact: true }).fill('900');
-	await page.getByRole('button', { name: 'Save 2026' }).click();
-	await expect(table.getByRole('row', { name: 'House fund 900 500' })).toBeVisible();
+	await page.getByRole('button', { name: 'Add goal set' }).click();
+	await page.getByLabel('Date', { exact: true }).fill('2028-06-30');
+	await page.getByRole('button', { name: 'Add', exact: true }).click();
+	await page.getByLabel('House fund target, 2028-06-30').fill('900');
+	await page.getByRole('button', { name: 'Save', exact: true }).click();
+	await expect(table.getByRole('row', { name: 'House fund 500 900' })).toBeVisible();
 });
 
 const sorting = `
@@ -63,8 +65,7 @@ handlers.sort_screen = () => ({
   prompt: state.of ? '' : 'Sort the items below.'
 });
 handlers.goals_screen = () => ({
-  this_year: 2026, next_year: 2027, has_targets: false, further: [], years: [],
-  currency: 'CAD', missing_rate: null, income: [], has_income_buckets: false, rates: { income: '6', withdrawal: '4' },
+  currency: 'CAD', today: '2026-12-23', columns: [], sets: [], rent_now: '', missing_rate: null, income: [], has_income_buckets: false, rates: { income: '6', withdrawal: '4' },
   rows: [],
   unsorted: state.of ? null : { count: 1, total: '500' },
   buckets: [bucket], groups: [], items: []

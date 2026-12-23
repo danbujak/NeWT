@@ -12,7 +12,7 @@ The owner sees net worth carried forward, with and without further saving, again
 ## Background
 
 - The spreadsheet charts net worth against a future value projection from a starting plan, a coast curve (no further savings), yearly goals and a typed target. See [SPREADSHEET.md](../SPREADSHEET.md).
-- Net worth on a date comes from the core ([spec 005](005-calculations.md)). Yearly net worth targets come from Goals ([spec 029](029-goals.md)).
+- Net worth on a date comes from the core ([spec 005](005-calculations.md)). Net worth targets come from Goals ([spec 029](029-goals.md)).
 
 ## Scope
 
@@ -37,7 +37,7 @@ The sidebar gains **Projection**, after Goals (`/projection`). Top to bottom:
 - **Actual:** net worth on each entry date, snapshot date and today.
 - **Still saving** and **Coast** start at today's net worth. Each later point is one year on: `previous × (1 + growth) + saving`, with no saving for coast. The reach year is the calendar year of the first point at or above the target.
 - **Original plan:** the same formula from 1 January of its start year and starting amount. It shows only when both are set.
-- **Yearly goals:** each year's net worth target from Goals, at 31 December of that year.
+- **Yearly goals:** each goal set's net worth target from Goals, at its date.
 - Arithmetic is exact decimal, done in the core. Growth compounds yearly.
 
 ### Currency
