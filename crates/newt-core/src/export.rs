@@ -47,8 +47,9 @@ pub const TABLES: [&str; 21] = [
 /// `goal_amounts` (spec 029). 5 gives those two a `date` in place of `year`.
 /// 6 adds `retirement_levels`, `retirement_sources`, the `source_id` of a
 /// bucket and `is_home` of an account (spec 031). 7 adds `series` and
-/// `series_points` (spec 033).
-const FORMAT_VERSION: u32 = 7;
+/// `series_points` (spec 033). 8 gives a series `start_date`, `start_amount`,
+/// `saving`, `growth` and `saving_raise`.
+const FORMAT_VERSION: u32 = 8;
 
 /// A UTF-8 byte order mark, so Excel reads accented names correctly.
 const BOM: &[u8] = "\u{FEFF}".as_bytes();

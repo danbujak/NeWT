@@ -4,13 +4,15 @@
 	import { screenError } from './api.ts';
 	import Chart from './Chart.svelte';
 	import Details from './Details.svelte';
-	import SeriesPanel from './SeriesPanel.svelte';
 	import { projectionLines, projectionOption } from './charts.ts';
 	import { onDataChanged } from './dataChanged.svelte.ts';
 	import { holdCurrency } from './currencyHold.svelte.ts';
 
-	// The Projection screen (spec 030). The core works out every figure; this
-	// screen sends the typed fields to it and shows what comes back.
+	// The projection chart and its fields (spec 030). The core works out every
+	// figure; this sends the typed fields to it and shows what comes back. The
+	// series and milestones it draws are entered on Targets.
+
+	let { addSeries }: { addSeries: () => void } = $props();
 
 	const ranges = [
 		['1', '1Y'],
@@ -71,7 +73,7 @@
 		if (field && input && field in input) {
 			fieldError = { field, message };
 			// The message sits beside its field, so that has to be showing.
-			if (field.startsWith('plan_') || field === 'birth_year') details = true;
+			if (field === 'birth_year') details = true;
 		} else error = message;
 	}
 
@@ -93,13 +95,18 @@
 		});
 	}
 
-	/** After a series is written; the typed fields are saved first. */
-	async function reload() {
-		await saving;
-		// A refused field and its message stay; only the rest is read again.
-		if (!fieldError) return load(null);
-		const next = await commands.projectionScreen(range, accepted);
-		screen = next;
+	/** Switches a line on or off, then reads the chart again. */
+	function toggle(key: string, shown: boolean) {
+		saving = saving.then(async () => {
+			try {
+				await commands.showLine(key, shown);
+				// A refused field and its message stay; only the rest is read again.
+				if (!fieldError) await load(null);
+				else screen = await commands.projectionScreen(range, accepted);
+			} catch (e) {
+				error = screenError(e).message;
+			}
+		});
 	}
 
 	function pickRange(key: string) {
@@ -137,17 +144,14 @@
 	<p class="alert" role="alert">{error}</p>
 {/if}
 
+{#snippet swatch(key: string, color: number | null | undefined)}
+	{const built = $derived(projectionLines.find((l) => l.key === key))}
+	<i class={{ diamond: key === 'goals' }} style="background:var({color ? `--s-type-${color}` : (built?.color ?? '--ink')})"></i>
+{/snippet}
+
 {#if screen && input}
-	<div class="top">
-		<h1>Projection</h1>
-		<div class="seg" role="group" aria-label="Years ahead">
-			{#each ranges as [key, label] (key)}
-				<button type="button" aria-pressed={range === key} onclick={() => pickRange(key)}
-					>{label}</button
-				>
-			{/each}
-		</div>
-	</div>
+	<h2>Projection</h2>
+	<p class="sub">Your milestones and series from Targets, beside your net worth.</p>
 
 	{#if screen.note}<p class="note" role="status">{screen.note}</p>{/if}
 
@@ -182,41 +186,43 @@
 				<span class="muted">Coast = you stop saving today and your money just grows.</span>
 			{/snippet}
 			<div class="fields">
-				{@render field('plan_year', 'Original plan from', '')}
-				{@render field('plan_amount', 'Starting with', '$')}
-				{@render field('plan_saving', 'Plan saving per year', '$')}
-				{@render field('plan_growth', 'Plan growth per year', '%')}
 				{@render field('birth_year', 'Birth year', '')}
 			</div>
 			<p class="muted">Inflation is not included.</p>
 		</Details>
 	</div>
 
-	<SeriesPanel series={screen.series} currency={screen.display_currency} changed={reload}>
-		{#if chart}
-			<div class="card">
-				<div class="legend">
-					{#each projectionLines as line (line.key)}
-						{#if chart[line.key].length > 0}
-							<span><i style="background:var({line.color})"></i>{line.name}</span>
-						{/if}
-					{/each}
-					{#if chart.target}
-						<span><i style="background:var(--ink)"></i>Target {chart.target.text}</span>
-					{/if}
-					{#each chart.series as line, n (n)}
-						<span><i style="background:var(--s-type-{line.color})"></i>{line.name}</span>
+	{#if chart}
+		<div class="card">
+			<div class="head">
+				<div class="legend" role="group" aria-label="Lines shown">
+					{#each chart.legend as line (line.key)}
+						<button
+							type="button"
+							class={{ off: !line.shown }}
+							aria-pressed={line.shown}
+							onclick={() => toggle(line.key, !line.shown)}
+							>{@render swatch(line.key, line.color)}{line.name}</button
+						>
 					{/each}
 				</div>
-				<Chart
-					option={(r) => projectionOption(chart, r)}
-					label="Net worth by year, actual and projected"
-					height={420}
-				/>
-				{#if chart.target_above}<p class="muted">The target is above the chart.</p>{/if}
+				<div class="seg" role="group" aria-label="Years ahead">
+					{#each ranges as [key, label] (key)}
+						<button type="button" aria-pressed={range === key} onclick={() => pickRange(key)}
+							>{label}</button
+						>
+					{/each}
+				</div>
 			</div>
-		{/if}
-	</SeriesPanel>
+			<Chart
+				option={(r) => projectionOption(chart, r)}
+				label="Net worth by year, actual and projected"
+				height={420}
+			/>
+			{#if chart.target_above}<p class="muted">The target is above the chart.</p>{/if}
+			<button class="btn" type="button" onclick={addSeries}>+ Add series</button>
+		</div>
+	{/if}
 {/if}
 
 <style>
@@ -271,16 +277,44 @@
 	.money input {
 		padding-left: 24px;
 	}
+	.head {
+		display: flex;
+		justify-content: space-between;
+		align-items: flex-start;
+		gap: 16px;
+		margin-bottom: 8px;
+	}
+	.head .seg {
+		flex-shrink: 0;
+	}
 	.about {
 		margin: 10px 0 16px;
 	}
 	.legend {
 		display: flex;
 		flex-wrap: wrap;
-		gap: 14px;
+		gap: 8px;
+	}
+	.legend button {
+		border: 1px solid var(--line);
+		border-radius: 16px;
+		background: var(--bg);
+		padding: 4px 12px;
 		font-size: 13px;
+		cursor: pointer;
+	}
+	.legend i.diamond {
+		width: 8px;
+		height: 8px;
+		margin: 0 9px 0 3px;
+		transform: rotate(45deg);
+	}
+	.legend button.off {
 		color: var(--ink2);
-		margin-bottom: 6px;
+		text-decoration: line-through;
+	}
+	.legend button.off i {
+		opacity: 0.35;
 	}
 	.legend i {
 		display: inline-block;

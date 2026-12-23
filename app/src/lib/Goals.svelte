@@ -1,14 +1,18 @@
 <script lang="ts">
 	import Details from './Details.svelte';
-	import { onMount } from 'svelte';
+	import { onMount, untrack } from 'svelte';
 	import { commands, type GoalItem, type GoalsScreen } from './bindings.ts';
 	import { onDataChanged } from './dataChanged.svelte.ts';
 	import { screenError } from './api.ts';
 	import BucketsEditor from './BucketsEditor.svelte';
 	import GoalsTable from './GoalsTable.svelte';
 
-	// The Goals screen (spec 029): every goal set in one table, and what is in
-	// each bucket. The core works out every amount; this screen only shows them.
+	// The Milestones section of Targets (spec 029): every milestone in one
+	// table, and what is in each bucket. The core works out every amount; this screen only shows them.
+
+	/** Whether the section starts open. */
+	let { open: startOpen = false }: { open?: boolean } = $props();
+	let open = $state(untrack(() => startOpen));
 
 	let screen = $state<GoalsScreen | null>(null);
 	let error = $state<string | null>(null);
@@ -61,6 +65,22 @@
 	let details = $state(false);
 	const unsortedItems = $derived((screen?.items ?? []).filter((i) => !i.bucket_id));
 
+	/** The closed section's line: the next milestone, and what needs sorting. */
+	const next = $derived.by(() => {
+		const s = screen;
+		if (!s) return '';
+		// The columns run from the newest date to the oldest.
+		const at = s.columns.findLastIndex((c) => c.kind === 'future');
+		const worth = s.rows.find((r) => r.kind === 'net_worth')?.cells[at]?.target;
+		const parts = [];
+		if (at >= 0) {
+			parts.push(`Next: ${s.columns[at].date}${worth ? `, net worth ${worth}` : ''}`);
+		}
+		const n = s.unsorted?.count;
+		if (n) parts.push(`${n} ${n === 1 ? 'item' : 'items'} not in a bucket yet`);
+		return parts.join(' · ');
+	});
+
 	const label = (i: GoalItem) => `${i.label}${i.detail ? ` (${i.detail})` : ''}`;
 
 	/** The items under each bucket's name, unsorted first. */
@@ -76,22 +96,34 @@
 	});
 </script>
 
-<div class="top">
-	<div>
-		<h1>Goals</h1>
-	</div>
-	<div class="actions">
-		<button
-			class="btn"
-			type="button"
-			disabled={editingGoals}
-			onclick={() => (editingBuckets = true)}>Edit buckets</button
-		>
-	</div>
+<section class="card section" aria-label="Milestones">
+<div class="head">
+	<button
+		class="title"
+		type="button"
+		aria-expanded={open}
+		disabled={editingGoals || editingBuckets}
+		onclick={() => (open = !open)}
+		><span aria-hidden="true">{open ? '▾' : '▸'}</span><span
+			>Milestones<small>Dated goals with targets by asset class</small></span
+		></button
+	>
+	<span class="muted">{next}</span>
+	{#if open && screen}
+		<div class="actions">
+			<button
+				class="btn"
+				type="button"
+				disabled={editingGoals}
+				onclick={() => (editingBuckets = true)}>Edit buckets</button
+			>
+		</div>
+	{/if}
 </div>
 
 {#if error}<p class="alert" role="alert">{error}</p>{/if}
 
+{#if open}
 {#if screen}
 	{#if editingBuckets}
 		<BucketsEditor
@@ -130,7 +162,7 @@
 						>
 					{/snippet}
 					{#snippet actions()}
-						<a class="btn pri" href="/goals/sort">Sort holdings</a>
+						<a class="btn pri" href="/targets/sort">Sort holdings</a>
 					{/snippet}
 					{#if moveError?.banner}<p class="err" role="alert">{moveError.text}</p>{/if}
 					<div class="scroll">
@@ -234,6 +266,8 @@
 {:else if !error}
 	<p class="muted">Loading…</p>
 {/if}
+{/if}
+</section>
 
 <style>
 	.banner {
@@ -243,7 +277,38 @@
 		margin-bottom: 16px;
 	}
 	.card {
-		margin-bottom: 16px;
+		margin-bottom: 12px;
+	}
+	.head {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 16px;
+	}
+	.head .actions {
+		margin-left: auto;
+	}
+	.head:not(:last-child) {
+		margin-bottom: 12px;
+	}
+	.title {
+		display: inline-flex;
+		align-items: center;
+		gap: 8px;
+		min-width: 220px;
+		border: 0;
+		background: none;
+		padding: 0;
+		font-size: 19px;
+		font-weight: 700;
+		text-align: left;
+		cursor: pointer;
+	}
+	.title small {
+		display: block;
+		font-size: 13px;
+		font-weight: 400;
+		color: var(--ink2);
 	}
 	.contents summary {
 		cursor: pointer;

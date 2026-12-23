@@ -109,7 +109,7 @@
 			return;
 		}
 		if (screen.sets.some((s) => s.date === newDate)) {
-			addError = `There is already a goal set for ${newDate}`;
+			addError = `There is already a milestone for ${newDate}`;
 			return;
 		}
 		const key = `new-${++made}`;
@@ -233,7 +233,7 @@
 <div class="card">
 	<div class="tools">
 		{#if adding}
-			<form class="add" onsubmit={add} aria-label="Add a goal set">
+			<form class="add" onsubmit={add} aria-label="Add a milestone">
 				<label>Date <input type="date" bind:value={newDate} /></label>
 				<button class="btn pri" type="submit">Add</button>
 				<button class="btn" type="button" onclick={() => (adding = false)}>Close</button>
@@ -244,20 +244,20 @@
 				type="button"
 				disabled={locked || editing}
 				onclick={() => (adding = true)}
-				>Add goal set</button
+				>Add milestone</button
 			>
 		{/if}
 		<span class="muted">{screen.currency}</span>
 	</div>
 	{#if addError && adding}<p class="err" role="alert">{addError}</p>{/if}
 	{#each refusals as refusal, i (i)}<p class="err" role="alert">{refusal}</p>{/each}
-	{#if screen.sets.length === 0 && !editing}<p class="muted">No goal sets yet.</p>{/if}
+	{#if screen.sets.length === 0 && !editing}<p class="muted">No milestones yet.</p>{/if}
 
 	<div class="scroll" {@attach (node: HTMLElement) => {
 		scroller = node;
 		untrack(() => showToday(node));
 	}}>
-		<table aria-label="Goals">
+		<table aria-label="Milestones">
 			<thead>
 				<tr>
 					<th class="name"></th>
@@ -269,7 +269,7 @@
 							{:else if s.draft}
 								<input
 									type="date"
-									aria-label={`Date of the ${s.draft.at} goal set`}
+									aria-label={`Date of the ${s.draft.at} milestone`}
 									aria-invalid={invalid('sets.0.date')}
 									bind:value={s.draft.form.date}
 								/>
@@ -280,7 +280,7 @@
 							<span class="buttons">
 								{#if s.kind === 'today' ? today : s.draft}
 									{#if deleting}
-										<span>Delete this goal set?</span>
+										<span>Delete this milestone?</span>
 										<button
 											class="btn danger"
 											type="button"
@@ -297,7 +297,7 @@
 											<button
 												class="btn danger"
 												type="button"
-												aria-label={`Delete the ${s.draft.at} goal set`}
+												aria-label={`Delete the ${s.draft.at} milestone`}
 												onclick={() => (deleting = true)}>Delete</button
 											>
 										{/if}
@@ -307,7 +307,7 @@
 										class="btn"
 										type="button"
 										disabled={locked || editing}
-										aria-label={s.kind === 'today' ? 'Edit today' : `Edit the ${s.date} goal set`}
+										aria-label={s.kind === 'today' ? 'Edit today' : `Edit the ${s.date} milestone`}
 										onclick={() => (s.kind === 'today' ? start(null) : edit(s.date))}>Edit</button
 									>
 								{/if}

@@ -143,7 +143,7 @@
 			</p>
 		{/if}
 	</div>
-	<div class="actions"><a class="btn" href="/goals">Back to Goals</a></div>
+	<div class="actions"><a class="btn" href="/targets?open=milestones">Back to Targets</a></div>
 </div>
 
 {#if error}<p class="alert" role="alert">{error}</p>{/if}
@@ -284,7 +284,7 @@
 					<button class="btn pri" type="button" disabled={busy || chosen.length === 0} onclick={save}
 						>Save</button
 					>
-					<a class="btn cancel" href="/goals">Cancel</a>
+					<a class="btn cancel" href="/targets?open=milestones">Cancel</a>
 				</div>
 			</div>
 		{/if}

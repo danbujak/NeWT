@@ -1,6 +1,6 @@
 # Phase 3 build plan
 
-Last updated: 22 Dec 2026. Status: agreed (order, and the outlines of Goals and Projections). Each step starts only when the owner says go.
+Last updated: 23 Dec 2026. Status: agreed (order, and the outlines of Goals and Projections). Each step starts only when the owner says go.
 
 This is the map of phase 3 (planning). It has four features, designed and built **one at a time**, in this order. Each is designed with the owner when its turn comes. Each feature gets its own spec in [specs/](specs/) before it is built, and where a spec and this doc disagree, the spec wins.
 
@@ -12,6 +12,8 @@ This is the map of phase 3 (planning). It has four features, designed and built 
 | 2 | **Projections:** net worth carried forward, with a coast curve (no further savings) | Target tab | [Spec 030](specs/030-projections.md), built |
 | 3 | **Retirement levels:** which yearly incomes your money covers, at a safe withdrawal rate | Retirement tab | Built, [spec 031](specs/031-retirement-levels.md) |
 | 4 | **Your own series:** dated values typed by hand, plotted beside net worth | Target tab's comparison column | Built, [spec 033](specs/033-series.md) |
+
+Since these steps were built, Goals is the Milestones section of **Targets**, the series are kept there too, and the Projection screen is **Charts**. The specs describe the screens as they are now; the outlines below are the plan as agreed.
 
 ## Step 1: Goals
 

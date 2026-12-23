@@ -26,14 +26,14 @@ Out: currencies other than CAD and USD.
 
 The one setting is `dashboard_currency`, read with `dashboard_currency` and changed by one small CAD / USD switch at the bottom of the sidebar, beside the Settings gear, while a database is open. Each screen reads it when it loads, and loads again on a switch.
 
-While Goals is being edited, a Retirement level or a Projection series is being added or changed, or a typed Projection field or desired income has been refused, the switch is disabled (hover: "Finish editing first"), so the typed boxes and the figures around them stay in one currency.
+While a milestone is being edited, a Retirement level or a series on Targets is being added or changed, or a typed Projection field or desired income has been refused, the switch is disabled (hover: "Finish editing first"), so the typed boxes and the figures around them stay in one currency.
 
 | Screen | Follows the choice |
 | --- | --- |
-| Dashboard, Allocation, Projection | Yes (specs 011, 022, 030) |
+| Dashboard, Allocation, Charts | Yes (specs 011, 022, 030) |
 | Accounts list and account screen ("your share", net worth) | Yes |
 | Record snapshot panel, Snapshots, History delete check | Yes |
-| Goals and Sort holdings | Yes |
+| Targets and Sort holdings | Yes |
 | Retirement | Yes |
 
 ## Typed planning figures

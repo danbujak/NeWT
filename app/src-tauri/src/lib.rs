@@ -861,10 +861,16 @@ fn delete_series(db: State<'_, Database>, id: String) -> Result<(), ScreenError>
     db.with(|db| screens::delete_series(db, &id))
 }
 
-/// Switches a series' line on or off.
+/// Switches a chart line on or off.
 #[tauri::command]
-fn show_series(db: State<'_, Database>, id: String, shown: bool) -> Result<(), ScreenError> {
-    db.with(|db| screens::show_series(db, &id, shown))
+fn show_line(db: State<'_, Database>, key: String, shown: bool) -> Result<(), ScreenError> {
+    db.with(|db| screens::show_line(db, &key, shown))
+}
+
+/// Every series, for the Targets screen.
+#[tauri::command]
+fn series_screen(db: State<'_, Database>) -> Result<screens::SeriesScreen, ScreenError> {
+    db.with(|db| screens::series_screen(db, screens::today()))
 }
 
 /// The Retirement screen as of today.
@@ -1265,7 +1271,8 @@ fn specta_builder() -> Builder<tauri::Wry> {
             save_projection,
             save_series,
             delete_series,
-            show_series,
+            show_line,
+            series_screen,
             retirement_screen,
             save_retirement_level,
             delete_retirement_level,

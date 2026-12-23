@@ -2,6 +2,7 @@
 
 mod support;
 
+use chrono::Datelike;
 use newt_core::calc::Ledger;
 use newt_core::goals::goal_sets;
 use newt_core::model::*;
@@ -136,19 +137,13 @@ fn the_sample_history_and_goals_make_sense() {
             .collect();
         assert!(totals.windows(2).any(|w| w[1] < w[0]), "it goes down too");
 
-        // The plan starts beside the year end its amount comes from.
-        let year: i32 = db
-            .setting("projection_plan_year")
+        // The calculated series starts beside the year end its amount comes from.
+        let plan = newt_core::series::all_series(&db)
             .unwrap()
-            .unwrap()
-            .parse()
+            .into_iter()
+            .find_map(|s| s.plan)
             .unwrap();
-        let amount: Decimal = db
-            .setting("projection_plan_amount")
-            .unwrap()
-            .unwrap()
-            .parse()
-            .unwrap();
+        let (year, amount) = (plan.start.year(), plan.amount.amount);
         let start = d(&format!("{}-12-31", year - 1));
         let ledger = Ledger::load(&db).unwrap();
         let then = ledger.net_worth(start, Currency::CAD).unwrap().net_worth;

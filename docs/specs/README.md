@@ -50,10 +50,10 @@ A spec describes one piece of work well enough that someone (a person or an AI a
 | 027 | [Holdings as the only balance record](027-holdings-only-balances.md) (parts become general holdings, converted and proved equal; entry form has holdings (manual or JSON input) or one balance; liabilities stay one balance); [build plan](027-holdings-only-plan.md) | 2 | Done |
 | 028 | [The history table](028-history-table.md) (one page with a column per account and a row per date with an entry, balances in each account's own currency, each balance's change from the one before, select entries and delete them in one go with a confirmation and Undo; [build plan](028-history-table-plan.md)) | 2 | Done |
 | 029 | [Goals](029-goals.md) (buckets, dated goal sets against the actual in one table, sorting by a copied prompt and pasted answer, yearly income, past years; [build plan](029-goals-plan.md)) | 3 | Done |
-| 030 | [Projections](030-projections.md) (net worth carried forward with and without saving, a typed target, the original plan and yearly goals on one chart) | 3 | Done |
+| 030 | [Projections](030-projections.md) (the Charts screen: net worth carried forward with and without saving, a typed target, milestones and series on one chart, and net worth over time) | 3 | Done |
 | 031 | [Retirement levels](031-retirement-levels.md) (income levels and how far each is covered, what money pays a year four ways, the sources behind it, net worth needed for a desired income) | 3 | Done |
 | 032 | [One display currency](032-display-currency.md) (the CAD / USD switch applies to the whole app) | 3 | Done |
-| 033 | [Your own series](033-series.md) (named lines of dated values typed by hand, plotted on the Projection chart) | 3 | Done |
+| 033 | [Your own series](033-series.md) (named lines, typed or worked out from a plan, kept on Targets and plotted on the projection chart) | 3 | Done |
 | 034 | [Restate old balances as USD](034-restate-usd.md) (a command that turns old CAD figures of USD accounts into USD, with the rate of each date) | 3 | Done |
 | 035 | [Freeze recorder](035-freeze-recorder.md) (a local log that shows afterwards which part of a frozen app stopped) | 3 | Done |
 

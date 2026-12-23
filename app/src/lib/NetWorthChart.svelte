@@ -1,0 +1,154 @@
+<script lang="ts">
+	import type { NetWorthChart } from './bindings.ts';
+	import { typeColor } from './api.ts';
+	import Chart from './Chart.svelte';
+	import { netWorthOption } from './charts.ts';
+
+	// Net worth over time, stacked by type (spec 011). The dashboard and the
+	// Charts screen both show it.
+
+	let {
+		chart,
+		range,
+		onrange,
+		hoverValues,
+		onhover
+	}: {
+		chart: NetWorthChart;
+		range: string;
+		onrange: (range: string) => void;
+		hoverValues: boolean;
+		onhover: (on: boolean) => void;
+	} = $props();
+
+	const ranges = [
+		['1y', '1Y'],
+		['3y', '3Y'],
+		['5y', '5Y'],
+		['all', 'All']
+	] as const;
+</script>
+
+<div class="card">
+	<div class="top">
+		<h2>Net worth over time</h2>
+		<label class="switch">
+			<input
+				type="checkbox"
+				role="switch"
+				checked={hoverValues}
+				onchange={(e) => onhover(e.currentTarget.checked)}
+			/>
+			Hover values
+		</label>
+		<div class="seg" role="group" aria-label="Time range">
+			{#each ranges as [key, label] (key)}
+				<button type="button" aria-pressed={range === key} onclick={() => onrange(key)}
+					>{label}</button
+				>
+			{/each}
+		</div>
+	</div>
+	<Chart
+		option={(r) => netWorthOption(chart, r, hoverValues)}
+		label="Net worth over time, stacked by type"
+		height={400}
+	/>
+	<div class="legend">
+		<span><i style="background:var(--ink)"></i>Net worth</span>
+		{#each chart.types as t (t.name)}
+			<span><i style="background:{typeColor(t.name)}"></i>{t.name}</span>
+		{/each}
+	</div>
+	<details>
+		<summary>Show as a table</summary>
+		<div class="scroll">
+			<table>
+				<thead>
+					<tr>
+						<th>Date</th>
+						<th class="n">Net worth</th>
+						{#each chart.types as t (t.name)}<th class="n">{t.name}</th>{/each}
+					</tr>
+				</thead>
+				<tbody>
+					{#each [...chart.points].reverse() as p (p.date)}
+						<tr>
+							<td>{p.date}</td>
+							<td class="n">{p.net_worth.text}</td>
+							{#each p.by_type as a, i (i)}<td class="n">{a.text}</td>{/each}
+						</tr>
+					{/each}
+				</tbody>
+			</table>
+		</div>
+	</details>
+</div>
+
+<style>
+	.switch {
+		align-self: center;
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		margin-left: auto;
+		margin-right: 16px;
+		font-size: 13px;
+		cursor: pointer;
+	}
+	.switch input {
+		appearance: none;
+		position: relative;
+		width: 32px;
+		height: 18px;
+		margin: 0;
+		border-radius: 9px;
+		background: light-dark(#7d8782, #64766d);
+		cursor: inherit;
+	}
+	.switch input::after {
+		content: '';
+		position: absolute;
+		top: 2px;
+		left: 2px;
+		width: 14px;
+		height: 14px;
+		border-radius: 50%;
+		background: #fff;
+		box-shadow: 0 1px 2px rgb(0 0 0 / 0.3);
+		transition: left 0.15s;
+	}
+	.switch input:checked {
+		background: var(--accent);
+	}
+	.switch input:checked::after {
+		left: 16px;
+	}
+	/* High contrast drops backgrounds, so fall back to a plain checkbox. */
+	@media (forced-colors: active) {
+		.switch input {
+			appearance: auto;
+			width: auto;
+			height: auto;
+		}
+		.switch input::after {
+			display: none;
+		}
+	}
+	.legend {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 14px;
+		font-size: 13px;
+		color: var(--ink2);
+		margin: 6px 0 10px;
+	}
+	.legend i {
+		display: inline-block;
+		width: 12px;
+		height: 12px;
+		border-radius: 3px;
+		margin-right: 8px;
+		vertical-align: -1px;
+	}
+</style>

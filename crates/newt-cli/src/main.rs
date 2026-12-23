@@ -208,7 +208,7 @@ enum Command {
         #[command(flatten)]
         db: DbArg,
     },
-    /// Show the Projection screen's fields, or save the ones given.
+    /// Show the projection chart's fields, or save the ones given.
     Projection {
         #[command(flatten)]
         fields: ProjectionArgs,
@@ -337,14 +337,6 @@ struct ProjectionArgs {
     saving: Option<String>,
     #[arg(long, allow_hyphen_values = true)]
     growth: Option<String>,
-    #[arg(long)]
-    plan_year: Option<String>,
-    #[arg(long, allow_hyphen_values = true)]
-    plan_amount: Option<String>,
-    #[arg(long, allow_hyphen_values = true)]
-    plan_saving: Option<String>,
-    #[arg(long, allow_hyphen_values = true)]
-    plan_growth: Option<String>,
     #[arg(long)]
     birth_year: Option<String>,
 }
@@ -950,22 +942,6 @@ fn projection(given: ProjectionArgs, db: &DbArg) -> Result<(), String> {
         (&mut input.target, &mut shown.target, given.target),
         (&mut input.saving, &mut shown.saving, given.saving),
         (&mut input.growth, &mut shown.growth, given.growth),
-        (&mut input.plan_year, &mut shown.plan_year, given.plan_year),
-        (
-            &mut input.plan_amount,
-            &mut shown.plan_amount,
-            given.plan_amount,
-        ),
-        (
-            &mut input.plan_saving,
-            &mut shown.plan_saving,
-            given.plan_saving,
-        ),
-        (
-            &mut input.plan_growth,
-            &mut shown.plan_growth,
-            given.plan_growth,
-        ),
         (
             &mut input.birth_year,
             &mut shown.birth_year,
@@ -990,10 +966,6 @@ fn projection(given: ProjectionArgs, db: &DbArg) -> Result<(), String> {
         ("target", input.target),
         ("saving", input.saving),
         ("growth", input.growth),
-        ("plan-year", input.plan_year),
-        ("plan-amount", input.plan_amount),
-        ("plan-saving", input.plan_saving),
-        ("plan-growth", input.plan_growth),
         ("birth-year", input.birth_year),
     ] {
         println!("{name}: {value}");

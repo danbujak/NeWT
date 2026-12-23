@@ -28,8 +28,8 @@
 	const onDashboard = $derived(path.startsWith('/dashboard'));
 	const onAccounts = $derived(path.startsWith('/accounts') || path.startsWith('/groups'));
 	const onAllocation = $derived(path.startsWith('/allocation'));
-	const onGoals = $derived(path.startsWith('/goals'));
-	const onProjection = $derived(path.startsWith('/projection'));
+	const onTargets = $derived(path.startsWith('/targets'));
+	const onCharts = $derived(path.startsWith('/charts'));
 	const onRetirement = $derived(path.startsWith('/retirement'));
 	const onSnapshots = $derived(path.startsWith('/snapshots'));
 	const onHistory = $derived(path.startsWith('/history'));
@@ -92,13 +92,13 @@
 		href="/allocation"
 		aria-current={onAllocation ? 'page' : undefined}>Allocation</a
 	>
-	<a class={["item", { on: onGoals }]} href="/goals" aria-current={onGoals ? 'page' : undefined}
-		>Goals</a
+	<a class={["item", { on: onTargets }]} href="/targets" aria-current={onTargets ? 'page' : undefined}
+		>Targets</a
 	>
 	<a
-		class={["item", { on: onProjection }]}
-		href="/projection"
-		aria-current={onProjection ? 'page' : undefined}>Projection</a
+		class={["item", { on: onCharts }]}
+		href="/charts"
+		aria-current={onCharts ? 'page' : undefined}>Charts</a
 	>
 	<a
 		class={["item", { on: onRetirement }]}
