@@ -275,7 +275,11 @@ fn income_rows(
         };
         let actual: Decimal = counted.iter().filter_map(|b| totals.get(&b.id)).sum();
         lines.push((
-            format!("{} at {}%", listed(&names), percent_of_fraction(rate)),
+            format!(
+                "Income from {} ({}% a year)",
+                listed(&names),
+                percent_of_fraction(rate)
+            ),
             [targets(now), Some(actual * rate), targets(next)],
         ));
     }

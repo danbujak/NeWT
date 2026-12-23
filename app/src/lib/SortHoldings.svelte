@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Details from './Details.svelte';
 	import { onMount } from 'svelte';
 	import { commands, type SortItem, type SortScreen } from './bindings.ts';
 	import { onDataChanged } from './dataChanged.svelte.ts';
@@ -162,7 +163,7 @@
 		<div class="card">
 			<h2>Your buckets</h2>
 			{#if screen.buckets.length === 0}
-				<p>You have no buckets yet. Add the ones you set goals for first.</p>
+				<p>No buckets yet.</p>
 			{:else}
 				<table aria-label="Your buckets">
 					<thead>
@@ -181,16 +182,17 @@
 		</div>
 
 		{#if screen.items.length === 0}
-			<div class="card"><p>Everything with a value today is in a bucket.</p></div>
+			<div class="card"><p>Everything is sorted.</p></div>
 		{:else}
 			{#if screen.prompt}
 				<div class="card">
 					<h2>1. Copy the prompt into your own AI chat</h2>
 					<pre>{screen.prompt}</pre>
-					<p class="muted">
-						It describes your buckets and what needs sorting, with no amounts, units, ownership or
-						account numbers. NeWT sends nothing anywhere.
-					</p>
+					<p class="muted">No amounts or account numbers. NeWT sends nothing.</p>
+					<Details>
+						The prompt describes your buckets and what needs sorting, with no amounts, units,
+						ownership or account numbers.
+					</Details>
 					{#if promptByHand}
 						<label class="f"
 							>Copy this prompt by hand

@@ -50,7 +50,7 @@ Route `/allocation`, sidebar item **Allocation** between Accounts and Snapshots.
 
    Rows are in the classes' sort order, each top-level class followed by its children, with **Unclassified** last. Classes with no value on the date are left out (spec 018). A top-level class with children and some value placed on itself directly shows a child row "(not split)", exactly as the core returns it. The last row is **Total**, equal to net worth.
 4. **Shares are not shown** (a dash instead) when net worth, or the parent's amount, is zero or negative, as spec 017 says.
-5. **Unclassified hint.** When the Unclassified row is shown, a note below the table says: "Unclassified is value that no asset class covers yet. Give an account a class on its account form, or enter its holdings, so it is counted in the right place." with a link to Accounts.
+5. **Unclassified hint.** When the Unclassified row is shown, a note below the table says "Some value has no asset class." with a link to Accounts. Its Details read: "It shows as Unclassified. Give the account a class on its account form, or enter its holdings, so it is counted in the right place."
 6. **Empty state.** When there is no value at all on the chosen date (no entries yet), the screen says "Nothing to show on this date." and shows no table.
 7. **Missing rate.** When a rate is missing for the date, the screen shows the core's message naming the missing rates (the same wording as the dashboard) and no table. It does not guess.
 8. **No holdings yet.** When no entry has holdings and no account has a class, everything of investments shows as Unclassified; the hint above covers it. Nothing else special is needed.

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Details from './Details.svelte';
 	import { commands, type TargetEditor, type TargetsCheck } from './bindings.ts';
 	import { screenError } from './api.ts';
 
@@ -118,10 +119,11 @@
 		{#if errors.effective_on}<span class="err" role="alert">{errors.effective_on}</span>{/if}
 	</div>
 	{#if editor}
-		<p class="muted">
-			Each share is a percent. A top-level class is a share of net worth, and a class below it is a
-			share of its parent. Leave a class blank for no target.
-		</p>
+		<p class="muted">Shares are percentages.</p>
+		<Details>
+			A top-level class is a share of net worth, and a class below it is a share of its parent.
+			Leave a class blank for no target.
+		</Details>
 		<table>
 			<tbody>
 				{#each editor.classes as c (c.class_id)}

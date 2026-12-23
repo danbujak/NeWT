@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Details from './Details.svelte';
 	import { onDataChanged } from './dataChanged.svelte.ts';
 	import { commands, type SnapshotInput, type SnapshotRow, type SnapshotsScreen } from './bindings.ts';
 	import { DISPLAY_CURRENCY, fieldErrors, screenError } from './api.ts';
@@ -74,10 +75,10 @@
 </script>
 
 <h1>Snapshots</h1>
-<p class="sub">
+<Details>
 	Each snapshot marks a date your history and growth are measured at. Its net worth comes from each
 	account's latest balance on that date.
-</p>
+</Details>
 
 {#if loadError}<p class="alert" role="alert">{loadError}</p>{/if}
 {#if rowError}<p class="alert" role="alert">{rowError}</p>{/if}
@@ -85,7 +86,7 @@
 {#if screen}
 	<div class="card">
 		{#if screen.rows.length === 0}
-			<p class="muted">No snapshots yet. Use Record snapshot in the left pane.</p>
+			<p class="muted">No snapshots yet.</p>
 		{:else}
 			<table>
 				<thead>
@@ -140,9 +141,8 @@
 									{#if confirming === row.id}
 										<span class="confirm">
 											<span>
-												Delete the snapshot of {row.date}? Its date leaves your history and charts.
-												Account balances are kept.
-												{#if row.date_locked}Running the import again brings it back.{/if}
+												Delete the snapshot of {row.date}? It leaves history and charts. Balances are kept.
+												{#if row.date_locked}Importing again restores it.{/if}
 											</span>
 											<button class="btn danger" type="button" onclick={() => remove(row.id)}
 												>Delete</button
@@ -163,7 +163,7 @@
 			</table>
 			{#if screen.missing_rates.length > 0}
 				<p class="muted">
-					Net worth isn't shown on dates missing a rate: {screen.missing_rates.join(', ')}.
+					No net worth where a rate is missing: {screen.missing_rates.join(', ')}.
 				</p>
 			{/if}
 		{/if}

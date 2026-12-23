@@ -82,7 +82,7 @@ Build a small fixture in the test file (or reuse `tests/support`): two accounts 
   - The table and texts exactly as in the spec. Amounts go through `Amount.svelte`; the change is shown with its sign as the dashboard does. Under the date of a row with `linked_balances > 0`: `From the import · {n} balances` (singular "balance" for 1).
   - Edit form `<form aria-label="Edit snapshot">`: Date `<input type="date">`, `readonly` with the hint when `date_locked`; Notes `<input type="text">`; Save, Cancel. Starting a new edit or a delete confirm closes the other.
   - Delete confirm in the row with the spec's text (and the import line when `date_locked`).
-  - Missing rates under the table: "Net worth isn't shown on dates missing a rate: USD to CAD", with the pair texts from the core, worded like the dashboard's note.
+  - Missing rates under the table: "No net worth where a rate is missing: USD to CAD.", with the pair texts from the core, worded like the dashboard's note.
   - Empty state from the spec.
 - `Sidebar.svelte`: add `onSnapshots = path.startsWith('/snapshots')` and a **Snapshots** item after Update all, in the same markup as the others.
 
