@@ -94,7 +94,7 @@ One chart, about 400 px high:
 - **Hover values switch.** A switch in the card's header, on by default. Off hides the tooltip's popup; the line that follows the pointer stays, and so does the table. The position is stored in the database file (`local_settings`), like the hidden chart cards, so it is still there after a restart.
 - **Legend** under the chart: net worth, then each type shown.
 - **Show as a table** (a collapsed `<details>`): one row per point, newest first, with the date, net worth and each type's value. This is also how the numbers can be read without the chart.
-- **Missing FX rates.** A date whose valuation fails for a missing rate is left out of the chart, the table and the trends, and a note at the top of the dashboard says so (counting the dates either range asks for, each once): "2 dates left out: no USD to CAD rate on or before 2013-06-30." (naming each missing pair once, with the latest date it was missing on). No value is guessed (spec 005); leaving out a whole date is not a partial total.
+- **Missing FX rates.** A date whose valuation fails for a missing rate is left out of the chart, the table and the trends, and the top of the dashboard shows one line, "Some figures are left out: no exchange rate.", with the notes behind Details…. The note says so (counting the dates either range asks for, each once): "2 dates left out: no USD to CAD rate on or before 2013-06-30." (naming each missing pair once, with the latest date it was missing on). No value is guessed (spec 005); leaving out a whole date is not a partial total.
 
 ### Trends
 

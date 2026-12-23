@@ -10,7 +10,9 @@ use chrono::NaiveDate;
 use clap::{Parser, Subcommand};
 use newt_core::calc::RollupBy;
 use newt_core::calc::RollupKey;
-use newt_core::fx::{BankOfCanada, FetchOutcome, bank_rate_for, fetch_usd_cad};
+use newt_core::fx::{
+    BankOfCanada, FetchOutcome, bank_rate_for, dates_without_rate, fetch_usd_cad, save_bank_rates,
+};
 use newt_core::import::{
     ImportMap, compare_with_history, import_workbook, propose_map, read_workbook,
 };
@@ -286,6 +288,18 @@ enum FxCommand {
         /// and holidays get the previous business day's rate.
         #[arg(long)]
         date: Option<NaiveDate>,
+        #[command(flatten)]
+        db: DbArg,
+        /// Fetch from another server instead of the Bank of Canada (for tests).
+        #[arg(long, hide = true)]
+        valet_url: Option<String>,
+    },
+    /// Fetch a rate for every snapshot and entry date that has none (after a
+    /// safety backup).
+    Fill {
+        /// Show the rates without saving them.
+        #[arg(long)]
+        dry_run: bool,
         #[command(flatten)]
         db: DbArg,
         /// Fetch from another server instead of the Bank of Canada (for tests).
@@ -1238,6 +1252,40 @@ fn fx(action: FxCommand) -> Result<(), String> {
                     in_force.date
                 );
             }
+            Ok(())
+        }
+        FxCommand::Fill {
+            dry_run,
+            db,
+            valet_url,
+        } => {
+            let mut db = db.open()?;
+            let dates = dates_without_rate(&db).map_err(|e| e.to_string())?;
+            if dates.is_empty() {
+                println!("Every date has a rate.");
+                return Ok(());
+            }
+            let source =
+                valet_url.map_or_else(BankOfCanada::new, |url| BankOfCanada::with_base_url(&url));
+            let mut rates = Vec::new();
+            for date in dates {
+                let (published, rate) = bank_rate_for(&source, date).map_err(|e| e.to_string())?;
+                println!("  {date}  {rate}  (published {published})");
+                rates.push((published, rate));
+            }
+            if dry_run {
+                println!("Nothing was saved.");
+                return Ok(());
+            }
+            let copy = newt_core::backup::write_safety_copy(
+                &db,
+                "before-rates",
+                newt_core::screens::now_local(),
+            )
+            .map_err(|e| e.to_string())?;
+            println!("Safety backup: {}", copy.display());
+            let saved = save_bank_rates(&mut db, &rates).map_err(|e| e.to_string())?;
+            println!("Saved {saved} rates.");
             Ok(())
         }
         FxCommand::Set { rate, date, db } => {

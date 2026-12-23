@@ -7,6 +7,7 @@
 //! hand or imported. The network sits behind [`RateSource`], so tests use a
 //! saved sample instead.
 
+use std::collections::BTreeSet;
 use std::time::Duration;
 
 use chrono::{Days, NaiveDate};
@@ -24,8 +25,16 @@ pub const VALET_BASE_URL: &str = "https://www.bankofcanada.ca/valet";
 /// The Valet series for the daily USD to CAD rate (1 USD in CAD).
 pub const USD_CAD_SERIES: &str = "FXUSDCAD";
 
-/// The first day of [`USD_CAD_SERIES`]. Earlier rates are in the separate,
-/// discontinued legacy noon series, which NeWT doesn't fetch.
+/// The discontinued noon rate, used for dates before [`FIRST_PUBLISHED`].
+pub const LEGACY_SERIES: &str = "IEXE0101";
+
+/// The first day [`LEGACY_SERIES`] covers.
+pub const LEGACY_FIRST_PUBLISHED: NaiveDate = match NaiveDate::from_ymd_opt(2007, 5, 1) {
+    Some(date) => date,
+    None => panic!("invalid date"),
+};
+
+/// The first day of [`USD_CAD_SERIES`].
 pub const FIRST_PUBLISHED: NaiveDate = match NaiveDate::from_ymd_opt(2017, 1, 3) {
     Some(date) => date,
     None => panic!("invalid date"),
@@ -56,7 +65,7 @@ pub enum FetchError {
 
     /// No rate was published on or in the days before the date.
     #[error(
-        "the Bank of Canada has no USD to CAD rate for the {LOOKBACK_DAYS} days up to {date} (its daily rates start on {FIRST_PUBLISHED}): type the rate instead"
+        "the Bank of Canada has no USD to CAD rate for the {LOOKBACK_DAYS} days up to {date} (its rates start on {LEGACY_FIRST_PUBLISHED}): type the rate instead"
     )]
     NotPublished { date: NaiveDate },
 }
@@ -201,18 +210,62 @@ pub fn parse_observations(
 /// The Bank of Canada's USD to CAD rate in force on `date`: the latest
 /// published on or before it. Returns the day it was published and the rate.
 pub fn bank_rate_for(source: &impl RateSource, date: NaiveDate) -> Result<(NaiveDate, Decimal)> {
-    if date < FIRST_PUBLISHED {
+    let (series, first) = if date < FIRST_PUBLISHED {
+        (LEGACY_SERIES, LEGACY_FIRST_PUBLISHED)
+    } else {
+        (USD_CAD_SERIES, FIRST_PUBLISHED)
+    };
+    if date < first {
         return Err(FetchError::NotPublished { date }.into());
     }
     let start = date
         .checked_sub_days(Days::new(LOOKBACK_DAYS))
-        .unwrap_or(FIRST_PUBLISHED)
-        .max(FIRST_PUBLISHED);
-    let body = source.observations(USD_CAD_SERIES, start, date)?;
-    parse_observations(&body, USD_CAD_SERIES)?
+        .unwrap_or(first)
+        .max(first);
+    let body = source.observations(series, start, date)?;
+    parse_observations(&body, series)?
         .into_iter()
         .rfind(|(published, _)| *published <= date && *published >= start)
         .ok_or_else(|| FetchError::NotPublished { date }.into())
+}
+
+/// The check-in and entry dates that have no USD to CAD rate on or before
+/// them, which is why an amount can't be shown in the other currency.
+pub fn dates_without_rate(q: &impl Queries) -> Result<BTreeSet<NaiveDate>> {
+    let mut dates: BTreeSet<NaiveDate> = q.checkins()?.into_iter().map(|c| c.date).collect();
+    dates.extend(q.entries()?.into_iter().map(|e| e.date));
+    let mut missing = BTreeSet::new();
+    for date in dates {
+        if q.fx_rate_in_force(date, Currency::USD, Currency::CAD)?
+            .is_none()
+        {
+            missing.insert(date);
+        }
+    }
+    Ok(missing)
+}
+
+/// Saves Bank of Canada rates, each under the day it was published, in one
+/// write. A rate already stored for a day is kept. Returns how many were saved.
+pub fn save_bank_rates(db: &mut Db, rates: &[(NaiveDate, Decimal)]) -> Result<usize> {
+    db.write(|w| {
+        let mut saved = 0;
+        for &(published, rate) in rates {
+            if w.fx_rate_on(published, Currency::USD, Currency::CAD)?
+                .is_none()
+            {
+                w.save_fx_rate(&FxRate::new(
+                    published,
+                    Currency::USD,
+                    Currency::CAD,
+                    rate,
+                    FxSource::BankOfCanada,
+                ))?;
+                saved += 1;
+            }
+        }
+        Ok(saved)
+    })
 }
 
 /// What [`fetch_usd_cad`] did with the fetched rate.

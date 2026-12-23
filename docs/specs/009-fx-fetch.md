@@ -27,8 +27,8 @@ In:
 
 Out (and where it goes instead):
 - The rate on the "update all" screen, with its tag, the Fetch button and the manual field: spec 010.
-- Filling in rates for many past dates at once (a Should in REQUIREMENTS): [BACKLOG.md](../BACKLOG.md) item 13.
-- Rates before 2017 from the legacy noon series, and fixing older USD values (backlog item 12): item 12's own work.
+- Filling rates from the app: [BACKLOG.md](../BACKLOG.md) item 13.
+- Fixing older USD values: [spec 034](034-restate-usd.md).
 - Other currency pairs. Only USD and CAD are in use. The code takes the series name as a constant so another pair is a small change later.
 
 ## Design
@@ -68,6 +68,14 @@ A response looks like this (shape checked against the live API in December 2026;
 ```
 
 Each value is read from its text straight into a `Decimal` (never through a float). An observation without a value for the series is skipped. A date or number that can't be read, or a rate of 0 or less, makes the whole response unreadable rather than half used.
+
+### Dates before 2017
+
+A date before 3 January 2017 is fetched from the discontinued noon rate, series `IEXE0101`, which NeWT uses back to 1 May 2007.
+
+### Many past dates
+
+`newt-cli fx fill [--dry-run]` fetches a rate for every snapshot or entry date that has no USD to CAD rate on or before it, writes a safety backup `newt-before-rates-<timestamp>.sqlite`, and saves them in one write. A rate already stored for a day is kept. If any date can't be fetched, nothing is saved.
 
 ### Errors
 
