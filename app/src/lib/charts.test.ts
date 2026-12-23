@@ -44,6 +44,14 @@ test('the net worth chart stacks one series per type and ends with a net worth l
 	expect(series[3].data[1]).toEqual(['2026-12-01', '301000.00']);
 });
 
+test('the net worth chart can leave out its hover popup', () => {
+	const shown = (on?: boolean) =>
+		(netWorthOption(dashboardScreen.chart, resolve, on) as { tooltip: { showContent: boolean } })
+			.tooltip.showContent;
+	expect(shown()).toBe(true);
+	expect(shown(false)).toBe(false);
+});
+
 test('the ring has the positive asset types and the total in the middle', () => {
 	const o = compositionOption(dashboardScreen.composition!, resolve) as {
 		series: { type: string; data: { name: string; value: string }[] }[];
