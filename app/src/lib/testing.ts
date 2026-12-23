@@ -874,8 +874,7 @@ export const allocationScreenUsd: AllocationScreen = allocationIn("USD");
 const cellOf = (id: string, balance: string, extra: object = {}) => ({
 	entry_id: id,
 	balance,
-	same_as_previous: false,
-	holdings: false,
+	changes: [],
 	notes: null,
 	linked_to_snapshot: false,
 	...extra
@@ -893,7 +892,11 @@ export const historyScreen: HistoryScreen = {
 		{
 			date: '2026-11-01',
 			snapshot: false,
-			cells: [[cellOf('e3', '1,000.00', { same_as_previous: true })], [cellOf('e4', '2,000.00', { holdings: true, notes: 'statement' })], []]
+			cells: [
+				[cellOf('e3', '1,000.00', { changes: [{ text: '0.00', direction: 'same' }] })],
+				[cellOf('e4', '2,000.00', { notes: 'statement', changes: [{ text: '+500.00', direction: 'up' }, { text: '-20.00 CAD', direction: 'down' }] })],
+				[]
+			]
 		},
 		{
 			date: '2026-09-30',

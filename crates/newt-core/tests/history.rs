@@ -118,7 +118,6 @@ fn columns_rows_and_cells_in_each_accounts_own_currency() {
     );
     let held = &cell(&s, "2026-10-15", "Brokerage")[0];
     assert_eq!(held.balance, "1,000.00");
-    assert!(held.holdings);
     assert_eq!(held.notes.as_deref(), Some("statement"));
     // The other 2026-10-15 cells and accounts with nothing that day are empty.
     assert!(cell(&s, "2026-10-15", "Visa").is_empty());
@@ -128,31 +127,79 @@ fn columns_rows_and_cells_in_each_accounts_own_currency() {
 }
 
 #[test]
-fn same_as_previous_compares_with_the_entry_before() {
+fn changes_are_from_the_accounts_entry_before() {
+    use ChangeDirection::{Down, Same, Up};
     let mut f = fixture();
-    chequing_entry(&mut f, "2026-10-15", dec!(1000)); // same as 2026-09-30
-    chequing_entry(&mut f, "2026-11-01", dec!(1250)); // changed
-    chequing_entry(&mut f, "2026-11-02", dec!(1250)); // same again
-    chequing_entry(&mut f, "2026-11-03", dec!(1000)); // changed back: not same
+    // Chequing starts at 1,000 on 2026-09-30.
+    chequing_entry(&mut f, "2026-10-15", dec!(1000));
+    chequing_entry(&mut f, "2026-11-01", dec!(1250.50));
+    chequing_entry(&mut f, "2026-11-03", dec!(900));
+    // Visa owes 500, then 200, then 650.
+    let v = visa(&f);
+    for (date, owed) in [
+        ("2026-10-01", dec!(500)),
+        ("2026-11-01", dec!(200)),
+        ("2026-11-03", dec!(650)),
+    ] {
+        let e = Entry::new(
+            &v,
+            d(date),
+            vec![EntryPart::new(PartKind::Other, cad(owed))],
+        );
+        f.db.write(|w| w.save_entry(&e)).unwrap();
+    }
     let s = screen(&f);
-    let same = |date: &str| cell(&s, date, "Chequing")[0].same_as_previous;
-    assert!(same("2026-10-15"));
-    assert!(!same("2026-11-01"));
-    assert!(same("2026-11-02"));
-    assert!(!same("2026-11-03"));
-    // An account's first entry is never "same".
-    assert!(!cell(&s, "2026-09-30", "Chequing")[0].same_as_previous);
-    // A different ownership or book value is a difference.
-    let mut e = Entry::new(
-        &f.house,
-        d("2026-10-01"),
-        vec![EntryPart::new(PartKind::Other, cad(dec!(600000)))],
+    let changes = |date: &str, name: &str| -> Vec<(String, ChangeDirection)> {
+        cell(&s, date, name)[0]
+            .changes
+            .iter()
+            .map(|c| (c.text.clone(), c.direction))
+            .collect()
+    };
+    let one = |text: &str, direction| vec![(text.to_string(), direction)];
+    // An account's first entry has nothing to compare with.
+    assert!(changes("2026-09-30", "Chequing").is_empty());
+    assert_eq!(changes("2026-10-15", "Chequing"), one("0.00", Same));
+    assert_eq!(changes("2026-11-01", "Chequing"), one("+250.50", Up));
+    assert_eq!(changes("2026-11-03", "Chequing"), one("-350.50", Down));
+    // Paying a debt down is up; owing more is down.
+    assert_eq!(changes("2026-11-01", "Visa"), one("+300.00", Up));
+    assert_eq!(changes("2026-11-03", "Visa"), one("-450.00", Down));
+}
+
+#[test]
+fn a_change_too_small_to_show_is_no_change() {
+    let mut f = fixture();
+    chequing_entry(&mut f, "2026-10-15", dec!(1000.003));
+    chequing_entry(&mut f, "2026-11-01", dec!(1000));
+    let s = screen(&f);
+    for date in ["2026-10-15", "2026-11-01"] {
+        let change = &cell(&s, date, "Chequing")[0].changes[0];
+        assert_eq!(change.text, "0.00");
+        assert_eq!(change.direction, ChangeDirection::Same);
+    }
+}
+
+#[test]
+fn a_change_names_each_currency_when_there_is_more_than_one() {
+    let mut f = fixture();
+    let mixed = Entry::new(
+        &f.chequing,
+        d("2026-11-05"),
+        vec![
+            EntryPart::new(PartKind::Cash, cad(dec!(100))),
+            EntryPart::new(PartKind::Cash, usd(dec!(5))),
+        ],
     );
-    e.ownership = newt_core::Ownership::new(dec!(0.5)).unwrap();
-    e.book_value = Some(dec!(450000));
-    f.db.write(|w| w.save_entry(&e)).unwrap();
+    f.db.write(|w| w.save_entry(&mixed)).unwrap();
+    chequing_entry(&mut f, "2026-11-06", dec!(100));
     let s = screen(&f);
-    assert!(!cell(&s, "2026-10-01", "12 Main St.")[0].same_as_previous);
+    let text = |date: &str| -> Vec<String> {
+        let changes = &cell(&s, date, "Chequing")[0].changes;
+        changes.iter().map(|c| c.text.clone()).collect()
+    };
+    assert_eq!(text("2026-11-05"), ["-900.00 CAD", "+5.00 USD"]);
+    assert_eq!(text("2026-11-06"), ["0.00 CAD", "-5.00 USD"]);
 }
 
 fn ids_for(s: &HistoryScreen, date: &str) -> Vec<String> {
@@ -245,7 +292,6 @@ fn deleting_one_day_keeps_balances_on_other_dates_and_restore_round_trips() {
     );
     let s = screen(&f);
     let back = &cell(&s, "2026-10-15", "Brokerage")[0];
-    assert!(back.holdings);
     assert_eq!(back.notes.as_deref(), Some("kept"));
     assert!(ids.contains(&back.entry_id));
     // Restoring what is already live does nothing.

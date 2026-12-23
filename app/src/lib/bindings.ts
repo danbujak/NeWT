@@ -557,6 +557,12 @@ export type BucketTarget = {
 	actual: string,
 };
 
+/**
+ *  Which way a balance moved. A debt is a negative balance, so paying it down
+ *  is `Up`.
+ */
+export type ChangeDirection = "up" | "down" | "same";
+
 /**  One card of the Trends carousel, for the Choose charts panel. */
 export type ChartChoice = {
 	/**
@@ -1022,11 +1028,24 @@ export type HistoryCell = {
 	 *  in more than one currency.
 	 */
 	balance: string,
-	same_as_previous: boolean,
-	holdings: boolean,
+	/**
+	 *  The change from the account's previous entry, one per currency. Empty
+	 *  for the account's first entry.
+	 */
+	changes: HistoryChange[],
 	notes?: string | null,
 	/**  The entry has a check-in (from the import). */
 	linked_to_snapshot: boolean,
+};
+
+/**  How much a balance moved since the account's previous entry. */
+export type HistoryChange = {
+	/**
+	 *  `+2,000.00`, `-650.00` or `0.00`, with the currency code after it when
+	 *  either entry has lines in more than one currency or another currency.
+	 */
+	text: string,
+	direction: ChangeDirection,
 };
 
 export type HistoryClass = {
