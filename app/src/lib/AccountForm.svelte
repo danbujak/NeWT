@@ -219,7 +219,10 @@
 			<div class="field wide">
 				<label class="f"
 					>Asset class
-					<select bind:value={input.asset_class_id}>
+					<select
+						bind:value={input.asset_class_id}
+						aria-describedby={note ? 'asset-class-hint' : undefined}
+					>
 						<option value=""
 							>Use the type's default ({typeDefault ? typeDefault : 'none set'})</option
 						>
@@ -228,6 +231,9 @@
 						{/each}
 					</select>
 				</label>
+				{#if note}
+					<span id="asset-class-hint" class="muted" data-testid="classification-note">{note}</span>
+				{/if}
 				{#if errors.asset_class_id}<span class="err" role="alert">{errors.asset_class_id}</span>{/if}
 				<label class="check"
 					><input type="checkbox" bind:checked={input.classify_by_holdings} />
@@ -237,7 +243,6 @@
 					>When an entry lists holdings, count each holding in its own asset class. Turn this off
 					to count the whole account in the class above, for an account kept as one pot.</span
 				>
-				{#if note}<p class="note" data-testid="classification-note">{note}</p>{/if}
 			</div>
 		{/if}
 		<label class="f wide"
@@ -291,9 +296,6 @@
 </script>
 
 <style>
-	.note {
-		margin: 6px 0 0;
-	}
 	.danger-zone {
 		margin-top: 28px;
 	}

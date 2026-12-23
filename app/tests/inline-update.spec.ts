@@ -29,7 +29,7 @@ handlers.snapshot_check = () => ({ date: '2026-12-20', today: '2026-12-20', stal
 handlers.account_detail = () => ({ id: 'acc-1', name: 'Example Chequing', institution: 'Example Bank', type_name: 'Cash',
   category: 'asset', tax_treatment: null, group: null, currency: 'CAD', default_ownership_percent: '100', credit_limit: null,
   number_hint: null, opened_on: null, closed_on: null, notes: null, display_currency: 'CAD', today: '2026-12-20',
-  missing_rates: [], classification_note: 'Counts in Cash.', entries: [] });
+  missing_rates: [], asset_class: 'Cash', holdings_classed: false, entries: [] });
 handlers.account_chart = () => ({ currency: 'CAD', owed: false, has_book_value: false, points: [] });
 handlers.form_choices = () => ({ types: [], tax_treatments: [], groups: [], currencies: ['CAD'], part_kinds: ['cash'], classes: [] });
 handlers.entry_form = () => ({ input: { id: '', account_id: 'acc-1', date: '2026-12-20', ownership: '100', book_value: '',

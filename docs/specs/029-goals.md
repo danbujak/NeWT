@@ -53,7 +53,7 @@ Amounts are in CAD.
 
 ### Income
 
-Each bucket counts toward retirement income in one of three ways: **at the income rate** (the income stocks bucket), **at the withdrawal rate** (other investment buckets), or **not at all**. The two rates are settings, starting at 6% and 4%. Rent left over is typed per year, a target and an actual. Retirement income is rent plus each rate times the sum of its buckets, for targets and for actuals.
+Each bucket counts toward retirement income in one of three ways: **at the income rate** (the income stocks bucket), **at the withdrawal rate** (other investment buckets), or **not at all**. The two rates are settings, starting at 6% and 4%. Net rental income (rent for the year, minus the rental's costs) is typed per year, a target and an actual. Retirement income is rent plus each rate times the sum of its buckets, for targets and for actuals.
 
 ### Data (new migrations; every write logged)
 
@@ -77,7 +77,7 @@ The Goals screen, top to bottom:
 
 1. A banner when anything with a value today is unsorted: how many items and their total, with **Sort holdings**.
 2. **This year and next:** rows are buckets under their groups; columns are this year's target, actual today and gap, then next year's target and still to go. A group row shows its totals and "N% of net worth, target M%". Then "Not in a bucket yet" (when not zero) and net worth.
-3. **Yearly income:** rent left over, the income rate line, the withdrawal rate line and retirement income; this year's target, today, gap, and next year's target.
+3. **Yearly income:** net rental income, the income rate line, the withdrawal rate line and retirement income; this year's target, today, gap, and next year's target.
 4. **Past years** (only when a finished year has figures): the same rows with target, actual and gap per year, newest first, scrolling sideways.
 5. **Further out:** years after next, with net worth target and still to go.
 6. **What is in each bucket:** each bucket's items with a value today, each with a dropdown to move it (including "No bucket").
@@ -129,7 +129,7 @@ All five PRs of the [build plan](029-goals-plan.md). PR A: the buckets tables, E
 
 PR C: the target tables, **Edit targets**, "This year and next", "Further out" and the delete rule. Choices made while building:
 
-- **Edit targets** offers this year, next year and every year with figures; **Add year** starts another. It stays open after **Save**, so several years can be typed in a row, and what is typed for a year is kept while another is shown. A figure of 1,000,000,000,000,000 or more is refused.
+- **Edit targets** offers this year, next year and every year with figures; **Add year** starts another. It stays open after **Save**, so several years can be typed in a row, and what is typed for a year is kept while another is shown. A figure of 1,000,000,000,000,000 or more is refused. Every money field shows a `$` inside it, the panel says once that amounts are in CAD, and a pasted `$` or thousands separators are accepted.
 - While a bucket has a target, the net worth total field is not shown, and saving drops a total typed earlier.
 - A group's target adds up the buckets that have one, and is blank when none does. Figures that aren't there are blank; a gap is always signed (`+0` when on target).
 - **Further out** lists only years with a net worth target.
@@ -137,10 +137,10 @@ PR C: the target tables, **Edit targets**, "This year and next", "Further out" a
 
 PR D: the income setting of each bucket, the two rates, the rent fields and **Yearly income**. Choices made while building:
 
-- The lines are rent left over, one for each rate that has buckets (named after them: "Bonds and Growth stocks at 4%"), and retirement income. When no bucket counts, the screen says so and links to **Edit buckets**.
+- The lines are net rental income, one for each rate that has buckets (named after them: "Bonds and Growth stocks at 4%"), and retirement income. When no bucket counts, the screen says so and links to **Edit buckets**.
 - A line's target adds up the buckets that have one, and retirement income adds up the lines that have a figure. A gap shows only where there is both a target and a figure for today.
 - A rate is a percent from 0 to 100 with at most two decimals, stored as an exact fraction. The rates have their own **Save rates** button in **Edit buckets**.
-- **Edit targets** takes the year's rent target, and for this year **Rent left over today**. A finished year takes **Rent actually left over**; a later year's stored rent actual is left untouched.
+- **Edit targets** takes the year's **Net rental income target**, with the hint "Rent for the year, minus the rental's costs", and for this year and finished years **Net rental income actual**; a later year's stored rent actual is left untouched.
 
 PR E: **Past years** and `import-goals`. Choices made while building:
 

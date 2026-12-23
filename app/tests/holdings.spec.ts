@@ -20,7 +20,7 @@ const rowFor = (e) => ({ id: e.id, date: e.date, balances: e.balances, total: am
 handlers.account_detail = () => ({ id: 'acc-1', name: 'Example Brokerage', institution: 'Example Broker', type_name: 'Investment',
   category: 'asset', tax_treatment: null, group: null, currency: 'CAD', default_ownership_percent: '100', credit_limit: null,
   number_hint: null, opened_on: null, closed_on: null, notes: null, display_currency: 'CAD', today: '2026-12-20',
-  missing_rates: [], classification_note: 'Counts in Equities.', entries: state.entries.map(rowFor) });
+  missing_rates: [], asset_class: 'Equities', holdings_classed: false, entries: state.entries.map(rowFor) });
 handlers.account_chart = () => ({ currency: 'CAD', owed: false, has_book_value: false, points: [] });
 handlers.form_choices = () => ({ types: [], tax_treatments: [], groups: [], currencies: ['CAD', 'USD'], part_kinds: ['cash', 'invested', 'other'], classes: [] });
 handlers.entry_form_from_update = () => {
@@ -73,7 +73,7 @@ test('enter holdings from the account screen, edit them, and stop tracking', asy
 	await fakeTauri(page, {}, core);
 	await page.goto('/accounts/acc-1');
 	await expect(page.getByRole('heading', { name: 'Example Brokerage' })).toBeVisible();
-	await expect(page.getByText('Counts in Equities.')).toBeVisible();
+	await expect(page.getByText('Asset class: Equities', { exact: false })).toBeVisible();
 
 	await page.getByRole('button', { name: 'Add entry' }).click();
 	const form = page.getByRole('form', { name: 'New entry' });

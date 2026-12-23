@@ -200,7 +200,7 @@ test("lists each entry's holdings, open on the newest only, and the asset class 
 	fakeCore({ account_detail: withHoldings });
 	render(AccountDetail, { id: 'acc-broker' });
 	await screen.findByRole('heading', { name: 'Example Brokerage' });
-	expect(screen.getByText('Asset class').parentElement).toHaveTextContent('Counts in Equities.');
+	expect(screen.getByText('Asset class:').parentElement).toHaveTextContent(/^Asset class: Equities$/);
 	const open = document.querySelectorAll('details');
 	expect(open).toHaveLength(2);
 	expect((open[0] as HTMLDetailsElement).open).toBe(true);
@@ -229,4 +229,14 @@ test('Add entry after an Update opens the empty form, not the Update one', async
 	await screen.findByRole('form', { name: 'New entry' });
 	expect(calls.filter((c) => c.cmd === 'entry_form_from_update')).toHaveLength(1);
 	expect(calls.some((c) => c.cmd === 'entry_form')).toBe(true);
+});
+
+test('says when no asset class is selected, with the rest behind Details', async () => {
+	fakeCore({ account_detail: { ...detail, asset_class: null } });
+	render(AccountDetail, { id: 'acc-broker' });
+	expect(await screen.findByText('No asset class selected for account')).toBeInTheDocument();
+	expect(screen.getByRole('link', { name: 'Choose an asset class' })).toHaveAttribute(
+		'href',
+		'/accounts/acc-broker/edit'
+	);
 });

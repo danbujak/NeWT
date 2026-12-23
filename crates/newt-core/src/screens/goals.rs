@@ -105,9 +105,9 @@ pub struct TargetsForm {
     pub year: String,
     /// Used only while no bucket has a target.
     pub net_worth_target: String,
-    /// Rent left over in the year.
+    /// Net rental income in the year.
     pub rent_target: String,
-    /// Rent left over, now or in a finished year. Read and saved for this year
+    /// Net rental income, now or in a finished year. Read and saved for this year
     /// and earlier ones.
     pub rent_actual: String,
     pub buckets: Vec<BucketTarget>,
@@ -252,7 +252,7 @@ fn income_rows(
         now.and_then(|g| g.rent_actual),
         next.and_then(|g| g.rent_target),
     ];
-    let mut lines = vec![("Rent left over".to_string(), rent)];
+    let mut lines = vec![("Net rental income".to_string(), rent)];
     for (way, rate) in [
         (Income::Income, rates.income),
         (Income::Withdrawal, rates.withdrawal),
@@ -667,9 +667,16 @@ pub fn move_bucket(db: &mut Db, id: &str, direction: &str) -> ScreenResult<()> {
     Ok(())
 }
 
-/// A typed target, or `None` when empty.
+/// A typed target, or `None` when empty. A pasted `$` is allowed.
 fn goal_amount(field: &str, text: &str) -> ScreenResult<Option<Decimal>> {
-    let amount = optional_amount(field, text)?;
+    let text = text.trim();
+    // A `$` with nothing after it is kept, so it is refused and not read as empty.
+    let text = match (text.strip_prefix("-$"), text.strip_prefix('$')) {
+        (Some(rest), _) => format!("-{rest}"),
+        (None, Some(rest)) if !rest.is_empty() => rest.to_string(),
+        _ => text.to_string(),
+    };
+    let amount = optional_amount(field, &text)?;
     if amount.is_some_and(|a| !in_range(a)) {
         return Err(ScreenError::field(field, "that amount is too large"));
     }

@@ -109,7 +109,7 @@ Two additions, shown for asset accounts only (a liability's class always comes f
 - **Asset class**: a choice of "Use the type's default (*Equities*)", or any live class, labelled "Equities / US equity". The first option's text names the type's current default class, or "(none set)". Saved as the account's `asset_class_id`; "use the type's default" saves none. An account can't opt out of its type's default, since the model stores "none" and "use the default" the same way; to count it elsewhere, give it a class.
 - **Split by holdings** (a checkbox, on by default): "When an entry lists holdings, count each holding in its own asset class. Turn this off to count the whole account in the class above, for an account kept as one pot." Saved as `classify_by_holdings`.
 
-Under the choice, a plain sentence from the core says what will happen, so the owner can tell what allocation will do before step 4 shows it: "Entries with holdings are split by each holding's class. Older entries without holdings count in Equities." or "No class: entries without holdings show as Unclassified, except their cash, which counts as Cash." This is the "Classifying value" rule of spec 017 written out for this account (`classification_note` in the core).
+Directly under the choice, a one-line hint from the core says what the choice does: "Entries without holdings count in Equities." or "Entries without holdings show as Unclassified, except cash." This is the "Classifying value" rule of spec 017 written out for this account (`classification_note` in the core).
 
 ### Lists screen: a type's default class
 
@@ -136,7 +136,7 @@ The entry form is described in [spec 027, "The entry form"](027-holdings-only-ba
 ### Account screen
 
 - **Entry rows.** An entry with holdings shows a **Holdings (4)** control that opens a table inside the row: Security, Class (as the core classifies it, for example "US equity"), Value in the security's currency, Units. The newest entry's holdings are open by default; older entries stay closed so a long history stays readable. Parts, totals, ownership and your share show as before, since parts are still the balance record. An entry with holdings can still be edited or deleted as before. **Delete** also deletes its holdings (spec 018).
-- **How this account is counted.** The details block gains a line, **Asset class**, with the core's `classification_note` ("Counts in Equities; entries with holdings are split by their holdings' classes."). A liability shows its type's class.
+- **How this account is counted.** The details block gains a line, **Asset class**, with the class's own name and nothing else ("Asset class: US equity"): the account's class, else its type's default. When the newest entry lists holdings counted in their own classes, a "Details..." control says they are used instead. With no class the line reads "No asset class selected for account", and "Details..." explains what it counts as and links to Edit account. A liability shows its type's class, or "Unclassified".
 - **Add entry** and **Edit** open the entry form in the mode described above.
 
 ### Update all with holdings (replaced by spec 026)
@@ -169,7 +169,7 @@ New and changed items. All structs derive `Serialize`/`Deserialize` and, with th
 
 - `AccountInput` gains `asset_class_id: String` (empty means use the type's default) and `classify_by_holdings: bool` (true by default for a new account); `form_choices` gains `classes` (labelled as above) and `type_default_class` per type; `save_account` writes them. `AccountInput` for a liability ignores both.
 - `account_form` returns `classification_note` for the account as saved. `form_choices` gains the text for each type's default so the form's first choice can name it. The note for an unsaved choice is read by `classification_note(db, account_input)`, called when the class choice or the switch changes.
-- `AccountDetail` gains `classification_note`. `EntryRow` gains `holdings: Vec<HoldingRow>`, where `HoldingRow { security_id, symbol, name, class_label, kind_label, value: Amount, quantity: Option<String> }`, ordered by security name.
+- `AccountDetail` gains `asset_class` and `holdings_classed`. `EntryRow` gains `holdings: Vec<HoldingRow>`, where `HoldingRow { security_id, symbol, name, class_label, kind_label, value: Amount, quantity: Option<String> }`, ordered by security name.
 
 **Changed `screens/entries.rs`:**
 
@@ -231,7 +231,7 @@ Also recorded in [DECISIONS.md](../DECISIONS.md):
 
 - [x] `/settings/securities` lists classes as a tree and securities in order with their use counts; classes and securities can be added, edited, and deleted when unused; classes can be moved among their siblings. Each write is one logged write (core tests check the `changes` rows).
 - [x] Every rule of spec 017 reachable from these forms is refused with the message beside the right field and nothing saved (core tests): empty or duplicate class name, a third class level, a class moved under a parent while a target set uses it, deleting a class in use or with children, a duplicate symbol and exchange, a second plain Cash security in a currency, a security with no class, a bad currency, changing kind or currency of a security a holding uses, deleting a security a holding uses.
-- [x] The account form saves the asset class and the split-by-holdings switch; "use the type's default" saves none; a liability ignores both; the classification note reads correctly for each of spec 017's four classifying rules (core tests).
+- [x] The account form saves the asset class and the split-by-holdings switch; "use the type's default" saves none; a liability ignores both; the classification hint reads correctly for each of spec 017's four classifying rules (core tests).
 - [x] The Lists screen saves a type's default class and refuses a deleted class (core tests; component test).
 - [x] The entry form saves an entry as holdings with the parts the core writes (spec 017's "brokerage account" and "money market" examples with their numbers); the preview shows those parts before saving; a new entry starts with the previous holdings and empty values; a plain entry can be switched to holdings and an entry's holdings can be turned off, keeping its parts (core tests and component tests).
 - [x] The account screen shows each entry's holdings with their classes and units, the newest entry's open, and the Asset class line; deleting an entry deletes its holdings (core and component tests).
