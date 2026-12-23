@@ -92,6 +92,23 @@
 		return next;
 	}
 
+	function setHoverValues(on: boolean) {
+		if (!screen) return;
+		screen.hover_values = on;
+		saving = saving.then(async () => {
+			let failed: string | null = null;
+			try {
+				await commands.setDashboardHoverValues(on);
+			} catch (e) {
+				failed = screenError(e).message;
+			}
+			// Reload either way, so an older load still in flight can't put the
+			// switch back, and a failed save shows what is stored.
+			await load();
+			if (failed) error = failed;
+		});
+	}
+
 	function pickRange(key: string) {
 		range = key;
 		load();
@@ -281,6 +298,15 @@
 			<div class="card">
 				<div class="top">
 					<h2>Net worth over time</h2>
+					<label class="switch">
+						<input
+							type="checkbox"
+							role="switch"
+							checked={screen.hover_values}
+							onchange={(e) => setHoverValues(e.currentTarget.checked)}
+						/>
+						Hover values
+					</label>
 					<div class="seg" role="group" aria-label="Time range">
 						{#each ranges as [key, label] (key)}
 							<button type="button" aria-pressed={range === key} onclick={() => pickRange(key)}
@@ -290,7 +316,7 @@
 					</div>
 				</div>
 				<Chart
-					option={(r) => netWorthOption(chart, r)}
+					option={(r) => netWorthOption(chart, r, screen?.hover_values)}
 					label="Net worth over time, stacked by type"
 					height={400}
 				/>
@@ -520,6 +546,55 @@
 {/if}
 
 <style>
+	.switch {
+		align-self: center;
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		margin-left: auto;
+		margin-right: 16px;
+		font-size: 13px;
+		cursor: pointer;
+	}
+	.switch input {
+		appearance: none;
+		position: relative;
+		width: 32px;
+		height: 18px;
+		margin: 0;
+		border-radius: 9px;
+		background: light-dark(#7d8782, #64766d);
+		cursor: inherit;
+	}
+	.switch input::after {
+		content: '';
+		position: absolute;
+		top: 2px;
+		left: 2px;
+		width: 14px;
+		height: 14px;
+		border-radius: 50%;
+		background: #fff;
+		box-shadow: 0 1px 2px rgb(0 0 0 / 0.3);
+		transition: left 0.15s;
+	}
+	.switch input:checked {
+		background: var(--accent);
+	}
+	.switch input:checked::after {
+		left: 16px;
+	}
+	/* High contrast drops backgrounds, so fall back to a plain checkbox. */
+	@media (forced-colors: active) {
+		.switch input {
+			appearance: auto;
+			width: auto;
+			height: auto;
+		}
+		.switch input::after {
+			display: none;
+		}
+	}
 	.hero {
 		display: grid;
 		grid-template-columns: minmax(0, 1.1fr) minmax(0, 2fr);

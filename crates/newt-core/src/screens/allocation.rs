@@ -89,9 +89,73 @@ pub struct AllocationLine {
     /// "75.0%": the class's target, a share of the parent at the second
     /// level; `None` without a target or without a set in force.
     pub target_share_text: Option<String>,
+    /// The target in money: the target share of net worth, or of the parent's
+    /// amount at the second level. `None` without a target, or when that base
+    /// is zero or negative.
+    pub target_amount: Option<Amount>,
+    /// How close the amount is to the target, for the bar; `None` without a
+    /// target amount.
+    pub gauge: Option<TargetGauge>,
     /// Target amount minus amount: positive means buy, negative sell. `None`
     /// without a target, or when the base is zero or negative.
     pub to_move: Option<Amount>,
+}
+
+/// Where a class stands against its target.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(rename_all = "snake_case")]
+pub enum TargetStatus {
+    Under,
+    On,
+    Over,
+}
+
+/// The bar for a class with a target.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct TargetGauge {
+    /// The amount over the target amount, from 0 to 1.5, as a decimal
+    /// string: 1 is a full bar, more runs past the end.
+    pub fill: String,
+    /// On target means within 2% of the target amount.
+    pub status: TargetStatus,
+    /// "93% of target".
+    pub text: String,
+}
+
+fn gauge(actual: Decimal, target: Decimal) -> TargetGauge {
+    let longest = Decimal::new(15, 1);
+    let tolerance = target * Decimal::new(2, 2);
+    let status = if actual - target > tolerance {
+        TargetStatus::Over
+    } else if target - actual > tolerance {
+        TargetStatus::Under
+    } else {
+        TargetStatus::On
+    };
+    // A zero target has no ratio: full when nothing is held, else past the end.
+    let ratio = actual.checked_div(target);
+    let fill = match ratio {
+        Some(r) => r.clamp(Decimal::ZERO, longest),
+        None if actual > Decimal::ZERO => longest,
+        None if actual < Decimal::ZERO => Decimal::ZERO,
+        None => Decimal::ONE,
+    };
+    let text = match ratio {
+        Some(r) => format!(
+            "{}% of target",
+            (r * Decimal::ONE_HUNDRED)
+                .round_dp_with_strategy(0, RoundingStrategy::MidpointAwayFromZero)
+                .normalize()
+        ),
+        None => "Target is zero".to_string(),
+    };
+    TargetGauge {
+        fill: fill.normalize().to_string(),
+        status,
+        text,
+    }
 }
 
 /// A fraction as a percentage with one decimal: `0.625` is `62.5%`.
@@ -134,6 +198,8 @@ fn line(
         share: item.share.map(|s| s.normalize().to_string()),
         share_text: item.share.map(share_text),
         target_share_text: None,
+        target_amount: None,
+        gauge: None,
         to_move: None,
     }
 }
@@ -171,6 +237,8 @@ fn flatten(allocation: &Allocation, comparison: &TargetComparison) -> Vec<Keyed>
                 share: share.map(|s| s.normalize().to_string()),
                 share_text: share.map(share_text),
                 target_share_text: None,
+                target_amount: None,
+                gauge: None,
                 to_move: None,
             },
         )
@@ -331,7 +399,11 @@ pub fn allocation_screen(
             continue;
         };
         line.target_share_text = Some(share_text(row.target_share.value()));
+        line.target_amount = row.target_amount.map(Amount::new);
         line.to_move = row.to_move.map(Amount::new);
+        line.gauge = row
+            .target_amount
+            .map(|t| gauge(row.actual_amount.amount, t.amount));
     }
     // Moves only exist against a positive net worth, so the note only matters then.
     let has_untargeted_value = set.is_some()
@@ -378,5 +450,22 @@ mod tests {
         assert_eq!(share_text(dec!(0.12345)), "12.3%");
         assert_eq!(share_text(dec!(0.00049)), "0.0%");
         assert_eq!(share_text(dec!(0.0005)), "0.1%");
+    }
+
+    #[test]
+    fn the_bar_is_on_target_within_two_percent_and_capped() {
+        let at = |actual| {
+            let g = gauge(actual, dec!(1000));
+            (g.fill, g.status)
+        };
+        assert_eq!(at(dec!(980)), ("0.98".to_string(), TargetStatus::On));
+        assert_eq!(at(dec!(1020)), ("1.02".to_string(), TargetStatus::On));
+        assert_eq!(at(dec!(979.99)).1, TargetStatus::Under);
+        assert_eq!(at(dec!(1020.01)).1, TargetStatus::Over);
+        assert_eq!(at(dec!(500)), ("0.5".to_string(), TargetStatus::Under));
+        assert_eq!(at(dec!(4000)), ("1.5".to_string(), TargetStatus::Over));
+        assert_eq!(at(dec!(-10)), ("0".to_string(), TargetStatus::Under));
+        assert_eq!(gauge(dec!(0), dec!(0)).status, TargetStatus::On);
+        assert_eq!(gauge(dec!(5), dec!(0)).fill, "1.5");
     }
 }

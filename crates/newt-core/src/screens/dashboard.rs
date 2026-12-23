@@ -28,6 +28,9 @@ pub const DASHBOARD_CURRENCY_KEY: &str = "dashboard_currency";
 /// a JSON list of card keys.
 pub const DASHBOARD_HIDDEN_CHARTS_KEY: &str = "dashboard_hidden_charts";
 
+/// The `local_settings` key for the net worth chart's "Hover values" switch.
+pub const DASHBOARD_HOVER_VALUES_KEY: &str = "dashboard_hover_values";
+
 /// Everything the dashboard shows.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
@@ -60,6 +63,8 @@ pub struct DashboardScreen {
     pub extra_charts: ExtraCharts,
     /// Every card in carousel order, for the Choose charts panel.
     pub chart_choices: Vec<ChartChoice>,
+    /// Whether hovering the large chart pops up its values.
+    pub hover_values: bool,
     /// Today's missing pairs, as "USD to CAD".
     pub missing_rates: Vec<String>,
     /// The sentences the screen shows, in order.
@@ -637,6 +642,8 @@ pub fn dashboard_screen(
         trends,
         extra_charts: extra,
         chart_choices,
+        // On unless it was switched off here.
+        hover_values: db.local_setting(DASHBOARD_HOVER_VALUES_KEY)?.as_deref() != Some("false"),
         missing_rates,
         notes,
     })
@@ -757,6 +764,12 @@ pub fn dashboard_currency(db: &Db) -> ScreenResult<String> {
 pub fn set_dashboard_currency(db: &mut Db, currency: &str) -> ScreenResult<()> {
     let code = dashboard_currency_code("display_currency", currency)?;
     db.write(|w| w.set_local_setting(DASHBOARD_CURRENCY_KEY, &code.to_string()))?;
+    Ok(())
+}
+
+/// Remembers the "Hover values" switch on this computer.
+pub fn set_dashboard_hover_values(db: &mut Db, on: bool) -> ScreenResult<()> {
+    db.write(|w| w.set_local_setting(DASHBOARD_HOVER_VALUES_KEY, &on.to_string()))?;
     Ok(())
 }
 

@@ -145,6 +145,8 @@ export const commands = {
 	setDashboardCurrency: (currency: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_dashboard_currency", { currency }, options),
 	/** Remembers which dashboard chart cards are hidden on this computer. */
 	setDashboardHiddenCharts: (hidden: string[], options?: InvokeOptions) => __TAURI_INVOKE<null>("set_dashboard_hidden_charts", { hidden }, options),
+	/** Remembers the net worth chart's "Hover values" switch on this computer. */
+	setDashboardHoverValues: (on: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_dashboard_hover_values", { on }, options),
 	/** What recording a snapshot on `date` would do. */
 	snapshotCheck: (date: string, skip: string[], displayCurrency: string, options?: InvokeOptions) => __TAURI_INVOKE<SnapshotCheck>("snapshot_check", { date, skip, displayCurrency }, options),
 	/** Records a snapshot on `date`. */
@@ -444,6 +446,17 @@ export type AllocationLine = {
 	 */
 	target_share_text?: string | null,
 	/**
+	 *  The target in money: the target share of net worth, or of the parent's
+	 *  amount at the second level. `None` without a target, or when that base
+	 *  is zero or negative.
+	 */
+	target_amount?: Amount | null,
+	/**
+	 *  How close the amount is to the target, for the bar; `None` without a
+	 *  target amount.
+	 */
+	gauge?: TargetGauge | null,
+	/**
 	 *  Target amount minus amount: positive means buy, negative sell. `None`
 	 *  without a target, or when the base is zero or negative.
 	 */
@@ -559,6 +572,12 @@ export type BucketTarget = {
 	/**  The stored actual. Read and saved for past sets only. */
 	actual: string,
 };
+
+/**
+ *  Which way a balance moved. A debt is a negative balance, so paying it down
+ *  is `Up`.
+ */
+export type ChangeDirection = "up" | "down" | "same";
 
 /**  One card of the Trends carousel, for the Choose charts panel. */
 export type ChartChoice = {
@@ -701,6 +720,8 @@ export type DashboardScreen = {
 	extra_charts: ExtraCharts,
 	/**  Every card in carousel order, for the Choose charts panel. */
 	chart_choices: ChartChoice[],
+	/**  Whether hovering the large chart pops up its values. */
+	hover_values: boolean,
 	/**  Today's missing pairs, as "USD to CAD". */
 	missing_rates: string[],
 	/**  The sentences the screen shows, in order. */
@@ -1015,11 +1036,24 @@ export type HistoryCell = {
 	 *  in more than one currency.
 	 */
 	balance: string,
-	same_as_previous: boolean,
-	holdings: boolean,
+	/**
+	 *  The change from the account's previous entry, one per currency. Empty
+	 *  for the account's first entry.
+	 */
+	changes: HistoryChange[],
 	notes?: string | null,
 	/**  The entry has a check-in (from the import). */
 	linked_to_snapshot: boolean,
+};
+
+/**  How much a balance moved since the account's previous entry. */
+export type HistoryChange = {
+	/**
+	 *  `+2,000.00`, `-650.00` or `0.00`, with the currency code after it when
+	 *  either entry has lines in more than one currency or another currency.
+	 */
+	text: string,
+	direction: ChangeDirection,
 };
 
 export type HistoryClass = {
@@ -1790,6 +1824,19 @@ export type TargetEditor = {
 	check: TargetsCheck,
 };
 
+/**  The bar for a class with a target. */
+export type TargetGauge = {
+	/**
+	 *  The amount over the target amount, from 0 to 1.5, as a decimal
+	 *  string: 1 is a full bar, more runs past the end.
+	 */
+	fill: string,
+	/**  On target means within 2% of the target amount. */
+	status: TargetStatus,
+	/**  "93% of target". */
+	text: string,
+};
+
 /**  One saved set in the target history. */
 export type TargetSetRow = {
 	id: string,
@@ -1805,6 +1852,9 @@ export type TargetShareInput = {
 	/**  A percent such as "60" or "62.5"; blank means no target. */
 	percent: string,
 };
+
+/**  Where a class stands against its target. */
+export type TargetStatus = "under" | "on" | "over";
 
 /**  What the editor shows beside the inputs while the owner types. */
 export type TargetsCheck = {

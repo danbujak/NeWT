@@ -622,3 +622,13 @@ fn a_falling_year_is_a_red_bar_and_a_tiny_change_follows_its_text() {
     assert_eq!(bars[1].text, "+0.0%");
     assert!(bars[1].positive);
 }
+
+#[test]
+fn hover_values_are_on_until_switched_off_and_the_choice_is_stored() {
+    let mut db = build();
+    assert!(screen(&db, "all", "CAD").hover_values);
+    set_dashboard_hover_values(&mut db, false).unwrap();
+    assert!(!screen(&db, "all", "CAD").hover_values);
+    set_dashboard_hover_values(&mut db, true).unwrap();
+    assert!(screen(&db, "all", "CAD").hover_values);
+}

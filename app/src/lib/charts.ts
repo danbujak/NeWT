@@ -52,7 +52,11 @@ const axes = (ticks?: number) => ({
 	}
 });
 
-export function netWorthOption(chart: NetWorthChart, resolve: Resolve): EChartsOption {
+export function netWorthOption(
+	chart: NetWorthChart,
+	resolve: Resolve,
+	hoverValues = true
+): EChartsOption {
 	const stacks = chart.types.map((type, i) => ({
 		name: type.name,
 		type: 'line',
@@ -70,6 +74,8 @@ export function netWorthOption(chart: NetWorthChart, resolve: Resolve): EChartsO
 		...axes(),
 		tooltip: {
 			trigger: 'axis',
+			// Off hides the popup but keeps the line that follows the pointer.
+			showContent: hoverValues,
 			formatter: (params: unknown) => {
 				const first = (params as { dataIndex: number }[])[0];
 				const p = chart.points[first.dataIndex];

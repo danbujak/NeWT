@@ -880,6 +880,12 @@ fn set_dashboard_hidden_charts(
     db.with(|db| screens::set_dashboard_hidden_charts(db, &hidden))
 }
 
+/// Remembers the net worth chart's "Hover values" switch on this computer.
+#[tauri::command]
+fn set_dashboard_hover_values(db: State<'_, Database>, on: bool) -> Result<(), ScreenError> {
+    db.with(|db| screens::set_dashboard_hover_values(db, on))
+}
+
 /// What recording a snapshot on `date` would do.
 #[tauri::command]
 fn snapshot_check(
@@ -1208,6 +1214,7 @@ fn specta_builder() -> Builder<tauri::Wry> {
             dashboard_currency,
             set_dashboard_currency,
             set_dashboard_hidden_charts,
+            set_dashboard_hover_values,
             snapshot_check,
             record_snapshot,
             undo_snapshot,
