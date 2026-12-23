@@ -593,6 +593,10 @@ pub fn projection_screen(
 
     let drawn_target = fields.target.filter(|_| on("target"));
     let target = drawn_target.map(show);
+    // With nothing else to scale the chart, the target does.
+    if highest <= Decimal::ZERO {
+        highest = drawn_target.unwrap_or_default();
+    }
     let top = axis_top(highest.max(Decimal::ZERO));
     let target_above = drawn_target
         .zip(top)

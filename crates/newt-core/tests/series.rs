@@ -234,6 +234,7 @@ fn a_calculated_series_keeps_the_currency_it_was_typed_in() {
     screens::set_dashboard_currency(&mut db, "CAD").unwrap();
     let screen = screens::series_screen(&db, today()).unwrap();
     assert!(screen.note.is_some());
+    assert!(screen.series[0].summary.contains("with USD $1,000"));
 }
 
 #[test]
@@ -251,4 +252,22 @@ fn the_charts_own_lines_can_be_switched_off() {
             .unwrap()
             .shown
     );
+}
+
+#[test]
+fn a_target_alone_still_scales_the_chart() {
+    let mut db = Db::open_in_memory().unwrap();
+    for key in ["actual", "saving", "coast"] {
+        screens::show_line(&mut db, key, false).unwrap();
+    }
+    let input = screens::ProjectionInput {
+        target: "5000".into(),
+        growth: "6".into(),
+        ..Default::default()
+    };
+    let chart = screens::projection_screen(&db, "5", Some(&input), today())
+        .unwrap()
+        .chart
+        .unwrap();
+    assert_eq!(chart.top.as_deref(), Some("5000"));
 }

@@ -2,6 +2,7 @@
 	import { onMount } from 'svelte';
 	import { commands, type DashboardScreen } from './bindings.ts';
 	import { screenError } from './api.ts';
+	import Details from './Details.svelte';
 	import Projection from './Projection.svelte';
 	import NetWorthChart from './NetWorthChart.svelte';
 	import { onDataChanged } from './dataChanged.svelte.ts';
@@ -63,6 +64,16 @@
 <hr />
 
 {#if error}<p class="alert" role="alert">{error}</p>{/if}
+{#if screen && screen.notes.length > 0}
+	<div class="note" role="status">
+		<Details>
+			{#snippet summary()}Some figures are left out: no exchange rate.{/snippet}
+			{#each screen?.notes ?? [] as note (note)}
+				<p>{note}</p>
+			{/each}
+		</Details>
+	</div>
+{/if}
 {#if screen?.chart && screen.has_entries}
 	<NetWorthChart
 		chart={screen.chart}

@@ -626,6 +626,22 @@ mod tests {
     }
 
     #[test]
+    fn an_unreadable_plan_does_not_stop_the_database_opening() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("newt.db");
+        with_old_plan(
+            &path,
+            "('projection_plan_year', '2020'), ('projection_plan_amount', 'lots')",
+        );
+        let db = Db::open(&path).unwrap();
+        assert!(crate::series::all_series(&db).unwrap().is_empty());
+        assert_eq!(
+            db.setting("projection_plan_amount").unwrap().unwrap(),
+            "lots"
+        );
+    }
+
+    #[test]
     fn a_plan_that_was_never_drawn_is_left_alone() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("newt.db");

@@ -124,32 +124,33 @@ const OLD_PLAN: [&str; 4] = [
 /// What that plan is called as a series.
 pub const OLD_PLAN_NAME: &str = "Original plan";
 
-/// The old plan as a series, if it was set up far enough to be drawn.
+/// The old plan as a series, if it was set up far enough to be drawn. A value
+/// that can't be read leaves the settings as they are, rather than stopping the
+/// database from opening.
 fn old_plan(value: impl Fn(&str) -> Result<Option<String>>) -> Result<Option<Plan>> {
-    let [year, amount, saving, growth] = OLD_PLAN.map(&value);
-    let filled = |v: Result<Option<String>>| v.map(|v| v.filter(|t| !t.is_empty()));
-    let (Some(year), Some(amount)) = (filled(year)?, filled(amount)?) else {
-        return Ok(None);
-    };
-    let start = year
-        .parse()
-        .ok()
-        .and_then(|y| NaiveDate::from_ymd_opt(y, 1, 1))
-        .ok_or_else(|| Error::invalid("projection_plan_year", "is not a year"))?;
-    let amount = parse_figure(&amount)?;
-    Ok(Some(Plan {
+    let mut text = [const { String::new() }; 4];
+    for (found, key) in text.iter_mut().zip(OLD_PLAN) {
+        *found = value(key)?.unwrap_or_default();
+    }
+    Ok(read_old_plan(&text))
+}
+
+fn read_old_plan([year, amount, saving, growth]: &[String; 4]) -> Option<Plan> {
+    let start = NaiveDate::from_ymd_opt(year.parse().ok()?, 1, 1)?;
+    let amount = parse_figure(amount).ok()?;
+    Some(Plan {
         start,
         amount,
-        saving: match filled(saving)? {
-            Some(text) => parse_figure(&text)?,
-            None => Money::new(Decimal::ZERO, amount.currency),
+        saving: match saving.as_str() {
+            "" => Money::new(Decimal::ZERO, amount.currency),
+            text => parse_figure(text).ok()?,
         },
-        growth: match filled(growth)? {
-            Some(text) => parse_decimal("growth", &text)?,
-            None => Decimal::ZERO,
+        growth: match growth.as_str() {
+            "" => Decimal::ZERO,
+            text => parse_decimal("growth", text).ok()?,
         },
         raise: None,
-    }))
+    })
 }
 
 /// True when [`carry_old_plan`] has something to do, read before the database

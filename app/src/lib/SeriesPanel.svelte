@@ -37,15 +37,17 @@
 	onDataChanged(load);
 
 	onMount(async () => {
-		if (adding) await add();
 		await load();
+		if (adding) await add();
 	});
 
 	async function load() {
 		const mine = ++sent;
 		try {
 			const next = await commands.seriesScreen();
-			if (mine === sent) screen = next;
+			if (mine !== sent) return;
+			screen = next;
+			error = null;
 		} catch (e) {
 			if (mine === sent) error = screenError(e).message;
 		}
@@ -68,7 +70,7 @@
 
 	/** Opens the form for a new series, above the sections. */
 	export async function add() {
-		if (form) return;
+		if (form || !screen) return;
 		open({ id: '', name: '', points: [blank()], plan: null });
 		await tick();
 		top?.scrollIntoView?.({ block: 'nearest' });
@@ -96,7 +98,8 @@
 			return true;
 		} catch (e) {
 			const { field, message } = screenError(e);
-			if (form) failed = { field, message };
+			// A form's refusal sits in the form; a delete's doesn't.
+			if (form && !deleting) failed = { field, message };
 			else error = message;
 			return false;
 		} finally {

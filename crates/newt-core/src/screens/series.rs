@@ -148,6 +148,13 @@ fn calculated(
         None => Vec::new(),
     };
     let missing = amount.is_none() || saving.is_none();
+    // A figure with no rate is shown in its own currency, and says which.
+    let worded = |value: Option<Decimal>, stored: Money| match value {
+        Some(value) => dollars(value),
+        None => format!("{} {}", stored.currency, dollars(stored.amount)),
+    };
+    let amount_text = worded(amount, plan.amount);
+    let saving_text = worded(saving, plan.saving);
     let amount = amount.unwrap_or(plan.amount.amount);
     let saving = saving.unwrap_or(plan.saving.amount);
     let form = PlanInput {
@@ -163,8 +170,8 @@ fn calculated(
     let summary = format!(
         "From {} with {} · {} a year{raise} · {}% growth",
         plan.start,
-        dollars(amount),
-        dollars(saving),
+        amount_text,
+        saving_text,
         percent(plan.growth),
     );
     (points, form, summary, missing)

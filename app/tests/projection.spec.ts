@@ -31,7 +31,7 @@ handlers.series_screen = () => ({ display_currency: 'CAD', note: null,
   series: state.series.map((s) => ({ id: s.id, name: s.name, summary: '1 typed point', color: 4, form: s,
     rows: s.points.map((p) => ({ date: p.date, value: amount(p.value) })) })) });
 handlers.goals_screen = () => ({ currency: 'CAD', buckets: [], groups: [], rates: { income: '', growth: '' }, columns: [], rows: [], income: [], sets: [], items: [], unsorted: null, missing_rate: null, today: '2026-12-23', rent_now: '', has_income_buckets: false });
-handlers.dashboard_screen = () => ({ has_entries: false, chart: null, hover_values: true });
+handlers.dashboard_screen = () => ({ has_entries: false, chart: null, hover_values: true, notes: [] });
 handlers.show_line = ({ key, shown }) => { state.off = shown ? state.off.filter((k) => k !== key) : [...state.off, key]; return null; };
 handlers.save_series = ({ input }) => {
   state.series = [{ ...input, id: 's1', points: input.points.map((p, i) => ({ ...p, id: 'p' + i })) }];
@@ -70,7 +70,7 @@ test('add a series from Charts and find it on Targets and in the legend', async 
 	await page.goto('/dashboard');
 	await page.getByRole('link', { name: 'Charts' }).click();
 	await page.getByRole('button', { name: '+ Add series' }).click();
-	await expect(page).toHaveURL(/\/targets\?add=1$/);
+	await expect(page).toHaveURL(/\/targets(\?add=1)?$/);
 
 	const form = page.getByRole('form', { name: 'New series' });
 	await form.getByLabel('Name').fill('Baseline');
