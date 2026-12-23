@@ -5,7 +5,7 @@
 //! A bucket is set with [`Writer::set_bucket`], never through the account or
 //! security writes, so saving those forms can't clear it.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use chrono::{Datelike, NaiveDate};
 use rusqlite::{Connection, OptionalExtension};
@@ -17,7 +17,7 @@ use crate::db::{Columns, Db, Val, Writer};
 use crate::error::{Error, Result};
 use crate::ids::{AccountId, BucketId, GoalAmountId, GoalYearId, SecurityId};
 use crate::model::SecurityKind;
-use crate::money::{Currency, parse_decimal};
+use crate::money::{Currency, Money, parse_decimal};
 use crate::store::{Queries, rows};
 
 /// How a bucket counts toward retirement income.
@@ -74,9 +74,50 @@ const INCOME_RATE: &str = "goals_income_rate";
 const WITHDRAWAL_RATE: &str = "goals_withdrawal_rate";
 const RENT_NOW: &str = "goals_rent_now";
 
+/// Marks a stored figure that was typed in USD (spec 032). One without it is
+/// in CAD.
+const USD_MARK: &str = "USD ";
+
+/// A stored figure as the number and the currency it was typed in.
+pub(crate) fn parse_figure(text: &str) -> Result<Money> {
+    let (number, currency) = match text.strip_prefix(USD_MARK) {
+        Some(number) => (number, Currency::USD),
+        None => (text, Currency::CAD),
+    };
+    Ok(Money::new(parse_decimal("amount", number)?, currency))
+}
+
+/// How a figure typed in USD (or else CAD) is stored.
+pub(crate) fn figure_text(amount: Decimal, usd: bool) -> String {
+    let mark = if usd { USD_MARK } else { "" };
+    format!("{mark}{amount}")
+}
+
+/// A typed figure in `to`: exactly as typed in its own currency, otherwise
+/// converted at the rate for `date`, or failing that for `today`, to cents.
+/// `None` when there is no rate.
+pub(crate) fn figure_in(
+    ledger: &Ledger,
+    figure: Money,
+    to: Currency,
+    date: NaiveDate,
+    today: NaiveDate,
+) -> Option<Decimal> {
+    if figure.currency == to {
+        return Some(figure.amount);
+    }
+    ledger
+        .convert(date, figure, to)
+        .or_else(|| ledger.convert(today, figure, to))
+        .map(|m| m.amount.round_dp(2).normalize())
+}
+
 /// Today's net rental income for a year, as typed on the Goals screen.
-pub fn rent_now(db: &Db) -> Result<Option<Decimal>> {
-    amount(db.setting(RENT_NOW)?.filter(|t| !t.is_empty()))
+pub fn rent_now(db: &Db) -> Result<Option<Money>> {
+    db.setting(RENT_NOW)?
+        .filter(|t| !t.is_empty())
+        .map(|t| parse_figure(&t))
+        .transpose()
 }
 
 /// The rates in use: the stored ones, else the starting ones.
@@ -118,7 +159,17 @@ impl Bucket {
     }
 }
 
-/// One bucket's figures in a goal set, in CAD.
+/// Which figure of a goal set.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Slot {
+    NetWorth,
+    RentTarget,
+    RentActual,
+    Target(BucketId),
+    Actual(BucketId),
+}
+
+/// One bucket's figures in a goal set.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct BucketFigures {
     pub target: Option<Decimal>,
@@ -126,7 +177,8 @@ pub struct BucketFigures {
     pub actual: Option<Decimal>,
 }
 
-/// A goal set: everything typed for one date, in CAD.
+/// A goal set: everything typed for one date. Each figure is in CAD unless
+/// `usd` names it, so convert with [`GoalSet::in_currency`] before adding up.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct GoalSet {
     pub date: NaiveDate,
@@ -135,6 +187,8 @@ pub struct GoalSet {
     pub rent_target: Option<Decimal>,
     pub rent_actual: Option<Decimal>,
     pub buckets: BTreeMap<BucketId, BucketFigures>,
+    /// The figures typed in USD.
+    pub usd: BTreeSet<Slot>,
 }
 
 impl GoalSet {
@@ -145,7 +199,71 @@ impl GoalSet {
             rent_target: None,
             rent_actual: None,
             buckets: BTreeMap::new(),
+            usd: BTreeSet::new(),
         }
+    }
+
+    pub fn get(&self, slot: Slot) -> Option<Decimal> {
+        match slot {
+            Slot::NetWorth => self.net_worth_target,
+            Slot::RentTarget => self.rent_target,
+            Slot::RentActual => self.rent_actual,
+            Slot::Target(id) => self.buckets.get(&id)?.target,
+            Slot::Actual(id) => self.buckets.get(&id)?.actual,
+        }
+    }
+
+    /// Sets or clears a figure, noting the currency it was typed in.
+    pub fn set(&mut self, slot: Slot, value: Option<Decimal>, usd: bool) {
+        match slot {
+            Slot::NetWorth => self.net_worth_target = value,
+            Slot::RentTarget => self.rent_target = value,
+            Slot::RentActual => self.rent_actual = value,
+            Slot::Target(id) => self.buckets.entry(id).or_default().target = value,
+            Slot::Actual(id) => self.buckets.entry(id).or_default().actual = value,
+        }
+        if usd && value.is_some() {
+            self.usd.insert(slot);
+        } else {
+            self.usd.remove(&slot);
+        }
+    }
+
+    fn text(&self, slot: Slot) -> Option<String> {
+        self.get(slot)
+            .map(|v| figure_text(v, self.usd.contains(&slot)))
+    }
+
+    /// The set with every figure in `to`: targets at today's rate, actuals at
+    /// the rate for the set's date. `None` when a rate is missing.
+    pub(crate) fn in_currency(
+        &self,
+        ledger: &Ledger,
+        to: Currency,
+        today: NaiveDate,
+    ) -> Option<GoalSet> {
+        let mut slots = vec![Slot::NetWorth, Slot::RentTarget, Slot::RentActual];
+        for id in self.buckets.keys() {
+            slots.extend([Slot::Target(*id), Slot::Actual(*id)]);
+        }
+        let mut shown = self.clone();
+        for slot in slots {
+            let Some(amount) = self.get(slot) else {
+                continue;
+            };
+            let from = if self.usd.contains(&slot) {
+                Currency::USD
+            } else {
+                Currency::CAD
+            };
+            let date = match slot {
+                Slot::RentActual | Slot::Actual(_) => self.date.min(today),
+                _ => today,
+            };
+            let value = figure_in(ledger, Money::new(amount, from), to, date, today)?;
+            shown.set(slot, Some(value), false);
+        }
+        Some(shown)
     }
 
     /// Whether it holds no figure.
@@ -258,8 +376,12 @@ pub fn buckets(db: &Db) -> Result<Vec<Bucket>> {
     Ok(placed.into_iter().map(|(_, b)| b).collect())
 }
 
-fn amount(text: Option<String>) -> Result<Option<Decimal>> {
-    text.map(|t| parse_decimal("amount", &t)).transpose()
+fn read_slot(set: &mut GoalSet, slot: Slot, text: Option<String>) -> Result<()> {
+    if let Some(text) = text {
+        let figure = parse_figure(&text)?;
+        set.set(slot, Some(figure.amount), figure.currency == Currency::USD);
+    }
+    Ok(())
 }
 
 fn date_of(text: String) -> Result<NaiveDate> {
@@ -283,9 +405,9 @@ pub(crate) fn read_goal_sets(conn: &Connection) -> Result<Vec<GoalSet>> {
     )? {
         let date = date_of(r.text(0)?)?;
         let entry = sets.entry(date).or_insert_with(|| GoalSet::new(date));
-        entry.net_worth_target = amount(r.opt_text(1)?)?;
-        entry.rent_target = amount(r.opt_text(2)?)?;
-        entry.rent_actual = amount(r.opt_text(3)?)?;
+        read_slot(entry, Slot::NetWorth, r.opt_text(1)?)?;
+        read_slot(entry, Slot::RentTarget, r.opt_text(2)?)?;
+        read_slot(entry, Slot::RentActual, r.opt_text(3)?)?;
     }
     for r in rows(
         conn,
@@ -295,14 +417,11 @@ pub(crate) fn read_goal_sets(conn: &Connection) -> Result<Vec<GoalSet>> {
         [],
     )? {
         let date = date_of(r.text(0)?)?;
-        let figures = BucketFigures {
-            target: amount(r.opt_text(2)?)?,
-            actual: amount(r.opt_text(3)?)?,
-        };
-        sets.entry(date)
-            .or_insert_with(|| GoalSet::new(date))
-            .buckets
-            .insert(r.parse(1)?, figures);
+        let id: BucketId = r.parse(1)?;
+        let set = sets.entry(date).or_insert_with(|| GoalSet::new(date));
+        set.buckets.entry(id).or_default();
+        read_slot(set, Slot::Target(id), r.opt_text(2)?)?;
+        read_slot(set, Slot::Actual(id), r.opt_text(3)?)?;
     }
     Ok(sets.into_values().collect())
 }
@@ -407,40 +526,37 @@ impl Writer<'_> {
             return Err(Error::invalid("amount", "that amount is too large"));
         }
         self.save_set_row(goal)?;
-        let old: HashMap<BucketId, (GoalAmountId, BucketFigures)> = rows(
+        // Each bucket's row ID, target and actual, as stored.
+        type Old = (GoalAmountId, [Option<String>; 2]);
+        let old: HashMap<BucketId, Old> = rows(
             self.conn(),
             "SELECT bucket_id, id, target, actual FROM goal_amounts
              WHERE date = ?1 AND deleted_at IS NULL",
             [goal.date.to_string()],
         )?
         .iter()
-        .map(|r| {
-            let figures = BucketFigures {
-                target: amount(r.opt_text(2)?)?,
-                actual: amount(r.opt_text(3)?)?,
-            };
-            Ok((r.parse(0)?, (r.parse(1)?, figures)))
-        })
+        .map(|r| Ok((r.parse(0)?, (r.parse(1)?, [r.opt_text(2)?, r.opt_text(3)?]))))
         .collect::<Result<_>>()?;
-        let stored = |f: &BucketFigures| -> Columns {
-            vec![
-                ("target", Val::opt(f.target)),
-                ("actual", Val::opt(f.actual)),
-            ]
+        let stored = |target: Option<String>, actual: Option<String>| -> Columns {
+            vec![("target", Val::opt(target)), ("actual", Val::opt(actual))]
         };
         for (bucket, figures) in &goal.buckets {
             if *figures == BucketFigures::default() {
                 continue;
             }
             self.bucket(*bucket)?;
+            let new = stored(
+                goal.text(Slot::Target(*bucket)),
+                goal.text(Slot::Actual(*bucket)),
+            );
             match old.get(bucket) {
-                Some((id, before)) => {
+                Some((id, [target, actual])) => {
                     self.update_row(
                         "goal_amounts",
                         "id",
                         &id.to_string(),
-                        &stored(before),
-                        &stored(figures),
+                        &stored(target.clone(), actual.clone()),
+                        &new,
                     )?;
                 }
                 None => {
@@ -448,7 +564,7 @@ impl Writer<'_> {
                         ("date", Val::text(goal.date)),
                         ("bucket_id", Val::text(bucket)),
                     ];
-                    all.extend(stored(figures));
+                    all.extend(new);
                     let id = GoalAmountId::new().to_string();
                     self.insert_row("goal_amounts", "id", &id, all)?;
                 }
@@ -472,14 +588,17 @@ impl Writer<'_> {
     }
 
     fn save_set_row(&mut self, goal: &GoalSet) -> Result<()> {
-        let columns = |net: Option<Decimal>, rent: Option<Decimal>, got: Option<Decimal>| {
-            vec![
-                ("net_worth_target", Val::opt(net)),
-                ("rent_target", Val::opt(rent)),
-                ("rent_actual", Val::opt(got)),
-            ]
+        let columns = |figures: [Option<String>; 3]| -> Columns {
+            ["net_worth_target", "rent_target", "rent_actual"]
+                .into_iter()
+                .zip(figures.map(Val::opt))
+                .collect()
         };
-        let new = columns(goal.net_worth_target, goal.rent_target, goal.rent_actual);
+        let new = columns([
+            goal.text(Slot::NetWorth),
+            goal.text(Slot::RentTarget),
+            goal.text(Slot::RentActual),
+        ]);
         // The row's ID and its three figures, as stored.
         let old: Option<(String, [Option<String>; 3])> = self
             .conn()
@@ -491,9 +610,8 @@ impl Writer<'_> {
             )
             .optional()?;
         match old {
-            Some((id, [net, rent, got])) => {
-                let before = columns(amount(net)?, amount(rent)?, amount(got)?);
-                self.update_row("goal_years", "id", &id, &before, &new)?;
+            Some((id, figures)) => {
+                self.update_row("goal_years", "id", &id, &columns(figures), &new)?;
                 Ok(())
             }
             None => {
@@ -566,11 +684,13 @@ impl Writer<'_> {
     }
 
     /// Stores today's net rental income, or clears it.
-    pub fn set_rent_now(&mut self, rent: Option<Decimal>) -> Result<()> {
-        if rent.is_some_and(|r| !in_range(r)) {
+    pub fn set_rent_now(&mut self, rent: Option<Money>) -> Result<()> {
+        if rent.is_some_and(|r| !in_range(r.amount)) {
             return Err(Error::invalid("amount", "that amount is too large"));
         }
-        let text = rent.map(|r| r.to_string()).unwrap_or_default();
+        let text = rent
+            .map(|r| figure_text(r.amount, r.currency == Currency::USD))
+            .unwrap_or_default();
         if self.setting(RENT_NOW)?.unwrap_or_default() != text {
             self.set_setting(RENT_NOW, &text)?;
         }

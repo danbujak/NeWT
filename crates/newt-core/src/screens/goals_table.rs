@@ -62,6 +62,7 @@ fn past_actuals(
     sorted: &HashMap<Item, BucketId>,
     set: &GoalSet,
     snapshots: &[NaiveDate],
+    currency: Currency,
 ) -> Result<(Actuals, String), Error> {
     let mut found = Actuals {
         rent: set.rent_actual,
@@ -86,7 +87,7 @@ fn past_actuals(
     let Some(date) = snapshot else {
         return Ok((found, "No snapshot".to_string()));
     };
-    let split = match ledger.split_by_item(date, Currency::CAD) {
+    let split = match ledger.split_by_item(date, currency) {
         Ok(split) => split,
         Err(Error::MissingFxRates { date, pairs }) => {
             return Ok((found, missing_rate_note(&pairs, date)));
@@ -113,6 +114,7 @@ pub(super) fn columns<'a>(
     sorted: &HashMap<Item, BucketId>,
     sets: &'a [GoalSet],
     now: Now,
+    currency: Currency,
 ) -> ScreenResult<Vec<Column<'a>>> {
     let snapshots: Vec<NaiveDate> = db.checkins()?.into_iter().map(|c| c.date).collect();
     let today = Actuals {
@@ -129,7 +131,7 @@ pub(super) fn columns<'a>(
     };
     let mut found = Vec::new();
     for set in sets.iter().filter(|g| g.date < now.date) {
-        let (actuals, source) = past_actuals(ledger, sorted, set, &snapshots)?;
+        let (actuals, source) = past_actuals(ledger, sorted, set, &snapshots, currency)?;
         found.push(Column {
             column: column(set.date, GoalColumnKind::Past, source),
             set: Some(set),

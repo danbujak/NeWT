@@ -807,8 +807,12 @@ fn projection_screen(
 
 /// Saves the Projection screen's fields.
 #[tauri::command]
-fn save_projection(db: State<'_, Database>, input: ProjectionInput) -> Result<(), ScreenError> {
-    db.with(|db| screens::save_projection(db, &input, screens::today()))
+fn save_projection(
+    db: State<'_, Database>,
+    input: ProjectionInput,
+    currency: String,
+) -> Result<(), ScreenError> {
+    db.with(|db| screens::save_projection(db, &input, &currency, screens::today()))
 }
 
 /// Puts a security or account in a goal bucket (empty for none).

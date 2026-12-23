@@ -146,7 +146,8 @@ fn quoted(text: &str) -> String {
 /// The unsorted items on `today`, numbered as the prompt numbers them.
 fn unsorted_items(db: &Db, today: NaiveDate) -> Result<Vec<Found>, Error> {
     let ledger = Ledger::load(db)?;
-    let split = ledger.split_by_item(today, Currency::CAD)?;
+    let code = super::dashboard_currency(db).map_err(|e| Error::Corrupt(e.message))?;
+    let split = ledger.split_by_item(today, Currency::new(&code)?)?;
     let sorted = assignments(db)?;
     let accounts = db.accounts()?;
     let securities = db.securities()?;

@@ -15,7 +15,7 @@ use serde::Deserialize;
 use crate::db::{Db, Writer};
 use crate::error::{Error, Result};
 use crate::goals::{
-    Bucket, BucketFigures, GoalSet, Income, buckets, goal_sets, in_range, read_goal_sets,
+    Bucket, BucketFigures, GoalSet, Income, Slot, buckets, goal_sets, in_range, read_goal_sets,
 };
 use crate::ids::BucketId;
 use crate::money::parse_decimal;
@@ -260,6 +260,9 @@ pub fn plan_goals(db: &Db, text: &str, today: NaiveDate) -> Result<GoalsPlan> {
         new.rent_actual = if finished {
             amount(&year, "rent_actual", y.rent_actual.as_ref())?
         } else {
+            if old.usd.contains(&Slot::RentActual) {
+                new.usd.insert(Slot::RentActual);
+            }
             old.rent_actual
         };
         for (name, figures) in &y.buckets {
@@ -279,23 +282,22 @@ pub fn plan_goals(db: &Db, text: &str, today: NaiveDate) -> Result<GoalsPlan> {
         }
 
         let before = changes.len();
-        let mut compare = |what: String, old: Option<Decimal>, new: Option<Decimal>| {
-            if old != new {
+        // The file's figures are in CAD, so one typed in USD differs even at
+        // the same number.
+        let mut compare = |what: String, slot: Slot| {
+            let (was, is) = (old.get(slot), new.get(slot));
+            if was != is || old.usd.contains(&slot) != new.usd.contains(&slot) {
                 changes.push(Change {
                     date,
                     what,
-                    old,
-                    new,
+                    old: was,
+                    new: is,
                 });
             }
         };
-        compare(
-            "net worth target".into(),
-            old.net_worth_target,
-            new.net_worth_target,
-        );
-        compare("rent target".into(), old.rent_target, new.rent_target);
-        compare("rent actual".into(), old.rent_actual, new.rent_actual);
+        compare("net worth target".into(), Slot::NetWorth);
+        compare("rent target".into(), Slot::RentTarget);
+        compare("rent actual".into(), Slot::RentActual);
         let either: BTreeSet<BucketId> = old
             .buckets
             .keys()
@@ -304,10 +306,8 @@ pub fn plan_goals(db: &Db, text: &str, today: NaiveDate) -> Result<GoalsPlan> {
             .collect();
         for id in either {
             let name = names.get(&id).copied().unwrap_or("?");
-            let was = old.buckets.get(&id).copied().unwrap_or_default();
-            let is = new.buckets.get(&id).copied().unwrap_or_default();
-            compare(format!("{name} target"), was.target, is.target);
-            compare(format!("{name} actual"), was.actual, is.actual);
+            compare(format!("{name} target"), Slot::Target(id));
+            compare(format!("{name} actual"), Slot::Actual(id));
         }
         if changes.len() > before {
             sets.push(new);

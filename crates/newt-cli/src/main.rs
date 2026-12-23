@@ -876,7 +876,7 @@ fn projection(given: ProjectionArgs, db: &DbArg) -> Result<(), String> {
         }
     }
     if changed {
-        screens::save_projection(&mut db, &input, screens::today())
+        screens::save_projection(&mut db, &input, "CAD", screens::today())
             .map_err(|e| format!("{}: {}", e.field.unwrap_or_default(), e.message))?;
         input = screens::projection_input(&db).map_err(|e| e.message)?;
     }

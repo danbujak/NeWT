@@ -42,11 +42,11 @@ The sidebar gains **Projection**, after Goals (`/projection`). Top to bottom:
 
 ### Currency
 
-The screen follows the dashboard's CAD/USD choice. Typed amounts are CAD (the fields say so in the USD view). Actual uses each date's exchange rate; the lines carried forward, the plan, the goals and the target use the latest rate. A missing rate is named; dates without one are left out.
+The screen follows the dashboard's CAD/USD choice. Amounts are typed and shown in it, and each keeps the currency it was typed in ([spec 032](032-display-currency.md)). Actual uses each date's exchange rate; typed figures and goals convert at the latest rate, and the lines are carried forward from them. A missing rate is named; dates without one are left out.
 
 ### Data
 
-Fields are stored in CAD, as exact decimal text, in `settings` rows, so they are logged, exported and backed up with the database: `projection_target`, `projection_saving`, `projection_growth`, `projection_plan_year`, `projection_plan_amount`, `projection_plan_saving`, `projection_plan_growth`, `projection_birth_year`. Rates are fractions. No migration. Nothing is preset except growth, which shows 6% until changed; an empty saving counts as zero.
+Fields are stored as exact decimal text (CAD, or marked `USD`, spec 032), in `settings` rows, so they are logged, exported and backed up with the database: `projection_target`, `projection_saving`, `projection_growth`, `projection_plan_year`, `projection_plan_amount`, `projection_plan_saving`, `projection_plan_growth`, `projection_birth_year`. Rates are fractions. No migration. Nothing is preset except growth, which shows 6% until changed; an empty saving counts as zero.
 
 Limits: target above zero; growth from -50% to 100%; saving may be negative (drawing down); years from 1900 to this year.
 

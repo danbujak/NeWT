@@ -22,7 +22,7 @@ The owner sets targets for each bucket by date and sees them all, in one table, 
 
 In: the Goals screen; editing buckets and goal sets; sorting by prompt, paste and hand; past years; bringing over the spreadsheet's past figures.
 
-Out (in [BACKLOG.md](../BACKLOG.md) where noted): a CAD/USD switch (#47); bucket breakdowns or group totals for far-off years (#48); buckets that change over time (#49); keeping a whole account in one bucket while it has holdings (#50); goal charts and projections (projections are the next phase 3 feature).
+Out (in [BACKLOG.md](../BACKLOG.md) where noted): bucket breakdowns or group totals for far-off years (#48); buckets that change over time (#49); keeping a whole account in one bucket while it has holdings (#50); goal charts and projections (projections are the next phase 3 feature).
 
 ## Design
 
@@ -41,7 +41,7 @@ An item has one bucket or none. Sorting is remembered, so more of a sorted secur
 
 The actual for a date is that date's net worth ([spec 005](005-calculations.md)), split: for each valuation line, each holding of a real security goes to the security's bucket, and the rest of the line goes to the account's bucket. Value with no bucket is **Not in a bucket yet**. Debts count as negative. All buckets plus "Not in a bucket yet" equal net worth exactly (decimal; any rounding residue goes to the line's last piece). A missing exchange rate is reported as on other screens.
 
-Amounts are in CAD.
+Amounts are in the dashboard's currency, CAD or USD ([spec 032](032-display-currency.md)).
 
 ### Goal sets
 
@@ -67,7 +67,7 @@ Each bucket counts toward retirement income in one of three ways: **Income inves
 | `goal_amounts` | `date`, `bucket_id`, `target`, `actual` (optional; unique live per date and bucket), `deleted_at` |
 | `settings` rows | `goals_income_rate`, `goals_withdrawal_rate`, `goals_rent_now` (today's net rental income) |
 
-Money is exact decimal text, in CAD. The tables are in the JSON export. Sets were once yearly: migration 0007 dates each year's figures 31 December of that year and copies this year's rent actual to `goals_rent_now`. Merging accounts keeps the target account's bucket. Old backups restore with no buckets.
+Money is exact decimal text, in CAD unless marked `USD` (spec 032). The tables are in the JSON export. Sets were once yearly: migration 0007 dates each year's figures 31 December of that year and copies this year's rent actual to `goals_rent_now`. Merging accounts keeps the target account's bucket. Old backups restore with no buckets.
 
 Deleting a bucket is refused while any goal set has a target or stored actual for it (rename it, or clear those first). Otherwise its items become unsorted.
 
@@ -133,7 +133,7 @@ PR C: the target tables and the delete rule. PR D: the income setting of each bu
 
 The separate yearly tables and the **Edit targets** form of PRs C to E were then replaced by the one goals table above. Choices made while building:
 
-- A figure of 1,000,000,000,000,000 or more is refused. Money fields show a `$` inside them, the table says once that amounts are in CAD, and a pasted `$` or thousands separators are accepted.
+- A figure of 1,000,000,000,000,000 or more is refused. Money fields show a `$` inside them, the table says once which currency the amounts are in, and a pasted `$` or thousands separators are accepted.
 - A group's target adds up the buckets that have one, and is blank when none does. Figures that aren't there are blank; a gap is always signed (`+0` when on target).
 - While a bucket has a target, the net worth total is not a field, and saving drops a total typed earlier.
 - The stored actuals of a set not yet passed are never shown or changed.

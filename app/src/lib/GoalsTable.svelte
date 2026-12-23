@@ -114,7 +114,7 @@
 		if (busy) return;
 		busy = true;
 		try {
-			await commands.saveGoals($state.snapshot({ sets: drafts.map((d) => d.form), deleted, rent_now: rentNow }));
+			await commands.saveGoals($state.snapshot({ sets: drafts.map((d) => d.form), deleted, rent_now: rentNow, currency: screen.currency }));
 			await onchange();
 			stop();
 		} catch (e) {

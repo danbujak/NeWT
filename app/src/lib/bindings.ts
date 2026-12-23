@@ -95,7 +95,7 @@ export const commands = {
 	/** The Projection screen as of today. `typed` previews fields unsaved. */
 	projectionScreen: (range: string, typed: ProjectionInput | null, options?: InvokeOptions) => __TAURI_INVOKE<ProjectionScreen>("projection_screen", { range, typed }, options),
 	/** Saves the Projection screen's fields. */
-	saveProjection: (input: ProjectionInput, options?: InvokeOptions) => __TAURI_INVOKE<null>("save_projection", { input }, options),
+	saveProjection: (input: ProjectionInput, currency: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("save_projection", { input, currency }, options),
 	/** Saves everything edited in the goals table. */
 	saveGoals: (edit: GoalsEdit, options?: InvokeOptions) => __TAURI_INVOKE<null>("save_goals", { edit }, options),
 	/** Saves the two yearly rates of Goals. */
@@ -902,10 +902,12 @@ export type GoalsEdit = {
 	deleted: string[],
 	/**  Today's net rental income for a year. */
 	rent_now: string,
+	/**  The currency the figures were shown in: `CAD` or `USD`. */
+	currency: string,
 };
 
 export type GoalsScreen = {
-	/**  Always CAD. */
+	/**  The currency of every amount here (spec 032). */
 	currency: string,
 	/**  Today's date; a set dated before it has passed. */
 	today: string,
@@ -1245,7 +1247,7 @@ export type ProjectionChart = {
 };
 
 /**
- *  The fields as typed. Amounts are CAD and growth is a percent. Empty means
+ *  The fields as typed. Amounts are in the display currency and growth is a percent. Empty means
  *  not set.
  */
 export type ProjectionInput = {
