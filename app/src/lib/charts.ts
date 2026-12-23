@@ -10,6 +10,7 @@ import type {
 	ClassPie,
 	Composition,
 	NetWorthChart,
+	ProjectionChart,
 	Trend,
 	TrendPoint,
 	YoyChart
@@ -91,6 +92,65 @@ export function netWorthOption(chart: NetWorthChart, resolve: Resolve): EChartsO
 				data: chart.points.map((p) => [p.date, p.net_worth.amount])
 			}
 		]
+	};
+}
+
+/** The Projection screen's lines, with the key their legend uses. */
+export const projectionLines = [
+	{ key: 'actual', name: 'Actual', color: '--s-type-1', width: 3, type: 'solid' },
+	{ key: 'saving', name: 'Still saving', color: '--s-type-2', width: 2.5, type: 'dashed' },
+	{ key: 'coast', name: 'Coast', color: '--s-type-3', width: 2.5, type: 'dotted' },
+	{ key: 'goals', name: 'Yearly goals', color: '--ink', width: 0, type: 'solid' },
+	{ key: 'plan', name: 'Original plan', color: '--ink2', width: 1, type: 'solid' }
+] as const;
+
+export function projectionOption(c: ProjectionChart, resolve: Resolve): EChartsOption {
+	const ink = resolve('--ink');
+	const series = projectionLines.map((line) => {
+		const color = resolve(line.color);
+		return {
+			name: line.name,
+			type: 'line',
+			color,
+			itemStyle: { color },
+			lineStyle: { width: line.width, type: line.type, color },
+			showSymbol: line.key === 'goals',
+			symbol: line.key === 'goals' ? 'diamond' : 'circle',
+			symbolSize: line.key === 'goals' ? 11 : 6,
+			data: c[line.key].map((p) => [p.date, p.value.amount]),
+			// On a line rather than as one, so it never stretches the axis.
+			...(line.key === 'actual' && c.target
+				? {
+						markLine: {
+							silent: true,
+							symbol: 'none',
+							lineStyle: { color: ink, width: 1.5, type: [12, 3] },
+							label: { position: 'insideEndTop', formatter: 'Target', color: ink },
+							data: [{ yAxis: c.target.amount }]
+						}
+					}
+				: {})
+		};
+	});
+	return {
+		animation: false,
+		...axes(),
+		xAxis: { type: 'time', min: c.from, max: c.to },
+		tooltip: {
+			trigger: 'axis',
+			formatter: (params: unknown) =>
+				(params as { seriesIndex: number; dataIndex: number }[])
+					.map(({ seriesIndex, dataIndex }) => {
+						const line = projectionLines[seriesIndex];
+						const p = line && c[line.key][dataIndex];
+						return p
+							? `${line.name} ${esc(p.date)}: <b>${esc(p.value.text)} ${esc(p.value.currency)}</b>`
+							: '';
+					})
+					.filter(Boolean)
+					.join('<br>')
+		},
+		series
 	};
 }
 
