@@ -994,8 +994,8 @@ pub fn save_account(db: &mut Db, input: &AccountInput) -> ScreenResult<String> {
             ..account
         }
     };
-    // A changed cost basis goes on the latest entry only, so entries before it, and what is shown
-    // for them stays as it was.
+    // A changed cost basis goes on the latest entry only, leaving the entries
+    // before it as they were.
     let mut changed_entry = None;
     if let Some(typed) = input.cost_basis.as_deref()
         && !liability
