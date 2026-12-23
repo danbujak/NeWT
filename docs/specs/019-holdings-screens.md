@@ -16,7 +16,7 @@ Let the user see and enter what each brokerage account holds, from the screens t
 - The model, its rules and its worked examples: [spec 017](017-holdings-model.md). The core that stores and validates it, including `save_entry` with holdings, `delete_holding`, the asset class and security writes, and the rules each refusal comes from: [spec 018](018-holdings-core.md). This spec adds screen-shaped reads and form parsing on top, in `newt_core::screens`, as specs 007, 010 and 013 did. No rule lives in Svelte or in a Tauri command.
 - Cash is a holding, one per currency, and money market funds count as cash (the owner's answers, recorded in spec 017).
 - The screens this changes: the account screen, account form and entry form ([spec 007](007-accounts-screens.md)), Update all ([spec 010](010-update-all.md)) and the Lists screen ([spec 013](013-list-editing.md)).
-- Folding Coinbase's separate cash account into its main account is a core merge already built in step 2. The owner runs it after he can see holdings, as a first test of these screens. It is not part of this spec.
+- Folding the owner's separate cash account into its main account is a core merge already built in step 2. The owner runs it after he can see holdings, as a first test of these screens. It is not part of this spec.
 
 ## Scope
 
@@ -34,7 +34,7 @@ Out (and where it goes instead):
 - Charts of holdings: step 7 (spec 024). A per-security value over time chart on the account screen is added to [BACKLOG.md](../BACKLOG.md) (#34).
 - Prices, fetching them, and revaluing holdings: not planned (spec 017).
 - Reading a statement file with the LLM to fill holdings in: phase 3 or 4 (pasting JSON the owner's own LLM made is [spec 020](020-paste-holdings.md)) ([BACKLOG.md](../BACKLOG.md) #33).
-- Merging accounts from a screen: it stays a command-line action (spec 018). The owner's Coinbase fold is done by the agent on his computer when he asks.
+- Merging accounts from a screen: it stays a command-line action (spec 018). The owner's account merge is done by the agent on his computer when he asks.
 - Editing a holding on its own, outside an entry: a holding belongs to an entry, so it is edited with that entry (entry form, or Update all for today's entry).
 - Cost basis, a fund split across classes, targets per account: backlog #29, #30, #31 (spec 017).
 - Importing holdings from a file: phase 3 or 4.
@@ -252,7 +252,7 @@ Open the app on your database (or a copy):
 4. Open **Update all**: the account's row shows the same holdings starting at their values. Change one value, type the statement total, and check the message. Save, then Undo.
 5. Try **Stop tracking holdings for this entry** on a test entry and check its balance stays.
 
-Then the agent can fold Coinbase Cash into Coinbase Crypto on your Mac (spec 018's manual check), and you can look at the result on those two accounts.
+Then the agent can fold the separate cash account into its main account on your Mac (spec 018's manual check), and you can look at the result on those two accounts.
 
 ## Open questions
 

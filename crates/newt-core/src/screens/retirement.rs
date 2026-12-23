@@ -240,7 +240,7 @@ fn and_list(names: &[&str]) -> String {
     }
 }
 
-/// "4% on A and B ($3M), 5% on C ($250k)": the sources with a rate and a
+/// "4% on A and B ($700k), 5% on C ($100k)": the sources with a rate and a
 /// value, those sharing a rate together.
 fn made_of<'a>(
     of: impl Iterator<Item = &'a Source>,
