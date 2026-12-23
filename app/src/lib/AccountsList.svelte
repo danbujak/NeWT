@@ -259,6 +259,7 @@
 		<td class="ind">
 			<a href="/accounts/{a.id}"><b>{a.name}</b></a>
 			{#if a.number_hint}<span class="muted"> ({a.number_hint})</span>{/if}
+			{#if a.partial}<span class="part">{a.partial.cash_only ? 'Cash only' : 'Without cash'}</span>{/if}
 			{#if grouping === 'group' && a.institution}<span class="muted">
 					· {a.institution}</span
 				>{/if}
@@ -310,6 +311,7 @@
 		</td>
 		<td class="n">
 			{#if !a.closed_on && a.has_entries}<Amount value={a.share} />{/if}
+			{#if a.partial}<div class="muted of">of {a.partial.whole.text}</div>{/if}
 		</td>
 		<td
 			class={[
@@ -575,6 +577,20 @@
 	.today {
 		color: var(--fresh-ink);
 		font-weight: 600;
+	}
+	.part {
+		display: inline-block;
+		margin-left: 6px;
+		border: 1px solid var(--line);
+		border-radius: 999px;
+		padding: 0 8px;
+		font-size: 12px;
+		color: var(--ink2);
+		white-space: nowrap;
+	}
+	.of {
+		font-size: 12px;
+		white-space: nowrap;
 	}
 	.saved {
 		font-size: 13px;

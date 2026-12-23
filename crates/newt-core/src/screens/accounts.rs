@@ -10,8 +10,8 @@ use super::*;
 use crate::calc::{AccountValue, Ledger};
 use crate::db::Db;
 use crate::error::Error;
-use crate::ids::{AccountId, EntryId};
-use crate::model::{Account, AccountGroup, AccountType, Category, Entry, TaxTreatment};
+use crate::ids::{AccountId, AccountTypeId, EntryId};
+use crate::model::{Account, AccountGroup, AccountType, Category, Entry, PartKind, TaxTreatment};
 use crate::store::Queries;
 
 // ---------------------------------------------------------------------------
@@ -133,6 +133,19 @@ pub struct AccountRow {
     /// account has no entry or isn't inline editable, or the amount is in
     /// another currency than the account's and isn't zero.
     pub edit_amount: Option<String>,
+    /// Set in a list narrowed to one type when `share` is only part of the
+    /// account: its cash, or all but its cash.
+    pub partial: Option<PartialShare>,
+}
+
+/// Why a row's share is not the whole account's.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct PartialShare {
+    /// The share is the account's cash; otherwise it is all but the cash.
+    pub cash_only: bool,
+    /// The share of the whole account.
+    pub whole: Amount,
 }
 
 /// Names of the lists an account points into.
@@ -220,6 +233,10 @@ pub fn accounts_overview(
 /// [`accounts_overview`] listing only the accounts of one type, named as in the
 /// type list. The count and net worth stay those of every account.
 ///
+/// Cash in another type's account counts as Cash, as in What it's made of
+/// (spec 011): the Cash list has the account with just its cash, and its own
+/// type's list has it without.
+///
 /// `less_loans` lists the accounts as What it's made of counts them (spec
 /// 011), so the total matches its row: with the debts taken off this type, and
 /// without this type's debts that are taken off another.
@@ -285,10 +302,28 @@ fn overview(
     let mut also_listed: BTreeSet<AccountId> = BTreeSet::new();
     // And this type's own debts that are listed there instead.
     let mut listed_elsewhere: BTreeSet<AccountId> = BTreeSet::new();
+    // Accounts whose cash is listed here, and accounts listed here without
+    // theirs, with the cash of each.
+    let mut cash_in: HashMap<AccountId, (AccountTypeId, Decimal)> = HashMap::new();
+    let mut cash_out: HashMap<AccountId, Decimal> = HashMap::new();
+    // Types that hold another type's cash.
+    let mut cash_types: BTreeSet<AccountTypeId> = BTreeSet::new();
     let values: Option<HashMap<AccountId, AccountValue>> = match ledger.net_worth(as_of, currency) {
         Ok(v) => {
-            if let Some((name, true)) = only {
-                let named = |id| lists.types.get(&id).is_some_and(|t| t.name == name);
+            let named = |id| {
+                only.is_some_and(|(name, _)| lists.types.get(&id).is_some_and(|t| t.name == name))
+            };
+            for cash in ledger.cash_in_accounts(&v) {
+                cash_types.insert(cash.to_type);
+                if only.is_some() {
+                    if named(cash.to_type) {
+                        cash_in.insert(cash.account_id, (cash.to_type, cash.net));
+                    } else if named(cash.from_type) {
+                        cash_out.insert(cash.account_id, cash.net);
+                    }
+                }
+            }
+            if let Some((_, true)) = only {
                 for loan in ledger.netted_loans(&v)? {
                     if named(loan.asset_type) {
                         also_listed.insert(loan.account_id);
@@ -324,7 +359,9 @@ fn overview(
             continue;
         }
         let account_type = lists.account_type(&account)?;
-        if only.is_some_and(|(t, _)| t != account_type.name) && !also_listed.contains(&account.id)
+        if only.is_some_and(|(t, _)| t != account_type.name)
+            && !also_listed.contains(&account.id)
+            && !cash_in.contains_key(&account.id)
             || listed_elsewhere.contains(&account.id)
         {
             continue;
@@ -341,10 +378,32 @@ fn overview(
                 &mut missing,
             )
         });
-        let share = match (&values, counted) {
+        let mut share = match (&values, counted) {
             (Some(values), Some(_)) => values.get(&account.id).map(|v| v.net),
             _ => None,
         };
+        // Only the part of the account that counts in the listed type.
+        let mut partial = None;
+        if let Some(whole) = share {
+            let part = match (cash_in.get(&account.id), cash_out.get(&account.id)) {
+                (Some((_, cash)), _) => Some((*cash, true)),
+                (None, Some(cash)) => Some((whole.amount - cash, false)),
+                (None, None) => None,
+            };
+            if let Some((part, cash_only)) = part {
+                // Nothing left beside the cash: it is listed under Cash.
+                if part.is_zero() && !cash_only {
+                    continue;
+                }
+                if part != whole.amount {
+                    partial = Some(PartialShare {
+                        cash_only,
+                        whole: Amount::new(whole),
+                    });
+                    share = Some(Money::new(part, currency));
+                }
+            }
+        }
         let row = AccountRow {
             id: account.id.to_string(),
             name: account.name.clone(),
@@ -380,6 +439,7 @@ fn overview(
                 })
                 .map(|e| e.parts[0].value.amount.normalize().to_string()),
             has_entries: latest.is_some(),
+            partial,
             first_entry_on: match latest {
                 Some(_) => None,
                 None => db
@@ -397,6 +457,11 @@ fn overview(
         let net = values
             .as_ref()
             .map(|_| share.map_or(Decimal::ZERO, |s| s.amount));
+        // Cash from another type's account sits in the listed type's section.
+        let mut account = account;
+        if let Some((type_id, _)) = cash_in.get(&account.id) {
+            account.type_id = *type_id;
+        }
         rows.push((account, row, net));
     }
 
@@ -412,6 +477,7 @@ fn overview(
             Amount::new(Money::new(sum, currency))
         }),
     });
+    used_types.extend(cash_types);
     let type_names = db
         .account_types()?
         .into_iter()
@@ -981,6 +1047,7 @@ pub fn classification_note(db: &Db, input: &AccountInput) -> ScreenResult<String
     Ok(note_text(
         db,
         account_type.category,
+        account_type.default_part_kind == PartKind::Cash,
         own,
         account_type.default_asset_class_id,
         input.classify_by_holdings,
@@ -990,6 +1057,8 @@ pub fn classification_note(db: &Db, input: &AccountInput) -> ScreenResult<String
 fn note_text(
     db: &Db,
     category: Category,
+    // A Cash type's account, whose cash stays in its class.
+    cash_type: bool,
     own: Option<crate::ids::AssetClassId>,
     type_default: Option<crate::ids::AssetClassId>,
     split: bool,
@@ -1008,9 +1077,25 @@ fn note_text(
     } else {
         ""
     };
+    // Cash in another type's account stays in Cash.
+    let except = |c| {
+        if cash_type || name(c) == "Cash" {
+            ""
+        } else {
+            ", except cash"
+        }
+    };
     Ok(match (class, split) {
-        (Some(c), true) => format!("Entries without holdings count in {}{inherited}.", name(c)),
-        (Some(c), false) => format!("The whole account counts in {}{inherited}.", name(c)),
+        (Some(c), true) => format!(
+            "Entries without holdings count in {}{inherited}{}.",
+            name(c),
+            except(c)
+        ),
+        (Some(c), false) => format!(
+            "The whole account counts in {}{inherited}{}.",
+            name(c),
+            except(c)
+        ),
         (None, true) => "Entries without holdings show as Unclassified, except cash.".to_string(),
         (None, false) => "The account shows as Unclassified, except cash.".to_string(),
     })

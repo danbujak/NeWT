@@ -227,6 +227,8 @@ export const commands = {
 	startupMessage: (options?: InvokeOptions) => __TAURI_INVOKE<string | null>("startup_message", undefined, options),
 	/** The message to show while the database at `path` opens. */
 	databaseOpeningMessage: (path: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("database_opening_message", { path }, options),
+	/** The page's once-a-second report to the freeze recorder (spec 035). */
+	freezeBeat: (beat: PageBeat, options?: InvokeOptions) => __TAURI_INVOKE<void>("freeze_beat", { beat }, options),
 };
 
 /** Built-in Tauri events */
@@ -408,6 +410,11 @@ export type AccountRow = {
 	 *  another currency than the account's and isn't zero.
 	 */
 	edit_amount?: string | null,
+	/**
+	 *  Set in a list narrowed to one type when `share` is only part of the
+	 *  account: its cash, or all but its cash.
+	 */
+	partial?: PartialShare | null,
 };
 
 /**  A top-level group in the accounts list, for example a type. */
@@ -1352,6 +1359,30 @@ export type NetWorthChart = {
 	points: ChartPoint[],
 	/**  Dates left out for missing rates. */
 	left_out: number,
+};
+
+/**  What the page reports about itself once a second. */
+export type PageBeat = {
+	/**  The screen's route, such as `/accounts/[id]`: never a real ID. */
+	route: string,
+	visible: boolean,
+	focused: boolean,
+	/**  How long since the previous beat, as the page's own timer saw it. */
+	gap_ms: number,
+	/**  How long the page waited for a frame to be drawn; `None` if none was. */
+	frame_ms?: number | null,
+	/**  Clicks and key presses since the previous beat (only how many). */
+	inputs: number,
+	/**  Pointer movements since the previous beat. */
+	moves: number,
+};
+
+/**  Why a row's share is not the whole account's. */
+export type PartialShare = {
+	/**  The share is the account's cash; otherwise it is all but the cash. */
+	cash_only: boolean,
+	/**  The share of the whole account. */
+	whole: Amount,
 };
 
 /**  The lines to put in the form. */

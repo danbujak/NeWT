@@ -520,12 +520,12 @@ fn the_classification_note_reads_right_for_each_rule() {
     input.asset_class_id = class_id(&db, "Equities");
     assert_eq!(
         classification_note(&db, &input).unwrap(),
-        "The whole account counts in Equities."
+        "The whole account counts in Equities, except cash."
     );
     input.classify_by_holdings = true;
     assert_eq!(
         classification_note(&db, &input).unwrap(),
-        "Entries without holdings count in Equities."
+        "Entries without holdings count in Equities, except cash."
     );
     // The type's default.
     input.asset_class_id.clear();
@@ -533,7 +533,7 @@ fn the_classification_note_reads_right_for_each_rule() {
     save_account_type(&mut db, &t).unwrap();
     assert_eq!(
         classification_note(&db, &input).unwrap(),
-        "Entries without holdings count in Equities (its type's default class)."
+        "Entries without holdings count in Equities (its type's default class), except cash."
     );
     // A liability.
     let card = AccountInput {

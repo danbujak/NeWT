@@ -69,7 +69,7 @@ For an entry's classification, replace [017](017-holdings-model.md)'s rules 2 to
 3. A **balance entry**, or a holdings entry with `classify_by_holdings` off: if `C` exists the whole entry goes to `C`.
 4. Otherwise: a cash holding goes to the class of its currency's currency security (Cash unless changed), or Unclassified if none; every other holding goes to Unclassified.
 
-These are 017's rules with "has holdings" read as "has real holdings", so allocation as of any date comes out the same. Unclassified still shows what has no class, so the old "invested, 48,000" in an unclassed account is Unclassified until the account is given a class.
+These are 017's rules with "has holdings" read as "has real holdings", so allocation as of any date comes out the same. 017's cash rule applies on top: cash in an asset account of a type other than Cash is in Cash, whatever these say. Unclassified still shows what has no class, so the old "invested, 48,000" in an unclassed account is Unclassified until the account is given a class.
 
 ### Conversion of an existing database
 
