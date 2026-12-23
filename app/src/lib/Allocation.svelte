@@ -95,7 +95,7 @@
 		return text === '0.00' ? text : `+${text}`;
 	}
 
-	/** A second-level name can repeat under two parents, so the parent is part of it. */
+	/** "(not split)" repeats under each parent, so the parent is part of the key. */
 	function rowKey(row: AllocationScreen['rows'][number]): string {
 		return JSON.stringify([row.parent_label, row.label]);
 	}

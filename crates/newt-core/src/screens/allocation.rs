@@ -267,6 +267,8 @@ fn parts(
     }
     let mut found: Vec<(Decimal, ClassPart)> = totals
         .into_iter()
+        // Balances on two classes below can cancel out.
+        .filter(|(_, total)| !total.amount.is_zero())
         .map(|((account_id, security_id), total)| {
             let part = ClassPart {
                 account_id: account_id.to_string(),
