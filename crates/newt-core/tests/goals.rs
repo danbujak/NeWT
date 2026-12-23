@@ -357,10 +357,10 @@ fn the_sample_has_buckets_with_something_left_unsorted() {
     let today = day("2026-12-22");
     let db = newt_core::sample::create_at(&dir.path().join("sample.db"), today).unwrap();
     let screen = screens::goals_screen(&db, today).unwrap();
-    assert_eq!(screen.buckets.len(), 6);
+    assert_eq!(screen.buckets.len(), 8);
     assert_eq!(screen.unsorted.unwrap().count, 2);
-    assert_eq!(screen.columns.len(), 7);
-    assert_eq!(screen.sets.len(), 6);
+    assert_eq!(screen.columns.len(), 10);
+    assert_eq!(screen.sets.len(), 9);
 }
 
 fn answer(item: u32, name: &str, bucket: &str) -> String {
