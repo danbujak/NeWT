@@ -1,0 +1,43 @@
+# 034: Restate old balances as USD
+
+Status: Done
+Phase: 3
+Depends on: [006](006-spreadsheet-import.md), [009](009-fx-fetch.md)
+Last updated: 2026-12-23
+
+## Goal
+
+USD figures that were imported as CAD become USD, so old net worth uses the exchange rate of the day.
+
+## Background
+
+The spreadsheet's oldest layout had no Currency column, so it added USD figures as CAD and the import did the same ([spec 006](006-spreadsheet-import.md)). The import refuses a database that has holdings, so the figures are corrected in place.
+
+## Scope
+
+In: `newt-cli restate-usd --through <date> [--account <name>]... [--dry-run]`.
+
+Out: any other currency pair; a screen in the app; a change to the import or its map.
+
+## Design
+
+- The command picks entries dated on or before `--through`, on accounts whose currency is USD (all of them, or those named), that hold a non-zero CAD balance.
+- Each CAD balance becomes USD with the same number. An asset's entry that has no cost basis gets the restated "other" amount as its cost basis when the account has a cost basis on another entry, because the import left it out.
+- For each entry date the Bank of Canada rate published on or before it is fetched and saved. A rate already stored for that day is kept. If a rate can't be fetched, nothing is changed.
+- Everything is one write through the core's write path (`restate.rs`), so each change is in the change log.
+- A safety backup `newt-before-restate-usd-<timestamp>.sqlite` is written first.
+- It prints each figure changed and CAD net worth on each changed date, before and after. `--dry-run` prints the same and saves nothing.
+- It stops without changing anything if a named account isn't a USD account, or a selected entry has holdings.
+- Running it again changes nothing.
+
+## Acceptance criteria
+
+- [x] Only CAD balances of USD accounts through the date change, and net worth uses the day's rate
+- [x] A dry run saves nothing, including rates
+- [x] A stored rate is kept
+- [x] A missing cost basis is filled in
+- [x] `cargo fmt`, `cargo clippy -- -D warnings` and `cargo test` pass
+
+## Open questions
+
+None.

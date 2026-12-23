@@ -10,11 +10,12 @@ use chrono::NaiveDate;
 use clap::{Parser, Subcommand};
 use newt_core::calc::RollupBy;
 use newt_core::calc::RollupKey;
-use newt_core::fx::{BankOfCanada, FetchOutcome, fetch_usd_cad};
+use newt_core::fx::{BankOfCanada, FetchOutcome, bank_rate_for, fetch_usd_cad};
 use newt_core::import::{
     ImportMap, compare_with_history, import_workbook, propose_map, read_workbook,
 };
 use newt_core::model::{FxRate, FxSource};
+use newt_core::restate::{Selection, dates_to_restate, preview_restate, restate};
 use newt_core::{Currency, Db, Decimal, Ledger, Money, Queries};
 
 /// The app's bundle identifier, which names its data folder on every platform.
@@ -154,6 +155,24 @@ enum Command {
         /// Show what would change without saving anything.
         #[arg(long)]
         dry_run: bool,
+        #[command(flatten)]
+        db: DbArg,
+    },
+    /// Change the old CAD figures of USD accounts to USD, keeping each number
+    /// (after a safety backup). See spec 034.
+    RestateUsd {
+        /// The last entry date to change (YYYY-MM-DD).
+        #[arg(long)]
+        through: NaiveDate,
+        /// Only this account; repeat for more. Every USD account if left out.
+        #[arg(long = "account")]
+        accounts: Vec<String>,
+        /// Show what would change without saving anything.
+        #[arg(long)]
+        dry_run: bool,
+        /// Where to fetch the rates from.
+        #[arg(long, hide = true)]
+        valet_url: Option<String>,
         #[command(flatten)]
         db: DbArg,
     },
@@ -409,6 +428,13 @@ fn main() -> ExitCode {
             dry_run,
             &db,
         ),
+        Some(Command::RestateUsd {
+            through,
+            accounts,
+            dry_run,
+            valet_url,
+            db,
+        }) => restate_usd(Selection { through, accounts }, dry_run, valet_url, &db),
         Some(Command::RenameAccounts { file, db }) => rename_accounts(&file, &db),
         Some(Command::ImportGoals {
             file,
@@ -1082,6 +1108,60 @@ fn import_goals(
     db.write(|w| w.import_goals(&plan, create_buckets))
         .map_err(|e| e.to_string())?;
     println!("Saved.");
+    Ok(())
+}
+
+fn restate_usd(
+    selection: Selection,
+    dry_run: bool,
+    valet_url: Option<String>,
+    db: &DbArg,
+) -> Result<(), String> {
+    let mut db = db.open()?;
+    let dates = dates_to_restate(&db, &selection).map_err(|e| e.to_string())?;
+    if dates.is_empty() {
+        println!("Nothing to change.");
+        return Ok(());
+    }
+    let source = valet_url.map_or_else(BankOfCanada::new, |url| BankOfCanada::with_base_url(&url));
+    let rates = dates
+        .iter()
+        .map(|&date| bank_rate_for(&source, date).map_err(|e| e.to_string()))
+        .collect::<Result<Vec<_>, _>>()?;
+    let report = if dry_run {
+        preview_restate(&mut db, &selection, &rates).map_err(|e| e.to_string())?
+    } else {
+        let copy = newt_core::backup::write_safety_copy(
+            &db,
+            "before-restate-usd",
+            newt_core::screens::now_local(),
+        )
+        .map_err(|e| e.to_string())?;
+        println!("Safety backup: {}", copy.display());
+        db.write(|w| restate(w, &selection, &rates))
+            .map_err(|e| e.to_string())?
+    };
+    if dry_run {
+        println!("Dry run.");
+    }
+    println!("CAD to USD, keeping the number:");
+    for f in &report.figures {
+        println!(
+            "  {}  {}  {}  {}",
+            f.date,
+            f.account,
+            f.kind.as_str(),
+            f.amount
+        );
+    }
+    let total = |t: Option<Decimal>| t.map_or("no rate".to_string(), |t| t.round_dp(2).to_string());
+    println!("Net worth in CAD, before and after:");
+    for t in &report.totals {
+        println!("  {}  {}  ->  {}", t.date, total(t.before), total(t.after));
+    }
+    if dry_run {
+        println!("Nothing was saved.");
+    }
     Ok(())
 }
 
