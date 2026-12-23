@@ -280,7 +280,7 @@ export type AccountDetail = {
 	 *  The class the account counts in (its own, else its type's default),
 	 *  by its own name: "US equity".
 	 */
-	asset_class: string | null,
+	asset_class?: string | null,
 	/**  The newest entry lists holdings that are counted in their own classes. */
 	holdings_classed: boolean,
 	/**  Newest first. */
