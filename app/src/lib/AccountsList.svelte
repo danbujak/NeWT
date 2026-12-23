@@ -366,7 +366,7 @@
 		</p>
 		<div class="actions">
 			<button class="btn danger" type="button" onclick={finish}>Drop and finish</button>
-			<button class="btn" type="button" onclick={() => (confirming = false)}>Keep updating</button>
+			<button class="btn cancel" type="button" onclick={() => (confirming = false)}>Keep updating</button>
 		</div>
 	</div>
 {/if}
@@ -395,7 +395,7 @@
 						aria-invalid={rateError ? 'true' : undefined}
 					/>
 				</label>
-				<button class="btn" type="submit" disabled={rateBusy || !rateText.trim()}>Save rate</button>
+				<button class="btn pri" type="submit" disabled={rateBusy || !rateText.trim()}>Save rate</button>
 				<button class="btn" type="button" onclick={fetchRate} disabled={rateBusy}>
 					{rateBusy ? 'Fetching…' : 'Fetch rate'}
 				</button>

@@ -359,7 +359,7 @@
 				>Manual input</button>
 			<button class="btn" type="button" disabled={choosing} onclick={typeFromJson}
 				>JSON input</button>
-			<button class="btn" type="button" disabled={choosing} onclick={cancelChoice}
+			<button class="btn cancel" type="button" disabled={choosing} onclick={cancelChoice}
 				>Cancel</button>
 		</div>
 		<Details>
@@ -467,7 +467,7 @@
 						<p class="confirm">
 							Removes this entry's holdings. The balance stays.
 							<button class="btn danger" type="button" onclick={stopTracking}>Continue</button>
-							<button class="btn" type="button" onclick={() => (askingStop = false)}>Cancel</button>
+							<button class="btn cancel" type="button" onclick={() => (askingStop = false)}>Cancel</button>
 						</p>
 					{:else}
 						<button class="link" type="button" onclick={() => (askingStop = true)}
@@ -541,7 +541,7 @@
 		{/each}
 		<div class="actions wide">
 			<button class="btn pri" type="submit" disabled={saving}>Save entry</button>
-			<button class="btn" type="button" onclick={onCancel}>Cancel</button>
+			<button class="btn cancel" type="button" onclick={onCancel}>Cancel</button>
 		</div>
 	</form>
 {:else if !errors['']}

@@ -129,7 +129,7 @@
 								bind:value={source.cash_rate}
 							/>
 						</td>
-						<td><button class="btn" type="button" onclick={() => remove(i)}>Delete</button></td>
+						<td><button class="btn danger" type="button" onclick={() => remove(i)}>Delete</button></td>
 					</tr>
 				{/each}
 			</tbody>
@@ -169,7 +169,7 @@
 
 	<div class="actions">
 		<button class="btn pri" type="submit" disabled={saving}>Save</button>
-		<button class="btn" type="button" onclick={() => done()}>Cancel</button>
+		<button class="btn cancel" type="button" onclick={() => done()}>Cancel</button>
 	</div>
 </form>
 

@@ -19,6 +19,13 @@
 	/* Close to a target but not there. */
 	--warn: light-dark(#e0a100, #f2c14e);
 	--ok-bg: light-dark(#e3f5ea, #12301f);
+	/* The main action and Cancel buttons. */
+	--pri-bg: light-dark(#d5f0e2, #173d2a);
+	--pri-line: light-dark(#6fc29b, #2f7a57);
+	--pri-ink: light-dark(#005c38, #8ff0c2);
+	--cancel-bg: light-dark(#ffedd9, #3d2710);
+	--cancel-line: light-dark(#f0a55c, #9a5f22);
+	--cancel-ink: light-dark(#8a4200, #ffc078);
 	/* The Updated cell of an account updated today or in the last week. */
 	--fresh-bg: light-dark(#bfe8d0, #1d4d33);
 	--fresh-ink: light-dark(#005c38, #6ee7ae);
@@ -126,11 +133,19 @@ h1:not(:has(+ .sub, + details), .top > h1) {
 	align-items: center;
 }
 
+/* One shape for every button; the colour says what it does (spec 007). The main
+   action is a soft green, Cancel orange, delete red, the rest plain. */
 .btn.pri {
-	background: var(--accent);
-	border-color: var(--accent);
-	color: #04140d;
+	background: var(--pri-bg);
+	border-color: var(--pri-line);
+	color: var(--pri-ink);
 	font-weight: 600;
+}
+
+.btn.cancel {
+	background: var(--cancel-bg);
+	border-color: var(--cancel-line);
+	color: var(--cancel-ink);
 }
 
 .btn.danger {

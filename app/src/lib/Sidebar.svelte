@@ -125,7 +125,7 @@
 		<div class="quitask" role="group" aria-label="Quit NeWT">
 			<p>{unsaved ? 'Unsaved changes will be lost.' : 'Quit NeWT?'}</p>
 			<button type="button" onclick={quit}>{unsaved ? 'Quit anyway' : 'Quit'}</button>
-			<button type="button" onclick={() => (confirmingQuit = false)}>Cancel</button>
+			<button class="keep" type="button" onclick={() => (confirmingQuit = false)}>Cancel</button>
 		</div>
 	{/if}
 	{#if quitError}<p class="closeerr" role="alert">{quitError}</p>{/if}
@@ -292,8 +292,16 @@
 		font-size: 13px;
 		cursor: pointer;
 	}
+	/* Cancel is orange here too (spec 007). */
+	.quitask button.keep {
+		border-color: #9a5f22;
+		color: #ffc078;
+	}
 	.quitask button:hover {
 		background: #0f2a1e;
 		color: #fff;
+	}
+	.quitask button.keep:hover {
+		color: #ffc078;
 	}
 </style>

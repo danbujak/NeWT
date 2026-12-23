@@ -172,7 +172,7 @@
 				<button class="btn danger" type="button" onclick={confirmDelete}
 					>Delete {entries(check.entries)}</button
 				>
-				<button class="btn" type="button" onclick={() => (check = null)}>Cancel</button>
+				<button class="btn cancel" type="button" onclick={() => (check = null)}>Cancel</button>
 			</div>
 		{/if}
 

@@ -235,7 +235,7 @@
 					<button class="btn danger" type="button" disabled={busy === 'restore'} onclick={restore}
 						>Restore</button
 					>
-					<button class="btn" type="button" onclick={() => (preview = null)}>Cancel</button>
+					<button class="btn cancel" type="button" onclick={() => (preview = null)}>Cancel</button>
 				</div>
 			</section>
 		{/if}

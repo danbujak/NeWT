@@ -205,7 +205,7 @@
 					/>
 				</label>
 				<button class="btn pri" type="button" onclick={close}>Close</button>
-				<button class="btn" type="button" onclick={() => (closing = false)}>Cancel</button>
+				<button class="btn cancel" type="button" onclick={() => (closing = false)}>Cancel</button>
 			</div>
 			{#if closeError}<p class="err" role="alert">{closeError}</p>{/if}
 		</div>
@@ -338,7 +338,7 @@
 														run(() => commands.deleteEntry(e.id));
 													}}>Delete</button
 												>
-												<button class="btn" type="button" onclick={() => (confirmingDelete = null)}
+												<button class="btn cancel" type="button" onclick={() => (confirmingDelete = null)}
 													>Cancel</button
 												>
 											</span>

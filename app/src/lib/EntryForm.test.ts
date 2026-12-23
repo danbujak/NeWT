@@ -156,7 +156,10 @@ test('one balance can switch to holdings and back, keeping what was typed', asyn
 	await screen.findByRole('form', { name: 'Edit entry' });
 	await fireEvent.input(balanceFields()[0], { target: { value: '5' } });
 	await fireEvent.click(screen.getByRole('button', { name: 'Use holdings instead' }));
-	await fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+	const cancel = screen.getByRole('button', { name: 'Cancel' });
+	// Cancel is coloured apart from Save (spec 007).
+	expect(cancel.classList).toContain('cancel');
+	await fireEvent.click(cancel);
 	expect(balanceFields()[0]).toHaveValue('5');
 	await fireEvent.click(screen.getByRole('button', { name: 'Use holdings instead' }));
 	await pickManual();

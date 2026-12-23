@@ -285,7 +285,7 @@
 		{/each}
 		<div class="actions wide">
 			<button class="btn pri" type="submit" disabled={saving}>{id ? 'Save' : 'Add account'}</button>
-			<button class="btn" type="button" onclick={onCancel}>Cancel</button>
+			<button class="btn cancel" type="button" onclick={onCancel}>Cancel</button>
 		</div>
 	</form>
 
@@ -298,7 +298,7 @@
 				</p>
 				<div class="actions">
 					<button class="btn danger" type="button" onclick={remove}>Delete account</button>
-					<button class="btn" type="button" onclick={() => (confirmingDelete = false)}>Cancel</button>
+					<button class="btn cancel" type="button" onclick={() => (confirmingDelete = false)}>Cancel</button>
 				</div>
 			{:else}
 				<p class="muted">Only for mistakes. To retire an account, close it.</p>
