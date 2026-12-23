@@ -78,13 +78,15 @@ The sidebar gains **Goals**, after Allocation. With no buckets the screen says w
 The Goals screen, top to bottom:
 
 1. A banner when anything with a value today is unsorted: how many items and their total, with **Sort holdings** and **Details…**. **Details…** opens a list of those items, each with its accounts, its CAD value and a bucket dropdown that moves it at once.
-2. **The goals table:** all goal sets in one table that scrolls sideways, with the row names kept in view. Columns run from the newest date on the left to the oldest on the right: the sets still to come (**Target**, **Gap** against today), **Today** (**Actual**), then the passed sets (**Target**, **Actual**, **Gap** each, with where the actuals come from). It opens with the next set and today in view. Room between the columns of one date and the next, and above **Yearly income**, keeps them apart. Rows are buckets under their groups (a group row shows its totals, "N% of net worth" today and, under each target, the share the set gives the group), "Not in a bucket yet" (when not zero), net worth, then **Yearly income**: net rental income, the income rate line, the withdrawal rate line and retirement income.
-3. **What is in each bucket:** each bucket's items with a value today, each with a dropdown to move it (including "No bucket").
+2. **The goals table:** all goal sets in one table that scrolls sideways, with the row names kept in view. Columns run from the newest date on the left to the oldest on the right: the sets still to come (**Target**, **Gap** against today), **Today** (**Actual**), then the passed sets (**Target**, **Actual**, **Gap** each, with where the actuals come from). It opens with the next set and today in view. Each date's columns are a box of their own, with a shaded heading and a gap before the next, and there is room above **Yearly income**. Rows are buckets under their groups (a group row shows its totals, "N% of net worth" today and, under each target, the share the set gives the group), "Not in a bucket yet" (when not zero), net worth, then **Yearly income**: net rental income, the income rate line, the withdrawal rate line and retirement income.
+3. **What is in each bucket:** closed until its title is clicked; each bucket's items with a value today, each with a dropdown to move it (including "No bucket").
 
-Above the table:
+**Editing** is one column at a time:
 
-- **Edit** makes every typed figure a field in its cell: bucket targets, the net worth total of a set with no bucket targets, the rent target, a passed set's actuals (an empty one shows the snapshot's figure) and rent actual, and today's rent. Each set's date can be changed and each set has **Delete**. **Save** writes everything at once; **Cancel** drops it all, deletions included. Sums, gaps and shares update on saving. Empty means no figure.
-- **Add goal set** asks for a date and adds an empty column in edit mode. A date that already has a set is refused. The set is stored on **Save**, even if left empty.
+- Each date's heading, and **Today**'s, has its own **Edit**. It makes that column's typed figures fields in their cells: for a goal set, its date, bucket targets, the net worth total when there are no bucket targets, the rent target, and for a passed set the actuals (an empty one shows the snapshot's figure) and rent actual; for **Today**, today's rent. The other columns' **Edit**, **Add goal set** and **Edit buckets** wait until it is done.
+- **Save** in the heading writes that column only; **Cancel** drops what was typed. Sums, gaps and shares update on saving. Empty means no figure.
+- A stored set being edited has **Delete**, which asks "Delete this goal set?" and removes it on a second **Delete**; **Keep** goes back.
+- **Add goal set**, above the table, asks for a date and adds an empty column in edit mode. A date that already has a set is refused. The set is stored on **Save**, even if left empty.
 
 **Edit buckets:** add, rename, reorder and delete buckets; for each, its group (typed, with existing groups offered), a few words on what belongs in it, and how it counts toward income. The two rates are edited here. Groups appear in the order of their first bucket.
 
@@ -131,7 +133,7 @@ All five PRs of the [build plan](029-goals-plan.md). PR A: the buckets tables, E
 
 PR C: the target tables and the delete rule. PR D: the income setting of each bucket, the two rates and **Yearly income**. PR E: stored actuals and `import-goals`.
 
-The separate yearly tables and the **Edit targets** form of PRs C to E were then replaced by the one goals table above. Choices made while building:
+The separate yearly tables and the **Edit targets** form of PRs C to E were then replaced by the one goals table above. A single **Edit** for the whole table was later replaced by one for each column. Choices made while building:
 
 - A figure of 1,000,000,000,000,000 or more is refused. Money fields show a `$` inside them, the table says once which currency the amounts are in, and a pasted `$` or thousands separators are accepted.
 - A group's target adds up the buckets that have one, and is blank when none does. Figures that aren't there are blank; a gap is always signed (`+0` when on target).
@@ -147,7 +149,7 @@ The separate yearly tables and the **Edit targets** form of PRs C to E were then
 - [x] A passed goal set shows stored actuals if any, else the last snapshot in the year up to its date with today's sorting, else blank.
 - [x] Gaps, group shares and income match worked examples with made-up round numbers.
 - [x] The prompt contains no amount, units or account number; a bad answer (not JSON, unknown bucket, wrong number or name) saves nothing and says why.
-- [x] Every typed figure can be edited in place; a goal set can be added for any date, moved to another and deleted; a bucket with figures can't be deleted.
+- [x] Every typed figure can be edited in place, one column at a time; a goal set can be added for any date, moved to another and deleted; a bucket with figures can't be deleted.
 - [x] `import-goals` brings in a made-up file; `--dry-run` writes nothing.
 - [x] The sample database has made-up buckets and targets.
 - [x] `cargo fmt`, `cargo clippy -- -D warnings`, `cargo test --workspace`, `npm run check`, `npm run test` and the flow tests pass.

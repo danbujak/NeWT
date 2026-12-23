@@ -4,17 +4,20 @@
 //! the dates on offer, flattens the rows for the screen and words the shares,
 //! so the UI only maps fields.
 
+use std::collections::{BTreeMap, HashMap};
+
 use chrono::NaiveDate;
 use rust_decimal::{Decimal, RoundingStrategy};
 use serde::Serialize;
 
 use super::*;
 use crate::calc::{
-    Allocation, AllocationClass, ClassAmount, Ledger, TargetComparison, compare_with_targets,
+    Allocation, AllocationClass, AllocationSource, ClassAmount, Ledger, TargetComparison,
+    compare_with_targets,
 };
 use crate::db::Db;
 use crate::error::Error;
-use crate::ids::AssetClassId;
+use crate::ids::{AccountId, AssetClassId, SecurityId};
 use crate::model::{AssetClass, TargetSet};
 use crate::store::Queries;
 
@@ -99,6 +102,21 @@ pub struct AllocationLine {
     /// Target amount minus amount: positive means buy, negative sell. `None`
     /// without a target, or when the base is zero or negative.
     pub to_move: Option<Amount>,
+    /// The accounts and holdings that make up `amount`, largest first. A
+    /// top-level class counts those of the classes below it.
+    pub parts: Vec<ClassPart>,
+}
+
+/// One account's, or one of its holdings', part of a class.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct ClassPart {
+    pub account_id: String,
+    pub account: String,
+    /// The holding's ticker, or its name without one; `None` for a balance
+    /// that isn't listed as a holding.
+    pub holding: Option<String>,
+    pub amount: Amount,
 }
 
 /// Where a class stands against its target.
@@ -206,7 +224,67 @@ fn line(
         target_amount: None,
         gauge: None,
         to_move: None,
+        parts: Vec::new(),
     }
+}
+
+/// Which sources a line counts.
+#[derive(Clone, Copy)]
+enum Counted {
+    /// A class and the classes below it.
+    Class(AssetClassId),
+    /// Only what is placed on the class itself, for its "(not split)".
+    Only(AssetClassId),
+    Unclassified,
+}
+
+/// The parts of one line.
+fn parts(
+    allocation: &Allocation,
+    counted: Counted,
+    accounts: &HashMap<AccountId, String>,
+    securities: &HashMap<SecurityId, String>,
+) -> Vec<ClassPart> {
+    let classes = &allocation.classes;
+    let belongs = |source: &AllocationSource| match (counted, source.class) {
+        (Counted::Class(id), AllocationClass::Class(of)) => {
+            of == id
+                || classes
+                    .iter()
+                    .any(|c| c.id == of && c.parent_id == Some(id))
+        }
+        (Counted::Only(id), AllocationClass::Class(of)) => of == id,
+        (Counted::Unclassified, AllocationClass::Unclassified) => true,
+        _ => false,
+    };
+    // A top-level class can have one holding's value on two classes below it.
+    let mut totals: BTreeMap<(AccountId, Option<SecurityId>), Money> = BTreeMap::new();
+    for source in allocation.sources.iter().filter(|s| belongs(s)) {
+        totals
+            .entry((source.account_id, source.security_id))
+            .or_insert(Money::new(Decimal::ZERO, allocation.currency))
+            .amount += source.amount.amount;
+    }
+    let mut found: Vec<(Decimal, ClassPart)> = totals
+        .into_iter()
+        // Balances on two classes below can cancel out.
+        .filter(|(_, total)| !total.amount.is_zero())
+        .map(|((account_id, security_id), total)| {
+            let part = ClassPart {
+                account_id: account_id.to_string(),
+                account: accounts.get(&account_id).cloned().unwrap_or_default(),
+                holding: security_id.and_then(|id| securities.get(&id).cloned()),
+                amount: Amount::new(total),
+            };
+            (total.amount, part)
+        })
+        .collect();
+    found.sort_by(|(a, x), (b, y)| {
+        b.cmp(a)
+            .then_with(|| x.account.cmp(&y.account))
+            .then_with(|| x.holding.cmp(&y.holding))
+    });
+    found.into_iter().map(|(_, part)| part).collect()
 }
 
 /// A line with the class it stands for (`None` for "(not split)" and Unclassified).
@@ -245,6 +323,7 @@ fn flatten(allocation: &Allocation, comparison: &TargetComparison) -> Vec<Keyed>
                 target_amount: None,
                 gauge: None,
                 to_move: None,
+                parts: Vec::new(),
             },
         )
     };
@@ -420,7 +499,29 @@ pub fn allocation_screen(
                     _ => true,
                 }
         });
-    let rows = keyed.into_iter().map(|(_, line)| line).collect();
+    let accounts: HashMap<AccountId, String> =
+        db.accounts()?.into_iter().map(|a| (a.id, a.name)).collect();
+    let securities: HashMap<SecurityId, String> = db
+        .securities()?
+        .into_iter()
+        .map(|s| (s.id, s.symbol.unwrap_or(s.name)))
+        .collect();
+    let mut top = None;
+    let rows = keyed
+        .into_iter()
+        .map(|(id, mut line)| {
+            if line.depth == 0 {
+                top = id;
+            }
+            let counted = match (id, top) {
+                (Some(id), _) => Counted::Class(id),
+                (None, Some(top)) => Counted::Only(top),
+                (None, None) => Counted::Unclassified,
+            };
+            line.parts = parts(&allocation, counted, &accounts, &securities);
+            line
+        })
+        .collect();
     let has_unclassified = allocation
         .rows
         .iter()

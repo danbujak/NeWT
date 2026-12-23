@@ -17,7 +17,7 @@ const account = { id: 'acc-1', name: 'Example Chequing', number_hint: null, type
 handlers.accounts_overview = () => {
   const latest = state.entries[0];
   return { as_of: '2026-12-20', display_currency: 'CAD', open_count: 1, net_worth: latest.share, missing_rates: [],
-    sections: [{ title: 'Cash', type_name: 'Cash', total: latest.share, subsections: [{ title: 'Example Bank', total: null,
+    closed: [], sections: [{ title: 'Cash', type_name: 'Cash', total: latest.share, subsections: [{ title: 'Example Bank', total: null,
       accounts: [{ ...account, balance: latest.total, share: latest.share, updated_on: latest.date }] }] }] };
 };
 handlers.account_detail = () => ({ id: 'acc-1', name: 'Example Chequing', institution: 'Example Bank', type_name: 'Cash',
