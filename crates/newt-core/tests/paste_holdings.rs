@@ -104,7 +104,7 @@ fn the_example_reads_with_matches_new_and_cash() {
     assert_eq!(l[1].status, "new");
     assert_eq!(l[1].class_label, "Cash"); // cash-like default
     assert_eq!(l[2].status, "matched"); // cash is never New
-    assert_eq!(l[2].security_id, None); // made on Fill
+    assert_eq!(l[2].security_id, None); // made on Accept
     assert_eq!(l[2].currency, "USD");
     assert_eq!(review.statement_total.as_ref().unwrap().text, "19,700.00");
     assert_eq!(review.as_of_note, "");

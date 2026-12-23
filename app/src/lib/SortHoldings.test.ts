@@ -25,7 +25,7 @@ test("a read answer fills the dropdowns, and saving sends only the chosen", asyn
   await fireEvent.input(screen.getByLabelText("Pasted answer"), {
     target: { value: "[{}]" },
   });
-  await fireEvent.click(screen.getByRole("button", { name: "Read answer" }));
+  await fireEvent.click(screen.getByRole("button", { name: "Convert" }));
   expect(
     await screen.findByLabelText("Bucket for Example Fund (EXF)"),
   ).toHaveValue("bkt-bonds");
@@ -58,7 +58,7 @@ test("an unreadable answer says why, and the dropdowns still work", async () => 
   await fireEvent.input(await screen.findByLabelText("Pasted answer"), {
     target: { value: "sorry" },
   });
-  await fireEvent.click(screen.getByRole("button", { name: "Read answer" }));
+  await fireEvent.click(screen.getByRole("button", { name: "Convert" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("No JSON");
   await fireEvent.change(
     screen.getByLabelText("Bucket for Chequing (Example Bank)"),

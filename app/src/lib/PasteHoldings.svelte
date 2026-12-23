@@ -146,7 +146,7 @@
 				>{copied ? 'Prompt copied' : 'Copy the prompt'}</button
 			>
 			<button class="btn pri" type="button" disabled={busy || !text.trim()} onclick={read}
-				>Read it</button
+				>Convert</button
 			>
 			<button class="btn" type="button" onclick={oncancel}>Cancel</button>
 		</div>
@@ -215,12 +215,12 @@
 		{/if}
 		{#if showTotal && review.statement_total_note}<p class="muted">{review.statement_total_note}</p>{/if}
 		{#if review.lines.some((l) => l.status === 'new')}
-			<p class="muted">New securities are added to your list when you press Fill.</p>
+			<p class="muted">New securities are added to your list when you press Accept.</p>
 		{/if}
 		{#if error}<p class="err" role="alert">{error}</p>{/if}
 		<div class="actions">
 			<button class="btn pri" type="button" disabled={!ready || busy} onclick={fill}
-				>Fill the holdings</button
+				>Accept</button
 			>
 			<button class="btn" type="button" onclick={() => (review = null)}>Back</button>
 			<button class="btn" type="button" onclick={oncancel}>Cancel</button>
