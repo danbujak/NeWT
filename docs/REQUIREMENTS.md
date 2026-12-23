@@ -62,7 +62,8 @@ Phase numbers refer to the plan in the [README](../README.md).
 - **Should (phase 3):** Goals by bucket and date, projections with a coast curve (built, [spec 030](specs/030-projections.md)), and retirement levels with typed rates of return (built, [spec 031](specs/031-retirement-levels.md)).
 - **Should (phase 3):** Create named series of dated values by hand (for example a benchmark, an old plan or a friend's net worth) and see them plotted beside net worth. They are only ever stored in your own database.
 - **Could (phase 4):** Tracking of income, tax and savings rate.
-- **Could:** A built-in LLM that answers questions about trends, using read-only queries over the user's data. Each user supplies their own API key.
+- **Could (phase 4):** Import the annual Sankey diagram (how amounts flow from sources to uses), with the income tracking.
+- **Could (phase 5):** A built-in LLM that answers questions about trends, using read-only queries over the user's data. Each user supplies their own API key.
 
 ## Data in and out
 
@@ -70,7 +71,7 @@ Phase numbers refer to the plan in the [README](../README.md).
 - **Must:** Export all data to a single backup file, and import that file to restore it, on the same device or a new one. Export then import gives back exactly the same data: every account, entry, part, FX rate, note, check-in and ID. The backup file is a copy of the database; restoring replaces all current data, after saving a safety copy of it.
 - **Should:** Treat databases as ordinary documents: open, close, make a new one, save under a new name, rename (each database stores its name, shown in the sidebar and window title), and pick from a recent list. **Load Sample** builds a database of made-up data at a file the user chooses; afterwards it is treated like any other database (no banner, no special rules). The last database is reopened at the next start. See [spec 025](specs/025-databases-as-documents.md).
 - **Must:** A backup is written automatically once a day to a folder the user picks, and old daily backups are pruned.
-- **Should (phase 4):** Upload statement exports and CSVs, which an LLM parses and checks before you confirm the resulting entries, including a brokerage account's holdings and their values.
+- **Should (phase 5):** Upload statement exports and CSVs, which an LLM parses and checks before you confirm the resulting entries, including a brokerage account's holdings and their values.
 - **Not planned:** Bank linking through an aggregator. Values come from manual entry or uploaded statements.
 
 ## Users, privacy and publishing

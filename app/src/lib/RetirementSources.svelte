@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { holdUnsaved } from './unsaved.svelte.ts';
 	import { commands, type RetirementScreen, type SourceKind, type SourcesEdit } from './bindings.ts';
 	import { screenError } from './api.ts';
 
@@ -33,6 +34,7 @@
 	});
 	let error = $state<{ field: string; message: string } | null>(null);
 	let saving = $state(false);
+	holdUnsaved(() => true);
 	let added = 0;
 
 	const holders = $derived(form.sources.filter((s) => s.kind !== 'residence'));

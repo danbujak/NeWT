@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { holdUnsaved } from './unsaved.svelte.ts';
 	import Details from './Details.svelte';
 	import { onDataChanged } from './dataChanged.svelte.ts';
 	import { commands, type SnapshotInput, type SnapshotRow, type SnapshotsScreen } from './bindings.ts';
@@ -13,6 +14,7 @@
 	/** The snapshot being edited, with its form fields. One row at a time. */
 	let editing = $state<SnapshotInput | null>(null);
 	let editingLocked = $state(false);
+	holdUnsaved(() => editing !== null);
 	let editErrors = $state<Record<string, string>>({});
 	/** The snapshot whose delete is being confirmed. */
 	let confirming = $state<string | null>(null);

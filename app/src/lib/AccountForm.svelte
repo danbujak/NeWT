@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { holdUnsaved } from './unsaved.svelte.ts';
 	import Details from './Details.svelte';
 	import { commands, type AccountInput, type FormChoices } from './bindings.ts';
 	import { untrack } from 'svelte';
@@ -27,6 +28,7 @@
 	let confirmingDelete = $state(false);
 	/** The type the account was saved with, to tell why it has no cost basis. */
 	let savedType = $state('');
+	holdUnsaved(() => true);
 
 	$effect(() => {
 		load(id);

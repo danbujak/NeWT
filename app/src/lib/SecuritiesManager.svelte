@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { holdUnsaved } from './unsaved.svelte.ts';
 	import Details from './Details.svelte';
 	import { onDataChanged } from './dataChanged.svelte.ts';
 	import { commands, type ClassRow, type SecuritiesScreen, type SecurityRow } from './bindings.ts';
@@ -47,6 +48,7 @@
 	let addSecurityErrors = $state<Errors>({});
 	let editSecurity = $state<SecurityForm>(blankSecurity());
 	let editSecurityErrors = $state<Errors>({});
+	holdUnsaved(() => editing !== null || addClass.name !== '' || addSecurity.name !== '' || addSecurity.symbol !== '');
 
 	load();
 

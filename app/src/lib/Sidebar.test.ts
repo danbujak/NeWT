@@ -1,6 +1,6 @@
-import { fireEvent, render, screen } from '@testing-library/svelte';
+import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import { clearMocks } from '@tauri-apps/api/mocks';
-import { afterEach, expect, test } from 'vitest';
+import { afterEach, expect, test, vi } from 'vitest';
 import Sidebar from './Sidebar.svelte';
 import { fakeCore, snapshotCheck } from './testing.ts';
 import { updateMode, startUpdate, endUpdate } from './updateMode.svelte.ts';
@@ -111,4 +111,50 @@ test('has Record snapshot just above Settings, and it skips amounts typed but no
 	await fireEvent.keyDown(document.body, { key: 'Escape' });
 	expect(screen.queryByRole('group', { name: 'Record snapshot' })).toBeNull();
 	endUpdate();
+});
+
+test('Quit asks before closing, even with nothing typed', async () => {
+	const calls = fakeCore({ app_version: '9.9.9', quit_app: () => null });
+	render(Sidebar, { path: '/dashboard' });
+	await fireEvent.click(screen.getByRole('button', { name: 'Quit' }));
+	const ask = screen.getByRole('group', { name: 'Quit NeWT' });
+	expect(ask).toHaveTextContent('Quit NeWT?');
+	expect(calls.filter((c) => c.cmd === 'quit_app')).toHaveLength(0);
+	await fireEvent.click(within(ask).getByRole('button', { name: 'Quit' }));
+	expect(calls).toContainEqual({ cmd: 'quit_app', args: {} });
+});
+
+test('Quit warns when something typed would be lost', async () => {
+	const { currencyHold } = await import('./currencyHold.svelte.ts');
+	const calls = fakeCore({ app_version: '9.9.9', quit_app: () => null });
+	const quits = () => calls.filter((c) => c.cmd === 'quit_app').length;
+	startUpdate();
+	updateMode.typed['acc-1'] = { value: '5', base: '4' };
+	render(Sidebar, { path: '/accounts' });
+	await fireEvent.click(screen.getByRole('button', { name: 'Quit' }));
+	expect(screen.getByRole('group', { name: 'Quit NeWT' })).toHaveTextContent(
+		'Unsaved changes will be lost.'
+	);
+	await fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+	expect(quits()).toBe(0);
+	endUpdate();
+
+	// An edit on Goals or Retirement holds the currency switch, and counts too.
+	currencyHold.count = 1;
+	await fireEvent.click(screen.getByRole('button', { name: 'Quit' }));
+	await fireEvent.click(screen.getByRole('button', { name: 'Quit anyway' }));
+	expect(quits()).toBe(1);
+	currencyHold.count = 0;
+});
+
+test('the quit question drops the warning once nothing is unsaved', async () => {
+	const { unsavedHold } = await import('./unsaved.svelte.ts');
+	fakeCore({ app_version: '9.9.9' });
+	unsavedHold.count = 1;
+	render(Sidebar, { path: '/settings/lists' });
+	await fireEvent.click(screen.getByRole('button', { name: 'Quit' }));
+	const ask = screen.getByRole('group', { name: 'Quit NeWT' });
+	expect(ask).toHaveTextContent('Unsaved changes will be lost.');
+	unsavedHold.count = 0;
+	await vi.waitFor(() => expect(ask).toHaveTextContent('Quit NeWT?'));
 });

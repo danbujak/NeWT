@@ -33,7 +33,7 @@ Out (and where it goes instead):
 - Fetching FX rates: spec 009. This spec only reads stored rates.
 - Editing the account type and tax treatment lists (a phase 1 Must in REQUIREMENTS): not in this spec, to keep the PR reviewable. It is [spec 013](013-list-editing.md).
 - Annotations, settings, import and export screens: later specs.
-- The assistant side panel: phase 4. The layout leaves room for it.
+- The assistant side panel: phase 5. The layout leaves room for it.
 
 ## Design
 

@@ -35,7 +35,7 @@ In:
 Out (and where it goes instead):
 - "Choose charts" (picking which trends show): [BACKLOG.md](../BACKLOG.md) #7, now [spec 024](024-charts.md), which also adds four more cards to the Trends carousel. Built there: the Trends section has the button and the extra cards.
 - A list of past snapshots with Delete ([BACKLOG.md](../BACKLOG.md) #15): not here. The dashboard only reads, and deleting an imported snapshot needs a rule for the entries that still point at it, which is a question about the owner's data. It stays a small spec of its own, once real snapshots have been made.
-- The assistant side panel: phase 4. The layout leaves room for it, as in spec 007.
+- The assistant side panel: phase 5. The layout leaves room for it, as in spec 007.
 - Contributions versus growth, target allocation, holdings: later phases.
 - Export and backup: spec 008.
 
@@ -178,7 +178,7 @@ Recorded here because the mockups predate spec 010's rework:
 2. The headline adds "since the last snapshot", since balances now change between snapshots, and the four growth figures are labelled as being at the last snapshot. The mockup computed them the same way (between check-ins) without saying so.
 3. Trend cards are one per asset type with a value, instead of a fixed list (Cash, Investments, Property, Vehicles), because the type list is editable.
 4. "Choose charts" was left out of this spec and is built in [spec 024](024-charts.md), which also adds four cards to the carousel (yearly growth, assets and appreciation, allocation by class, allocation over time).
-5. The "Assistant" button isn't shown (phase 4).
+5. The "Assistant" button isn't shown (phase 5).
 
 ### Decisions made in this spec
 
