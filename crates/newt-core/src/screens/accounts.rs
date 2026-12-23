@@ -43,7 +43,11 @@ pub struct AccountsOverview {
     pub net_worth: Option<Amount>,
     /// Pairs with no stored rate on or before `as_of`, such as "USD to CAD".
     pub missing_rates: Vec<String>,
+    /// The open accounts, grouped.
     pub sections: Vec<AccountSection>,
+    /// The closed accounts as one flat list in name order; empty unless asked
+    /// for.
+    pub closed: Vec<AccountRow>,
 }
 
 /// A top-level group in the accounts list, for example a type.
@@ -226,6 +230,7 @@ pub fn accounts_overview_on(
     };
 
     let mut rows: Vec<(Account, AccountRow, Option<Decimal>)> = Vec::new();
+    let mut closed_rows: Vec<AccountRow> = Vec::new();
     let mut open_count = 0;
     for account in db.accounts()? {
         let closed = account.closed_on.filter(|c| *c <= as_of);
@@ -295,7 +300,12 @@ pub fn accounts_overview_on(
                     .map(|e| e.date.to_string()),
             },
         };
-        // Closed accounts and accounts with no entry add nothing to totals.
+        // Closed accounts are listed apart and add nothing to totals.
+        if row.closed_on.is_some() {
+            closed_rows.push(row);
+            continue;
+        }
+        // An account with no entry adds nothing to totals.
         let net = values
             .as_ref()
             .map(|_| share.map_or(Decimal::ZERO, |s| s.amount));
@@ -306,6 +316,8 @@ pub fn accounts_overview_on(
         .as_ref()
         .map(|v| Amount::new(Money::new(v.values().map(|a| a.net.amount).sum(), currency)));
 
+    closed_rows.sort_by_cached_key(|r| (r.name.to_lowercase(), r.id.clone()));
+
     Ok(AccountsOverview {
         as_of: as_of.to_string(),
         display_currency: currency.to_string(),
@@ -313,6 +325,7 @@ pub fn accounts_overview_on(
         net_worth,
         missing_rates: pair_texts(&missing.into_iter().collect::<Vec<_>>()),
         sections: group_rows(rows, &lists, grouping, currency, values.is_some()),
+        closed: closed_rows,
     })
 }
 

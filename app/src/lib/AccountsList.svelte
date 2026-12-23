@@ -208,8 +208,106 @@
 		}
 	}
 
-	const isEmpty = $derived(overview !== null && overview.sections.length === 0);
+	const isEmpty = $derived(
+		overview !== null && overview.sections.length === 0 && overview.closed.length === 0
+	);
 </script>
+
+{#snippet row(a: AccountRow)}
+	<tr class={{ closed: a.closed_on }}>
+		<td class="ind">
+			<a href="/accounts/{a.id}"><b>{a.name}</b></a>
+			{#if a.number_hint}<span class="muted"> ({a.number_hint})</span>{/if}
+			{#if grouping === 'group' && a.institution}<span class="muted">
+					· {a.institution}</span
+				>{/if}
+			{#if a.closed_on}<span class="muted"> closed {a.closed_on}</span>{/if}
+		</td>
+		{#if grouping === 'type_institution'}<td>{a.institution ?? ''}</td>{/if}
+		{#if grouping === 'institution_type'}<td>{a.type_name}</td>{/if}
+		<td>{grouping === 'group' ? a.type_name : (a.tax_treatment ?? '')}</td>
+		<td>{a.currency}</td>
+		<td class="n">{a.ownership_percent}%</td>
+		<td class="n">
+			{#if a.closed_on}
+				&nbsp;
+			{:else if hasBox(a)}
+				<InlineBalance
+					bind:value={() => boxValue(a), (v) => type(a, v)}
+					name={a.name}
+					owed={a.category === 'liability'}
+					error={errors[a.id]}
+					busy={busy[a.id]}
+					onaccept={(from) => {
+						focusNext(from);
+						accept(a);
+					}}
+					oncancel={(from) => {
+						focusNext(from);
+						closeBox(a.id);
+					}}
+				/>
+			{:else if !a.has_entries}
+				<span class="muted"
+					>{a.first_entry_on ? `First entry ${a.first_entry_on}` : 'No entries yet'}</span
+				>
+			{:else}
+				<Amount value={a.balance} />
+				{#if undos[a.id]}
+					<span class="saved"
+						>Saved · <button
+							type="button"
+							class="link"
+							aria-label="Undo the update of {a.name}"
+							disabled={busy[a.id]}
+							onclick={() => undo(a)}>Undo</button
+						></span
+					>
+				{/if}
+			{/if}
+		</td>
+		<td class="n">
+			{#if !a.closed_on && a.has_entries}<Amount value={a.share} />{/if}
+		</td>
+		<td
+			class={[
+				'nowrap',
+				a.updated_today ? 'today' : a.updated_this_week ? 'week' : 'muted'
+			]}
+			>{a.updated_on ?? ''}{a.updated_today ? ' today' : ''}</td
+		>
+		{#if updateMode.on}
+			<td class="nowrap">
+				{#if hasBox(a) || (!a.closed_on && !a.inline_editable)}
+					<span class="mini" role="group" aria-label="Update {a.name}">
+						{#if hasBox(a)}
+							<button
+								type="button"
+								class="ok"
+								aria-label="Accept and record the balance of {a.name}"
+								disabled={busy[a.id]}
+								onclick={() => accept(a)}>✓</button
+							>
+							<button
+								type="button"
+								class="no"
+								aria-label="Cancel the update of {a.name}"
+								disabled={busy[a.id]}
+								onclick={() => closeBox(a.id)}>✕</button
+							>
+						{/if}
+						<button
+							type="button"
+							class="pen"
+							aria-label="Open the entry form for {a.name}"
+							onclick={() => entryForm(a)}>✎</button
+						>
+					</span>
+				{/if}
+			</td>
+		{/if}
+	</tr>
+{/snippet}
 
 <h1>Accounts</h1>
 {#if overview}
@@ -328,102 +426,20 @@
 							</tr>
 							{#each section.subsections as sub, i (sub.title ?? i)}
 								{#each sub.accounts as a (a.id)}
-									<tr class={{ closed: a.closed_on }}>
-										<td class="ind">
-											<a href="/accounts/{a.id}"><b>{a.name}</b></a>
-											{#if a.number_hint}<span class="muted"> ({a.number_hint})</span>{/if}
-											{#if grouping === 'group' && a.institution}<span class="muted">
-													· {a.institution}</span
-												>{/if}
-											{#if a.closed_on}<span class="muted"> closed {a.closed_on}</span>{/if}
-										</td>
-										{#if grouping === 'type_institution'}<td>{a.institution ?? ''}</td>{/if}
-										{#if grouping === 'institution_type'}<td>{a.type_name}</td>{/if}
-										<td>{grouping === 'group' ? a.type_name : (a.tax_treatment ?? '')}</td>
-										<td>{a.currency}</td>
-										<td class="n">{a.ownership_percent}%</td>
-										<td class="n">
-											{#if a.closed_on}
-												&nbsp;
-											{:else if hasBox(a)}
-												<InlineBalance
-													bind:value={() => boxValue(a), (v) => type(a, v)}
-													name={a.name}
-													owed={a.category === 'liability'}
-													error={errors[a.id]}
-													busy={busy[a.id]}
-													onaccept={(from) => {
-														focusNext(from);
-														accept(a);
-													}}
-													oncancel={(from) => {
-														focusNext(from);
-														closeBox(a.id);
-													}}
-												/>
-											{:else if !a.has_entries}
-												<span class="muted"
-													>{a.first_entry_on ? `First entry ${a.first_entry_on}` : 'No entries yet'}</span
-												>
-											{:else}
-												<Amount value={a.balance} />
-												{#if undos[a.id]}
-													<span class="saved"
-														>Saved · <button
-															type="button"
-															class="link"
-															aria-label="Undo the update of {a.name}"
-															disabled={busy[a.id]}
-															onclick={() => undo(a)}>Undo</button
-														></span
-													>
-												{/if}
-											{/if}
-										</td>
-										<td class="n">
-											{#if !a.closed_on && a.has_entries}<Amount value={a.share} />{/if}
-										</td>
-										<td
-											class={[
-												'nowrap',
-												a.updated_today ? 'today' : a.updated_this_week ? 'week' : 'muted'
-											]}
-											>{a.updated_on ?? ''}{a.updated_today ? ' today' : ''}</td
-										>
-										{#if updateMode.on}
-											<td class="nowrap">
-												{#if hasBox(a) || (!a.closed_on && !a.inline_editable)}
-													<span class="mini" role="group" aria-label="Update {a.name}">
-														{#if hasBox(a)}
-															<button
-																type="button"
-																class="ok"
-																aria-label="Accept and record the balance of {a.name}"
-																disabled={busy[a.id]}
-																onclick={() => accept(a)}>✓</button
-															>
-															<button
-																type="button"
-																class="no"
-																aria-label="Cancel the update of {a.name}"
-																disabled={busy[a.id]}
-																onclick={() => closeBox(a.id)}>✕</button
-															>
-														{/if}
-														<button
-															type="button"
-															class="pen"
-															aria-label="Open the entry form for {a.name}"
-															onclick={() => entryForm(a)}>✎</button
-														>
-													</span>
-												{/if}
-											</td>
-										{/if}
-									</tr>
+									{@render row(a)}
 								{/each}
 							{/each}
 						{/each}
+						{#if overview.closed.length > 0}
+							<tr class="grp">
+								<td colspan={(grouping === 'group' ? 7 : 8) + (updateMode.on ? 1 : 0)}
+									>Closed accounts</td
+								>
+							</tr>
+							{#each overview.closed as a (a.id)}
+								{@render row(a)}
+							{/each}
+						{/if}
 					</tbody>
 				</table>
 			</div>

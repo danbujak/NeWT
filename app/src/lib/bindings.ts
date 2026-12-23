@@ -431,7 +431,13 @@ export type AccountsOverview = {
 	net_worth?: Amount | null,
 	/**  Pairs with no stored rate on or before `as_of`, such as "USD to CAD". */
 	missing_rates: string[],
+	/**  The open accounts, grouped. */
 	sections: AccountSection[],
+	/**
+	 *  The closed accounts as one flat list in name order; empty unless asked
+	 *  for.
+	 */
+	closed: AccountRow[],
 };
 
 export type AllocationLine = {
