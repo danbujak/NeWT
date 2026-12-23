@@ -34,7 +34,7 @@ pub fn create_at(path: &Path, today: NaiveDate) -> Result<Db> {
     if let Err(error) = built {
         // Don't leave a half-built file behind.
         drop(db);
-        for suffix in ["", "-wal", "-shm"] {
+        for suffix in ["", "-wal", "-shm", "-journal"] {
             let mut name = path.as_os_str().to_owned();
             name.push(suffix);
             let _ = std::fs::remove_file(std::path::PathBuf::from(name));

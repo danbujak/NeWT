@@ -190,3 +190,79 @@ fn suggested_paths_are_cleaned_and_inside_the_databases_folder() {
     let path = files::suggested_new_path(dir.path(), "  ").unwrap();
     assert_eq!(path.file_name().unwrap(), "Untitled.db");
 }
+
+#[test]
+fn a_database_left_mid_save_opens_with_the_half_save_undone() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("Mine.db");
+    drop(files::create_new(&path).unwrap());
+
+    // What a crash leaves: the file partly written, its journal beside it.
+    let crashed = dir.path().join("Crashed.db");
+    {
+        let mut conn = rusqlite::Connection::open(&path).unwrap();
+        // A tiny cache, so the save reaches the file before it is committed.
+        conn.pragma_update(None, "cache_size", 1).unwrap();
+        let tx = conn.transaction().unwrap();
+        tx.execute_batch(
+            "CREATE TABLE filler (x BLOB);
+             INSERT INTO filler VALUES (randomblob(200000));
+             DELETE FROM account_types;",
+        )
+        .unwrap();
+        std::fs::copy(&path, &crashed).unwrap();
+        std::fs::copy(
+            dir.path().join("Mine.db-journal"),
+            dir.path().join("Crashed.db-journal"),
+        )
+        .unwrap();
+    }
+
+    let db = files::open_existing(&crashed).unwrap();
+    assert!(!db.account_types().unwrap().is_empty());
+}
+
+#[test]
+fn a_database_from_the_write_ahead_log_days_keeps_what_was_only_in_the_log() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("Old.db");
+    drop(files::create_new(&path).unwrap());
+    let old = dir.path().join("Copy.db");
+    {
+        let conn = rusqlite::Connection::open(&path).unwrap();
+        let mode: String = conn
+            .query_row("PRAGMA journal_mode=WAL", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(mode, "wal");
+        conn.execute(
+            "INSERT INTO settings (key, value) VALUES ('database_name', 'From the log')",
+            [],
+        )
+        .unwrap();
+        // The file and its log as an app that stopped without closing leaves them.
+        std::fs::copy(&path, &old).unwrap();
+        std::fs::copy(
+            dir.path().join("Old.db-wal"),
+            dir.path().join("Copy.db-wal"),
+        )
+        .unwrap();
+    }
+
+    let db = files::open_existing(&old).unwrap();
+    assert_eq!(
+        db.setting(files::NAME_SETTING).unwrap().as_deref(),
+        Some("From the log")
+    );
+    assert!(!dir.path().join("Copy.db-wal").exists());
+}
+
+#[test]
+fn a_database_another_program_is_writing_is_not_called_damaged() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("Mine.db");
+    drop(files::create_new(&path).unwrap());
+    let other = rusqlite::Connection::open(&path).unwrap();
+    other.execute_batch("BEGIN EXCLUSIVE").unwrap();
+    let error = files::open_existing(&path).err().expect("locked");
+    assert!(error.to_string().contains("locked"), "{error}");
+}

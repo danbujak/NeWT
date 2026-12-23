@@ -621,8 +621,18 @@ fn safety_copies_made_in_the_same_second_do_not_replace_each_other() {
 #[test]
 fn a_backup_picked_with_a_write_ahead_log_beside_it_is_restored_whole() {
     let (dir, path, db) = setup();
-    // Copy the live files while the database is open: the newest rows are
-    // still in the log.
+    drop(db);
+    // A copy of a database from when NeWT used a write-ahead log, taken while
+    // it was open: the newest change is still only in the log.
+    let old = rusqlite::Connection::open(&path).unwrap();
+    old.query_row("PRAGMA journal_mode=WAL", [], |_| Ok(()))
+        .unwrap();
+    old.execute(
+        "UPDATE accounts SET deleted_at = '2026-12-20T00:00:00.000Z'
+         WHERE id = (SELECT MIN(id) FROM accounts)",
+        [],
+    )
+    .unwrap();
     let picked = dir.path().join("picked.sqlite");
     fs::copy(&path, &picked).unwrap();
     fs::copy(
@@ -631,13 +641,12 @@ fn a_backup_picked_with_a_write_ahead_log_beside_it_is_restored_whole() {
     )
     .unwrap();
     let summary = backup::inspect(&picked).unwrap();
-    assert_eq!(summary.accounts, 6);
+    assert_eq!(summary.accounts, 5);
 
     let other_dir = tempfile::tempdir().unwrap();
     let mut other = Db::open(&other_dir.path().join("newt.db")).unwrap();
     backup::restore(&mut other, &picked, at("2026-12-20 09:30:00")).unwrap();
-    assert_eq!(other.accounts().unwrap().len(), 6);
-    drop(db);
+    assert_eq!(other.accounts().unwrap().len(), 5);
 }
 
 #[test]
@@ -694,4 +703,25 @@ fn choosing_a_folder_leaves_a_user_file_with_the_old_probe_name_alone() {
     fs::write(&keep, b"mine").unwrap();
     backup::set_backup_folder(&mut db, Some(dir.path())).unwrap();
     assert_eq!(fs::read(&keep).unwrap(), b"mine");
+}
+
+#[test]
+fn a_journal_left_beside_a_replaced_backup_does_not_spoil_the_new_one() {
+    let (dir, _path, db) = setup();
+    let target = dir.path().join("b.sqlite");
+    fs::write(&target, b"old").unwrap();
+    let journal = dir.path().join("b.sqlite-journal");
+    fs::write(&journal, b"left over").unwrap();
+    backup::write_backup(&db, &target).unwrap();
+    assert!(!journal.exists());
+    assert_eq!(backup::inspect(&target).unwrap().accounts, 6);
+    // The copy made beside the database on the way is gone.
+    let left = fs::read_dir(dir.path())
+        .unwrap()
+        .filter(|e| {
+            let name = e.as_ref().unwrap().file_name();
+            name.to_string_lossy().contains(".copy-")
+        })
+        .count();
+    assert_eq!(left, 0);
 }
