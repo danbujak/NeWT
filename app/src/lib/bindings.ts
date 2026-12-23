@@ -96,6 +96,16 @@ export const commands = {
 	projectionScreen: (range: string, typed: ProjectionInput | null, options?: InvokeOptions) => __TAURI_INVOKE<ProjectionScreen>("projection_screen", { range, typed }, options),
 	/** Saves the Projection screen's fields. */
 	saveProjection: (input: ProjectionInput, options?: InvokeOptions) => __TAURI_INVOKE<null>("save_projection", { input }, options),
+	/** The Retirement screen as of today. */
+	retirementScreen: (options?: InvokeOptions) => __TAURI_INVOKE<RetirementScreen>("retirement_screen", undefined, options),
+	/** Adds or changes a retirement level. */
+	saveRetirementLevel: (input: LevelInput, options?: InvokeOptions) => __TAURI_INVOKE<null>("save_retirement_level", { input }, options),
+	/** Deletes a retirement level. */
+	deleteRetirementLevel: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("delete_retirement_level", { id }, options),
+	/** Saves the desired retirement income. */
+	saveDesiredIncome: (income: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("save_desired_income", { income }, options),
+	/** Saves the retirement sources, which buckets they hold and the home. */
+	saveRetirementSources: (edit: SourcesEdit, options?: InvokeOptions) => __TAURI_INVOKE<null>("save_retirement_sources", { edit }, options),
 	/** Saves everything edited in the goals table. */
 	saveGoals: (edit: GoalsEdit, options?: InvokeOptions) => __TAURI_INVOKE<null>("save_goals", { edit }, options),
 	/** Saves the two yearly rates of Goals. */
@@ -522,6 +532,12 @@ export type BucketInput = {
 	group: string,
 	description: string,
 	income: Income,
+};
+
+export type BucketPlace = {
+	bucket_id: string,
+	/**  A source's key; empty for none. */
+	source: string,
 };
 
 /**  One bucket, for editing and for the dropdowns. */
@@ -1082,6 +1098,12 @@ export type HoldingsPreview = {
 	note: string,
 };
 
+export type HomeChoice = {
+	id: string,
+	name: string,
+	is_home: boolean,
+};
+
 /**  How a bucket counts toward retirement income. */
 export type Income = 
 /**  Not at all. */
@@ -1118,6 +1140,36 @@ export type InlineSaved = {
 
 export type ItemKind = "security" | "account";
 
+/**  One level card. */
+export type LevelCard = {
+	id: string,
+	name: string,
+	/**  Whole dollars. */
+	income: string,
+	monthly?: string | null,
+	/**  The typed values, for the form. */
+	form: LevelInput,
+	/**  `None` without amounts to judge by. */
+	status?: string | null,
+	/**  0 (cash only) to 4 (not started), for its colour. */
+	rank: number,
+};
+
+/**  A level's fields, as typed. An empty ID adds a level. */
+export type LevelInput = {
+	id: string,
+	name: string,
+	income: string,
+	monthly: string,
+};
+
+/**  A level's line on the chart. */
+export type LevelMark = {
+	name: string,
+	amount: string,
+	pct: string,
+};
+
 /**  What the owner chose for one line. */
 export type LineChoice = {
 	position: number,
@@ -1151,6 +1203,13 @@ export type MarkedUnchanged = {
 	/**  Their accounts, in screen order. */
 	account_ids: string[],
 	check: SnapshotCheck,
+};
+
+export type Milestone = {
+	name: string,
+	required: string,
+	/**  How far net worth is toward it, as a percent, at most 100. */
+	pct: string,
 };
 
 export type NetWorthChart = {
@@ -1222,6 +1281,32 @@ export type PasteReview = {
 	class_choices: ListChoice[],
 	/**  False while any line is a problem or the paste couldn't be read. */
 	can_fill: boolean,
+};
+
+/**  One bar of "What your money pays a year". */
+export type PayStep = {
+	name: string,
+	/**  Which rates on which sources make it up. */
+	detail: string,
+	total: string,
+	/**  What it adds to the step before; empty for the first. */
+	added: string,
+	/**  Widths on the chart's axis, as percents. */
+	before_pct: string,
+	total_pct: string,
+	/**
+	 *  The net worth the desired income needs, and the share of the pay it
+	 *  would use.
+	 */
+	required?: string | null,
+	used?: string | null,
+};
+
+export type PlacedBucket = {
+	id: string,
+	name: string,
+	/**  Empty for no source. */
+	source_id: string,
 };
 
 /**  The chart's lines, already cut to the dates it shows. */
@@ -1336,6 +1421,25 @@ export type RestorePreview = {
 	current: BackupSummaryView,
 	/**  Where the safety copy of the current data will go. */
 	safety_folder: string,
+};
+
+export type RetirementScreen = {
+	/**  Why there are no amounts, when a rate is missing. */
+	missing_rate?: string | null,
+	levels: LevelCard[],
+	/**  Empty without sources. */
+	steps: PayStep[],
+	marks: LevelMark[],
+	/**  As typed, with separators. */
+	desired_income: string,
+	milestones: Milestone[],
+	net_worth?: string | null,
+	sources: SourceRow[],
+	/**  Net worth in no source, when there is some. */
+	unplaced?: string | null,
+	buckets: PlacedBucket[],
+	/**  Accounts that can be the home: those with a balance of their own. */
+	accounts: HomeChoice[],
 };
 
 export type RowError = {
@@ -1569,6 +1673,47 @@ export type SortScreen = {
 	items: SortItem[],
 	/**  The text to copy. Empty without buckets or items. */
 	prompt: string,
+};
+
+/**  A source's fields, as typed. */
+export type SourceForm = {
+	/**  Empty for a new source. */
+	id: string,
+	/**  What `BucketPlace` calls it: the ID, or any text unique in the form. */
+	key: string,
+	name: string,
+	note: string,
+	kind?: SourceKind | null,
+	total_rate: string,
+	cash_rate: string,
+};
+
+/**  What a source is made of, and which ways of counting include it. */
+export type SourceKind = "investment" | "real_estate" | 
+/**  The home: the accounts marked as it. */
+"residence";
+
+export type SourceRow = {
+	id: string,
+	name: string,
+	note: string,
+	kind: SourceKind,
+	value: string,
+	/**  The value beside the largest source's, as a percent. */
+	bar_pct: string,
+	/**  Percents, as typed. */
+	total_rate: string,
+	cash_rate: string,
+	/**  Which of the four ways count it. */
+	counted: boolean[],
+};
+
+/**  The whole Sources form, saved in one write. Sources left out are deleted. */
+export type SourcesEdit = {
+	sources: SourceForm[],
+	buckets: BucketPlace[],
+	/**  The accounts that are the home. */
+	home: string[],
 };
 
 /**  An account that hasn't been updated since the last snapshot. */

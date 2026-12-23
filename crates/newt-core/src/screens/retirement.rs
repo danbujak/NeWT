@@ -1,0 +1,609 @@
+//! The Retirement screen (spec 031): the levels and how far each is covered,
+//! what today's money pays a year four ways, and the sources behind it.
+
+use std::collections::{HashMap, HashSet};
+
+use chrono::NaiveDate;
+use rust_decimal::{Decimal, RoundingStrategy};
+use serde::{Deserialize, Serialize};
+
+use super::*;
+use crate::calc::Ledger;
+use crate::db::Db;
+use crate::error::Error;
+use crate::goals::buckets;
+use crate::ids::{AccountId, BucketId, RetirementLevelId, RetirementSourceId};
+use crate::retirement::{
+    Level, Source, SourceKind, Standing, Way, bucket_sources, desired_income, home_accounts,
+    levels, sources, standing,
+};
+use crate::store::Queries;
+
+const WAY_NAMES: [&str; 4] = [
+    "Cash income only",
+    "+ Investments",
+    "+ Real Estate",
+    "+ Primary Residence",
+];
+
+/// A level's status words, by the first way that covers it.
+const STATUSES: [&str; 5] = [
+    "Cash Only",
+    "RE Bonus",
+    "With Real Estate",
+    "With Residence",
+    "Not Started",
+];
+
+/// One level card.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct LevelCard {
+    pub id: String,
+    pub name: String,
+    /// Whole dollars.
+    pub income: String,
+    pub monthly: Option<String>,
+    /// The typed values, for the form.
+    pub form: LevelInput,
+    /// `None` without amounts to judge by.
+    pub status: Option<String>,
+    /// 0 (cash only) to 4 (not started), for its colour.
+    pub rank: u8,
+}
+
+/// A level's fields, as typed. An empty ID adds a level.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct LevelInput {
+    pub id: String,
+    pub name: String,
+    pub income: String,
+    pub monthly: String,
+}
+
+/// One bar of "What your money pays a year".
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct PayStep {
+    pub name: String,
+    /// Which rates on which sources make it up.
+    pub detail: String,
+    pub total: String,
+    /// What it adds to the step before; empty for the first.
+    pub added: String,
+    /// Widths on the chart's axis, as percents.
+    pub before_pct: String,
+    pub total_pct: String,
+    /// The net worth the desired income needs, and the share of the pay it
+    /// would use.
+    pub required: Option<String>,
+    pub used: Option<String>,
+}
+
+/// A level's line on the chart.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct LevelMark {
+    pub name: String,
+    pub amount: String,
+    pub pct: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct Milestone {
+    pub name: String,
+    pub required: String,
+    /// How far net worth is toward it, as a percent, at most 100.
+    pub pct: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct SourceRow {
+    pub id: String,
+    pub name: String,
+    pub note: String,
+    pub kind: SourceKind,
+    pub value: String,
+    /// The value beside the largest source's, as a percent.
+    pub bar_pct: String,
+    /// Percents, as typed.
+    pub total_rate: String,
+    pub cash_rate: String,
+    /// Which of the four ways count it.
+    pub counted: Vec<bool>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct PlacedBucket {
+    pub id: String,
+    pub name: String,
+    /// Empty for no source.
+    pub source_id: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct HomeChoice {
+    pub id: String,
+    pub name: String,
+    pub is_home: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct RetirementScreen {
+    /// Why there are no amounts, when a rate is missing.
+    pub missing_rate: Option<String>,
+    pub levels: Vec<LevelCard>,
+    /// Empty without sources.
+    pub steps: Vec<PayStep>,
+    pub marks: Vec<LevelMark>,
+    /// As typed, with separators.
+    pub desired_income: String,
+    pub milestones: Vec<Milestone>,
+    pub net_worth: Option<String>,
+    pub sources: Vec<SourceRow>,
+    /// Net worth in no source, when there is some.
+    pub unplaced: Option<String>,
+    pub buckets: Vec<PlacedBucket>,
+    /// Accounts that can be the home: those with a balance of their own.
+    pub accounts: Vec<HomeChoice>,
+}
+
+/// A source's fields, as typed.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct SourceForm {
+    /// Empty for a new source.
+    pub id: String,
+    /// What `BucketPlace` calls it: the ID, or any text unique in the form.
+    pub key: String,
+    pub name: String,
+    pub note: String,
+    pub kind: Option<SourceKind>,
+    pub total_rate: String,
+    pub cash_rate: String,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct BucketPlace {
+    pub bucket_id: String,
+    /// A source's key; empty for none.
+    pub source: String,
+}
+
+/// The whole Sources form, saved in one write. Sources left out are deleted.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct SourcesEdit {
+    pub sources: Vec<SourceForm>,
+    pub buckets: Vec<BucketPlace>,
+    /// The accounts that are the home.
+    pub home: Vec<String>,
+}
+
+fn round(value: Decimal, places: u32) -> Decimal {
+    value.round_dp_with_strategy(places, RoundingStrategy::MidpointAwayFromZero)
+}
+
+/// `part` of `whole` as a percent with two decimals, from 0 to 100.
+fn pct(part: Decimal, whole: Decimal) -> String {
+    if whole <= Decimal::ZERO {
+        return "0".to_string();
+    }
+    let share = part
+        .checked_div(whole)
+        .map_or(Decimal::ONE, |s| s.clamp(Decimal::ZERO, Decimal::ONE));
+    round(share * Decimal::ONE_HUNDRED, 2)
+        .normalize()
+        .to_string()
+}
+
+/// `$1.25M`, `$500k`, `$950`.
+fn short(value: Decimal) -> String {
+    let thousand = Decimal::ONE_THOUSAND;
+    let million = thousand * thousand;
+    let sign = if value < Decimal::ZERO { "-" } else { "" };
+    let value = value.abs();
+    if value >= million - Decimal::from(500) {
+        format!("{sign}${}M", round(value / million, 2).normalize())
+    } else if value >= thousand {
+        format!("{sign}${}k", round(value / thousand, 0).normalize())
+    } else {
+        format!("{sign}${}", round(value, 0).normalize())
+    }
+}
+
+fn dollars(value: Decimal) -> String {
+    let text = whole(value);
+    match text.strip_prefix('-') {
+        Some(rest) => format!("-${rest}"),
+        None => format!("${text}"),
+    }
+}
+
+/// "A", "A and B", "A, B and C".
+fn and_list(names: &[&str]) -> String {
+    match names {
+        [] => String::new(),
+        [one] => (*one).to_string(),
+        [rest @ .., last] => format!("{} and {last}", rest.join(", ")),
+    }
+}
+
+/// "4% on A and B ($3M), 5% on C ($250k)": the sources with a rate and a
+/// value, those sharing a rate together.
+fn made_of<'a>(
+    of: impl Iterator<Item = &'a Source>,
+    now: &Standing,
+    rate: fn(&Source) -> Decimal,
+) -> String {
+    let mut groups: Vec<(Decimal, Vec<&str>, Decimal)> = Vec::new();
+    for s in of {
+        let (rate, value) = (rate(s), now.value(s.id));
+        if rate.is_zero() || value <= Decimal::ZERO {
+            continue;
+        }
+        match groups.iter_mut().find(|(r, _, _)| *r == rate) {
+            Some((_, names, sum)) => {
+                names.push(&s.name);
+                *sum += value;
+            }
+            None => groups.push((rate, vec![&s.name], value)),
+        }
+    }
+    groups
+        .iter()
+        .map(|(rate, names, sum)| {
+            format!(
+                "{}% on {} ({})",
+                percent_of_fraction(*rate),
+                and_list(names),
+                short(*sum)
+            )
+        })
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+fn detail(way: Way, list: &[Source], now: &Standing) -> String {
+    let of_kind = |kind: SourceKind| list.iter().filter(move |s| s.kind == kind);
+    let text = match way {
+        Way::CashIncome => made_of(
+            list.iter().filter(|s| s.kind != SourceKind::Residence),
+            now,
+            |s| s.cash_rate,
+        ),
+        Way::Investments => {
+            let mut text = made_of(of_kind(SourceKind::Investment), now, |s| s.total_rate);
+            if !text.is_empty() {
+                text.push_str(" in place of their cash income.");
+                if of_kind(SourceKind::RealEstate).any(|s| !s.cash_rate.is_zero()) {
+                    text.push_str(" No rent counted.");
+                }
+            }
+            text
+        }
+        Way::RealEstate => {
+            let mut text = made_of(of_kind(SourceKind::RealEstate), now, |s| s.total_rate);
+            let paid: Vec<String> = of_kind(SourceKind::RealEstate)
+                .filter(|s| !s.cash_rate.is_zero() && s.cash_rate < s.total_rate)
+                .map(|s| format!("{}%", percent_of_fraction(s.cash_rate)))
+                .collect();
+            if let ([one], false) = (paid.as_slice(), text.is_empty()) {
+                text.push_str(&format!("; {one} of that is paid out as cash."));
+            }
+            text
+        }
+        Way::Residence => {
+            let mut text = made_of(of_kind(SourceKind::Residence), now, |s| s.total_rate);
+            if !text.is_empty() {
+                text = format!("Sell the home and invest it: {text}");
+            }
+            text
+        }
+    };
+    if text.is_empty() {
+        match way {
+            Way::Residence => "No home picked.".to_string(),
+            Way::RealEstate => "Nothing in real estate with a rate.".to_string(),
+            _ => "No source with a rate.".to_string(),
+        }
+    } else {
+        text
+    }
+}
+
+fn level_card(l: &Level, rank: Option<usize>) -> LevelCard {
+    let typed = |d: Decimal| d.normalize().to_string();
+    LevelCard {
+        id: l.id.to_string(),
+        name: l.name.clone(),
+        income: dollars(l.income),
+        monthly: l.monthly.map(dollars),
+        form: LevelInput {
+            id: l.id.to_string(),
+            name: l.name.clone(),
+            income: typed(l.income),
+            monthly: l.monthly.map(typed).unwrap_or_default(),
+        },
+        status: rank.map(|r| STATUSES[r].to_string()),
+        rank: rank.map_or(4, |r| r as u8),
+    }
+}
+
+/// The Retirement screen as of `today`.
+pub fn retirement_screen(db: &Db, today: NaiveDate) -> ScreenResult<RetirementScreen> {
+    let list = sources(db)?;
+    let all_levels = levels(db)?;
+    let desired = desired_income(db)?;
+    let placed = bucket_sources(db)?;
+    let at_home = home_accounts(db)?;
+    let ledger = Ledger::load(db)?;
+    let mut screen = RetirementScreen {
+        missing_rate: None,
+        levels: all_levels.iter().map(|l| level_card(l, None)).collect(),
+        steps: Vec::new(),
+        marks: Vec::new(),
+        desired_income: desired.map(whole).unwrap_or_default(),
+        milestones: Vec::new(),
+        net_worth: None,
+        sources: Vec::new(),
+        unplaced: None,
+        buckets: buckets(db)?
+            .into_iter()
+            .map(|b| PlacedBucket {
+                id: b.id.to_string(),
+                name: b.name,
+                source_id: placed
+                    .get(&b.id)
+                    .map(ToString::to_string)
+                    .unwrap_or_default(),
+            })
+            .collect(),
+        accounts: db
+            .accounts()?
+            .into_iter()
+            .filter(|a| {
+                at_home.contains(&a.id)
+                    || (a.closed_on.is_none() && ledger.holds_beside_cash(a.id, today).is_none())
+            })
+            .map(|a| HomeChoice {
+                id: a.id.to_string(),
+                name: a.name,
+                is_home: at_home.contains(&a.id),
+            })
+            .collect(),
+    };
+    let now = match standing(db, &ledger, &list, today) {
+        Ok(now) => now,
+        Err(Error::MissingFxRates { date, pairs }) => {
+            screen.missing_rate = Some(missing_rate_note(&pairs, date));
+            screen.sources = source_rows(&list, None);
+            return Ok(screen);
+        }
+        Err(e) => return Err(e.into()),
+    };
+    let net_worth = now.valuation.net_worth.amount;
+    screen.net_worth = Some(dollars(net_worth));
+    screen.unplaced = (!round(now.unplaced, 0).is_zero()).then(|| dollars(now.unplaced));
+    screen.sources = source_rows(&list, Some(&now));
+    if !list.is_empty() {
+        screen.levels = all_levels
+            .iter()
+            .map(|l| {
+                let rank = now.covers(&list, l.income).map_or(4, |way| way as usize);
+                level_card(l, Some(rank))
+            })
+            .collect();
+    }
+
+    let pays: Vec<Decimal> = Way::ALL.iter().map(|w| now.pays(&list, *w)).collect();
+    let highest = all_levels
+        .iter()
+        .map(|l| l.income)
+        .chain(pays.iter().copied())
+        .max()
+        .unwrap_or_default();
+    // Room at the right for the last label.
+    let axis = highest * Decimal::new(106, 2);
+    screen.marks = all_levels
+        .iter()
+        .map(|l| LevelMark {
+            name: l.name.clone(),
+            amount: short(l.income),
+            pct: pct(l.income, axis),
+        })
+        .collect();
+    if !list.is_empty() {
+        let mut before = Decimal::ZERO;
+        for (i, way) in Way::ALL.into_iter().enumerate() {
+            let total = pays[i];
+            let required = desired.and_then(|d| now.required(&list, way, d));
+            screen.steps.push(PayStep {
+                name: WAY_NAMES[i].to_string(),
+                detail: detail(way, &list, &now),
+                total: dollars(total),
+                added: if i == 0 {
+                    String::new()
+                } else if total < before {
+                    format!("-{}", dollars(before - total))
+                } else {
+                    format!("+{}", dollars(total - before))
+                },
+                before_pct: pct(before.min(total), axis),
+                total_pct: pct(total, axis),
+                required: required.map(short),
+                used: required
+                    .and(desired)
+                    .map(|d| format!("{:.2}%", round(d / total * Decimal::ONE_HUNDRED, 2))),
+            });
+            before = total;
+        }
+    }
+
+    // The next level out of reach altogether, and the next that cash income
+    // alone doesn't pay.
+    let next = |way: Way, beyond: &dyn Fn(&Level) -> bool, suffix: &str| {
+        let level = all_levels.iter().find(|l| beyond(l))?;
+        let required = now.required(&list, way, level.income)?;
+        Some(Milestone {
+            name: format!("{}{suffix}", level.name),
+            required: short(required),
+            pct: pct(net_worth, required),
+        })
+    };
+    if !list.is_empty() {
+        screen.milestones = [
+            next(
+                Way::Residence,
+                &|l| now.covers(&list, l.income).is_none(),
+                "",
+            ),
+            next(
+                Way::CashIncome,
+                &|l| now.pays(&list, Way::CashIncome) < l.income,
+                " - Cash Only",
+            ),
+        ]
+        .into_iter()
+        .flatten()
+        .collect();
+    }
+    Ok(screen)
+}
+
+fn source_rows(list: &[Source], now: Option<&Standing>) -> Vec<SourceRow> {
+    let value = |s: &Source| now.map_or(Decimal::ZERO, |n| n.value(s.id));
+    let largest = list.iter().map(value).max().unwrap_or_default();
+    list.iter()
+        .map(|s| SourceRow {
+            id: s.id.to_string(),
+            name: s.name.clone(),
+            note: s.note.clone().unwrap_or_default(),
+            kind: s.kind,
+            value: now.map_or_else(String::new, |_| dollars(value(s))),
+            bar_pct: pct(value(s), largest),
+            total_rate: percent_of_fraction(s.total_rate),
+            cash_rate: percent_of_fraction(s.cash_rate),
+            counted: Way::ALL.iter().map(|w| w.counts(s.kind)).collect(),
+        })
+        .collect()
+}
+
+/// A typed amount, with `$` and separators allowed; empty is `None`.
+fn money_field(field: &str, text: &str) -> ScreenResult<Option<Decimal>> {
+    optional_amount(field, &text.trim().replacen('$', "", 1))
+}
+
+/// A typed rate as a fraction; empty counts as zero.
+fn rate_field(field: &str, text: &str) -> ScreenResult<Decimal> {
+    let text = text.trim().trim_end_matches('%');
+    let Some(percent) = optional_amount(field, text)? else {
+        return Ok(Decimal::ZERO);
+    };
+    if percent < Decimal::ZERO || percent > Decimal::ONE_HUNDRED || percent.normalize().scale() > 2
+    {
+        return Err(ScreenError::field(
+            field,
+            "use a percent from 0 to 100, with at most two decimals",
+        ));
+    }
+    Ok(percent / Decimal::ONE_HUNDRED)
+}
+
+/// Adds or changes a level.
+pub fn save_retirement_level(db: &mut Db, input: &LevelInput) -> ScreenResult<()> {
+    let id: Option<RetirementLevelId> = optional_id("id", &input.id)?;
+    let level = Level {
+        id: id.unwrap_or_default(),
+        name: input.name.trim().to_string(),
+        income: money_field("income", &input.income)?
+            .ok_or_else(|| ScreenError::field("income", "enter an amount"))?,
+        monthly: money_field("monthly", &input.monthly)?,
+    };
+    db.write(|w| w.save_level(&level))?;
+    Ok(())
+}
+
+pub fn delete_retirement_level(db: &mut Db, id: &str) -> ScreenResult<()> {
+    let id: RetirementLevelId = parse_id("id", id)?;
+    db.write(|w| w.delete_level(id))?;
+    Ok(())
+}
+
+pub fn save_desired_income(db: &mut Db, text: &str) -> ScreenResult<()> {
+    let income = money_field("desired_income", text)?;
+    db.write(|w| w.set_desired_income(income))?;
+    Ok(())
+}
+
+/// Saves the Sources form: the sources, where each bucket goes and the home.
+pub fn save_retirement_sources(db: &mut Db, edit: &SourcesEdit) -> ScreenResult<()> {
+    let mut keys: HashMap<&str, RetirementSourceId> = HashMap::new();
+    let mut new_sources = Vec::new();
+    for (n, (i, form)) in (1..).zip(edit.sources.iter().enumerate()) {
+        let id: Option<RetirementSourceId> = optional_id("id", &form.id)?;
+        let id = id.unwrap_or_default();
+        if keys.insert(form.key.as_str(), id).is_some() {
+            return Err(ScreenError::general("two sources have the same key"));
+        }
+        new_sources.push(Source {
+            id,
+            name: form.name.trim().to_string(),
+            note: optional_text(&form.note),
+            kind: form.kind.unwrap_or(SourceKind::Investment),
+            total_rate: rate_field(&format!("sources.{i}.total_rate"), &form.total_rate)?,
+            cash_rate: rate_field(&format!("sources.{i}.cash_rate"), &form.cash_rate)?,
+            sort_order: n,
+        });
+    }
+    let kept: HashSet<RetirementSourceId> = new_sources.iter().map(|s| s.id).collect();
+    let gone: Vec<RetirementSourceId> = sources(db)?
+        .into_iter()
+        .map(|s| s.id)
+        .filter(|id| !kept.contains(id))
+        .collect();
+    let mut places: Vec<(BucketId, Option<RetirementSourceId>)> = Vec::new();
+    for place in &edit.buckets {
+        let bucket = parse_id("bucket_id", &place.bucket_id)?;
+        let source = match place.source.as_str() {
+            "" => None,
+            // A source removed from the form takes its buckets with it.
+            key => keys.get(key).copied(),
+        };
+        places.push((bucket, source));
+    }
+    let home: HashSet<AccountId> = edit
+        .home
+        .iter()
+        .map(|id| parse_id("home", id))
+        .collect::<ScreenResult<_>>()?;
+    db.write(|w| {
+        gone.iter().try_for_each(|id| w.delete_source(*id))?;
+        // The home's kind moves freely: every other source stops being it
+        // first.
+        for source in new_sources
+            .iter()
+            .filter(|s| s.kind != SourceKind::Residence)
+        {
+            w.save_source(source)?;
+        }
+        for source in new_sources
+            .iter()
+            .filter(|s| s.kind == SourceKind::Residence)
+        {
+            w.save_source(source)?;
+        }
+        places
+            .iter()
+            .try_for_each(|(b, s)| w.set_bucket_source(*b, *s))?;
+        w.set_home(&home)
+    })?;
+    Ok(())
+}

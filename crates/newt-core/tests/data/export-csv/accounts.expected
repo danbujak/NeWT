@@ -1,7 +1,7 @@
-﻿id,name,institution,type_id,tax_treatment_id,group_id,currency,default_ownership,credit_limit,number_hint,opened_on,closed_on,notes,sort_order,asset_class_id,classify_by_holdings,bucket_id
-id1,Chequing,Example Bank,id2,,,CAD,1,,,,,,0,,1,
-id3,Brokerage,Example Broker,id4,id5,,USD,1,,,,,,0,,1,
-id6,12 Main St.,,id7,,id8,CAD,1,,,,,,0,,1,
-id9,Visa,,id10,,,CAD,1,,,,,,0,,1,
-id11,Old savings,,id2,,,CAD,1,,,,2026-01-01,,0,,1,
-id12,Mortgage,,id13,,,CAD,1,,,,,,0,,1,
+﻿id,name,institution,type_id,tax_treatment_id,group_id,currency,default_ownership,credit_limit,number_hint,opened_on,closed_on,notes,sort_order,asset_class_id,classify_by_holdings,bucket_id,is_home
+id1,Chequing,Example Bank,id2,,,CAD,1,,,,,,0,,1,,0
+id3,Brokerage,Example Broker,id4,id5,,USD,1,,,,,,0,,1,,0
+id6,12 Main St.,,id7,,id8,CAD,1,,,,,,0,,1,,0
+id9,Visa,,id10,,,CAD,1,,,,,,0,,1,,0
+id11,Old savings,,id2,,,CAD,1,,,,2026-01-01,,0,,1,,0
+id12,Mortgage,,id13,,,CAD,1,,,,,,0,,1,,0

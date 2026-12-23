@@ -186,6 +186,21 @@ enum Command {
         #[command(flatten)]
         db: DbArg,
     },
+    /// Show the retirement levels, sources and what a year pays (spec 031).
+    Retirement {
+        #[command(flatten)]
+        db: DbArg,
+    },
+    /// Replace the retirement levels, sources and home with a file's.
+    ImportRetirement {
+        /// The TOML file. Keep it outside the repository.
+        file: PathBuf,
+        /// Say what would be saved and save nothing.
+        #[arg(long)]
+        dry_run: bool,
+        #[command(flatten)]
+        db: DbArg,
+    },
     /// Fetch, type or show FX rates.
     Fx {
         #[command(subcommand)]
@@ -402,6 +417,10 @@ fn main() -> ExitCode {
             db,
         }) => import_goals(&file, create_buckets, dry_run, &db),
         Some(Command::Projection { fields, db }) => projection(fields, &db),
+        Some(Command::Retirement { db }) => retirement(&db),
+        Some(Command::ImportRetirement { file, dry_run, db }) => {
+            import_retirement(&file, dry_run, &db)
+        }
         Some(Command::Fx { action }) => fx(action),
         Some(Command::Backup { file, daily, db }) => backup(file.as_deref(), daily, &db),
         Some(Command::Restore { file, yes, db }) => restore(&file, yes, &db),
@@ -892,6 +911,70 @@ fn projection(given: ProjectionArgs, db: &DbArg) -> Result<(), String> {
     ] {
         println!("{name}: {value}");
     }
+    Ok(())
+}
+
+fn retirement(db: &DbArg) -> Result<(), String> {
+    use newt_core::screens;
+    let db = db.open()?;
+    let screen = screens::retirement_screen(&db, screens::today()).map_err(|e| e.message)?;
+    if let Some(note) = &screen.missing_rate {
+        println!("{note}");
+    }
+    println!("Levels:");
+    for l in &screen.levels {
+        println!(
+            "  {}  {}  {}",
+            l.name,
+            l.income,
+            l.status.as_deref().unwrap_or("-")
+        );
+    }
+    println!("Sources:");
+    for s in &screen.sources {
+        println!(
+            "  {}  {}  total {}%  cash {}%",
+            s.name, s.value, s.total_rate, s.cash_rate
+        );
+    }
+    println!("A year pays:");
+    for step in &screen.steps {
+        println!(
+            "  {}  {}  needs {}",
+            step.name,
+            step.total,
+            step.required.as_deref().unwrap_or("-")
+        );
+    }
+    Ok(())
+}
+
+fn import_retirement(file: &Path, dry_run: bool, db: &DbArg) -> Result<(), String> {
+    let text =
+        std::fs::read_to_string(file).map_err(|e| format!("can't read {}: {e}", file.display()))?;
+    let mut db = db.open()?;
+    let read = newt_core::retirement::read_file(&db, &text).map_err(|e| e.to_string())?;
+    println!(
+        "{} levels, {} sources, {} buckets placed, {} home accounts.",
+        read.levels.len(),
+        read.sources.len(),
+        read.buckets.len(),
+        read.home.len()
+    );
+    if dry_run {
+        println!("Dry run: nothing saved.");
+        return Ok(());
+    }
+    let copy = newt_core::backup::write_safety_copy(
+        &db,
+        "before-retirement-import",
+        newt_core::screens::now_local(),
+    )
+    .map_err(|e| e.to_string())?;
+    println!("Safety backup: {}", copy.display());
+    db.write(|w| w.replace_retirement(&read))
+        .map_err(|e| e.to_string())?;
+    println!("Saved.");
     Ok(())
 }
 
