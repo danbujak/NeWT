@@ -125,7 +125,6 @@
 			['Default ownership', `${d.default_ownership_percent}%`]
 		];
 		if (d.group) list.push(['Group', d.group]);
-		list.push(['Asset class', d.classification_note]);
 		if (d.number_hint) list.push(['Account number', `(${d.number_hint})`]);
 		if (d.credit_limit) list.push(['Credit limit', `${d.credit_limit.text} ${d.credit_limit.currency}`]);
 		if (d.opened_on) list.push(['Opened', d.opened_on]);
@@ -163,6 +162,28 @@
 		{#each facts as [label, value] (label)}
 			<div><span>{label}</span> {value}</div>
 		{/each}
+		{#if detail.asset_class || detail.category === 'liability'}
+			<div>
+				<span>Asset class:</span>
+				{detail.asset_class ?? 'Unclassified'}
+				{#if detail.holdings_classed}
+					<Details>
+						<p>Holdings use their own asset classes instead.</p>
+					</Details>
+				{/if}
+			</div>
+		{:else}
+			<div>
+				No asset class selected for account
+				<Details>
+					<p>
+						It counts as Unclassified, except cash, which counts as Cash.
+						{#if detail.holdings_classed}Holdings use their own asset classes.{/if}
+						<a href="/accounts/{detail.id}/edit">Choose an asset class</a>
+					</p>
+				</Details>
+			</div>
+		{/if}
 	</div>
 	{#if detail.notes}<p>{detail.notes}</p>{/if}
 
@@ -341,6 +362,11 @@
 {/if}
 
 <style>
+	.facts :global(details) {
+		display: inline-block;
+		vertical-align: top;
+		margin: 0;
+	}
 	.hold {
 		margin-top: 6px;
 	}

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Details from './Details.svelte';
 	import {
 		commands,
 		type HoldingInput,
@@ -126,9 +127,9 @@
 			>Paste the JSON your LLM gave you
 			<textarea rows="8" bind:value={text} aria-label="Pasted holdings"></textarea>
 		</label>
-		<p class="muted">
+		<Details>
 			Paste the prompt into your LLM, then your statement under it, then paste its answer here.
-		</p>
+		</Details>
 		{#if promptText}
 			<label class="f"
 				>Copy this prompt by hand
@@ -146,7 +147,7 @@
 				>{copied ? 'Prompt copied' : 'Copy the prompt'}</button
 			>
 			<button class="btn pri" type="button" disabled={busy || !text.trim()} onclick={read}
-				>Read it</button
+				>Convert</button
 			>
 			<button class="btn" type="button" onclick={oncancel}>Cancel</button>
 		</div>
@@ -210,17 +211,17 @@
 		{#if showTotal && review.statement_total}
 			<p class="muted">
 				Statement total {review.statement_total.text}
-				{review.statement_total.currency} will be filled in where the screen has one.
+				{review.statement_total.currency} will be filled in.
 			</p>
 		{/if}
 		{#if showTotal && review.statement_total_note}<p class="muted">{review.statement_total_note}</p>{/if}
 		{#if review.lines.some((l) => l.status === 'new')}
-			<p class="muted">New securities are added to your list when you press Fill.</p>
+			<p class="muted">New securities are added on Accept.</p>
 		{/if}
 		{#if error}<p class="err" role="alert">{error}</p>{/if}
 		<div class="actions">
 			<button class="btn pri" type="button" disabled={!ready || busy} onclick={fill}
-				>Fill the holdings</button
+				>Accept</button
 			>
 			<button class="btn" type="button" onclick={() => (review = null)}>Back</button>
 			<button class="btn" type="button" onclick={oncancel}>Cancel</button>

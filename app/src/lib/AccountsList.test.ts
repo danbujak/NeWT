@@ -391,6 +391,23 @@ test('a closed account gets no box; the Updated cell is plain unless today', asy
 	expect(screen.getAllByText('2026-12-01', { selector: 'td' })[0]).not.toHaveClass('today');
 });
 
+test('the Updated cell shows today, the last week and older apart', async () => {
+	const shaded = structuredClone(overview);
+	const [today, week, older] = shaded.sections
+		.flatMap((s) => s.subsections)
+		.flatMap((s) => s.accounts);
+	Object.assign(today, { updated_on: '2026-12-20', updated_today: true, updated_this_week: true });
+	Object.assign(week, { updated_on: '2026-12-15', updated_this_week: true });
+	Object.assign(older, { updated_on: '2026-12-01' });
+	fakeCore({ accounts_overview: shaded });
+	render(AccountsList);
+	expect(await screen.findByText('2026-12-20 today')).toHaveClass('today');
+	expect(screen.getByText('2026-12-15', { selector: 'td' })).toHaveClass('week');
+	const plain = screen.getByText('2026-12-01', { selector: 'td' });
+	expect(plain).toHaveClass('muted');
+	expect(plain).not.toHaveClass('week');
+});
+
 test('an account with no entry takes a first entry from its box, and a debt box says owed', async () => {
 	const calls = fakeCore({
 		accounts_overview: overview,

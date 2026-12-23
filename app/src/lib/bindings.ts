@@ -276,8 +276,13 @@ export type AccountDetail = {
 	today: string,
 	/**  Pairs with no stored rate on or before some entry's date. */
 	missing_rates: string[],
-	/**  How the account's value is classified, as in the account form (spec 019). */
-	classification_note: string,
+	/**
+	 *  The class the account counts in (its own, else its type's default),
+	 *  by its own name: "US equity".
+	 */
+	asset_class?: string | null,
+	/**  The newest entry lists holdings that are counted in their own classes. */
+	holdings_classed: boolean,
 	/**  Newest first. */
 	entries: EntryRow[],
 };
@@ -350,6 +355,11 @@ export type AccountRow = {
 	 *  green.
 	 */
 	updated_today: boolean,
+	/**
+	 *  The latest entry is dated within the last 7 days, today included
+	 *  (spec 026): the Updated cell has the same green background.
+	 */
+	updated_this_week: boolean,
 	/**
 	 *  The Update button can open a one-box editor: the account is open and
 	 *  its latest entry has at most one part and no holdings.
@@ -1590,10 +1600,10 @@ export type TargetsForm = {
 	year: string,
 	/**  Used only while no bucket has a target. */
 	net_worth_target: string,
-	/**  Rent left over in the year. */
+	/**  Net rental income in the year. */
 	rent_target: string,
 	/**
-	 *  Rent left over, now or in a finished year. Read and saved for this year
+	 *  Net rental income, now or in a finished year. Read and saved for this year
 	 *  and earlier ones.
 	 */
 	rent_actual: string,

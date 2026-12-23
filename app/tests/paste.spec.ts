@@ -20,7 +20,7 @@ const rowFor = (e) => ({ id: e.id, date: e.date, balances: e.balances, total: am
 handlers.account_detail = () => ({ id: 'acc-1', name: 'Example Brokerage', institution: 'Example Broker', type_name: 'Investment',
   category: 'asset', tax_treatment: null, group: null, currency: 'CAD', default_ownership_percent: '100', credit_limit: null,
   number_hint: null, opened_on: null, closed_on: null, notes: null, display_currency: 'CAD', today: '2026-12-20',
-  missing_rates: [], classification_note: 'Counts in Equities.', entries: state.entries.map(rowFor) });
+  missing_rates: [], asset_class: 'Equities', holdings_classed: false, entries: state.entries.map(rowFor) });
 handlers.account_chart = () => ({ currency: 'CAD', owed: false, has_book_value: false, points: [] });
 handlers.form_choices = () => ({ types: [], tax_treatments: [], groups: [], currencies: ['CAD', 'USD'], part_kinds: ['cash', 'invested', 'other'], classes: [] });
 handlers.entry_form = ({ entryId }) => {
@@ -80,12 +80,12 @@ test('paste holdings into a new entry, pick a class, fill and save', async ({ pa
 
 	const paste = page.getByRole('group', { name: 'Paste holdings' });
 	await paste.getByLabel('Pasted holdings').fill('not json');
-	await paste.getByRole('button', { name: 'Read it' }).click();
+	await paste.getByRole('button', { name: 'Convert' }).click();
 	await expect(paste.getByRole('alert')).toContainText('No JSON was found');
 
 	await paste.getByLabel('Pasted holdings').fill('{"newt_holdings": 1}');
-	await paste.getByRole('button', { name: 'Read it' }).click();
-	const fill = paste.getByRole('button', { name: 'Fill the holdings' });
+	await paste.getByRole('button', { name: 'Convert' }).click();
+	const fill = paste.getByRole('button', { name: 'Accept' });
 	await expect(fill).toBeDisabled();
 	await paste.getByLabel('Class for line 2').selectOption({ label: 'Cash' });
 	await fill.click();

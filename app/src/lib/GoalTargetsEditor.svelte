@@ -106,6 +106,7 @@
 		<h2>Edit targets</h2>
 		<button class="btn" type="button" onclick={onclose}>Done</button>
 	</div>
+	<p class="muted">All amounts are in CAD.</p>
 
 	<div class="years">
 		<label class="f"
@@ -132,19 +133,21 @@
 	>
 		{#if finished}
 			<p class="muted wide">
-				Leave every actual empty to work them out from the year's last snapshot.
+				Empty actuals come from the year's last snapshot.
 			</p>
 		{/if}
 		{#each form.buckets as b, i (b.bucket_id)}
 			<div class="field">
 				<label class="f"
 					>{nameOf(b.bucket_id)}
-					<input
-						type="text"
-						inputmode="decimal"
-						bind:value={form.buckets[i].target}
-						aria-invalid={errors[`buckets.${b.bucket_id}`] ? 'true' : undefined}
-					/>
+					<span class="money">
+						<input
+							type="text"
+							inputmode="decimal"
+							bind:value={form.buckets[i].target}
+							aria-invalid={errors[`buckets.${b.bucket_id}`] ? 'true' : undefined}
+						/>
+					</span>
 				</label>
 				{#if errors[`buckets.${b.bucket_id}`]}
 					<span class="err" role="alert">{errors[`buckets.${b.bucket_id}`]}</span>
@@ -154,12 +157,14 @@
 				<div class="field">
 					<label class="f"
 						>{nameOf(b.bucket_id)} actual
-						<input
-							type="text"
-							inputmode="decimal"
-							bind:value={form.buckets[i].actual}
-							aria-invalid={errors[`actuals.${b.bucket_id}`] ? 'true' : undefined}
-						/>
+						<span class="money">
+							<input
+								type="text"
+								inputmode="decimal"
+								bind:value={form.buckets[i].actual}
+								aria-invalid={errors[`actuals.${b.bucket_id}`] ? 'true' : undefined}
+							/>
+						</span>
 					</label>
 					{#if errors[`actuals.${b.bucket_id}`]}
 						<span class="err" role="alert">{errors[`actuals.${b.bucket_id}`]}</span>
@@ -173,12 +178,14 @@
 			{:else}
 				<label class="f"
 					>Net worth target (only a total for this year)
-					<input
-						type="text"
-						inputmode="decimal"
-						bind:value={form.net_worth_target}
-						aria-invalid={errors.net_worth_target ? 'true' : undefined}
-					/>
+					<span class="money">
+						<input
+							type="text"
+							inputmode="decimal"
+							bind:value={form.net_worth_target}
+							aria-invalid={errors.net_worth_target ? 'true' : undefined}
+						/>
+					</span>
 				</label>
 				{#if errors.net_worth_target}
 					<span class="err" role="alert">{errors.net_worth_target}</span>
@@ -187,26 +194,32 @@
 		</div>
 		<div class="field">
 			<label class="f"
-				>Rent left over in {form.year}
-				<input
-					type="text"
-					inputmode="decimal"
-					bind:value={form.rent_target}
-					aria-invalid={errors.rent_target ? 'true' : undefined}
-				/>
+				>Net rental income target
+				<span class="money">
+					<input
+						type="text"
+						inputmode="decimal"
+						bind:value={form.rent_target}
+						aria-invalid={errors.rent_target ? 'true' : undefined}
+						aria-describedby="rent-hint"
+					/>
+				</span>
 			</label>
+			<span class="muted" id="rent-hint">Rent for the year, minus the rental's costs</span>
 			{#if errors.rent_target}<span class="err" role="alert">{errors.rent_target}</span>{/if}
 		</div>
 		{#if Number(form.year) <= thisYear}
 			<div class="field">
 				<label class="f"
-					>{finished ? `Rent actually left over in ${form.year}` : 'Rent left over today'}
-					<input
-						type="text"
-						inputmode="decimal"
-						bind:value={form.rent_actual}
-						aria-invalid={errors.rent_actual ? 'true' : undefined}
-					/>
+					>Net rental income actual
+					<span class="money">
+						<input
+							type="text"
+							inputmode="decimal"
+							bind:value={form.rent_actual}
+							aria-invalid={errors.rent_actual ? 'true' : undefined}
+						/>
+					</span>
 				</label>
 				{#if errors.rent_actual}<span class="err" role="alert">{errors.rent_actual}</span>{/if}
 			</div>
@@ -226,6 +239,26 @@
 		justify-content: space-between;
 		align-items: center;
 		gap: 16px;
+	}
+	.money {
+		position: relative;
+		display: block;
+	}
+	/* The empty alternative keeps the sign out of the field's name. */
+	.money::before {
+		content: '$';
+		content: '$' / '';
+		position: absolute;
+		left: 10px;
+		top: 50%;
+		transform: translateY(-50%);
+		font-size: 16px;
+		pointer-events: none;
+	}
+	.money input {
+		width: 100%;
+		box-sizing: border-box;
+		padding-left: 24px;
 	}
 	.years,
 	.years form {

@@ -274,11 +274,11 @@ import { pasteApplied, pasteReview } from './testing.ts';
 
 async function fillFromPaste() {
 	await fireEvent.input(screen.getByLabelText('Pasted holdings'), { target: { value: '{}' } });
-	await fireEvent.click(screen.getByRole('button', { name: 'Read it' }));
+	await fireEvent.click(screen.getByRole('button', { name: 'Convert' }));
 	await fireEvent.change(await screen.findByLabelText('Class for line 2'), {
 		target: { value: 'cls-cash' }
 	});
-	await fireEvent.click(screen.getByRole('button', { name: 'Fill the holdings' }));
+	await fireEvent.click(screen.getByRole('button', { name: 'Accept' }));
 }
 
 test('JSON input replaces only the holding rows and opens the form, saving nothing', async () => {

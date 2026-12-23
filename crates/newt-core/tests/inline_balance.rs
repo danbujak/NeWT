@@ -169,6 +169,29 @@ fn the_list_says_which_accounts_a_box_can_edit_and_which_updated_today() {
 }
 
 #[test]
+fn updated_this_week_reaches_back_seven_days() {
+    let mut f = fixture();
+    let chequing = f.chequing.clone();
+    save(&mut f, &chequing, "1300").unwrap();
+    for (days_later, today, week) in [
+        (0, true, true),
+        (1, false, true),
+        (7, false, true),
+        (8, false, false),
+    ] {
+        let later = today_date() + chrono::Days::new(days_later);
+        let o = accounts_overview_on(&f.db, later, later, CAD, Grouping::TypeInstitution, false)
+            .unwrap();
+        let row = find(&o, "Chequing");
+        assert_eq!(
+            (row.updated_today, row.updated_this_week),
+            (today, week),
+            "{days_later} days later"
+        );
+    }
+}
+
+#[test]
 fn a_single_part_in_another_currency_is_not_inline_editable() {
     let mut f = fixture();
     let chequing = f.chequing.clone();

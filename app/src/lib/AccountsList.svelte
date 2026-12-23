@@ -383,7 +383,11 @@
 										<td class="n">
 											{#if !a.closed_on && a.has_entries}<Amount value={a.share} />{/if}
 										</td>
-										<td class={['nowrap', a.updated_today ? 'today' : 'muted']}
+										<td
+											class={[
+												'nowrap',
+												a.updated_today ? 'today' : a.updated_this_week ? 'week' : 'muted'
+											]}
 											>{a.updated_on ?? ''}{a.updated_today ? ' today' : ''}</td
 										>
 										{#if updateMode.on}
@@ -456,9 +460,12 @@
 		align-items: flex-end;
 		margin: 0 0 12px;
 	}
+	.today,
+	.week {
+		background: var(--fresh-bg);
+	}
 	.today {
-		color: var(--up);
-		background: var(--ok-bg);
+		color: var(--fresh-ink);
 		font-weight: 600;
 	}
 	.saved {

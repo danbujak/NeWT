@@ -557,10 +557,8 @@ fn deleting_an_entry_deletes_its_holdings_and_a_plain_account_has_none() {
     let mut a = app();
     let plain = a.detail();
     assert!(plain.entries.is_empty());
-    assert_eq!(
-        plain.classification_note,
-        "No class: entries without holdings show as Unclassified, except their cash, which counts as Cash. Entries with holdings are split by each security's class (a General Invested or Cash row counts like a balance)."
-    );
+    assert_eq!(plain.asset_class, None);
+    assert!(!plain.holdings_classed);
     let id = a.save("2027-03-31", a.broker_rows());
     delete_entry(&mut a.db, &id).unwrap();
     assert!(a.detail().entries.is_empty());
@@ -573,10 +571,10 @@ fn the_account_screen_says_how_the_account_is_classified() {
     let mut form = account_form(&a.db, Some(&a.account)).unwrap();
     form.asset_class_id = class(&a.db, "Equities").id.to_string();
     save_account(&mut a.db, &form).unwrap();
-    assert_eq!(
-        a.detail().classification_note,
-        "Entries with holdings are split by each security's class (a General Invested or Cash row counts like a balance). Entries without holdings count in Equities."
-    );
+    assert_eq!(a.detail().asset_class.as_deref(), Some("Equities"));
+    assert!(!a.detail().holdings_classed);
+    a.save("2027-03-31", a.broker_rows());
+    assert!(a.detail().holdings_classed);
 }
 
 #[test]

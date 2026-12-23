@@ -101,6 +101,9 @@ pub struct AccountRow {
     /// The latest entry is dated today (spec 026): the Updated cell turns
     /// green.
     pub updated_today: bool,
+    /// The latest entry is dated within the last 7 days, today included
+    /// (spec 026): the Updated cell has the same green background.
+    pub updated_this_week: bool,
     /// The Update button can open a one-box editor: the account is open and
     /// its latest entry has at most one part and no holdings.
     pub inline_editable: bool,
@@ -268,6 +271,8 @@ pub fn accounts_overview_on(
             updated_on: counted.map(|e| e.date.to_string()),
             closed_on: closed.map(|c| c.to_string()),
             updated_today: counted.is_some_and(|e| e.date == today),
+            updated_this_week: counted
+                .is_some_and(|e| (0..=7).contains(&(today - e.date).num_days())),
             inline_editable: closed.is_none()
                 && counted.is_none_or(|e| {
                     e.holdings.is_empty()
@@ -476,8 +481,11 @@ pub struct AccountDetail {
     pub today: String,
     /// Pairs with no stored rate on or before some entry's date.
     pub missing_rates: Vec<String>,
-    /// How the account's value is classified, as in the account form (spec 019).
-    pub classification_note: String,
+    /// The class the account counts in (its own, else its type's default),
+    /// by its own name: "US equity".
+    pub asset_class: Option<String>,
+    /// The newest entry lists holdings that are counted in their own classes.
+    pub holdings_classed: bool,
     /// Newest first.
     pub entries: Vec<EntryRow>,
 }
@@ -661,6 +669,15 @@ pub fn account_detail(
         })
         .collect::<ScreenResult<Vec<_>>>()?;
 
+    let general = db.general_securities()?;
+    let holdings_classed = category != Category::Liability
+        && account.classify_by_holdings
+        && entries.first().is_some_and(|e| {
+            e.holdings
+                .iter()
+                .any(|h| !general.contains_key(&h.security_id))
+        });
+
     Ok(AccountDetail {
         id: account.id.to_string(),
         name: account.name.clone(),
@@ -681,13 +698,18 @@ pub fn account_detail(
         display_currency: currency.to_string(),
         today: today.to_string(),
         missing_rates: pair_texts(&missing.into_iter().collect::<Vec<_>>()),
-        classification_note: note_text(
-            db,
-            category,
-            account.asset_class_id,
-            account_type.default_asset_class_id,
-            account.classify_by_holdings,
-        )?,
+        asset_class: {
+            // A liability counts in its type's class, whatever the account says.
+            let own = account
+                .asset_class_id
+                .filter(|_| category != Category::Liability);
+            let id = own.or(account_type.default_asset_class_id);
+            db.asset_classes()?
+                .into_iter()
+                .find(|c| Some(c.id) == id)
+                .map(|c| c.name)
+        },
+        holdings_classed,
         entries: rows,
     })
 }
@@ -826,7 +848,7 @@ impl Default for AccountInput {
 
 /// One plain sentence on how an account's value is classified (spec 017,
 /// "Classifying value"), for the account form, with `input`'s type, class and
-/// switch. Spec 019 puts it on the account screen too.
+/// switch.
 pub fn classification_note(db: &Db, input: &AccountInput) -> ScreenResult<String> {
     let type_id: crate::ids::AccountTypeId = parse_id("type_id", &input.type_id)?;
     let account_type = db.account_type(type_id)?;
@@ -863,16 +885,10 @@ fn note_text(
         ""
     };
     Ok(match (class, split) {
-        (Some(c), true) => format!(
-            "Entries with holdings are split by each security's class (a General Invested or Cash row counts like a balance). Entries without holdings count in {}{inherited}.",
-            name(c)
-        ),
-        (Some(c), false) => format!(
-            "The whole account counts in {}{inherited}, even for entries that list holdings.",
-            name(c)
-        ),
-        (None, true) => "No class: entries without holdings show as Unclassified, except their cash, which counts as Cash. Entries with holdings are split by each security's class (a General Invested or Cash row counts like a balance).".to_string(),
-        (None, false) => "No class: entries show as Unclassified, except their cash, which counts as Cash.".to_string(),
+        (Some(c), true) => format!("Entries without holdings count in {}{inherited}.", name(c)),
+        (Some(c), false) => format!("The whole account counts in {}{inherited}.", name(c)),
+        (None, true) => "Entries without holdings show as Unclassified, except cash.".to_string(),
+        (None, false) => "The account shows as Unclassified, except cash.".to_string(),
     })
 }
 

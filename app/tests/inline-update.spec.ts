@@ -15,7 +15,7 @@ handlers.accounts_overview = () => ({ as_of: '2026-12-20', display_currency: 'CA
     accounts: [{ id: 'acc-1', name: 'Example Chequing', number_hint: null, type_name: 'Cash', category: 'asset',
       institution: 'Example Bank', tax_treatment: null, group: null, currency: 'CAD', ownership_percent: '100',
       closed_on: null, has_entries: true, first_entry_on: null, balance: amount(state.balance), share: amount(state.balance),
-      updated_on: state.today ? '2026-12-20' : '2026-12-01', updated_today: state.today, inline_editable: true,
+      updated_on: state.today ? '2026-12-20' : '2026-12-01', updated_today: state.today, updated_this_week: state.today, inline_editable: true,
       edit_amount: state.balance.replace(/,/g, '') }] }] }] });
 handlers.save_inline_balance = ({ accountId, amount: typed }) => {
   if (!/^[0-9.,]+$/.test(typed)) throw { field: 'amount', message: '"' + typed + '" is not a number' };
@@ -29,7 +29,7 @@ handlers.snapshot_check = () => ({ date: '2026-12-20', today: '2026-12-20', stal
 handlers.account_detail = () => ({ id: 'acc-1', name: 'Example Chequing', institution: 'Example Bank', type_name: 'Cash',
   category: 'asset', tax_treatment: null, group: null, currency: 'CAD', default_ownership_percent: '100', credit_limit: null,
   number_hint: null, opened_on: null, closed_on: null, notes: null, display_currency: 'CAD', today: '2026-12-20',
-  missing_rates: [], classification_note: 'Counts in Cash.', entries: [] });
+  missing_rates: [], asset_class: 'Cash', holdings_classed: false, entries: [] });
 handlers.account_chart = () => ({ currency: 'CAD', owed: false, has_book_value: false, points: [] });
 handlers.form_choices = () => ({ types: [], tax_treatments: [], groups: [], currencies: ['CAD'], part_kinds: ['cash'], classes: [] });
 handlers.entry_form = () => ({ input: { id: '', account_id: 'acc-1', date: '2026-12-20', ownership: '100', book_value: '',

@@ -45,7 +45,10 @@ test('edits a year of targets and shows what the core refuses', async () => {
 	await fireEvent.input(within(form).getByLabelText('Home (Property)'), {
 		target: { value: '900' }
 	});
-	await fireEvent.input(within(form).getByLabelText('Rent left over today'), {
+	expect(within(form).getByLabelText('Net rental income target')).toHaveAccessibleDescription(
+		"Rent for the year, minus the rental's costs"
+	);
+	await fireEvent.input(within(form).getByLabelText('Net rental income actual'), {
 		target: { value: '5500' }
 	});
 	await fireEvent.click(within(form).getByRole('button', { name: 'Save 2026' }));
@@ -80,7 +83,7 @@ test('edits a year of targets and shows what the core refuses', async () => {
 	const later = screen.getByRole('form', { name: 'Targets for 2028' });
 	expect(within(later).getByLabelText(/Net worth target/)).toHaveValue('3000');
 	// Today's rent is asked for this year only.
-	expect(within(later).queryByLabelText('Rent left over today')).not.toBeInTheDocument();
+	expect(within(later).queryByLabelText('Net rental income actual')).not.toBeInTheDocument();
 
 	await fireEvent.input(screen.getByLabelText('Another year'), { target: { value: '2030' } });
 	await fireEvent.click(screen.getByRole('button', { name: 'Add year' }));
@@ -105,7 +108,7 @@ test('shows finished years and saves their actuals', async () => {
 	await fireEvent.input(screen.getByLabelText('Bonds (Investments) actual'), {
 		target: { value: '900' }
 	});
-	await fireEvent.input(screen.getByLabelText('Rent actually left over in 2025'), {
+	await fireEvent.input(screen.getByLabelText('Net rental income actual'), {
 		target: { value: '50' }
 	});
 	await fireEvent.click(screen.getByRole('button', { name: 'Save 2025' }));
