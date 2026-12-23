@@ -530,3 +530,38 @@ fn unclassified_and_not_split_list_their_own_accounts() {
     );
     assert_parts_add_up(&s);
 }
+
+#[test]
+fn an_accounts_parts_are_ordered_by_value_not_by_ticker() {
+    let mut db = brokerage();
+    let other = account(&mut db, "Aardvark", "Investment", Currency::CAD);
+    let small = make_security(
+        &mut db,
+        SecurityKind::Invested,
+        "AAA",
+        Currency::CAD,
+        "Canadian equity",
+    );
+    let large = make_security(
+        &mut db,
+        SecurityKind::Invested,
+        "ZZZ",
+        Currency::CAD,
+        "Canadian equity",
+    );
+    holdings(
+        &mut db,
+        &other,
+        "2027-03-31",
+        vec![holding(&small, dec!(10)), holding(&large, dec!(20))],
+    );
+    let s = screen(&db, None, "CAD").unwrap();
+    assert_eq!(
+        parts_of(&s, "Canadian equity"),
+        vec![
+            ("Aardvark/ZZZ".to_string(), dec!(20)),
+            ("Aardvark/AAA".to_string(), dec!(10)),
+            ("Brokerage TFSA/EXC".to_string(), dec!(4000)),
+        ]
+    );
+}
