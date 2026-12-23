@@ -434,6 +434,17 @@ export type AllocationLine = {
 	 */
 	target_share_text?: string | null,
 	/**
+	 *  The target in money: the target share of net worth, or of the parent's
+	 *  amount at the second level. `None` without a target, or when that base
+	 *  is zero or negative.
+	 */
+	target_amount?: Amount | null,
+	/**
+	 *  How close the amount is to the target, for the bar; `None` without a
+	 *  target amount.
+	 */
+	gauge?: TargetGauge | null,
+	/**
 	 *  Target amount minus amount: positive means buy, negative sell. `None`
 	 *  without a target, or when the base is zero or negative.
 	 */
@@ -1645,6 +1656,19 @@ export type TargetEditor = {
 	check: TargetsCheck,
 };
 
+/**  The bar for a class with a target. */
+export type TargetGauge = {
+	/**
+	 *  The amount over the target amount, from 0 to 1.5, as a decimal
+	 *  string: 1 is a full bar, more runs past the end.
+	 */
+	fill: string,
+	/**  On target means within 2% of the target amount. */
+	status: TargetStatus,
+	/**  "93% of target". */
+	text: string,
+};
+
 /**  One saved set in the target history. */
 export type TargetSetRow = {
 	id: string,
@@ -1660,6 +1684,9 @@ export type TargetShareInput = {
 	/**  A percent such as "60" or "62.5"; blank means no target. */
 	percent: string,
 };
+
+/**  Where a class stands against its target. */
+export type TargetStatus = "under" | "on" | "over";
 
 /**  What the editor shows beside the inputs while the owner types. */
 export type TargetsCheck = {
