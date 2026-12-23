@@ -41,6 +41,8 @@
 	let drafts = $state<Draft[]>([]);
 	let deleted = $state<string[]>([]);
 	let rentNow = $state('');
+	/** What editing started from: a figure left like this stays as stored. */
+	let was: { sets: SetForm[]; rent: string; currency: string } = { sets: [], rent: '', currency: '' };
 	let errors = $state<Record<string, string>>({});
 	/** True while a write is running, so a double click can't send it twice. */
 	let busy = $state(false);
@@ -70,6 +72,7 @@
 		drafts = screen.sets.map((s) => ({ key: s.was, at: s.date, form: formFor(s.was, s.date, s) }));
 		deleted = [];
 		rentNow = screen.rent_now;
+		was = $state.snapshot({ sets: screen.sets, rent: screen.rent_now, currency: screen.currency });
 		errors = {};
 		editing = true;
 		// Inputs widen the columns, so put today back in view.
@@ -114,7 +117,7 @@
 		if (busy) return;
 		busy = true;
 		try {
-			await commands.saveGoals($state.snapshot({ sets: drafts.map((d) => d.form), deleted, rent_now: rentNow }));
+			await commands.saveGoals($state.snapshot({ sets: drafts.map((d) => d.form), deleted, rent_now: rentNow, currency: was.currency, shown: was.sets, shown_rent: was.rent }));
 			await onchange();
 			stop();
 		} catch (e) {

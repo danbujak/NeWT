@@ -14,6 +14,8 @@
 	let incomeError = $state<string | null>(null);
 	/** The level being added (empty ID) or changed. */
 	let editing = $state<LevelInput | null>(null);
+	/** The level form as opened, and the currency it was opened in. */
+	let opened: { level: LevelInput; currency: string } | null = null;
 	let levelError = $state<{ field: string; message: string } | null>(null);
 	let deleting = $state<string | null>(null);
 	let editingSources = $state(false);
@@ -39,7 +41,7 @@
 
 	async function saveIncome() {
 		try {
-			await commands.saveDesiredIncome(income);
+			await commands.saveDesiredIncome(income, screen!.desired_income, screen!.currency);
 			await load();
 		} catch (e) {
 			incomeError = screenError(e).message;
@@ -48,6 +50,7 @@
 
 	function edit(level: LevelInput) {
 		editing = { ...level };
+		opened = { level: { ...level }, currency: screen!.currency };
 		levelError = null;
 		deleting = null;
 	}
@@ -56,7 +59,7 @@
 		event.preventDefault();
 		if (!editing) return;
 		try {
-			await commands.saveRetirementLevel({ ...editing });
+			await commands.saveRetirementLevel({ ...editing }, opened!.level, opened!.currency);
 			editing = null;
 			await load();
 		} catch (e) {
@@ -125,11 +128,13 @@
 {#if screen}
 	<div class="top">
 		<h1>Retirement</h1>
+		<span class="muted">{screen.currency}</span>
 		<button
 			class="btn add"
 			type="button"
 			aria-label="Add level"
 			title="Add level"
+			disabled={!!screen.missing_rate}
 			onclick={() => edit({ id: '', name: '', income: '', monthly: '' })}>+</button
 		>
 	</div>
@@ -143,7 +148,12 @@
 			{:else}
 				<li class={['level', { covered: level.status && level.rank < 4 }]} aria-label={level.name}>
 					<div class="icons">
-						<button type="button" aria-label={`Edit ${level.name}`} title="Edit" onclick={() => edit(level.form)}>
+						<button
+							type="button"
+							aria-label={`Edit ${level.name}`}
+							title="Edit"
+							disabled={!!screen.missing_rate}
+							onclick={() => edit(level.form)}>
 							<svg viewBox="0 0 24 24" aria-hidden="true"
 								><path d="M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4" /></svg
 							>

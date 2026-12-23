@@ -10,6 +10,7 @@ afterEach(() => clearMocks());
 const form = { id: 'l1', name: 'Basics', income: '12000', monthly: '900' };
 
 const shown: RetirementScreen = {
+	currency: 'CAD',
 	missing_rate: null,
 	levels: [
 		{ id: 'l1', name: 'Basics', income: '$12,000', monthly: '$900', form, status: 'Cash Only', rank: 0 }
@@ -89,7 +90,7 @@ test('saves the sources, their buckets and the desired income', async () => {
 	await fireEvent.input(income, { target: { value: '70000' } });
 	await fireEvent.change(income);
 	await vi.waitFor(() =>
-		expect(calls).toContainEqual({ cmd: 'save_desired_income', args: { income: '70000' } })
+		expect(calls).toContainEqual({ cmd: 'save_desired_income', args: { income: '70000', shown: shown.desired_income, currency: 'CAD' } })
 	);
 
 	await fireEvent.click(screen.getByRole('button', { name: 'Edit' }));

@@ -419,7 +419,7 @@ pub fn fill(db: &mut Db, today: NaiveDate) -> Result<()> {
     }
     db.write(|w| {
         goals.iter().try_for_each(|g| w.save_goal_set(g))?;
-        w.set_rent_now(Some(dec("6000")))
+        w.set_rent_now(Some(Money::new(dec("6000"), Currency::CAD)))
     })?;
 
     // The projection's fields.

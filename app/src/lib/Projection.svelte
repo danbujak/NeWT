@@ -28,6 +28,8 @@
 	/** The last typed fields the core accepted, for the range switch. */
 	let accepted: ProjectionInput | null = null;
 	let details = $state(false);
+	/** The fields as loaded or last saved: what is left unchanged stays as stored. */
+	let shown: ProjectionInput | null = null;
 	/** Writes run one after another, so they can't land out of order. */
 	let saving: Promise<unknown> = Promise.resolve();
 
@@ -42,7 +44,10 @@
 			if (mine !== sent) return;
 			screen = next;
 			accepted = next.input;
-			if (!typed) input = { ...next.input };
+			if (!typed) {
+				input = { ...next.input };
+				shown = { ...next.input };
+			}
 			fieldError = null;
 			error = null;
 		} catch (e) {
@@ -67,9 +72,11 @@
 	function save() {
 		if (!input) return;
 		const typed = { ...input };
+		const currency = screen!.display_currency;
 		saving = saving.then(async () => {
 			try {
-				await commands.saveProjection(typed);
+				await commands.saveProjection(typed, shown ?? typed, currency);
+				shown = typed;
 			} catch (e) {
 				fail(e);
 			}
@@ -82,8 +89,6 @@
 	}
 
 	const chart = $derived(screen?.chart ?? null);
-	/** Typed amounts are always CAD; the other view says so. */
-	const cad = $derived(screen?.display_currency === 'CAD' ? '' : ' (CAD)');
 	const reach = (text: string | null | undefined) =>
 		text ?? (screen?.today_value && !input?.target.trim() ? 'Type a target' : '—');
 </script>
@@ -147,8 +152,8 @@
 	</dl>
 
 	<div class="fields">
-		{@render field('target', `Target${cad}`, '$')}
-		{@render field('saving', `Saving per year${cad}`, '$')}
+		{@render field('target', 'Target', '$')}
+		{@render field('saving', 'Saving per year', '$')}
 		{@render field('growth', 'Growth per year', '%')}
 	</div>
 
@@ -159,8 +164,8 @@
 			{/snippet}
 			<div class="fields">
 				{@render field('plan_year', 'Original plan from', '')}
-				{@render field('plan_amount', `Starting with${cad}`, '$')}
-				{@render field('plan_saving', `Plan saving per year${cad}`, '$')}
+				{@render field('plan_amount', 'Starting with', '$')}
+				{@render field('plan_saving', 'Plan saving per year', '$')}
 				{@render field('plan_growth', 'Plan growth per year', '%')}
 				{@render field('birth_year', 'Birth year', '')}
 			</div>

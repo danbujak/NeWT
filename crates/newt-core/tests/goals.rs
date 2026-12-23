@@ -502,6 +502,7 @@ fn set(date: &str, total: &str, buckets: &[(&str, &str)]) -> SetForm {
 
 fn save(db: &mut Db, sets: Vec<SetForm>, today: NaiveDate) -> screens::ScreenResult<()> {
     let edit = GoalsEdit {
+        currency: "CAD".into(),
         sets,
         ..Default::default()
     };
@@ -710,6 +711,7 @@ fn a_set_can_change_its_date_or_be_deleted() {
     assert_eq!(sets[1].net_worth_target, Some(dec("100")));
 
     let edit = GoalsEdit {
+        currency: "CAD".into(),
         deleted: vec!["2028-12-31".into()],
         ..Default::default()
     };
@@ -775,6 +777,7 @@ fn yearly_income_is_rent_and_each_rate_times_its_buckets() {
     // A future set's rent actual is not taken.
     now.rent_actual = "999".into();
     let edit = GoalsEdit {
+        currency: "CAD".into(),
         sets: vec![now],
         rent_now: "5000".into(),
         ..Default::default()
@@ -1013,4 +1016,65 @@ fn a_copied_bucket_name_matches_loosely_only_when_one_bucket_fits() {
             .iter()
             .any(|i| i.label == "Example Fund" && i.accounts == "Broker one, Broker two")
     );
+}
+
+#[test]
+fn a_goal_typed_in_usd_stays_that_amount() {
+    let mut f = fixture();
+    let bonds = add(&mut f.db, "Bonds", "");
+    let today = day("2026-06-01");
+    f.db.write(|w| {
+        w.save_fx_rate(&FxRate::new(
+            day("2025-01-01"),
+            Currency::USD,
+            Currency::CAD,
+            dec("1.25"),
+            FxSource::Manual,
+        ))
+    })
+    .unwrap();
+    save(
+        &mut f.db,
+        vec![set("2027-12-31", "", &[(&bonds, "1000")])],
+        today,
+    )
+    .unwrap();
+    screens::set_dashboard_currency(&mut f.db, "USD").unwrap();
+    let screen = screens::goals_screen(&f.db, today).unwrap();
+    assert_eq!(screen.currency, "USD");
+    let mut sets = screen.sets.clone();
+    let shown = screen.sets.clone();
+    let edit = |sets: Vec<SetForm>| GoalsEdit {
+        currency: "USD".into(),
+        shown: shown.clone(),
+        sets,
+        ..Default::default()
+    };
+
+    // Saved as shown, the CAD figure stays as typed, even after a new rate.
+    f.db.write(|w| {
+        w.save_fx_rate(&FxRate::new(
+            day("2026-05-01"),
+            Currency::USD,
+            Currency::CAD,
+            dec("1.6"),
+            FxSource::Manual,
+        ))
+    })
+    .unwrap();
+    screens::save_goals(&mut f.db, &edit(sets.clone()), today).unwrap();
+    assert!(goal_sets(&f.db).unwrap()[0].usd.is_empty());
+
+    sets[0].buckets[0].target = "900".into();
+    screens::save_goals(&mut f.db, &edit(sets), today).unwrap();
+    assert_eq!(
+        screens::goals_screen(&f.db, today).unwrap().sets[0].buckets[0].target,
+        "900"
+    );
+    let stored = goal_sets(&f.db).unwrap();
+    assert_eq!(stored[0].usd.len(), 1);
+    screens::set_dashboard_currency(&mut f.db, "CAD").unwrap();
+    let screen = screens::goals_screen(&f.db, today).unwrap();
+    assert_ne!(screen.sets[0].buckets[0].target, "900");
+    assert_eq!(goal_sets(&f.db).unwrap(), stored);
 }

@@ -1,7 +1,7 @@
 //! The Goals screen (spec 029): every goal set in one table, what is in each
 //! bucket, and editing buckets and goals.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use chrono::{Datelike, NaiveDate};
 use rust_decimal::{Decimal, RoundingStrategy};
@@ -13,8 +13,8 @@ use crate::calc::{Ledger, Valuation};
 use crate::db::Db;
 use crate::error::Error;
 use crate::goals::{
-    Bucket, GoalSet, Income, Item, Rates, assignments, buckets, goal_sets, in_range, rates,
-    rent_now,
+    Bucket, GoalSet, Income, Item, Rates, Slot, assignments, buckets, figure_in, goal_sets,
+    in_range, rates, rent_now,
 };
 use crate::ids::{AccountId, BucketId, SecurityId};
 use crate::model::Account;
@@ -153,6 +153,12 @@ pub struct GoalsEdit {
     pub deleted: Vec<String>,
     /// Today's net rental income for a year.
     pub rent_now: String,
+    /// The currency the figures were shown in: `CAD` or `USD`.
+    pub currency: String,
+    /// The sets as the table first showed them. A figure sent back unchanged
+    /// from these keeps what is stored.
+    pub shown: Vec<SetForm>,
+    pub shown_rent: String,
 }
 
 /// One bucket, for editing and for the dropdowns.
@@ -207,7 +213,7 @@ pub struct Unsorted {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct GoalsScreen {
-    /// Always CAD.
+    /// The currency of every amount here (spec 032).
     pub currency: String,
     /// Today's date; a set dated before it has passed.
     pub today: String,
@@ -313,7 +319,26 @@ fn bucket_rows(list: &[Bucket]) -> Vec<BucketRow> {
         .collect()
 }
 
-/// The Goals screen as of `today`.
+/// The goal sets and today's rent, converted into `currency`.
+fn shown_figures(
+    ledger: &Ledger,
+    stored: &[GoalSet],
+    rent: Option<Money>,
+    currency: Currency,
+    today: NaiveDate,
+) -> Option<(Vec<GoalSet>, Option<Decimal>)> {
+    let sets = stored
+        .iter()
+        .map(|g| g.in_currency(ledger, currency, today))
+        .collect::<Option<_>>()?;
+    let rent = match rent {
+        Some(figure) => Some(figure_in(ledger, figure, currency, today, today)?),
+        None => None,
+    };
+    Some((sets, rent))
+}
+
+/// The Goals screen as of `today`, in the dashboard's currency.
 pub fn goals_screen(db: &Db, today: NaiveDate) -> ScreenResult<GoalsScreen> {
     let list = buckets(db)?;
     let mut groups: Vec<String> = Vec::new();
@@ -322,12 +347,19 @@ pub fn goals_screen(db: &Db, today: NaiveDate) -> ScreenResult<GoalsScreen> {
             groups.push(b.group.clone());
         }
     }
-    let sets = goal_sets(db)?;
-    let now_rent = rent_now(db)?;
+    let currency = dashboard_currency_code("display_currency", &dashboard_currency(db)?)?;
+    let ledger = Ledger::load(db)?;
+    let stored = goal_sets(db)?;
+    let rent = rent_now(db)?;
+    let shown = shown_figures(&ledger, &stored, rent, currency, today);
+    let missing_rate = shown
+        .is_none()
+        .then(|| missing_rate_note(&[(Currency::USD, Currency::CAD)], today));
+    let (sets, now_rent) = shown.unwrap_or_default();
     let mut screen = GoalsScreen {
-        currency: Currency::CAD.to_string(),
+        currency: currency.to_string(),
         today: today.to_string(),
-        missing_rate: None,
+        missing_rate,
         columns: Vec::new(),
         rows: Vec::new(),
         income: Vec::new(),
@@ -340,8 +372,10 @@ pub fn goals_screen(db: &Db, today: NaiveDate) -> ScreenResult<GoalsScreen> {
         groups,
         items: Vec::new(),
     };
-    let ledger = Ledger::load(db)?;
-    let split = match ledger.split_by_item(today, Currency::CAD) {
+    if screen.missing_rate.is_some() {
+        return Ok(screen);
+    }
+    let split = match ledger.split_by_item(today, currency) {
         Ok(split) => split,
         Err(Error::MissingFxRates { date, pairs }) => {
             screen.missing_rate = Some(missing_rate_note(&pairs, date));
@@ -377,7 +411,7 @@ pub fn goals_screen(db: &Db, today: NaiveDate) -> ScreenResult<GoalsScreen> {
             net_worth: split.valuation.net_worth.amount,
             rent: now_rent,
         };
-        let columns = columns(db, &ledger, &sorted, &sets, now)?;
+        let columns = columns(db, &ledger, &sorted, &sets, now, currency)?;
         screen.rows = bucket_table(&list, &columns);
         screen.income = income_table(&list, &columns, rates(db)?);
         screen.columns = columns.into_iter().map(|c| c.column).collect();
@@ -622,6 +656,8 @@ fn edited(
     form: &SetForm,
     index: usize,
     stored: &[GoalSet],
+    shown: &[SetForm],
+    usd: bool,
     today: NaiveDate,
 ) -> ScreenResult<Edited> {
     let field = |name: &str| format!("sets.{index}.{name}");
@@ -635,38 +671,75 @@ fn edited(
         .and_then(|w| stored.iter().find(|g| g.date == w))
         .cloned()
         .unwrap_or_else(|| GoalSet::new(date));
+    let shown = shown
+        .iter()
+        .find(|f| !form.was.is_empty() && f.was == form.was);
+    // Read like a typed figure, so "1000.0" and "1000" are the same.
+    // `None` for a set the table didn't show: everything sent is new.
+    let was_shown = |slot: Slot| -> Option<Option<Decimal>> {
+        let shown = shown?;
+        let bucket = |id: BucketId| shown.buckets.iter().find(|b| b.bucket_id == id.to_string());
+        let text = match slot {
+            Slot::NetWorth => Some(&shown.net_worth_target),
+            Slot::RentTarget => Some(&shown.rent_target),
+            Slot::RentActual => Some(&shown.rent_actual),
+            Slot::Target(id) => bucket(id).map(|b| &b.target),
+            Slot::Actual(id) => bucket(id).map(|b| &b.actual),
+        };
+        Some(text.and_then(|t| goal_amount("shown", t).ok().flatten()))
+    };
     set.date = date;
+    // A figure sent back as it was shown keeps its stored value and currency.
+    let put = |set: &mut GoalSet, slot: Slot, value: Option<Decimal>| {
+        if was_shown(slot) != Some(value) {
+            set.set(slot, value, usd);
+        }
+    };
     let past = date < today;
-    set.rent_target = goal_amount(&field("rent_target"), &form.rent_target)?;
+    let value = goal_amount(&field("rent_target"), &form.rent_target)?;
+    put(&mut set, Slot::RentTarget, value);
     if past {
-        set.rent_actual = goal_amount(&field("rent_actual"), &form.rent_actual)?;
+        let value = goal_amount(&field("rent_actual"), &form.rent_actual)?;
+        put(&mut set, Slot::RentActual, value);
     }
-    for figures in set.buckets.values_mut() {
-        figures.target = None;
-    }
+    let mut targets: BTreeMap<BucketId, Option<Decimal>> =
+        set.buckets.keys().map(|id| (*id, None)).collect();
     for b in &form.buckets {
         let id: BucketId = parse_id(&field("buckets"), &b.bucket_id)?;
         let target = goal_amount(&field(&format!("buckets.{}", b.bucket_id)), &b.target)?;
-        let figures = set.buckets.entry(id).or_default();
-        figures.target = target;
+        targets.insert(id, target);
         if past {
-            figures.actual = goal_amount(&field(&format!("actuals.{}", b.bucket_id)), &b.actual)?;
+            let actual = goal_amount(&field(&format!("actuals.{}", b.bucket_id)), &b.actual)?;
+            put(&mut set, Slot::Actual(id), actual);
         }
     }
+    for (id, target) in targets {
+        put(&mut set, Slot::Target(id), target);
+    }
     // The total counts only while no bucket has a target.
-    set.net_worth_target = if set.buckets.values().any(|f| f.target.is_some()) {
-        None
+    if set.buckets.values().any(|f| f.target.is_some()) {
+        set.set(Slot::NetWorth, None, usd);
     } else {
-        goal_amount(&field("net_worth_target"), &form.net_worth_target)?
-    };
+        let value = goal_amount(&field("net_worth_target"), &form.net_worth_target)?;
+        put(&mut set, Slot::NetWorth, value);
+    }
     Ok(Edited { was, set })
 }
 
 /// Saves everything edited in the table in one write. Stored actuals are read
 /// only for a set dated before `today`; a later set's are left as they are.
+/// A changed figure is stored in the currency the table showed.
 pub fn save_goals(db: &mut Db, edit: &GoalsEdit, today: NaiveDate) -> ScreenResult<()> {
+    let currency = dashboard_currency_code("currency", &edit.currency)?;
+    let usd = currency == Currency::USD;
     let stored = goal_sets(db)?;
-    let rent = goal_amount("rent_now", &edit.rent_now)?;
+    let old_rent = rent_now(db)?;
+    let typed_rent = goal_amount("rent_now", &edit.rent_now)?;
+    let rent = if typed_rent == goal_amount("rent_now", &edit.shown_rent)? {
+        old_rent
+    } else {
+        typed_rent.map(|v| Money::new(v, currency))
+    };
     let deleted: BTreeSet<NaiveDate> = edit
         .deleted
         .iter()
@@ -676,7 +749,7 @@ pub fn save_goals(db: &mut Db, edit: &GoalsEdit, today: NaiveDate) -> ScreenResu
         .sets
         .iter()
         .enumerate()
-        .map(|(i, f)| edited(f, i, &stored, today))
+        .map(|(i, f)| edited(f, i, &stored, &edit.shown, usd, today))
         .collect::<ScreenResult<_>>()?;
     // No two sets may end up on one date.
     let replaced: BTreeSet<NaiveDate> = sent.iter().filter_map(|e| e.was).collect();

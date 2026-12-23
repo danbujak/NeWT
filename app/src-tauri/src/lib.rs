@@ -808,8 +808,13 @@ fn projection_screen(
 
 /// Saves the Projection screen's fields.
 #[tauri::command]
-fn save_projection(db: State<'_, Database>, input: ProjectionInput) -> Result<(), ScreenError> {
-    db.with(|db| screens::save_projection(db, &input, screens::today()))
+fn save_projection(
+    db: State<'_, Database>,
+    input: ProjectionInput,
+    shown: ProjectionInput,
+    currency: String,
+) -> Result<(), ScreenError> {
+    db.with(|db| screens::save_projection(db, &input, &shown, &currency, screens::today()))
 }
 
 /// The Retirement screen as of today.
@@ -820,8 +825,13 @@ fn retirement_screen(db: State<'_, Database>) -> Result<RetirementScreen, Screen
 
 /// Adds or changes a retirement level.
 #[tauri::command]
-fn save_retirement_level(db: State<'_, Database>, input: LevelInput) -> Result<(), ScreenError> {
-    db.with(|db| screens::save_retirement_level(db, &input))
+fn save_retirement_level(
+    db: State<'_, Database>,
+    input: LevelInput,
+    shown: LevelInput,
+    currency: String,
+) -> Result<(), ScreenError> {
+    db.with(|db| screens::save_retirement_level(db, &input, &shown, &currency))
 }
 
 /// Deletes a retirement level.
@@ -832,8 +842,13 @@ fn delete_retirement_level(db: State<'_, Database>, id: String) -> Result<(), Sc
 
 /// Saves the desired retirement income.
 #[tauri::command]
-fn save_desired_income(db: State<'_, Database>, income: String) -> Result<(), ScreenError> {
-    db.with(|db| screens::save_desired_income(db, &income))
+fn save_desired_income(
+    db: State<'_, Database>,
+    income: String,
+    shown: String,
+    currency: String,
+) -> Result<(), ScreenError> {
+    db.with(|db| screens::save_desired_income(db, &income, &shown, &currency))
 }
 
 /// Saves the retirement sources, which buckets they hold and the home.

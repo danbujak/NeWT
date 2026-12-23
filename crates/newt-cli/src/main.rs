@@ -878,24 +878,45 @@ fn projection(given: ProjectionArgs, db: &DbArg) -> Result<(), String> {
     use newt_core::screens;
     let mut db = db.open()?;
     let mut input = screens::projection_input(&db).map_err(|e| e.message)?;
+    let mut shown = input.clone();
     let mut changed = false;
-    for (field, value) in [
-        (&mut input.target, given.target),
-        (&mut input.saving, given.saving),
-        (&mut input.growth, given.growth),
-        (&mut input.plan_year, given.plan_year),
-        (&mut input.plan_amount, given.plan_amount),
-        (&mut input.plan_saving, given.plan_saving),
-        (&mut input.plan_growth, given.plan_growth),
-        (&mut input.birth_year, given.birth_year),
+    for (field, was, value) in [
+        (&mut input.target, &mut shown.target, given.target),
+        (&mut input.saving, &mut shown.saving, given.saving),
+        (&mut input.growth, &mut shown.growth, given.growth),
+        (&mut input.plan_year, &mut shown.plan_year, given.plan_year),
+        (
+            &mut input.plan_amount,
+            &mut shown.plan_amount,
+            given.plan_amount,
+        ),
+        (
+            &mut input.plan_saving,
+            &mut shown.plan_saving,
+            given.plan_saving,
+        ),
+        (
+            &mut input.plan_growth,
+            &mut shown.plan_growth,
+            given.plan_growth,
+        ),
+        (
+            &mut input.birth_year,
+            &mut shown.birth_year,
+            given.birth_year,
+        ),
     ] {
         if let Some(value) = value {
+            // A figure given here is stored as given, in CAD.
+            if !value.is_empty() {
+                was.clear();
+            }
             *field = value;
             changed = true;
         }
     }
     if changed {
-        screens::save_projection(&mut db, &input, screens::today())
+        screens::save_projection(&mut db, &input, &shown, "CAD", screens::today())
             .map_err(|e| format!("{}: {}", e.field.unwrap_or_default(), e.message))?;
         input = screens::projection_input(&db).map_err(|e| e.message)?;
     }
@@ -918,6 +939,7 @@ fn retirement(db: &DbArg) -> Result<(), String> {
     use newt_core::screens;
     let db = db.open()?;
     let screen = screens::retirement_screen(&db, screens::today()).map_err(|e| e.message)?;
+    println!("Amounts in {}.", screen.currency);
     if let Some(note) = &screen.missing_rate {
         println!("{note}");
     }
@@ -1021,9 +1043,10 @@ fn import_goals(
     let figure = |amount: Option<Decimal>| amount.map_or("nothing".to_string(), money_text);
     for c in &plan.changes {
         println!(
-            "  {}  {}: {} -> {}",
+            "  {}  {}: {}{} -> {}",
             newt_core::goals_import::set_name(c.date),
             c.what,
+            if c.old_usd { "USD " } else { "" },
             figure(c.old),
             figure(c.new)
         );

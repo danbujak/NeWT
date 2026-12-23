@@ -11,7 +11,7 @@ use super::*;
 use crate::calc::Ledger;
 use crate::db::Db;
 use crate::error::Error;
-use crate::goals::buckets;
+use crate::goals::{buckets, figure_in};
 use crate::ids::{AccountId, BucketId, RetirementLevelId, RetirementSourceId};
 use crate::retirement::{
     Level, Source, SourceKind, Standing, Way, bucket_sources, desired_income, home_accounts,
@@ -136,6 +136,8 @@ pub struct HomeChoice {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct RetirementScreen {
+    /// The currency of every amount here (spec 032).
+    pub currency: String,
     /// Why there are no amounts, when a rate is missing.
     pub missing_rate: Option<String>,
     pub levels: Vec<LevelCard>,
@@ -321,18 +323,37 @@ fn detail(way: Way, list: &[Source], now: &Standing) -> String {
     }
 }
 
+/// A level with its figures in `currency`, or as they are typed when a rate
+/// is missing. The second value says whether a rate was missing.
+fn level_in(ledger: &Ledger, l: &Level, currency: Currency, today: NaiveDate) -> (Level, bool) {
+    let mut missing = false;
+    let mut shown = |figure: Money| {
+        let amount = figure_in(ledger, figure, currency, today, today).unwrap_or_else(|| {
+            missing = true;
+            figure.amount
+        });
+        Money::new(amount, currency)
+    };
+    let level = Level {
+        income: shown(l.income),
+        monthly: l.monthly.map(&mut shown),
+        ..l.clone()
+    };
+    (level, missing)
+}
+
 fn level_card(l: &Level, rank: Option<usize>) -> LevelCard {
     let typed = |d: Decimal| d.normalize().to_string();
     LevelCard {
         id: l.id.to_string(),
         name: l.name.clone(),
-        income: dollars(l.income),
-        monthly: l.monthly.map(dollars),
+        income: dollars(l.income.amount),
+        monthly: l.monthly.map(|m| dollars(m.amount)),
         form: LevelInput {
             id: l.id.to_string(),
             name: l.name.clone(),
-            income: typed(l.income),
-            monthly: l.monthly.map(typed).unwrap_or_default(),
+            income: typed(l.income.amount),
+            monthly: l.monthly.map(|m| typed(m.amount)).unwrap_or_default(),
         },
         status: rank.map(|r| STATUSES[r].to_string()),
         rank: rank.map_or(4, |r| r as u8),
@@ -342,12 +363,28 @@ fn level_card(l: &Level, rank: Option<usize>) -> LevelCard {
 /// The Retirement screen as of `today`.
 pub fn retirement_screen(db: &Db, today: NaiveDate) -> ScreenResult<RetirementScreen> {
     let list = sources(db)?;
-    let all_levels = levels(db)?;
-    let desired = desired_income(db)?;
+    let currency = dashboard_currency_code("display_currency", &dashboard_currency(db)?)?;
     let placed = bucket_sources(db)?;
     let at_home = home_accounts(db)?;
     let ledger = Ledger::load(db)?;
+    let mut unconverted = false;
+    let mut all_levels: Vec<Level> = levels(db)?
+        .iter()
+        .map(|l| {
+            let (level, missing) = level_in(&ledger, l, currency, today);
+            unconverted |= missing;
+            level
+        })
+        .collect();
+    all_levels.sort_by(|a, b| (a.income.amount, &a.name).cmp(&(b.income.amount, &b.name)));
+    let desired = desired_income(db)?.map(|figure| {
+        figure_in(&ledger, figure, currency, today, today).unwrap_or_else(|| {
+            unconverted = true;
+            figure.amount
+        })
+    });
     let mut screen = RetirementScreen {
+        currency: currency.to_string(),
         missing_rate: None,
         levels: all_levels.iter().map(|l| level_card(l, None)).collect(),
         steps: Vec::new(),
@@ -383,7 +420,12 @@ pub fn retirement_screen(db: &Db, today: NaiveDate) -> ScreenResult<RetirementSc
             })
             .collect(),
     };
-    let now = match standing(db, &ledger, &list, today) {
+    if unconverted {
+        screen.missing_rate = Some(missing_rate_note(&[(Currency::USD, Currency::CAD)], today));
+        screen.sources = source_rows(&list, None);
+        return Ok(screen);
+    }
+    let now = match standing(db, &ledger, &list, today, currency) {
         Ok(now) => now,
         Err(Error::MissingFxRates { date, pairs }) => {
             screen.missing_rate = Some(missing_rate_note(&pairs, date));
@@ -400,7 +442,9 @@ pub fn retirement_screen(db: &Db, today: NaiveDate) -> ScreenResult<RetirementSc
         screen.levels = all_levels
             .iter()
             .map(|l| {
-                let rank = now.covers(&list, l.income).map_or(4, |way| way as usize);
+                let rank = now
+                    .covers(&list, l.income.amount)
+                    .map_or(4, |way| way as usize);
                 level_card(l, Some(rank))
             })
             .collect();
@@ -409,7 +453,7 @@ pub fn retirement_screen(db: &Db, today: NaiveDate) -> ScreenResult<RetirementSc
     let pays: Vec<Decimal> = Way::ALL.iter().map(|w| now.pays(&list, *w)).collect();
     let highest = all_levels
         .iter()
-        .map(|l| l.income)
+        .map(|l| l.income.amount)
         .chain(pays.iter().copied())
         .max()
         .unwrap_or_default();
@@ -419,8 +463,8 @@ pub fn retirement_screen(db: &Db, today: NaiveDate) -> ScreenResult<RetirementSc
         .iter()
         .map(|l| LevelMark {
             name: l.name.clone(),
-            amount: short(l.income),
-            pct: pct(l.income, axis),
+            amount: short(l.income.amount),
+            pct: pct(l.income.amount, axis),
         })
         .collect();
     if !list.is_empty() {
@@ -454,7 +498,7 @@ pub fn retirement_screen(db: &Db, today: NaiveDate) -> ScreenResult<RetirementSc
     // alone doesn't pay.
     let next = |way: Way, beyond: &dyn Fn(&Level) -> bool, suffix: &str| {
         let level = all_levels.iter().find(|l| beyond(l))?;
-        let required = now.required(&list, way, level.income)?;
+        let required = now.required(&list, way, level.income.amount)?;
         Some(Milestone {
             name: format!("{}{suffix}", level.name),
             required: short(required),
@@ -465,12 +509,12 @@ pub fn retirement_screen(db: &Db, today: NaiveDate) -> ScreenResult<RetirementSc
         screen.milestones = [
             next(
                 Way::Residence,
-                &|l| now.covers(&list, l.income).is_none(),
+                &|l| now.covers(&list, l.income.amount).is_none(),
                 "",
             ),
             next(
                 Way::CashIncome,
-                &|l| now.pays(&list, Way::CashIncome) < l.income,
+                &|l| now.pays(&list, Way::CashIncome) < l.income.amount,
                 " - Cash Only",
             ),
         ]
@@ -482,7 +526,7 @@ pub fn retirement_screen(db: &Db, today: NaiveDate) -> ScreenResult<RetirementSc
         let cash = now.pays(&list, Way::CashIncome);
         screen.milestone_note = if all_levels.is_empty() {
             "No levels yet."
-        } else if all_levels.iter().all(|l| l.income <= cash) {
+        } else if all_levels.iter().all(|l| l.income.amount <= cash) {
             "Nothing left to reach."
         } else {
             "No source pays anything yet."
@@ -531,15 +575,51 @@ fn rate_field(field: &str, text: &str) -> ScreenResult<Decimal> {
     Ok(percent / Decimal::ONE_HUNDRED)
 }
 
-/// Adds or changes a level.
-pub fn save_retirement_level(db: &mut Db, input: &LevelInput) -> ScreenResult<()> {
+/// What to store for a typed field: the stored figure when the text is what
+/// the screen showed, else the new amount in the screen's currency.
+fn kept(
+    typed: Option<Decimal>,
+    shown: Option<Decimal>,
+    stored: Option<Money>,
+    currency: Currency,
+) -> Option<Money> {
+    if typed == shown && stored.is_some() {
+        stored
+    } else {
+        typed.map(|amount| Money::new(amount, currency))
+    }
+}
+
+/// Adds or changes a level. `shown` is the form as it was opened, in
+/// `currency`: a figure left unchanged from it is stored as before.
+pub fn save_retirement_level(
+    db: &mut Db,
+    input: &LevelInput,
+    shown: &LevelInput,
+    currency: &str,
+) -> ScreenResult<()> {
+    let currency = dashboard_currency_code("currency", currency)?;
     let id: Option<RetirementLevelId> = optional_id("id", &input.id)?;
+    let old = levels(db)?.into_iter().find(|l| Some(l.id) == id);
+    let income = money_field("income", &input.income)?
+        .ok_or_else(|| ScreenError::field("income", "enter an amount"))?;
+    let income = kept(
+        Some(income),
+        money_field("income", &shown.income)?,
+        old.as_ref().map(|l| l.income),
+        currency,
+    )
+    .ok_or_else(|| ScreenError::field("income", "enter an amount"))?;
     let level = Level {
         id: id.unwrap_or_default(),
         name: input.name.trim().to_string(),
-        income: money_field("income", &input.income)?
-            .ok_or_else(|| ScreenError::field("income", "enter an amount"))?,
-        monthly: money_field("monthly", &input.monthly)?,
+        income,
+        monthly: kept(
+            money_field("monthly", &input.monthly)?,
+            money_field("monthly", &shown.monthly)?,
+            old.as_ref().and_then(|l| l.monthly),
+            currency,
+        ),
     };
     db.write(|w| w.save_level(&level))?;
     Ok(())
@@ -551,8 +631,20 @@ pub fn delete_retirement_level(db: &mut Db, id: &str) -> ScreenResult<()> {
     Ok(())
 }
 
-pub fn save_desired_income(db: &mut Db, text: &str) -> ScreenResult<()> {
-    let income = money_field("desired_income", text)?;
+/// Saves the desired income typed in `currency`, unless it is what was shown.
+pub fn save_desired_income(
+    db: &mut Db,
+    text: &str,
+    shown: &str,
+    currency: &str,
+) -> ScreenResult<()> {
+    let currency = dashboard_currency_code("currency", currency)?;
+    let income = kept(
+        money_field("desired_income", text)?,
+        money_field("desired_income", shown)?,
+        desired_income(db)?,
+        currency,
+    );
     db.write(|w| w.set_desired_income(income))?;
     Ok(())
 }

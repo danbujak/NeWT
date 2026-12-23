@@ -2,8 +2,8 @@
 
 use chrono::NaiveDate;
 use newt_core::db::Db;
-use newt_core::model::{Account, Entry, EntryPart, PartKind};
-use newt_core::retirement::SourceKind;
+use newt_core::model::{Account, Entry, EntryPart, FxRate, FxSource, PartKind};
+use newt_core::retirement::{SourceKind, desired_income, levels};
 use newt_core::screens::{self, BucketPlace, LevelInput, SourceForm, SourcesEdit};
 use newt_core::{Currency, Money, Queries};
 
@@ -93,7 +93,7 @@ fn level(db: &mut Db, name: &str, income: &str) {
         income: income.to_string(),
         ..Default::default()
     };
-    screens::save_retirement_level(db, &input).unwrap();
+    screens::save_retirement_level(db, &input, &LevelInput::default(), "CAD").unwrap();
 }
 
 #[test]
@@ -109,7 +109,7 @@ fn counts_four_ways_and_judges_each_level() {
     ] {
         level(&mut db, name, income);
     }
-    screens::save_desired_income(&mut db, "60000").unwrap();
+    screens::save_desired_income(&mut db, "60000", "", "CAD").unwrap();
     let screen = screens::retirement_screen(&db, today()).unwrap();
 
     let totals: Vec<&str> = screen.steps.iter().map(|s| s.total.as_str()).collect();
@@ -147,7 +147,12 @@ fn counts_four_ways_and_judges_each_level() {
 #[test]
 fn refuses_bad_input_and_frees_a_deleted_source() {
     let (mut db, mut edit) = set_up();
-    let refused = screens::save_retirement_level(&mut db, &LevelInput::default());
+    let refused = screens::save_retirement_level(
+        &mut db,
+        &LevelInput::default(),
+        &LevelInput::default(),
+        "CAD",
+    );
     assert!(refused.is_err());
     let screen = screens::retirement_screen(&db, today()).unwrap();
     for (form, row) in edit.sources.iter_mut().zip(&screen.sources) {
@@ -243,4 +248,44 @@ fn says_why_there_is_no_milestone() {
     let screen = screens::retirement_screen(&db, today()).unwrap();
     assert!(screen.milestones.is_empty());
     assert_eq!(screen.milestone_note, "No source pays anything yet.");
+}
+
+#[test]
+fn usd_figures_keep_their_currency_and_switching_changes_nothing() {
+    let (mut db, _) = set_up();
+    db.write(|w| {
+        w.save_fx_rate(&FxRate::new(
+            NaiveDate::from_ymd_opt(2026, 1, 1).unwrap(),
+            Currency::USD,
+            Currency::CAD,
+            "1.25".parse().unwrap(),
+            FxSource::Manual,
+        ))
+    })
+    .unwrap();
+    level(&mut db, "A", "16000");
+    screens::set_dashboard_currency(&mut db, "USD").unwrap();
+    let screen = screens::retirement_screen(&db, today()).unwrap();
+    assert_eq!(screen.currency, "USD");
+    assert_eq!(screen.steps[0].total, "$12,800");
+    let form = screen.levels[0].form.clone();
+    assert_eq!(form.income, "12800");
+
+    // Saved as opened, the CAD figure stays CAD.
+    screens::save_retirement_level(&mut db, &form, &form, "USD").unwrap();
+    assert_eq!(levels(&db).unwrap()[0].income.currency, Currency::CAD);
+
+    screens::save_desired_income(&mut db, "40000", "", "USD").unwrap();
+    let mut typed = form.clone();
+    typed.income = "10000".into();
+    screens::save_retirement_level(&mut db, &typed, &form, "USD").unwrap();
+    screens::set_dashboard_currency(&mut db, "CAD").unwrap();
+    let screen = screens::retirement_screen(&db, today()).unwrap();
+    assert_eq!(screen.levels[0].form.income, "12500");
+    assert_eq!(screen.desired_income, "50,000");
+    screens::save_desired_income(&mut db, "50,000", "50,000", "CAD").unwrap();
+    assert_eq!(
+        desired_income(&db).unwrap().unwrap().currency,
+        Currency::USD
+    );
 }

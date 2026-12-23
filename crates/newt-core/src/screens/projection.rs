@@ -12,7 +12,7 @@ use super::*;
 use crate::calc::{Ledger, years_before};
 use crate::db::Db;
 use crate::error::Error;
-use crate::goals::{goal_sets, in_range};
+use crate::goals::{GoalSet, figure_in, goal_sets, in_range, parse_figure};
 use crate::store::Queries;
 
 /// The fields' `settings` keys, in the order of [`ProjectionInput::fields`].
@@ -30,7 +30,7 @@ const KEYS: [&str; 8] = [
 /// How far ahead a target is looked for.
 const MOST_YEARS: i32 = 100;
 
-/// The fields as typed. Amounts are CAD and growth is a percent. Empty means
+/// The fields as typed. Amounts are in the display currency and growth is a percent. Empty means
 /// not set.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
@@ -158,27 +158,38 @@ fn grouped(value: Decimal) -> String {
     format!("{sign}{whole}{fraction}")
 }
 
-/// The stored fields as the screen shows them.
+/// Where the amounts are in [`KEYS`] and [`ProjectionInput::fields`].
+const AMOUNTS: [usize; 4] = [0, 1, 4, 5];
+
+/// The stored fields, amounts in CAD, as the command line shows them.
 pub fn projection_input(db: &Db) -> ScreenResult<ProjectionInput> {
+    projection_input_in(db, Currency::CAD, today())
+}
+
+/// The stored fields as the screen shows them in `currency`. An amount typed
+/// in that currency is exact; another is converted at the latest rate, or
+/// left as its number when there is no rate (the screen says so).
+fn projection_input_in(
+    db: &Db,
+    currency: Currency,
+    today: NaiveDate,
+) -> ScreenResult<ProjectionInput> {
+    let ledger = Ledger::load(db)?;
     let mut input = ProjectionInput::default();
-    for (key, field) in KEYS.iter().zip(input.fields()) {
+    for (i, (key, field)) in KEYS.iter().zip(input.fields()).enumerate() {
         *field = db.setting(key)?.unwrap_or_default();
+        if AMOUNTS.contains(&i) && !field.is_empty() {
+            // Amounts are shown with thousands separators, which typing
+            // accepts too.
+            let figure = parse_figure(field)?;
+            let value = figure_in(&ledger, figure, currency, today, today);
+            *field = grouped(value.unwrap_or(figure.amount));
+        }
     }
     // Rates are stored as fractions and typed as percents.
     for rate in [&mut input.growth, &mut input.plan_growth] {
         if let Ok(fraction) = crate::money::parse_decimal("rate", rate) {
             *rate = (fraction * Decimal::ONE_HUNDRED).normalize().to_string();
-        }
-    }
-    // Amounts are shown with thousands separators, which typing accepts too.
-    for amount in [
-        &mut input.target,
-        &mut input.saving,
-        &mut input.plan_amount,
-        &mut input.plan_saving,
-    ] {
-        if let Ok(value) = crate::money::parse_decimal("amount", amount) {
-            *amount = grouped(value);
         }
     }
     if input.growth.is_empty() {
@@ -188,10 +199,20 @@ pub fn projection_input(db: &Db) -> ScreenResult<ProjectionInput> {
 }
 
 /// Saves the fields that changed, in one write. A refused field keeps its
-/// stored value and is reported once the others are saved.
-pub fn save_projection(db: &mut Db, input: &ProjectionInput, today: NaiveDate) -> ScreenResult<()> {
+/// stored value and is reported once the others are saved. `shown` is what the
+/// screen held before typing: an amount unchanged from it is left as stored,
+/// and a changed one is stored in `currency`.
+pub fn save_projection(
+    db: &mut Db,
+    input: &ProjectionInput,
+    shown: &ProjectionInput,
+    currency: &str,
+    today: NaiveDate,
+) -> ScreenResult<()> {
+    let currency = dashboard_currency_code("currency", currency)?;
     let mut typed = input.clone();
-    let mut accepted = projection_input(db)?;
+    let mut accepted = projection_input_in(db, currency, today)?;
+    let mut shown = shown.clone();
     let mut refused = None;
     for (i, value) in typed.fields().into_iter().enumerate() {
         // Each value is checked among fields already accepted.
@@ -205,8 +226,23 @@ pub fn save_projection(db: &mut Db, input: &ProjectionInput, today: NaiveDate) -
         }
     }
     let new = read_input(&accepted, today)?.stored();
+    // Read the same way as what was typed, so "3,000" and "3000" are the same.
+    let old = shown
+        .fields()
+        .into_iter()
+        .map(|text| amount_field("shown", text).ok().flatten())
+        .collect::<Vec<_>>();
     let mut changed = Vec::new();
-    for (key, value) in KEYS.into_iter().zip(new) {
+    for (i, (key, mut value)) in KEYS.into_iter().zip(new).enumerate() {
+        if AMOUNTS.contains(&i) {
+            let typed_amount = amount_field("typed", typed.fields()[i]).ok().flatten();
+            if typed_amount == old[i] {
+                continue;
+            }
+            if currency == Currency::USD && !value.is_empty() {
+                value = format!("USD {value}");
+            }
+        }
         if db.setting(key)?.unwrap_or_default() != value {
             changed.push((key, value));
         }
@@ -377,12 +413,12 @@ pub fn projection_screen(
         "20" => 20,
         _ => return Err(ScreenError::field("range", "Pick 1, 3, 5, 10 or 20 years.")),
     };
+    let currency = dashboard_currency_code("display_currency", &dashboard_currency(db)?)?;
     let input = match typed {
         Some(input) => input.clone(),
-        None => projection_input(db)?,
+        None => projection_input_in(db, currency, today)?,
     };
     let fields = read_input(&input, today)?;
-    let currency = dashboard_currency_code("display_currency", &dashboard_currency(db)?)?;
     let ledger = Ledger::load(db)?;
     let mut screen = ProjectionScreen {
         display_currency: currency.to_string(),
@@ -394,29 +430,34 @@ pub fn projection_screen(
         note: None,
     };
 
-    // Typed figures and what is carried forward are CAD, shown at today's rate.
-    let show = |cad: Decimal| -> Option<Amount> {
-        ledger
-            .convert(today, Money::new(cad, Currency::CAD), currency)
-            .map(Amount::new)
-    };
-    let start = match (
-        ledger.net_worth(today, Currency::CAD),
-        ledger.net_worth(today, currency),
-    ) {
-        (Ok(cad), Ok(shown)) => {
-            screen.today_value = Some(Amount::new(shown.net_worth));
-            cad.net_worth.amount
+    let show = |value: Decimal| Amount::new(Money::new(value, currency));
+    let start = match ledger.net_worth(today, currency) {
+        Ok(v) => {
+            screen.today_value = Some(Amount::new(v.net_worth));
+            v.net_worth.amount
         }
-        (Err(Error::MissingFxRates { pairs, .. }), _)
-        | (_, Err(Error::MissingFxRates { pairs, .. })) => {
+        Err(Error::MissingFxRates { pairs, .. }) => {
             screen.note = Some(missing_rate_note(&pairs, today));
             return Ok(screen);
         }
-        (Err(other), _) | (_, Err(other)) => return Err(other.into()),
+        Err(other) => return Err(other.into()),
     };
-    if show(Decimal::ONE).is_none() {
-        screen.note = Some(missing_rate_note(&[(Currency::CAD, currency)], today));
+    // Stored figures may need the rate even when net worth doesn't.
+    let goals: Option<Vec<GoalSet>> = goal_sets(db)?
+        .iter()
+        .map(|g| g.in_currency(&ledger, currency, today))
+        .collect();
+    let mut unconverted = goals.is_none();
+    for (key, i) in KEYS.iter().zip(0..) {
+        if AMOUNTS.contains(&i)
+            && let Some(text) = db.setting(key)?.filter(|t| !t.is_empty())
+        {
+            let figure = parse_figure(&text)?;
+            unconverted |= figure_in(&ledger, figure, currency, today, today).is_none();
+        }
+    }
+    if unconverted {
+        screen.note = Some(missing_rate_note(&[(Currency::USD, Currency::CAD)], today));
         return Ok(screen);
     }
 
@@ -458,12 +499,12 @@ pub fn projection_screen(
         points
             .into_iter()
             .filter(|(d, _)| shown(*d))
-            .filter_map(|(d, v)| {
+            .map(|(d, v)| {
                 highest = highest.max(v);
-                Some(ProjectionPoint {
+                ProjectionPoint {
                     date: d.to_string(),
-                    value: show(v)?,
-                })
+                    value: show(v),
+                }
             })
             .collect()
     };
@@ -482,7 +523,8 @@ pub fn projection_screen(
         cut(&points, from, to)
     }));
     let goal_line = line(
-        goal_sets(db)?
+        goals
+            .unwrap_or_default()
             .iter()
             .filter_map(|g| Some(g.date).zip(g.net_worth_goal()))
             .collect(),
@@ -493,9 +535,7 @@ pub fn projection_screen(
     for date in dates.into_iter().filter(|d| shown(*d)) {
         match ledger.net_worth(date, currency) {
             Ok(v) => {
-                if let Some(cad) = ledger.convert(today, v.net_worth, Currency::CAD) {
-                    highest = highest.max(cad.amount);
-                }
+                highest = highest.max(v.net_worth.amount);
                 actual.push(ProjectionPoint {
                     date: date.to_string(),
                     value: Amount::new(v.net_worth),
@@ -512,14 +552,10 @@ pub fn projection_screen(
         ));
     }
 
-    // `highest` is CAD; the axis is in the display currency.
-    let target = fields.target.and_then(show);
-    let top = show(highest.max(Decimal::ZERO))
-        .and_then(|a| crate::money::parse_decimal("amount", &a.amount).ok())
-        .and_then(axis_top);
-    let target_above = target
-        .as_ref()
-        .and_then(|a| crate::money::parse_decimal("amount", &a.amount).ok())
+    let target = fields.target.map(show);
+    let top = axis_top(highest.max(Decimal::ZERO));
+    let target_above = fields
+        .target
         .zip(top)
         .is_some_and(|(target, top)| target > top);
 

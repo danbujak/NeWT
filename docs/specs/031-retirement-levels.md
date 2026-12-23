@@ -29,7 +29,7 @@ A **source** has a name, an optional note, a kind, a **total rate** and a **cash
 - **Investment** and **Real estate:** made of goal buckets. A bucket is in one source or none.
 - **Residence** (at most one): made of the accounts picked as the home, such as the property and its mortgage. Those accounts are left out of their buckets. Without a residence source the picks are remembered but take nothing out.
 
-A source's value is what its buckets (or home accounts) are worth today, in CAD. It pays `value × rate` a year; a value of zero or less pays nothing. Money in no source pays nothing but counts in net worth.
+A source's value is what its buckets (or home accounts) are worth today, in the dashboard's currency ([spec 032](032-display-currency.md)). It pays `value × rate` a year; a value of zero or less pays nothing. Money in no source pays nothing but counts in net worth.
 
 ### Four ways of counting
 
@@ -77,7 +77,7 @@ With a missing exchange rate the screen says which and shows the levels without 
 | `retirement_sources` | `name`, `note`, `kind`, `total_rate`, `cash_rate` (fractions as exact text), `sort_order`, `deleted_at` |
 | `goal_buckets.source_id` | The bucket's source, nullable |
 | `accounts.is_home` | 0 or 1 |
-| `settings` row `retirement_desired_income` | CAD |
+| `settings` row `retirement_desired_income` | CAD, or marked `USD` (spec 032); level incomes likewise |
 
 A rate is a percent from 0 to 100 with at most two decimals. The home takes accounts, not buckets. The JSON export gains the two tables and columns (format 6).
 

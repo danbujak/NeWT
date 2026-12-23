@@ -11,9 +11,9 @@ use serde::{Deserialize, Serialize};
 use crate::calc::{Ledger, Valuation};
 use crate::db::{Columns, Db, Val, Writer};
 use crate::error::{Error, Result};
-use crate::goals::{assignments, in_range};
+use crate::goals::{assignments, figure_text, in_range, parse_figure};
 use crate::ids::{AccountId, BucketId, RetirementLevelId, RetirementSourceId};
-use crate::money::{Currency, parse_decimal};
+use crate::money::{Currency, Money, parse_decimal};
 use crate::store::{Queries, rows};
 
 const DESIRED_INCOME: &str = "retirement_desired_income";
@@ -76,14 +76,14 @@ impl Way {
     }
 }
 
-/// An income to live on, a year, in CAD.
+/// An income to live on, a year, in the currency it was typed in (spec 032).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Level {
     pub id: RetirementLevelId,
     pub name: String,
-    pub income: Decimal,
+    pub income: Money,
     /// What that is a month after tax, as typed.
-    pub monthly: Option<Decimal>,
+    pub monthly: Option<Money>,
 }
 
 /// A source of money. Rates are fractions.
@@ -124,15 +124,12 @@ pub fn levels(db: &Db) -> Result<Vec<Level>> {
         Ok(Level {
             id: r.parse(0)?,
             name: r.text(1)?,
-            income: parse_decimal("income", &r.text(2)?)?,
-            monthly: r
-                .opt_text(3)?
-                .map(|t| parse_decimal("monthly", &t))
-                .transpose()?,
+            income: parse_figure(&r.text(2)?)?,
+            monthly: r.opt_text(3)?.map(|t| parse_figure(&t)).transpose()?,
         })
     })
     .collect::<Result<_>>()?;
-    found.sort_by(|a, b| (a.income, &a.name).cmp(&(b.income, &b.name)));
+    found.sort_by(|a, b| (a.income.amount, &a.name).cmp(&(b.income.amount, &b.name)));
     Ok(found)
 }
 
@@ -185,15 +182,15 @@ pub fn home_accounts(db: &Db) -> Result<HashSet<AccountId>> {
     .collect()
 }
 
-/// The yearly income aimed for, in CAD.
-pub fn desired_income(db: &Db) -> Result<Option<Decimal>> {
+/// The yearly income aimed for.
+pub fn desired_income(db: &Db) -> Result<Option<Money>> {
     db.setting(DESIRED_INCOME)?
         .filter(|t| !t.is_empty())
-        .map(|t| parse_decimal("income", &t))
+        .map(|t| parse_figure(&t))
         .transpose()
 }
 
-/// What there is on a date, by source, in CAD.
+/// What there is on a date, by source, in one currency.
 #[derive(Clone, Debug)]
 pub struct Standing {
     pub valuation: Valuation,
@@ -206,8 +203,14 @@ pub struct Standing {
 }
 
 /// Net worth on `date` split into the sources.
-pub fn standing(db: &Db, ledger: &Ledger, sources: &[Source], date: NaiveDate) -> Result<Standing> {
-    let valuation = ledger.net_worth(date, Currency::CAD)?;
+pub fn standing(
+    db: &Db,
+    ledger: &Ledger,
+    sources: &[Source],
+    date: NaiveDate,
+    currency: Currency,
+) -> Result<Standing> {
+    let valuation = ledger.net_worth(date, currency)?;
     let sorted = assignments(db)?;
     let placed = bucket_sources(db)?;
     let residence: Option<RetirementSourceId> = sources
@@ -255,8 +258,10 @@ impl Standing {
         self.values.get(&id).copied().unwrap_or_default()
     }
 
+    /// To cents, so a level that is met in one currency is met in the other.
     pub fn pays(&self, sources: &[Source], way: Way) -> Decimal {
-        sources.iter().map(|s| s.pays(self.value(s.id), way)).sum()
+        let total: Decimal = sources.iter().map(|s| s.pays(self.value(s.id), way)).sum();
+        total.round_dp(2)
     }
 
     /// The net worth at which `way` would pay `income`, with money split as it
@@ -293,9 +298,13 @@ impl Standing {
 fn level_columns(l: &Level) -> Columns {
     vec![
         ("name", Val::text(l.name.trim())),
-        ("income", Val::text(l.income.normalize())),
-        ("monthly", Val::opt(l.monthly.map(|m| m.normalize()))),
+        ("income", Val::text(stored(l.income))),
+        ("monthly", Val::opt(l.monthly.map(stored))),
     ]
+}
+
+fn stored(figure: Money) -> String {
+    figure_text(figure.amount.normalize(), figure.currency == Currency::USD)
 }
 
 fn source_columns(s: &Source) -> Columns {
@@ -315,12 +324,12 @@ impl Writer<'_> {
         if level.name.trim().is_empty() {
             return Err(Error::invalid("name", "must not be empty"));
         }
-        if level.income <= Decimal::ZERO || !in_range(level.income) {
+        if level.income.amount <= Decimal::ZERO || !in_range(level.income.amount) {
             return Err(Error::invalid("income", "use an amount above zero"));
         }
         if level
             .monthly
-            .is_some_and(|m| m < Decimal::ZERO || !in_range(m))
+            .is_some_and(|m| m.amount < Decimal::ZERO || !in_range(m.amount))
         {
             return Err(Error::invalid(
                 "monthly",
@@ -496,13 +505,11 @@ impl Writer<'_> {
         Ok(())
     }
 
-    pub fn set_desired_income(&mut self, income: Option<Decimal>) -> Result<()> {
-        if income.is_some_and(|i| i <= Decimal::ZERO || !in_range(i)) {
+    pub fn set_desired_income(&mut self, income: Option<Money>) -> Result<()> {
+        if income.is_some_and(|i| i.amount <= Decimal::ZERO || !in_range(i.amount)) {
             return Err(Error::invalid("desired_income", "use an amount above zero"));
         }
-        let text = income
-            .map(|i| i.normalize().to_string())
-            .unwrap_or_default();
+        let text = income.map(stored).unwrap_or_default();
         if self.setting(DESIRED_INCOME)?.unwrap_or_default() != text {
             self.set_setting(DESIRED_INCOME, &text)?;
         }
@@ -546,7 +553,7 @@ struct FileSource {
 /// Everything a retirement file sets, checked against the database.
 #[derive(Clone, Debug)]
 pub struct RetirementFile {
-    pub desired_income: Option<Decimal>,
+    pub desired_income: Option<Money>,
     pub levels: Vec<Level>,
     pub sources: Vec<Source>,
     pub buckets: Vec<(BucketId, RetirementSourceId)>,
@@ -558,11 +565,13 @@ pub struct RetirementFile {
 pub fn read_file(db: &Db, text: &str) -> Result<RetirementFile> {
     let file: File = toml::from_str(text).map_err(|e| Error::invalid("file", e.to_string()))?;
     let number = |text: &str| parse_decimal("amount", text);
+    // The file's amounts are CAD.
+    let cad = |text: &str| number(text).map(|n| Money::new(n, Currency::CAD));
     let rate = |text: &str| -> Result<Decimal> { Ok(number(text)? / Decimal::ONE_HUNDRED) };
     let bucket_list = crate::goals::buckets(db)?;
     let account_list = db.accounts()?;
     let mut read = RetirementFile {
-        desired_income: file.desired_income.as_deref().map(number).transpose()?,
+        desired_income: file.desired_income.as_deref().map(cad).transpose()?,
         levels: Vec::new(),
         sources: Vec::new(),
         buckets: Vec::new(),
@@ -572,8 +581,8 @@ pub fn read_file(db: &Db, text: &str) -> Result<RetirementFile> {
         read.levels.push(Level {
             id: RetirementLevelId::new(),
             name: l.name,
-            income: number(&l.income)?,
-            monthly: l.monthly.as_deref().map(number).transpose()?,
+            income: cad(&l.income)?,
+            monthly: l.monthly.as_deref().map(cad).transpose()?,
         });
     }
     for (order, s) in (1..).zip(file.sources) {
