@@ -66,28 +66,31 @@ test('shows the title, net worth, change since the snapshot and the growth figur
 	);
 });
 
-test('a switch turns off the values shown on hovering the net worth chart', async () => {
-	core();
-	const first = render(Dashboard);
+test('the hover values switch is saved and turns the chart popup off', async () => {
+	const saved: unknown[] = [];
+	core({
+		set_dashboard_hover_values: (args: { on: boolean }) => {
+			saved.push(args.on);
+			return null;
+		}
+	});
+	render(Dashboard);
 	const toggle = await screen.findByRole('switch', { name: 'Hover values' });
 	expect(toggle).toBeChecked();
 	await fireEvent.click(toggle);
-	expect(toggle).not.toBeChecked();
-	await waitFor(() =>
-		expect(
-			drawn.options.some(
-				({ option }) =>
-					(option as { tooltip?: { showContent?: boolean } }).tooltip?.showContent === false
-			)
-		).toBe(true)
-	);
-	// Still off after leaving the dashboard and coming back.
-	first.unmount();
+	await waitFor(() => expect(saved).toEqual([false]));
+	expect(
+		drawn.options.some(
+			({ option }) =>
+				(option as { tooltip?: { showContent?: boolean } }).tooltip?.showContent === false
+		)
+	).toBe(true);
+});
+
+test('the switch starts off when it was left off', async () => {
+	core({ dashboard_screen: { ...dashboardScreen, hover_values: false } });
 	render(Dashboard);
-	const again = await screen.findByRole('switch', { name: 'Hover values' });
-	expect(again).not.toBeChecked();
-	// Back on, for the tests after this one.
-	await fireEvent.click(again);
+	expect(await screen.findByRole('switch', { name: 'Hover values' })).not.toBeChecked();
 });
 
 test('says Unavailable for each growth figure when a rate is missing', async () => {

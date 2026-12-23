@@ -135,6 +135,8 @@ export const commands = {
 	setDashboardCurrency: (currency: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_dashboard_currency", { currency }, options),
 	/** Remembers which dashboard chart cards are hidden on this computer. */
 	setDashboardHiddenCharts: (hidden: string[], options?: InvokeOptions) => __TAURI_INVOKE<null>("set_dashboard_hidden_charts", { hidden }, options),
+	/** Remembers the net worth chart's "Hover values" switch on this computer. */
+	setDashboardHoverValues: (on: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_dashboard_hover_values", { on }, options),
 	/** What recording a snapshot on `date` would do. */
 	snapshotCheck: (date: string, skip: string[], displayCurrency: string, options?: InvokeOptions) => __TAURI_INVOKE<SnapshotCheck>("snapshot_check", { date, skip, displayCurrency }, options),
 	/** Records a snapshot on `date`. */
@@ -685,6 +687,8 @@ export type DashboardScreen = {
 	extra_charts: ExtraCharts,
 	/**  Every card in carousel order, for the Choose charts panel. */
 	chart_choices: ChartChoice[],
+	/**  Whether hovering the large chart pops up its values. */
+	hover_values: boolean,
 	/**  Today's missing pairs, as "USD to CAD". */
 	missing_rates: string[],
 	/**  The sentences the screen shows, in order. */

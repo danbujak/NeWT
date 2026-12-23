@@ -1,8 +1,3 @@
-<script module lang="ts">
-	// The net worth chart's "Hover values" switch, kept while the app is open.
-	let keptHoverValues = true;
-</script>
-
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { commands, type Amount as AmountT, type DashboardScreen } from './bindings.ts';
@@ -96,6 +91,19 @@
 		return next;
 	}
 
+	function setHoverValues(on: boolean) {
+		if (!screen) return;
+		screen.hover_values = on;
+		saving = saving.then(async () => {
+			try {
+				await commands.setDashboardHoverValues(on);
+			} catch (e) {
+				error = screenError(e).message;
+				await load();
+			}
+		});
+	}
+
 	function pickRange(key: string) {
 		range = key;
 		load();
@@ -139,11 +147,6 @@
 			scrollCards(-1);
 		}
 	}
-
-	let hoverValues = $state(keptHoverValues);
-	$effect(() => {
-		keptHoverValues = hoverValues;
-	});
 
 	const composition = $derived(screen?.composition ?? null);
 	const chart = $derived(screen?.chart ?? null);
@@ -291,7 +294,12 @@
 				<div class="top">
 					<h2>Net worth over time</h2>
 					<label class="switch">
-						<input type="checkbox" role="switch" bind:checked={hoverValues} />
+						<input
+							type="checkbox"
+							role="switch"
+							checked={screen.hover_values}
+							onchange={(e) => setHoverValues(e.currentTarget.checked)}
+						/>
 						Hover values
 					</label>
 					<div class="seg" role="group" aria-label="Time range">
@@ -303,7 +311,7 @@
 					</div>
 				</div>
 				<Chart
-					option={(r) => netWorthOption(chart, r, hoverValues)}
+					option={(r) => netWorthOption(chart, r, screen?.hover_values)}
 					label="Net worth over time, stacked by type"
 					height={400}
 				/>
