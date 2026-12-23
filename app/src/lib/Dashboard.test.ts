@@ -66,6 +66,24 @@ test('shows the title, net worth, change since the snapshot and the growth figur
 	);
 });
 
+test('a switch turns off the values shown on hovering the net worth chart', async () => {
+	core();
+	render(Dashboard);
+	const toggle = await screen.findByRole('switch', { name: 'Hover values' });
+	expect(toggle).toBeChecked();
+	await fireEvent.click(toggle);
+	expect(toggle).not.toBeChecked();
+	await waitFor(() =>
+		expect(
+			drawn.options.some(
+				({ option }) =>
+					(option as { tooltip?: { showContent?: boolean } }).tooltip?.showContent === false
+			)
+		).toBe(true)
+	);
+	await fireEvent.click(toggle);
+});
+
 test('says Unavailable for each growth figure when a rate is missing', async () => {
 	const unavailable: DashboardScreen = {
 		...dashboardScreen,

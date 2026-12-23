@@ -1,3 +1,8 @@
+<script module lang="ts">
+	// The net worth chart's "Hover values" switch, kept while the app is open.
+	let keptHoverValues = true;
+</script>
+
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { commands, type Amount as AmountT, type DashboardScreen } from './bindings.ts';
@@ -134,6 +139,11 @@
 			scrollCards(-1);
 		}
 	}
+
+	let hoverValues = $state(keptHoverValues);
+	$effect(() => {
+		keptHoverValues = hoverValues;
+	});
 
 	const composition = $derived(screen?.composition ?? null);
 	const chart = $derived(screen?.chart ?? null);
@@ -280,6 +290,10 @@
 			<div class="card">
 				<div class="top">
 					<h2>Net worth over time</h2>
+					<label class="switch">
+						<input type="checkbox" role="switch" bind:checked={hoverValues} />
+						Hover values
+					</label>
 					<div class="seg" role="group" aria-label="Time range">
 						{#each ranges as [key, label] (key)}
 							<button type="button" aria-pressed={range === key} onclick={() => pickRange(key)}
@@ -289,7 +303,7 @@
 					</div>
 				</div>
 				<Chart
-					option={(r) => netWorthOption(chart, r)}
+					option={(r) => netWorthOption(chart, r, hoverValues)}
 					label="Net worth over time, stacked by type"
 					height={400}
 				/>
@@ -519,6 +533,44 @@
 {/if}
 
 <style>
+	.switch {
+		align-self: center;
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		margin-left: auto;
+		margin-right: 16px;
+		font-size: 13px;
+		cursor: pointer;
+	}
+	.switch input {
+		appearance: none;
+		position: relative;
+		width: 32px;
+		height: 18px;
+		margin: 0;
+		border-radius: 9px;
+		background: var(--line);
+		cursor: inherit;
+	}
+	.switch input::after {
+		content: '';
+		position: absolute;
+		top: 2px;
+		left: 2px;
+		width: 14px;
+		height: 14px;
+		border-radius: 50%;
+		background: #fff;
+		box-shadow: 0 1px 2px rgb(0 0 0 / 0.3);
+		transition: left 0.15s;
+	}
+	.switch input:checked {
+		background: var(--accent);
+	}
+	.switch input:checked::after {
+		left: 16px;
+	}
 	.hero {
 		display: grid;
 		grid-template-columns: minmax(0, 1.1fr) minmax(0, 2fr);
