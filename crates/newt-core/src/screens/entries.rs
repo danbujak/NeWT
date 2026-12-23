@@ -102,11 +102,14 @@ pub struct EntryForm {
     /// The entry being edited lists real holdings, which can be taken off it.
     pub tracks_holdings: bool,
     pub security_choices: Vec<SecurityChoice>,
-    /// Empty balances (the latest entry's kinds and currencies, or the
-    /// type's default kind in the account's currency when that entry has
-    /// holdings or there is none), for switching an entry from holdings back
+    /// Empty balances (the latest entry's kinds in the account's currency,
+    /// keeping each one's own when that entry mixes currencies, or the type's
+    /// default kind when that entry has holdings or there is none), for switching an entry from holdings back
     /// to one balance.
     pub default_balances: Vec<BalanceInput>,
+    /// The currencies a balance can be typed in: the account's, CAD, USD,
+    /// then any other the form already holds.
+    pub currencies: Vec<String>,
 }
 
 /// An entry as the entry form's fields, for editing it or putting it back
@@ -259,10 +262,36 @@ pub fn security_choices(db: &Db, account_currency: Currency) -> ScreenResult<Vec
         .collect())
 }
 
+/// The currency a new balance of each of these parts starts in: the account's,
+/// unless they mix currencies, where each keeps its own.
+fn new_currency(parts: &[EntryPart], part: &EntryPart, account: Currency) -> Currency {
+    let mixed = parts
+        .windows(2)
+        .any(|w| w[0].value.currency != w[1].value.currency);
+    if mixed { part.value.currency } else { account }
+}
+
+fn form_currencies(account: Currency, balances: &[&[BalanceInput]]) -> Vec<String> {
+    let mut out = vec![account.to_string()];
+    let typed = balances
+        .iter()
+        .flat_map(|b| b.iter().map(|b| b.currency.clone()));
+    for c in ["CAD".to_string(), "USD".to_string()]
+        .into_iter()
+        .chain(typed)
+    {
+        if !out.contains(&c) {
+            out.push(c);
+        }
+    }
+    out
+}
+
 /// The entry form for account `account_id`: filled with entry `entry_id`, or
-/// for a new entry dated `today`, with the kinds and currencies of the
-/// account's latest entry and empty amounts (so an old balance can't be
-/// saved again by accident).
+/// for a new entry dated `today`, with the kinds of the account's latest
+/// entry, the account's currency (each balance's own when that entry mixes
+/// currencies) and empty amounts (so an old balance can't be saved again by
+/// accident).
 pub fn entry_form(
     db: &Db,
     account_id: &str,
@@ -281,7 +310,7 @@ pub fn entry_form(
             .iter()
             .map(|p| BalanceInput {
                 kind: p.kind.to_string(),
-                currency: p.value.currency.to_string(),
+                currency: new_currency(&e.parts, p, account.currency).to_string(),
                 amount: String::new(),
             })
             .collect(),
@@ -343,6 +372,7 @@ pub fn entry_form(
             "holdings"
         }
         .to_string(),
+        currencies: form_currencies(account.currency, &[&input.balances, &default_balances]),
         input,
         account_name: account.name,
         account_currency: account.currency.to_string(),
@@ -387,6 +417,18 @@ pub fn entry_form_from_update(
             input.id = String::new();
             input.date = today.to_string();
             input.notes = String::new();
+            // A copied amount is never relabelled: when the balance moves to
+            // the account's currency, it starts empty.
+            if input.holdings.is_empty() {
+                let account: Currency = parse_currency("currency", &form.account_currency)?;
+                for (b, part) in input.balances.iter_mut().zip(&latest.parts) {
+                    let currency = new_currency(&latest.parts, part, account);
+                    if currency != part.value.currency {
+                        b.currency = currency.to_string();
+                        b.amount = String::new();
+                    }
+                }
+            }
         }
         form.mode = if input.holdings.is_empty() {
             "balance"
@@ -413,6 +455,8 @@ pub fn entry_form_from_update(
         balances_as_holdings(&mut form);
     }
     add_general_choices(&mut form.security_choices, &form.input.holdings);
+    let account = parse_currency("currency", &form.account_currency)?;
+    form.currencies = form_currencies(account, &[&form.input.balances, &form.default_balances]);
     Ok(form)
 }
 

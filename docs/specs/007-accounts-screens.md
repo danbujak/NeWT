@@ -142,7 +142,7 @@ Amounts may be typed with thousands separators and spaces (`12,500.00`); the cor
 Fields (`save_entry`):
 
 - **Date**, today by default for a new entry.
-- **Balance**: one amount, labelled with its currency. A new entry takes the kinds and currencies of the account's latest entry (else its type's default kind in its main currency), with the amounts empty so an old balance can't be saved by accident. An older entry with several balances (for example cash and invested) lists each one, editable or removable, with no way to add another.
+- **Balance**: one amount, labelled with its currency, beside a **Currency** choice (the account's main currency, CAD, USD, and any other the entry already holds). A new entry takes the kinds of the account's latest entry (else its type's default kind) in the account's main currency, or each balance's own currency when that entry mixes currencies, with the amounts empty so an old balance can't be saved by accident. Editing a saved entry shows its stored currency. An older entry with several balances (for example cash and invested) lists each one, editable or removable, with no way to add another.
 - **Holdings** instead of a balance, on asset accounts: see [spec 027, "The entry form"](027-holdings-only-balances.md#the-entry-form).
 - **Ownership %**, the account's default for a new entry.
 - **Notes**.

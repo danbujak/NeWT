@@ -54,7 +54,7 @@ Under the title and net worth line, one row of buttons holds, from the left: **U
 
 Pressing **Update** switches the list into update mode and saves nothing. The button reads **Done** while it is on. A column appears at the right of the table for each row's small buttons.
 
-1. Every open account that one amount can describe (below) gets a text box in its Balance cell, holding its current balance in its own currency (the whole account, before ownership, as the Balance column shows it; empty for an account with no entry), with a green check (accept), a red x (cancel) and a yellow pencil (full entry). The first box is focused, and a box's text is selected when it gets the focus.
+1. Every open account that one amount can describe (below) gets a text box in its Balance cell, with the account's main currency shown under it, holding its current balance (the whole account, before ownership; empty for an account with no entry, and empty when the stored amount is in another currency and isn't zero, so it can't be saved as a figure in the account's currency), with a green check (accept), a red x (cancel) and a yellow pencil (full entry). The first box is focused, and a box's text is selected when it gets the focus.
 2. **Green check** or **Enter** sends the box's text to the core, which saves the entry dated today (below). On success the box closes and the row shows its new balance, its Updated date turns green, and a small "Saved · Undo" appears. On a problem (an amount that doesn't read, a closed account) the core's message shows under the box and the box stays open. **Enter** also moves to the next box down the list, so a run of balances can be typed without the mouse.
 3. **Red x** or **Escape** closes that row's box and drops what was typed. Escape also moves to the next box. A held Enter or Escape acts once, so it can't run down the list; while a row is saving its text can't be changed or cancelled.
 4. **Yellow pencil** opens the account's entry form on the account page for today ([spec 007](007-accounts-screens.md)), carrying the box's amount into the main part when it is a single-part account. It saves nothing by itself.
@@ -73,11 +73,11 @@ An account whose latest entry has **more than one part** (for example cash and i
 
 New `newt_core::screens::accounts` additions, using spec 010's functions:
 
-- `AccountRow` gains `inline_editable: bool`, `updated_today: bool` (the latest entry's date equals today, computed in the core with `screens::today()`), `updated_this_week: bool` (the latest entry is dated 0 to 7 days before today), and `edit_amount: Option<String>` (the single part's amount for the box, exactly as stored; none when the account has no entry or isn't inline editable).
+- `AccountRow` gains `inline_editable: bool`, `updated_today: bool` (the latest entry's date equals today, computed in the core with `screens::today()`), `updated_this_week: bool` (the latest entry is dated 0 to 7 days before today), and `edit_amount: Option<String>` (the single part's amount for the box, exactly as stored; none when the account has no entry or isn't inline editable, or the amount is in another currency than the account's and isn't zero).
 - `save_inline_balance(db, account_id, amount, today, display_currency)`:
   1. Refuses an account that isn't open today, isn't `inline_editable` ("this account has several parts or holdings: use its page"), or an amount that doesn't read (error on `amount`).
-  2. Builds the row from the latest entry on or before today: its one part's kind and currency with the typed amount, its ownership and book value; an account with no entry gets one part of its type's default kind in its main currency and its default ownership.
-  3. If the amount equals the stored one: when the account is stale (spec 010's Terms, for today), saves the same entry as `save_unchanged_row`; otherwise returns "nothing to save" as a no-op the UI treats as a close. Otherwise saves with spec 010's `save_update_row` (a same-day entry is updated, keeping its ID and notes).
+  2. Builds the row from the latest entry on or before today: its one part's kind, the account's main currency and the typed amount, with its ownership and book value (the old entry is not changed); an account with no entry gets one part of its type's default kind in its main currency and its default ownership.
+  3. If the amount and currency equal the stored ones: when the account is stale (spec 010's Terms, for today), saves the same entry as `save_unchanged_row`; otherwise returns "nothing to save" as a no-op the UI treats as a close. Otherwise saves with spec 010's `save_update_row` (a same-day entry is updated, keeping its ID and notes).
   4. Returns the refreshed `AccountRow`, the list's new totals, and the same `RowUndo` spec 010 returns.
 - `undo_inline_balance(db, undo, today, display_currency)` calls `undo_update_row` and returns the refreshed row and totals.
 - A new account with no entry may be saved with an amount of 0 here (the first entry). This differs from Update all, where 0 was "unchanged" and refused.
@@ -87,7 +87,7 @@ Entry form (spec 007, 019, 020):
 
 On an account with holdings the pencil, and Update, first offer **Manual input** and **JSON input** ([spec 027](027-holdings-only-balances.md#the-entry-form)).
 
-- Opened from a pencil in update mode, the form is dated today and **starts from the account's latest entry** (its balances, holdings, ownership and book value), because the owner asked to update the account. An **Add entry** from the account page keeps starting empty (spec 007 decision 3), so an old balance can't be saved by accident on a new date. A typed amount carried by the pencil replaces the amount of a single balance.
+- Opened from a pencil in update mode, the form is dated today and **starts from the account's latest entry** (its balances, holdings, ownership and book value), because the owner asked to update the account. A plain balance held in one currency other than the account's starts empty in the account's currency (today's own entry is shown as stored). An **Add entry** from the account page keeps starting empty (spec 007 decision 3), so an old balance can't be saved by accident on a new date. A typed amount carried by the pencil replaces the amount of a single balance.
 - Holdings mode has a **Statement total** check ([spec 027](027-holdings-only-balances.md#the-entry-form)), computed by the core and never blocking Save. Spec 020's `statement_total` fills it.
 
 ### The Updated column

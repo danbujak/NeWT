@@ -235,6 +235,7 @@
 				<InlineBalance
 					bind:value={() => boxValue(a), (v) => type(a, v)}
 					name={a.name}
+					currency={a.currency}
 					owed={a.category === 'liability'}
 					error={errors[a.id]}
 					busy={busy[a.id]}

@@ -11,7 +11,7 @@ use serde::Serialize;
 use super::update_all::{Context, RowUndo, row_write_error, save_unchanged_row, undo_update_row};
 use super::*;
 use crate::db::Db;
-use crate::model::{Entry, EntryPart, PartKind};
+use crate::model::{Entry, EntryPart};
 use crate::store::Queries;
 
 /// What a save from the list did.
@@ -37,20 +37,16 @@ pub fn save_inline_balance(
     let context = Context::load(db, "", today, display_currency)?;
     let account = context.account(account_id)?;
     let latest = account.latest.as_ref();
-    if latest.is_some_and(|e| {
-        e.parts.len() > 1
-            || !e.holdings.is_empty()
-            || e.parts
-                .iter()
-                .any(|p| p.value.currency != account.account.currency)
-    }) {
+    if latest.is_some_and(|e| e.parts.len() > 1 || !e.holdings.is_empty()) {
         return Err(ScreenError::general(
             "this account has several balances or holdings: use its page",
         ));
     }
     let value = parse_amount("amount", amount)?;
-    let stored = latest.and_then(|e| e.parts.first()).map(|p| p.value);
-    if stored.is_some_and(|m| m.amount == value) {
+    let part = latest.and_then(|e| e.parts.first());
+    let currency = account.account.currency;
+    // The same number in another currency is a new balance, not an unchanged one.
+    if part.is_some_and(|p| p.value.amount == value && p.value.currency == currency) {
         if !context.stale(account) {
             return Ok(InlineSaved {
                 saved: false,
@@ -63,18 +59,7 @@ pub fn save_inline_balance(
             undo: Some(undo),
         });
     }
-    let (kind, currency) = match stored {
-        Some(m) => (
-            latest
-                .and_then(|e| e.parts.first())
-                .map_or(PartKind::Cash, |p| p.kind),
-            m.currency,
-        ),
-        None => (
-            account.account_type.default_part_kind,
-            account.account.currency,
-        ),
-    };
+    let kind = part.map_or(account.account_type.default_part_kind, |p| p.kind);
     let mut entry = Entry::new(
         &account.account,
         today,

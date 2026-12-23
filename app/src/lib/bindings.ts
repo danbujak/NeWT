@@ -396,12 +396,14 @@ export type AccountRow = {
 	updated_this_week: boolean,
 	/**
 	 *  The Update button can open a one-box editor: the account is open and
-	 *  its latest entry has at most one part and no holdings.
+	 *  its latest entry has at most one part, in any currency, and no
+	 *  holdings. The box saves in the account's currency.
 	 */
 	inline_editable: boolean,
 	/**
 	 *  The single part's amount as stored, for the box; `None` when the
-	 *  account has no entry or isn't inline editable.
+	 *  account has no entry or isn't inline editable, or the amount is in
+	 *  another currency than the account's and isn't zero.
 	 */
 	edit_amount?: string | null,
 };
@@ -817,12 +819,17 @@ export type EntryForm = {
 	tracks_holdings: boolean,
 	security_choices: SecurityChoice[],
 	/**
-	 *  Empty balances (the latest entry's kinds and currencies, or the
-	 *  type's default kind in the account's currency when that entry has
-	 *  holdings or there is none), for switching an entry from holdings back
+	 *  Empty balances (the latest entry's kinds in the account's currency,
+	 *  keeping each one's own when that entry mixes currencies, or the type's
+	 *  default kind when that entry has holdings or there is none), for switching an entry from holdings back
 	 *  to one balance.
 	 */
 	default_balances: BalanceInput[],
+	/**
+	 *  The currencies a balance can be typed in: the account's, CAD, USD,
+	 *  then any other the form already holds.
+	 */
+	currencies: string[],
 };
 
 /**  The entry form's fields, as typed. */

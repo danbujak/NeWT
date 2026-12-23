@@ -864,3 +864,40 @@ fn a_holdings_form_with_every_row_gone_is_refused() {
     assert_eq!(e.field.as_deref(), Some("balances"));
     assert_eq!(a.detail().entries[0].holdings.len(), 4);
 }
+
+#[test]
+fn a_new_balance_starts_in_the_accounts_currency_and_a_saved_one_keeps_its_own() {
+    let mut f = fixture();
+    let chequing = f.chequing.id.to_string();
+    let saved =
+        f.db.entry_on(f.chequing.id, d("2026-09-30"))
+            .unwrap()
+            .unwrap()
+            .id
+            .to_string();
+    let mut account = f.chequing.clone();
+    account.currency = Currency::USD;
+    f.db.write(|w| w.update_account(&account)).unwrap();
+
+    let new = entry_form(&f.db, &chequing, None, d(TODAY)).unwrap();
+    assert_eq!(new.input.balances[0].currency, "USD");
+    assert_eq!(new.currencies, ["USD", "CAD"]);
+
+    let old = entry_form(&f.db, &chequing, Some(&saved), d(TODAY)).unwrap();
+    assert_eq!(old.input.balances[0].currency, "CAD");
+
+    // Update copies nothing across currencies, but takes a typed amount.
+    let update = entry_form_from_update(&f.db, &chequing, None, d(TODAY)).unwrap();
+    assert_eq!(update.input.balances[0].currency, "USD");
+    assert_eq!(update.input.balances[0].amount, "");
+    let mut typed = entry_form_from_update(&f.db, &chequing, Some("250"), d(TODAY))
+        .unwrap()
+        .input;
+    assert_eq!(typed.balances[0].amount, "250");
+
+    // The currency picked on the form is the one stored.
+    typed.balances[0].currency = "CAD".into();
+    save_entry(&mut f.db, &typed).unwrap();
+    let stored = f.db.entry_on(f.chequing.id, d(TODAY)).unwrap().unwrap();
+    assert_eq!(stored.parts[0].value.currency, Currency::CAD);
+}

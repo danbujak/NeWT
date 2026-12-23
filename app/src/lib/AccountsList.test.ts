@@ -443,7 +443,7 @@ test('an account with no entry takes a first entry from its box, and a debt box 
 	render(AccountsList);
 	await update();
 	expect(screen.queryByText('No entries yet')).toBeNull();
-	expect(box('Second mortgage').closest('td')).toHaveTextContent('owed');
+	expect(box('Second mortgage').closest('td')).toHaveTextContent(/[A-Z]{3} owed/);
 	await fireEvent.input(box('Second mortgage'), { target: { value: '0' } });
 	await fireEvent.click(
 		screen.getByRole('button', { name: 'Accept and record the balance of Second mortgage' })

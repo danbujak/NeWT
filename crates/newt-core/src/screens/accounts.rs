@@ -109,10 +109,12 @@ pub struct AccountRow {
     /// (spec 026): the Updated cell has the same green background.
     pub updated_this_week: bool,
     /// The Update button can open a one-box editor: the account is open and
-    /// its latest entry has at most one part and no holdings.
+    /// its latest entry has at most one part, in any currency, and no
+    /// holdings. The box saves in the account's currency.
     pub inline_editable: bool,
     /// The single part's amount as stored, for the box; `None` when the
-    /// account has no entry or isn't inline editable.
+    /// account has no entry or isn't inline editable, or the amount is in
+    /// another currency than the account's and isn't zero.
     pub edit_amount: Option<String>,
 }
 
@@ -279,16 +281,15 @@ pub fn accounts_overview_on(
             updated_this_week: counted
                 .is_some_and(|e| (0..=7).contains(&(today - e.date).num_days())),
             inline_editable: closed.is_none()
-                && counted.is_none_or(|e| {
-                    e.holdings.is_empty()
-                        && e.parts.len() <= 1
-                        && e.parts.iter().all(|p| p.value.currency == account.currency)
-                }),
+                && counted.is_none_or(|e| e.holdings.is_empty() && e.parts.len() <= 1),
             edit_amount: counted
                 .filter(|e| {
                     e.parts.len() == 1
                         && e.holdings.is_empty()
-                        && e.parts[0].value.currency == account.currency
+                        // Never shown as a figure in a currency it isn't in;
+                        // zero is zero in any.
+                        && (e.parts[0].value.currency == account.currency
+                            || e.parts[0].value.amount.is_zero())
                 })
                 .map(|e| e.parts[0].value.amount.normalize().to_string()),
             has_entries: latest.is_some(),
