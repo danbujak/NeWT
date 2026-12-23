@@ -94,7 +94,7 @@ pub struct TargetSetRow {
 // added to AllocationLine
 pub target_share_text: Option<String>,   // "75.0%"
 pub target_amount: Option<Amount>,       // None when not shown
-pub gauge: Option<TargetGauge>,          // fill (0 to 1.5), under / on / over, "93% of target"
+pub gauge: Option<TargetGauge>,          // fill (0 to 1.5), far / near / on / over, "93% of target"
 pub to_move: Option<Amount>,             // signed; None when not shown
 ```
 
