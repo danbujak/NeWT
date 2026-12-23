@@ -255,3 +255,14 @@ fn a_database_from_the_write_ahead_log_days_keeps_what_was_only_in_the_log() {
     );
     assert!(!dir.path().join("Copy.db-wal").exists());
 }
+
+#[test]
+fn a_database_another_program_is_writing_is_not_called_damaged() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("Mine.db");
+    drop(files::create_new(&path).unwrap());
+    let other = rusqlite::Connection::open(&path).unwrap();
+    other.execute_batch("BEGIN EXCLUSIVE").unwrap();
+    let error = files::open_existing(&path).err().expect("locked");
+    assert!(error.to_string().contains("locked"), "{error}");
+}

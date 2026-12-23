@@ -704,3 +704,24 @@ fn choosing_a_folder_leaves_a_user_file_with_the_old_probe_name_alone() {
     backup::set_backup_folder(&mut db, Some(dir.path())).unwrap();
     assert_eq!(fs::read(&keep).unwrap(), b"mine");
 }
+
+#[test]
+fn a_journal_left_beside_a_replaced_backup_does_not_spoil_the_new_one() {
+    let (dir, _path, db) = setup();
+    let target = dir.path().join("b.sqlite");
+    fs::write(&target, b"old").unwrap();
+    let journal = dir.path().join("b.sqlite-journal");
+    fs::write(&journal, b"left over").unwrap();
+    backup::write_backup(&db, &target).unwrap();
+    assert!(!journal.exists());
+    assert_eq!(backup::inspect(&target).unwrap().accounts, 6);
+    // The copy made beside the database on the way is gone.
+    let left = fs::read_dir(dir.path())
+        .unwrap()
+        .filter(|e| {
+            let name = e.as_ref().unwrap().file_name();
+            name.to_string_lossy().contains(".copy-")
+        })
+        .count();
+    assert_eq!(left, 0);
+}

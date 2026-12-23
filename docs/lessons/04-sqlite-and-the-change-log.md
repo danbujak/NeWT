@@ -96,7 +96,9 @@ NeWT never writes outside a transaction. The only way to write is `Db::write`:
 
 ```rust
 pub fn write<T>(&mut self, f: impl FnOnce(&mut Writer<'_>) -> Result<T>) -> Result<T> {
-    let tx = self.conn.transaction()?;
+    let tx = self
+            .conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
     ...
     match f(&mut writer) {
         Ok(value) => match writer.tx.commit() { ... },

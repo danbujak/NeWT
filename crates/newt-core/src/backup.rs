@@ -64,16 +64,32 @@ pub fn write_backup(db: &Db, path: &Path) -> Result<()> {
 }
 
 fn write_file(conn: &Connection, path: &Path) -> Result<()> {
-    let partial = with_suffix(path, ".partial");
-    remove_if_present(&partial);
-    let result = write_partial(conn, &partial).and_then(|()| {
-        // Replaces an existing file on macOS and Windows.
-        fs::rename(&partial, path).map_err(io_error(path))
-    });
-    if result.is_err() {
+    // A save waits while the database is being copied, so the copy is made
+    // beside the database first, and only then sent to the chosen folder,
+    // which may be a slow network or USB drive.
+    let Some(live) = conn.path().filter(|p| !p.is_empty()) else {
+        let partial = with_suffix(path, ".partial");
         remove_if_present(&partial);
-    }
+        let result = write_partial(conn, &partial).and_then(|()| put_in_place(&partial, path));
+        if result.is_err() {
+            remove_if_present(&partial);
+        }
+        return result;
+    };
+    let staged = with_suffix(Path::new(live), &format!(".copy-{}", uuid::Uuid::now_v7()));
+    let result = write_partial(conn, &staged).and_then(|()| copy_and_sync(&staged, path));
+    remove_if_present(&staged);
     result
+}
+
+/// Renames a finished `.partial` file to `path`, replacing a file already there
+/// (on macOS and Windows). A journal or log left beside the old file goes
+/// first: SQLite would otherwise replay it into the new one.
+fn put_in_place(partial: &Path, path: &Path) -> Result<()> {
+    for suffix in ["-journal", "-wal", "-shm"] {
+        remove_if_present(&with_suffix(path, suffix));
+    }
+    fs::rename(partial, path).map_err(io_error(path))
 }
 
 /// Refuses a target that is NeWT's own database file or one of the files
@@ -383,6 +399,17 @@ fn is_not_a_database(error: &rusqlite::Error) -> bool {
     )
 }
 
+/// `otherwise`, unless the file was only locked by another program, which says
+/// nothing about what is in it.
+fn busy_or(error: rusqlite::Error, otherwise: Error) -> Error {
+    match error.sqlite_error_code() {
+        Some(rusqlite::ErrorCode::DatabaseBusy | rusqlite::ErrorCode::DatabaseLocked) => {
+            Error::Sqlite(error)
+        }
+        _ => otherwise,
+    }
+}
+
 /// True when `Db::open` failed because the file itself can't be used (not a
 /// database, damaged, or from a newer version), so replacing it from a backup
 /// is the way out. A busy, locked or unreadable file is not that: replacing
@@ -416,12 +443,12 @@ pub fn inspect(path: &Path) -> Result<BackupSummary> {
             if is_not_a_database(&e) {
                 Error::NotABackup
             } else {
-                Error::BackupDamaged
+                busy_or(e, Error::BackupDamaged)
             }
         })?;
     let integrity: String = conn
         .query_row("PRAGMA integrity_check", [], |row| row.get(0))
-        .map_err(|_| Error::BackupDamaged)?;
+        .map_err(|e| busy_or(e, Error::BackupDamaged))?;
     if integrity != "ok" {
         return Err(Error::BackupDamaged);
     }
@@ -435,7 +462,7 @@ pub fn inspect(path: &Path) -> Result<BackupSummary> {
     // An empty file would be seeded with starting lists by `Db::open`.
     let changes: i64 = conn
         .query_row("SELECT COUNT(*) FROM changes", [], |row| row.get(0))
-        .map_err(|_| Error::NotABackup)?;
+        .map_err(|e| busy_or(e, Error::NotABackup))?;
     if changes == 0 {
         return Err(Error::NotABackup);
     }
@@ -445,14 +472,14 @@ pub fn inspect(path: &Path) -> Result<BackupSummary> {
             [],
             |row| row.get(0),
         )
-        .map_err(|_| Error::NotABackup)?;
+        .map_err(|e| busy_or(e, Error::NotABackup))?;
     if found > SCHEMA_VERSION {
         return Err(Error::BackupTooNew {
             found,
             known: SCHEMA_VERSION,
         });
     }
-    summarize(&conn).map_err(|_| Error::NotABackup)
+    summarize(&conn).map_err(|e| busy_or(e, Error::NotABackup))
 }
 
 /// What a restore did.
@@ -687,7 +714,7 @@ fn copy_and_sync(from: &Path, to: &Path) -> Result<()> {
                 .and_then(|file| file.sync_all())
                 .map_err(io_error(&partial))
         })
-        .and_then(|()| fs::rename(&partial, to).map_err(io_error(to)));
+        .and_then(|()| put_in_place(&partial, to));
     if copied.is_err() {
         remove_if_present(&partial);
     }

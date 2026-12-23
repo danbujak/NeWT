@@ -78,6 +78,9 @@ impl Db {
         // shared state that another program then removes from under us; with a
         // rollback journal nothing is held between writes.
         conn.pragma_update(None, "journal_mode", "DELETE")?;
+        // macOS only: make sure the journal is on the disk before the file is
+        // changed, so a power cut can't leave a half-written save.
+        conn.pragma_update(None, "fullfsync", true)?;
         // A database whose balances are still parts is converted (spec 027):
         // first a safety backup, then everything from here on in one write.
         let convert = crate::convert::is_needed(&conn)?;
@@ -149,8 +152,8 @@ impl Db {
     /// Runs `f` in one transaction. Everything it writes is saved together if
     /// it returns `Ok`, and nothing is saved if it returns `Err`.
     pub fn write<T>(&mut self, f: impl FnOnce(&mut Writer<'_>) -> Result<T>) -> Result<T> {
-        // The write lock is taken at the start, so a second connection (the
-        // daily backup) is waited for instead of failing part way.
+        // The write lock is taken at the start, so two writers queue up rather
+        // than one of them failing part way. The commit also waits for readers.
         let tx = self
             .conn
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
