@@ -293,6 +293,36 @@ fn carried(
     points
 }
 
+/// The line through `points`, ending exactly at `from` and `to` where it
+/// crosses them, as the chart would draw it.
+fn cut(
+    points: &[(NaiveDate, Decimal)],
+    from: NaiveDate,
+    to: NaiveDate,
+) -> Vec<(NaiveDate, Decimal)> {
+    let at = |edge: NaiveDate| {
+        points.windows(2).find_map(|w| {
+            let ((a, start), (b, end)) = (w[0], w[1]);
+            if !(a < edge && edge < b) {
+                return None;
+            }
+            let part = Decimal::from((edge - a).num_days()) / Decimal::from((b - a).num_days());
+            let rise = end.checked_sub(start)?.checked_mul(part)?;
+            Some((edge, start.checked_add(rise)?.round_dp(6)))
+        })
+    };
+    at(from)
+        .into_iter()
+        .chain(
+            points
+                .iter()
+                .copied()
+                .filter(|(d, _)| *d >= from && *d <= to),
+        )
+        .chain(at(to))
+        .collect()
+}
+
 /// The years until the first point at or above `target`.
 fn years_to(points: &[(NaiveDate, Decimal)], target: Decimal) -> Option<i32> {
     points
@@ -330,7 +360,8 @@ fn axis_top(highest: Decimal) -> Option<Decimal> {
         .find(|top| *top >= highest)
 }
 
-/// The screen as of `today`. `range` is `close` or `all`. `typed` previews
+/// The screen as of `today`. `range` is how many years ahead the chart looks:
+/// `1`, `3`, `5`, `10` or `20`. `typed` previews
 /// fields without saving them.
 pub fn projection_screen(
     db: &Db,
@@ -338,12 +369,13 @@ pub fn projection_screen(
     typed: Option<&ProjectionInput>,
     today: NaiveDate,
 ) -> ScreenResult<ProjectionScreen> {
-    let close = match range {
-        "close" => true,
-        "all" => false,
-        _ => {
-            return Err(ScreenError::field("range", "Pick Close up or All years."));
-        }
+    let years = match range {
+        "1" => 1,
+        "3" => 3,
+        "5" => 5,
+        "10" => 10,
+        "20" => 20,
+        _ => return Err(ScreenError::field("range", "Pick 1, 3, 5, 10 or 20 years.")),
     };
     let input = match typed {
         Some(input) => input.clone(),
@@ -392,11 +424,10 @@ pub fn projection_screen(
     let growth = fields.growth();
     let with_saving = carried(start, saving, growth, today, MOST_YEARS);
     let coasting = carried(start, Decimal::ZERO, growth, today, MOST_YEARS);
-    let mut reached = [None, None];
     if let Some(target) = fields.target {
-        reached = [years_to(&with_saving, target), years_to(&coasting, target)];
-        screen.reach_saving = Some(reach_text(reached[0], today, fields.birth_year));
-        screen.reach_coast = Some(reach_text(reached[1], today, fields.birth_year));
+        let text = |points| reach_text(years_to(points, target), today, fields.birth_year);
+        screen.reach_saving = Some(text(&with_saving));
+        screen.reach_coast = Some(text(&coasting));
     }
 
     // History.
@@ -411,26 +442,15 @@ pub fn projection_screen(
         .zip(fields.plan_amount)
         .and_then(|(year, amount)| Some((NaiveDate::from_ymd_opt(year, 1, 1)?, amount)));
 
-    let (from, to) = if close {
-        (
-            years_before(today, 5).unwrap_or(today),
-            years_after(today, 5).unwrap_or(today),
-        )
-    } else {
-        let from = [first_entry, plan_start.map(|p| p.0)]
-            .into_iter()
-            .flatten()
-            .min()
-            .unwrap_or(today);
-        let ahead = reached
-            .into_iter()
-            .flatten()
-            .map(|n| n + 2)
-            .max()
-            .unwrap_or(0)
-            .clamp(20, 50);
-        (from, years_after(today, ahead).unwrap_or(today))
-    };
+    // As many years back as ahead, but not before there is anything to show.
+    let earliest = [first_entry, plan_start.map(|p| p.0)]
+        .into_iter()
+        .flatten()
+        .min()
+        .unwrap_or(today)
+        .min(today);
+    let from = years_before(today, years).map_or(earliest, |back| back.max(earliest));
+    let to = years_after(today, years as i32).unwrap_or(today);
     let shown = |date: NaiveDate| date >= from && date <= to;
 
     let mut highest = Decimal::MIN;
@@ -451,13 +471,15 @@ pub fn projection_screen(
     let saving_line = line(with_saving);
     let coast_line = line(coasting);
     let plan_line = line(plan_start.map_or_else(Vec::new, |(date, amount)| {
-        carried(
+        let points = carried(
             amount,
             fields.plan_saving.unwrap_or_default(),
             fields.plan_growth.unwrap_or_default(),
             date,
-            to.year() - date.year(),
-        )
+            // One past the window, so the line can be cut at its edge.
+            to.year() - date.year() + 1,
+        );
+        cut(&points, from, to)
     }));
     let goal_line = line(
         goal_sets(db)?
@@ -539,6 +561,18 @@ mod tests {
         assert_eq!(years_to(&points, dec!(1200)), Some(1));
         assert_eq!(years_to(&points, dec!(1000)), Some(0));
         assert_eq!(years_to(&points, dec!(2000)), None);
+    }
+
+    #[test]
+    fn a_line_is_cut_at_the_edges() {
+        let points = carried(dec!(100), dec!(100), dec!(0), day("2025-01-01"), 3);
+        assert_eq!(
+            cut(&points, day("2025-07-02"), day("2026-01-01")),
+            vec![
+                (day("2025-07-02"), dec!(149.863014)),
+                (day("2026-01-01"), dec!(200)),
+            ]
+        );
     }
 
     #[test]

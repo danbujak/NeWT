@@ -11,11 +11,14 @@
 	// screen sends the typed fields to it and shows what comes back.
 
 	const ranges = [
-		['close', 'Close up'],
-		['all', 'All years']
+		['1', '1Y'],
+		['3', '3Y'],
+		['5', '5Y'],
+		['10', '10Y'],
+		['20', '20Y']
 	] as const;
 
-	let range = $state('close');
+	let range = $state('5');
 	let screen = $state<ProjectionScreen | null>(null);
 	let input = $state<ProjectionInput | null>(null);
 	let fieldError = $state<{ field: string; message: string } | null>(null);
@@ -113,7 +116,7 @@
 {#if screen && input}
 	<div class="top">
 		<h1>Projection</h1>
-		<div class="seg" role="group" aria-label="Years shown">
+		<div class="seg" role="group" aria-label="Years ahead">
 			{#each ranges as [key, label] (key)}
 				<button type="button" aria-pressed={range === key} onclick={() => pickRange(key)}
 					>{label}</button
