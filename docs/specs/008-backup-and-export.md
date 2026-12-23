@@ -139,7 +139,7 @@ If writing any file fails, the export folder is removed and the error is shown; 
 
 ### Settings screen
 
-A new route `/settings` with a **Settings** item at the bottom of the sidebar (above the version line). For now it has one section, **Backup and export**:
+A new route `/settings`, opened by a gear labelled **Settings** at the bottom of the sidebar, beside the CAD / USD switch ([spec 032](032-display-currency.md)). The screen ends with the app's version line ("NeWT 1.2.3", left out if the core does not answer). For now it has one section, **Backup and export**:
 
 - **Backup folder:** the path, "(default)" when it is the default, **Change folder…** and, when a folder is chosen, **Use default**.
 - **Daily backup:** "Last backup: 20 Dec 2026, 9:30" from `backup_last_ok`, or "No backup yet". When `backup_last_error` is set, a red line "The last daily backup failed: <message>".

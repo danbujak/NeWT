@@ -2,6 +2,7 @@
 	import { commands } from './bindings.ts';
 	import { database } from './databaseInfo.svelte.ts';
 	import { screenError } from './api.ts';
+	import CurrencySwitch from './CurrencySwitch.svelte';
 	import RecordSnapshot from './RecordSnapshot.svelte';
 	import { updateMode } from './updateMode.svelte.ts';
 	import { dataChanged, openEntryForm } from './dataChanged.svelte.ts';
@@ -10,7 +11,6 @@
 	// the matching item is highlighted.
 	let { path }: { path: string } = $props();
 
-	const version = commands.appVersion();
 	let closeError = $state<string | null>(null);
 
 	/** Closes the open database; the start screen shows. */
@@ -95,17 +95,24 @@
 			<RecordSnapshot {skip} onchange={dataChanged} />
 		{/key}
 	</div>
-	<a
-		class={["item", { on: onSettings }]}
-		href="/settings"
-		aria-current={onSettings ? 'page' : undefined}>Settings</a
-	>
 	<div class="foot">
-		{#await version then value}
-			NeWT {value}
-		{:catch}
-			<span role="alert">Could not reach the core</span>
-		{/await}
+		{#if database.info?.open}
+			<CurrencySwitch place={`${path} ${database.info.name}`} />
+		{/if}
+		<a
+			class={["gear", { on: onSettings }]}
+			href="/settings"
+			aria-label="Settings"
+			title="Settings"
+			aria-current={onSettings ? 'page' : undefined}
+		>
+			<svg viewBox="0 0 24 24" aria-hidden="true">
+				<circle cx="12" cy="12" r="3" />
+				<path
+					d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"
+				/>
+			</svg>
+		</a>
 	</div>
 </nav>
 
@@ -178,9 +185,38 @@
 		flex-direction: column;
 		padding-bottom: 8px;
 	}
+	/* The currency on the left, Settings on the right, under a hairline. */
 	.foot {
-		font-size: 13px;
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		border-top: 1px solid #17291f;
+		padding: 12px 4px 0;
+	}
+	.gear {
+		margin-left: auto;
+		display: grid;
+		place-items: center;
+		width: 36px;
+		height: 36px;
+		border-radius: 8px;
 		color: #8fa79a;
-		padding: 10px;
+	}
+	.gear:hover {
+		background: #0f2a1e;
+		color: #fff;
+	}
+	.gear.on {
+		background: var(--accent);
+		color: #04140d;
+	}
+	.gear svg {
+		width: 20px;
+		height: 20px;
+		fill: none;
+		stroke: currentColor;
+		stroke-width: 1.8;
+		stroke-linecap: round;
+		stroke-linejoin: round;
 	}
 </style>

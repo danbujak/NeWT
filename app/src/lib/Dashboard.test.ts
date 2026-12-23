@@ -27,6 +27,7 @@ vi.mock('./echarts.ts', () => ({
 }));
 
 import Dashboard from './Dashboard.svelte';
+import CurrencySwitch from './CurrencySwitch.svelte';
 import { dataChanged } from './dataChanged.svelte.ts';
 
 beforeEach(() => {
@@ -35,9 +36,13 @@ beforeEach(() => {
 afterEach(() => clearMocks());
 
 function core(over: Record<string, unknown> = {}) {
+	let code = 'CAD';
 	return fakeCore({
-		dashboard_currency: 'CAD',
-		set_dashboard_currency: null,
+		dashboard_currency: () => code,
+		set_dashboard_currency: (args: { currency: string }) => {
+			code = args.currency;
+			return null;
+		},
 		dashboard_screen: (args: Record<string, unknown>) =>
 			args.displayCurrency === 'USD' ? dashboardScreenUsd : dashboardScreen,
 		...over
@@ -244,6 +249,7 @@ test('the arrows wrap round at either end of the row', async () => {
 
 test('the USD switch saves the choice and shows every amount in USD', async () => {
 	const calls = core();
+	render(CurrencySwitch, { place: '' });
 	render(Dashboard);
 	await screen.findByRole('button', { name: 'USD' });
 	await fireEvent.click(screen.getByRole('button', { name: 'USD' }));
@@ -264,6 +270,7 @@ test('the USD switch saves the choice and shows every amount in USD', async () =
 
 test('opens in the remembered currency', async () => {
 	const calls = core({ dashboard_currency: 'USD' });
+	render(CurrencySwitch, { place: '' });
 	render(Dashboard);
 	await screen.findByText(/Net worth today/);
 	expect(calls.find((c) => c.cmd === 'dashboard_screen')?.args.displayCurrency).toBe('USD');
@@ -537,6 +544,7 @@ test('a card without data is not in the carousel, and the message says so when n
 
 test('the CAD / USD switch changes the new cards', async () => {
 	core();
+	render(CurrencySwitch, { place: '' });
 	render(Dashboard);
 	const car = await screen.findByLabelText('Trend charts');
 	expect(within(car).getByText('Worth 450,000.00 CAD now.')).toBeInTheDocument();

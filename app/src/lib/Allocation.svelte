@@ -1,6 +1,6 @@
 <script lang="ts">
 	import Details from './Details.svelte';
-	import { currencyPicked, onDataChanged } from './dataChanged.svelte.ts';
+	import { onDataChanged } from './dataChanged.svelte.ts';
 	import { onMount } from 'svelte';
 	import { commands, type AllocationScreen, type DateChoice } from './bindings.ts';
 	import { screenError } from './api.ts';
@@ -10,7 +10,6 @@
 	// at a snapshot. The core works out every amount and share; this screen
 	// maps them to a table and does no arithmetic.
 
-	let currency = $state('CAD');
 	/** `''` is today. */
 	let date = $state('');
 	let screen = $state<AllocationScreen | null>(null);
@@ -25,20 +24,14 @@
 	/** Counts the loads sent, so an answer to an older request is ignored. */
 	let sent = 0;
 
-	onMount(async () => {
-		try {
-			currency = await commands.dashboardCurrency();
-		} catch {
-			// The default stands; load() reports a database that did not open.
-		}
-		await load();
-	});
+	onMount(load);
 
 	onDataChanged(load);
 
 	async function load() {
 		const mine = ++sent;
 		try {
+			const currency = await commands.dashboardCurrency();
 			const next = await commands.allocationScreen(date === '' ? null : date, currency);
 			if (mine !== sent) return;
 			screen = next;
@@ -49,19 +42,6 @@
 			screen = null;
 			error = screenError(e).message;
 		}
-	}
-
-	async function pickCurrency(code: string) {
-		if (code === currency) return;
-		try {
-			await commands.setDashboardCurrency(code);
-		} catch (e) {
-			error = screenError(e).message;
-			return;
-		}
-		currency = code;
-		currencyPicked();
-		await load();
 	}
 
 	function pickDate(event: Event) {
@@ -114,13 +94,6 @@
 				{/each}
 			</select>
 		</label>
-		<div class="seg" role="group" aria-label="Display currency">
-			{#each ['CAD', 'USD'] as code (code)}
-				<button type="button" aria-pressed={currency === code} onclick={() => pickCurrency(code)}
-					>{code}</button
-				>
-			{/each}
-		</div>
 	</div>
 </div>
 
