@@ -9,7 +9,7 @@ This is the map of phase 3 (planning). It has four features, designed and built 
 | Step | Feature | Replaces in the spreadsheet | Status |
 | --- | --- | --- | --- |
 | 1 | **Goals:** targets per bucket and year, against the actual | Goals tab | [Spec 029](specs/029-goals.md), built |
-| 2 | **Projections:** net worth carried forward, with a coast curve (no further savings) | Target tab | Designed, not specified |
+| 2 | **Projections:** net worth carried forward, with a coast curve (no further savings) | Target tab | [Spec 030](specs/030-projections.md), built |
 | 3 | **Retirement levels:** which yearly incomes your money covers, at a safe withdrawal rate | Retirement tab | Not designed |
 | 4 | **Comparisons:** other people you track, from numbers entered by hand | Target tab's comparison column | Not designed |
 
@@ -42,6 +42,8 @@ A Goals screen:
 [Spec 029](specs/029-goals.md) settles the details, including the tables, how past figures come in and how re-sorting affects past years. Its [build plan](specs/029-goals-plan.md) splits the work into five small PRs.
 
 ## Step 2: Projections
+
+[Spec 030](specs/030-projections.md) settles the details.
 
 ### What you see
 

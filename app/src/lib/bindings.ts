@@ -92,6 +92,10 @@ export const commands = {
 	dashboardScreen: (range: string, trendsRange: string, displayCurrency: string, options?: InvokeOptions) => __TAURI_INVOKE<DashboardScreen>("dashboard_screen", { range, trendsRange, displayCurrency }, options),
 	/** The Goals screen as of today. */
 	goalsScreen: (options?: InvokeOptions) => __TAURI_INVOKE<GoalsScreen>("goals_screen", undefined, options),
+	/** The Projection screen as of today. `typed` previews fields unsaved. */
+	projectionScreen: (range: string, typed: ProjectionInput | null, options?: InvokeOptions) => __TAURI_INVOKE<ProjectionScreen>("projection_screen", { range, typed }, options),
+	/** Saves the Projection screen's fields. */
+	saveProjection: (input: ProjectionInput, options?: InvokeOptions) => __TAURI_INVOKE<null>("save_projection", { input }, options),
 	/** Saves one year's goal targets. */
 	saveGoalTargets: (form: TargetsForm, options?: InvokeOptions) => __TAURI_INVOKE<null>("save_goal_targets", { form }, options),
 	/** Saves the two yearly rates of Goals. */
@@ -1225,6 +1229,63 @@ export type PasteReview = {
 	class_choices: ListChoice[],
 	/**  False while any line is a problem or the paste couldn't be read. */
 	can_fill: boolean,
+};
+
+/**  The chart's lines, already cut to the dates it shows. */
+export type ProjectionChart = {
+	/**  The first and last date of the time axis. */
+	from: string,
+	to: string,
+	actual: ProjectionPoint[],
+	saving: ProjectionPoint[],
+	coast: ProjectionPoint[],
+	plan: ProjectionPoint[],
+	goals: ProjectionPoint[],
+	target?: Amount | null,
+	/**
+	 *  The top of the amount axis, in the display currency. `None` when no
+	 *  figure is above zero, and the chart picks its own.
+	 */
+	top?: string | null,
+	/**  The target is above the top of the axis. */
+	target_above: boolean,
+};
+
+/**
+ *  The fields as typed. Amounts are CAD and growth is a percent. Empty means
+ *  not set.
+ */
+export type ProjectionInput = {
+	target: string,
+	saving: string,
+	growth: string,
+	plan_year: string,
+	plan_amount: string,
+	plan_saving: string,
+	plan_growth: string,
+	birth_year: string,
+};
+
+export type ProjectionPoint = {
+	date: string,
+	value: Amount,
+};
+
+export type ProjectionScreen = {
+	display_currency: string,
+	/**  The stored fields, or the typed ones when previewing. */
+	input: ProjectionInput,
+	/**  `None` when today's valuation is missing a rate. */
+	today_value?: Amount | null,
+	/**
+	 *  "2041 · age 51", "Already there", and so on. `None` without a target
+	 *  or today's figure.
+	 */
+	reach_saving?: string | null,
+	reach_coast?: string | null,
+	/**  `None` when there is nothing to draw. */
+	chart?: ProjectionChart | null,
+	note?: string | null,
 };
 
 /**  The "1 USD in CAD" box as the screen holds it. */
