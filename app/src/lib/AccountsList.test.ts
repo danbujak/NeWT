@@ -380,9 +380,36 @@ test('a refused save shows the core message under the box and keeps it open', as
 	expect(box('Chequing')).toHaveValue('abc');
 });
 
+test('closed accounts are one flat list at the bottom of the table', async () => {
+	const data = structuredClone(overview);
+	const chequing = data.sections[0].subsections[0].accounts[0];
+	data.sections = data.sections.slice(1);
+	data.closed = [{ ...chequing, closed_on: '2026-12-01', balance: null, share: null }];
+	fakeCore({ accounts_overview: data });
+	render(AccountsList);
+	const link = await screen.findByRole('link', { name: 'Chequing' });
+	const rows = screen.getAllByRole('row');
+	expect(rows.at(-2)).toHaveTextContent('Closed accounts');
+	expect(rows.at(-1)).toContainElement(link);
+	expect(rows.at(-1)).toHaveTextContent('closed 2026-12-01');
+	expect(link).toHaveAttribute('href', '/accounts/acc-chequing');
+});
+
+test('a list with only closed accounts is not empty', async () => {
+	const data = structuredClone(overview);
+	data.closed = [{ ...data.sections[0].subsections[0].accounts[0], closed_on: '2026-12-01' }];
+	data.sections = [];
+	data.open_count = 0;
+	fakeCore({ accounts_overview: data });
+	render(AccountsList);
+	expect(await screen.findByRole('link', { name: 'Chequing' })).toBeInTheDocument();
+	expect(screen.queryByText('No accounts yet.')).toBeNull();
+});
+
 test('a closed account gets no box; the Updated cell is plain unless today', async () => {
 	const closed = structuredClone(overview);
-	closed.sections[0].subsections[0].accounts[0].closed_on = '2026-12-01';
+	closed.closed = closed.sections[0].subsections[0].accounts.splice(0, 1);
+	closed.closed[0].closed_on = '2026-12-01';
 	fakeCore({ accounts_overview: closed });
 	render(AccountsList);
 	await update();

@@ -22,7 +22,7 @@ Turn the desktop app from a version number into a real app: the sidebar layout f
 In:
 - Opening `newt.db` in the OS app-data folder when the app starts, and a clear error screen if it can't be opened.
 - The app shell: a fixed sidebar (Dashboard, Accounts, Allocation, Snapshots, Settings; the Update all item built by spec 010 was removed by [spec 026](026-inline-balance-update.md)), and the content area.
-- The accounts list: grouped by type then institution, institution then type, or account group, with a total per section (the second level is a column, not separator rows), "Show closed", and links to each account. Grouped by account group, each row also shows its institution after the name and last 4 digits (in the other two groupings it is a column of its own). The account screen shows "Institution · (1234)" under its title (either part left out when empty), and the account form hints under Name: "Leave out the institution." ([Spec 015](015-account-names.md).)
+- The accounts list: grouped by type then institution, institution then type, or account group, with a total per section (the second level is a column, not separator rows), "Show closed" (closed accounts as one list at the bottom), and links to each account. Grouped by account group, each row also shows its institution after the name and last 4 digits (in the other two groupings it is a column of its own). The account screen shows "Institution · (1234)" under its title (either part left out when empty), and the account form hints under Name: "Leave out the institution." ([Spec 015](015-account-names.md).)
 - The account screen: the account's details, its entries newest first, and the actions on it.
 - Forms: add and edit an account; close and reopen an account; delete an account entered by mistake; add, edit and delete a single entry (any date, outside a check-in); add, rename and delete account groups.
 - A new core module, `newt_core::screens`, holding the screen-shaped reads and the form parsing, so no rule lives in Svelte or in a Tauri command.
@@ -79,7 +79,7 @@ Each account row carries: name, the last 4 digits of the account number if set, 
 
 - An account counts at its latest entry on or before today, unless it closed on or before today (spec 001's rule).
 - The second level is a column on each row, never a separator row: the subsections still group and sort the rows (and the core still returns their titles and totals), but the screen draws no row for them. Grouped by type then institution, an Institution column is added; grouped by institution then type, a Type column is added. The table also shows the tax treatment column, or the type column when grouped by account group; the group shows on the account screen.
-- Closed accounts are left out unless `show_closed` is set; then they show "closed" with the date and no balance.
+- Closed accounts are left out unless `show_closed` is set. Then the open accounts, their sections and totals stay exactly as they were, and every closed account is added in one flat list at the bottom of the same table, under a "Closed accounts" row: not grouped, in name order whatever the grouping, with the same columns, a link to each account, "closed" with the date and no balance. The core returns them apart from the sections (`closed`).
 - An open account with no entry yet shows "No entries yet" and no balance. One whose entries are all after today shows "First entry" and that date instead.
 - If a needed FX rate is missing, the list still shows every account. Balances that need the missing rate and every "your share" amount show as unavailable, net worth is unavailable, and a note names the missing pairs ("No USD to CAD rate on or before 2026-12-20"). NeWT never guesses a rate (spec 005).
 
@@ -182,7 +182,7 @@ Recorded here rather than in DECISIONS.md, because none changes an earlier decis
 
 - [x] The app opens `newt.db` from the app-data folder, the same file the CLI uses, and shows the error in place of the accounts list if it can't.
 - [x] The sidebar showed Dashboard, Accounts and Update all (Update all was later removed, spec 026); Accounts works, the other two said "Coming soon" until specs 010 and 011 built them.
-- [x] The accounts list groups by type then institution by default, with the other two groupings, subtotals, Show closed, and correct handling of accounts with no entries and of missing FX rates (core tests and component tests).
+- [x] The accounts list groups by type then institution by default, with the other two groupings, subtotals, Show closed (one flat list of closed accounts at the bottom), and correct handling of accounts with no entries and of missing FX rates (core tests and component tests).
 - [x] The account screen shows the account's details and every entry newest first, with parts, totals, ownership, your share, cost basis and appreciation (it also marked entries not in a check-in, until spec 010 removed that).
 - [x] Accounts can be added, edited, closed, reopened and deleted; entries can be added, edited and deleted; groups can be added, renamed and deleted. Every write goes through the core's write path and is logged (core tests).
 - [x] A rule broken in any form shows the core's message beside the right field, and nothing is saved (core tests per rule the forms add; component tests for the display).
