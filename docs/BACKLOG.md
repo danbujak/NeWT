@@ -1,6 +1,6 @@
 # Backlog and ideas
 
-Last updated: 22 Dec 2026.
+Last updated: 23 Dec 2026.
 
 A running list of ideas and later work, with a first take on each. Add new items at the bottom with the next number. When an idea is settled, it moves to [DECISIONS.md](DECISIONS.md) and, if it adds a requirement, to [REQUIREMENTS.md](REQUIREMENTS.md).
 
@@ -58,3 +58,4 @@ A running list of ideas and later work, with a first take on each. Add new items
 | 50 | Keep a whole account in one goal bucket | 2026-12-22 | Backlog | An education or similar account with holdings could go to one bucket as a whole, instead of by security (spec 029). |
 | 51 | Sort things that are gone | 2026-12-22 | Backlog | A holding sold or an account emptied before it was put in a bucket can't be sorted, so past goal years show it as not in a bucket (spec 029). |
 | 52 | Enter holdings straight from statements | 2026-12-22 | Backlog | An agent reads the statements the owner provides and writes the holdings into the database itself, instead of the owner pasting JSON ([spec 020](specs/020-paste-holdings.md)). It backs up the database first, writes through the core so every change is logged, and shows the totals to check against the statements. Statements and the database stay outside the repository. |
+| 53 | Import the owner's annual Sankey diagram | 2026-12-23 | Backlog | Bring the owner's yearly Sankey (a diagram of how amounts flow from sources to uses) into NeWT. When this is picked up, first ask the owner where it lives, what format it is in, and what it should look like in the app; none of that is known yet. It sits with income tracking: a phase 4 Could in [REQUIREMENTS.md](REQUIREMENTS.md) ("Tracking of income, tax and savings rate"), which replaces the yearly figures on the spreadsheet's Income tab (see [SPREADSHEET.md](SPREADSHEET.md)), so plan the two together. Its data is personal and never goes into the repository. |
