@@ -1,7 +1,7 @@
 {
   "format": "newt-export",
-  "format_version": 5,
-  "schema_version": 7,
+  "format_version": 6,
+  "schema_version": 8,
   "exported_at": "2026-12-20T14:30:00Z",
   "account_types": [
     {
@@ -116,6 +116,8 @@
       "notes": "Property and the loan against it"
     }
   ],
+  "retirement_levels": [],
+  "retirement_sources": [],
   "goal_buckets": [],
   "goal_years": [],
   "goal_amounts": [],
@@ -137,7 +139,8 @@
       "sort_order": 0,
       "asset_class_id": null,
       "classify_by_holdings": 1,
-      "bucket_id": null
+      "bucket_id": null,
+      "is_home": 0
     },
     {
       "id": "id20",
@@ -156,7 +159,8 @@
       "sort_order": 0,
       "asset_class_id": null,
       "classify_by_holdings": 1,
-      "bucket_id": null
+      "bucket_id": null,
+      "is_home": 0
     },
     {
       "id": "id21",
@@ -175,7 +179,8 @@
       "sort_order": 0,
       "asset_class_id": null,
       "classify_by_holdings": 1,
-      "bucket_id": null
+      "bucket_id": null,
+      "is_home": 0
     },
     {
       "id": "id22",
@@ -194,7 +199,8 @@
       "sort_order": 0,
       "asset_class_id": null,
       "classify_by_holdings": 1,
-      "bucket_id": null
+      "bucket_id": null,
+      "is_home": 0
     },
     {
       "id": "id23",
@@ -213,7 +219,8 @@
       "sort_order": 0,
       "asset_class_id": null,
       "classify_by_holdings": 1,
-      "bucket_id": null
+      "bucket_id": null,
+      "is_home": 0
     },
     {
       "id": "id24",
@@ -232,7 +239,8 @@
       "sort_order": 0,
       "asset_class_id": null,
       "classify_by_holdings": 1,
-      "bucket_id": null
+      "bucket_id": null,
+      "is_home": 0
     }
   ],
   "checkins": [

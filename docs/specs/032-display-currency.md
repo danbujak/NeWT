@@ -32,15 +32,16 @@ The one setting is `dashboard_currency`, read with `dashboard_currency` and chan
 | Accounts list and account screen ("your share", net worth) | Yes |
 | Record snapshot panel, Snapshots, History delete check | Yes |
 | Goals and Sort holdings | Yes |
+| Retirement | Yes |
 
 ## Typed planning figures
 
-Projection's amounts and Goals' targets, actuals and rent are typed in the currency on view, and **each keeps the currency it was typed in**:
+Projection's amounts, Goals' targets, actuals and rent, and Retirement's level incomes and desired income are typed in the currency on view, and **each keeps the currency it was typed in**:
 
 - A figure typed in USD is that exact USD amount from then on. The CAD view converts it, to cents, at the latest rate on or before today; a past goal set's actuals use the rate on its date. The reverse holds for CAD figures.
 - Switching currency writes nothing. A save writes only the figures whose value changed from what was shown, so saving a form leaves the others as they were typed.
-- Stored as text: `6000000` is CAD, `USD 6000000` is USD, in `goal_years`, `goal_amounts` and `settings`. No migration; figures already stored are CAD. JSON export carries the same text.
-- `newt-cli import-goals` and `newt-cli projection` read and write CAD.
+- Stored as text: `6000000` is CAD, `USD 6000000` is USD, in `goal_years`, `goal_amounts`, `retirement_levels` and `settings`. No migration; figures already stored are CAD. JSON export carries the same text.
+- `newt-cli import-goals`, `import-retirement` and `projection` read and write CAD; `newt-cli retirement` shows the dashboard's currency.
 - Without a rate, the screen says so and shows no converted totals.
 
 The USD to CAD rate box keeps reading "1 USD in CAD" in both views. A missing rate is named, as before.
@@ -49,7 +50,7 @@ Recording a snapshot needs the rates for CAD, whatever currency is on view. Swit
 
 ## Acceptance criteria
 
-- [x] Accounts list, account screen, Record snapshot, Snapshots, History, Goals and Projection use the chosen currency
+- [x] Accounts list, account screen, Record snapshot, Snapshots, History, Goals, Projection and Retirement use the chosen currency
 - [x] Planning figures can be typed in the chosen currency and keep it
 - [x] `cargo test` and UI tests pass
 - [x] Docs updated

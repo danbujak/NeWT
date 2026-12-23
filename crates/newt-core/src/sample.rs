@@ -436,6 +436,46 @@ pub fn fill(db: &mut Db, today: NaiveDate) -> Result<()> {
     ];
     db.write(|w| projection.iter().try_for_each(|(k, v)| w.set_setting(k, v)))?;
 
+    // Retirement levels and sources (spec 031).
+    let placed = [
+        (
+            "Stocks",
+            "investment",
+            "4",
+            "2",
+            vec!["Income stocks", "Growth stocks"],
+        ),
+        (
+            "Savings",
+            "investment",
+            "4",
+            "3",
+            vec!["Bonds", "Emergency fund"],
+        ),
+        ("Property fund", "real_estate", "5", "3", vec!["House fund"]),
+        ("Home", "residence", "4", "0", vec![]),
+    ];
+    let mut file = String::from(
+        "desired_income = \"60000\"\nhome = [\"12 Main St.\", \"12 Main St. mortgage\"]\n",
+    );
+    for (name, income, monthly) in [
+        ("Basics", "4800", "380"),
+        ("Simple", "8400", "650"),
+        ("Comfortable", "18000", "1350"),
+        ("Plenty", "48000", "3400"),
+    ] {
+        file.push_str(&format!(
+            "[[level]]\nname = \"{name}\"\nincome = \"{income}\"\nmonthly = \"{monthly}\"\n"
+        ));
+    }
+    for (name, kind, total, cash, buckets) in placed {
+        file.push_str(&format!(
+            "[[source]]\nname = \"{name}\"\nkind = \"{kind}\"\ntotal_rate = \"{total}\"\ncash_rate = \"{cash}\"\nbuckets = {buckets:?}\n"
+        ));
+    }
+    let retirement = crate::retirement::read_file(db, &file)?;
+    db.write(|w| w.replace_retirement(&retirement))?;
+
     let lines = [
         ("Equities", dec("0.55")),
         ("Fixed income", dec("0.10")),

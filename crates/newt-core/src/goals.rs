@@ -819,7 +819,7 @@ impl Ledger {
     }
 
     /// Pieces that add up to `line.net` exactly.
-    fn split_line(&self, line: &Line, date: NaiveDate) -> Vec<(Item, Decimal)> {
+    pub(crate) fn split_line(&self, line: &Line, date: NaiveDate) -> Vec<(Item, Decimal)> {
         let pieces = self.holding_pieces(line, date);
         let account = Item::Account(line.account_id);
         if pieces.is_empty() {

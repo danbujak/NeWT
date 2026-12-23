@@ -51,6 +51,7 @@ A spec describes one piece of work well enough that someone (a person or an AI a
 | 028 | [The history table](028-history-table.md) (one page with a column per account and a row per date with an entry, balances in each account's own currency, each balance's change from the one before, select entries and delete them in one go with a confirmation and Undo; [build plan](028-history-table-plan.md)) | 2 | Done |
 | 029 | [Goals](029-goals.md) (buckets, dated goal sets against the actual in one table, sorting by a copied prompt and pasted answer, yearly income, past years; [build plan](029-goals-plan.md)) | 3 | Done |
 | 030 | [Projections](030-projections.md) (net worth carried forward with and without saving, a typed target, the original plan and yearly goals on one chart) | 3 | Done |
+| 031 | [Retirement levels](031-retirement-levels.md) (income levels and how far each is covered, what money pays a year four ways, the sources behind it, net worth needed for a desired income) | 3 | Done |
 | 032 | [One display currency](032-display-currency.md) (the CAD / USD switch applies to the whole app) | 3 | Done |
 
 Specs 003 to 016 are the phase 1 build. What each adds, the order they are built in and how each is tested are in [PHASE_1_PLAN.md](../PHASE_1_PLAN.md). Spec 017 starts phase 2; the steps and the specs that build it are in [PHASE_2_PLAN.md](../PHASE_2_PLAN.md).
