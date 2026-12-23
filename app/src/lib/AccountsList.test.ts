@@ -15,7 +15,7 @@ test('lists accounts by type then institution, with totals from the core', async
 	render(AccountsList);
 
 	expect(await screen.findByText('Chequing')).toBeInTheDocument();
-	expect(calls[0]).toEqual({
+	expect(calls.find((c) => c.cmd === 'accounts_overview')).toEqual({
 		cmd: 'accounts_overview',
 		args: { displayCurrency: 'CAD', grouping: 'type_institution', showClosed: false }
 	});
@@ -428,4 +428,14 @@ test('an account with no entry takes a first entry from its box, and a debt box 
 			displayCurrency: 'CAD'
 		})
 	);
+});
+
+test('asks for shares in the currency picked on the dashboard', async () => {
+	const calls = fakeCore({ accounts_overview: overview, dashboard_currency: 'USD' });
+	render(AccountsList);
+
+	await screen.findByText('Chequing');
+	expect(calls.find((c) => c.cmd === 'accounts_overview')!.args).toMatchObject({
+		displayCurrency: 'USD'
+	});
 });

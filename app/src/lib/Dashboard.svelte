@@ -4,7 +4,7 @@
 	import { screenError, typeColor } from './api.ts';
 	import Amount from './Amount.svelte';
 	import Chart from './Chart.svelte';
-	import { onDataChanged } from './dataChanged.svelte.ts';
+	import { currencyPicked, onDataChanged } from './dataChanged.svelte.ts';
 	import ChartChooser from './ChartChooser.svelte';
 	import {
 		appreciationOption,
@@ -71,6 +71,7 @@
 			return;
 		}
 		currency = code;
+		currencyPicked();
 		await load();
 	}
 

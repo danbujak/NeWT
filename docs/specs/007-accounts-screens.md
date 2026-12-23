@@ -53,7 +53,7 @@ These structs derive `serde::Serialize`/`Deserialize`, and `specta::Type` when t
 
 Money crosses into the UI as an `Amount`: the exact amount as a string, its currency code, and a display text rounded to cents with thousands separators (`-1,234.50`). The UI shows `text` and `currency` and never does arithmetic on amounts. IDs and dates are strings (UUIDs and `YYYY-MM-DD`). Ownership is shown and typed as a percentage (`50` for half); the core converts it to the stored fraction.
 
-The display currency for "your share" is passed by the UI to each read. The account screens stay in CAD; the dashboard has its own CAD / USD switch, remembered on this computer (spec 011).
+The display currency for "your share" is passed by the UI to each read: the CAD / USD choice made on the dashboard (spec 032).
 
 ### Accounts list
 
