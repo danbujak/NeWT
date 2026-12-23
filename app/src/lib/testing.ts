@@ -69,7 +69,8 @@ export const overview: AccountsOverview = {
 							updated_today: false,
 							updated_this_week: false,
 							inline_editable: true,
-							edit_amount: '1000'
+							edit_amount: '1000',
+							partial: null
 						}
 					]
 				}
@@ -104,7 +105,8 @@ export const overview: AccountsOverview = {
 							updated_today: false,
 							updated_this_week: false,
 							inline_editable: true,
-							edit_amount: '600000'
+							edit_amount: '600000',
+							partial: null
 						},
 						{
 							id: 'acc-new',
@@ -126,7 +128,8 @@ export const overview: AccountsOverview = {
 							updated_today: false,
 							updated_this_week: false,
 							inline_editable: true,
-							edit_amount: null
+							edit_amount: null,
+							partial: null
 						}
 					]
 				}

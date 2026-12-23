@@ -293,10 +293,11 @@ fn the_list_narrows_to_one_type_with_its_total() {
     );
 
     let cash = narrow(&app, Grouping::InstitutionType, "Cash");
-    assert_eq!(names(&cash), ["Chequing", "Savings", "Wallet"]);
+    // The brokerage is there too, for its 100 USD of cash (140 CAD).
+    assert_eq!(names(&cash), ["Chequing", "Savings", "Brokerage", "Wallet"]);
     let filtered = cash.filtered.unwrap();
-    assert_eq!(filtered.open_count, 3);
-    assert_eq!(text(&filtered.total), Some("5,050.00"));
+    assert_eq!(filtered.open_count, 4);
+    assert_eq!(text(&filtered.total), Some("5,190.00"));
     // The count and net worth above the list stay those of every account.
     assert_eq!(cash.open_count, whole.open_count);
     assert_eq!(cash.net_worth, whole.net_worth);
@@ -311,7 +312,7 @@ fn the_list_narrows_to_one_type_with_its_total() {
     assert!(property.closed.is_empty());
     let cash = narrow(&app, Grouping::TypeInstitution, "Cash");
     assert_eq!(cash.closed.len(), 1);
-    assert_eq!(cash.filtered.unwrap().open_count, 2);
+    assert_eq!(cash.filtered.unwrap().open_count, 3);
 }
 
 #[test]

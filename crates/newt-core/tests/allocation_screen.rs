@@ -357,11 +357,12 @@ fn value_on_a_split_class_itself_shows_a_not_split_child() {
     );
     db.write(|w| w.save_entry(&e)).unwrap();
     let s = screen(&db, None, "CAD").unwrap();
-    assert_eq!(amount_of(&s, "Equities"), dec!(50000));
+    assert_eq!(amount_of(&s, "Equities"), dec!(48000));
+    assert_eq!(amount_of(&s, "Cash"), dec!(2000));
     let child = s.rows.iter().find(|l| l.label == "(not split)").unwrap();
     assert_eq!(child.depth, 1);
     assert_eq!(child.parent_label.as_deref(), Some("Equities"));
-    assert_eq!(child.amount.amount, "50000");
+    assert_eq!(child.amount.amount, "48000");
     assert_eq!(child.share_text.as_deref(), Some("100.0%"));
     assert!(!s.has_unclassified);
     assert_adds_up(&s);

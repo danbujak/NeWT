@@ -17,6 +17,7 @@
 
 mod support;
 
+use newt_core::calc::AllocationClass;
 use newt_core::model::*;
 use newt_core::screens::*;
 use newt_core::{Currency, Db, Ledger, Money, Ownership, Queries};
@@ -665,4 +666,170 @@ fn cash_class_debts_stay_and_a_partly_netted_row_lists_the_rest() {
     )
     .unwrap();
     assert_eq!(list.filtered.unwrap().total.unwrap().text, "4,400.00");
+}
+
+// Cash inside a brokerage, and a money market fund there, count as Cash in the
+// ring and in the lists it opens, as Allocation counts them.
+#[test]
+fn cash_in_investment_accounts_counts_as_cash() {
+    let mut db = full();
+    let class = |db: &Db, name: &str| {
+        db.asset_classes()
+            .unwrap()
+            .into_iter()
+            .find(|c| c.name == name)
+            .unwrap()
+            .id
+    };
+    let investment = type_id(&db, "Investment");
+    // Given a class of its own, which must not take its cash with it.
+    let mut trading = Account::new("Trading", investment, Currency::CAD);
+    trading.asset_class_id = Some(class(&db, "US equity"));
+    let idle = Account::new("All cash", investment, Currency::CAD);
+    let saver = Account::new("Saver", investment, Currency::CAD);
+    let fund = Security::new(
+        SecurityKind::CashLike,
+        Some("MMF"),
+        "Money market fund",
+        Currency::CAD,
+        class(&db, "Cash"),
+    );
+    let stock = Security::new(
+        SecurityKind::Invested,
+        Some("EXA"),
+        "Example Fund",
+        Currency::CAD,
+        class(&db, "US equity"),
+    );
+    db.write(|w| {
+        for a in [&trading, &idle, &saver] {
+            w.create_account(a)?;
+        }
+        w.create_security(&fund)?;
+        w.create_security(&stock)?;
+        w.save_entry(&Entry::new(
+            &trading,
+            d("2026-07-01"),
+            vec![
+                EntryPart::new(PartKind::Cash, cad(dec!(4000))),
+                EntryPart::new(PartKind::Invested, cad(dec!(6000))),
+            ],
+        ))?;
+        w.save_entry(&Entry::new(
+            &idle,
+            d("2026-07-01"),
+            vec![EntryPart::new(PartKind::Cash, cad(dec!(1000)))],
+        ))?;
+        let mut e = Entry::new(&saver, d("2026-07-01"), Vec::new());
+        e.holdings = vec![
+            Holding::new(fund.id, dec!(500)),
+            Holding::new(stock.id, dec!(700)),
+        ];
+        w.save_entry(&e)?;
+        Ok(())
+    })
+    .unwrap();
+
+    let s = screen(&db, "all", "CAD");
+    let c = s.composition.unwrap();
+    let value = |name: &str| {
+        &c.rows
+            .iter()
+            .find(|r| r.type_name == name)
+            .unwrap()
+            .value
+            .text
+    };
+    assert_eq!(value("Cash"), "8,500.00");
+    assert_eq!(value("Investment"), "9,300.00");
+    // 105,600 before, and the 12,200 added: moving cash changes nothing.
+    assert_eq!(c.net_worth.text, "117,800.00");
+
+    let ledger = Ledger::load(&db).unwrap();
+    let allocation = ledger.allocation(d(TODAY_DATE), Currency::CAD).unwrap();
+    let cash = class(&db, "Cash");
+    let in_cash_class = allocation
+        .rows
+        .iter()
+        .find(|r| r.top.class == AllocationClass::Class(cash))
+        .unwrap();
+    assert_eq!(Amount::new(in_cash_class.top.amount).text, "8,500.00");
+
+    let list = |name: &str| {
+        accounts_overview_of_type(
+            &db,
+            d(TODAY_DATE),
+            "CAD",
+            Grouping::TypeInstitution,
+            false,
+            Some(name),
+            false,
+        )
+        .unwrap()
+    };
+    let rows = |o: &AccountsOverview| {
+        o.sections
+            .iter()
+            .flat_map(|s| &s.subsections)
+            .flat_map(|s| &s.accounts)
+            .map(|a| {
+                (
+                    a.name.clone(),
+                    a.share.as_ref().unwrap().text.clone(),
+                    a.partial.as_ref().map(|p| p.whole.text.clone()),
+                )
+            })
+            .collect::<Vec<_>>()
+    };
+    let row = |name: &str, share: &str, whole: Option<&str>| {
+        (
+            name.to_string(),
+            share.to_string(),
+            whole.map(str::to_string),
+        )
+    };
+
+    let cash_list = list("Cash");
+    assert_eq!(
+        cash_list
+            .filtered
+            .as_ref()
+            .unwrap()
+            .total
+            .as_ref()
+            .unwrap()
+            .text,
+        "8,500.00"
+    );
+    assert_eq!(cash_list.sections.len(), 1);
+    assert_eq!(
+        rows(&cash_list),
+        [
+            row("All cash", "1,000.00", None),
+            row("Chequing", "3,000.00", None),
+            row("Saver", "500.00", Some("1,200.00")),
+            row("Trading", "4,000.00", Some("10,000.00")),
+        ]
+    );
+
+    let invested = list("Investment");
+    assert_eq!(
+        invested
+            .filtered
+            .as_ref()
+            .unwrap()
+            .total
+            .as_ref()
+            .unwrap()
+            .text,
+        "9,300.00"
+    );
+    assert_eq!(
+        rows(&invested),
+        [
+            row("Brokerage", "2,600.00", None),
+            row("Saver", "700.00", Some("1,200.00")),
+            row("Trading", "6,000.00", Some("10,000.00")),
+        ]
+    );
 }

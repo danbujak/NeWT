@@ -14,7 +14,9 @@ use serde::Serialize;
 
 use super::accounts::entry_total;
 use super::*;
-use crate::calc::{Ledger, NettedLoan, RollupBy, RollupKey, Valuation, years_before};
+use crate::calc::{
+    CashInAccount, Ledger, NettedLoan, RollupBy, RollupKey, Valuation, years_before,
+};
 use crate::db::Db;
 use crate::error::Error;
 use crate::ids::{AccountId, AccountTypeId};
@@ -362,6 +364,7 @@ pub fn dashboard_screen(
             composition = Some(build_composition(
                 &types,
                 &ledger.netted_loans(&v)?,
+                &ledger.cash_in_accounts(&v),
                 &v,
                 currency,
             ));
@@ -695,6 +698,7 @@ fn line_trend(
 fn build_composition(
     types: &[crate::model::AccountType],
     loans: &[NettedLoan],
+    cash: &[CashInAccount],
     v: &Valuation,
     currency: Currency,
 ) -> Composition {
@@ -707,6 +711,20 @@ fn build_composition(
             .map(|l| l.net)
             .sum::<Decimal>()
     };
+    // Cash in other accounts joins the Cash row.
+    let cash_moved = |t: &crate::model::AccountType| -> Decimal {
+        cash.iter()
+            .map(|c| {
+                if c.to_type == t.id {
+                    c.net
+                } else if c.from_type == t.id {
+                    -c.net
+                } else {
+                    Decimal::ZERO
+                }
+            })
+            .sum()
+    };
     // Loans leave their own type's row and come off the asset's.
     let value_of = |t: &crate::model::AccountType| {
         let moved_out: Decimal = loans
@@ -714,7 +732,7 @@ fn build_composition(
             .filter(|l| l.loan_type == t.id)
             .map(|l| l.net)
             .sum();
-        type_value(&rollup, t.id) - moved_out - owed_on(t)
+        type_value(&rollup, t.id) + cash_moved(t) - moved_out - owed_on(t)
     };
     // A liability type with a positive value is money owed to the owner, so it
     // counts with the assets.

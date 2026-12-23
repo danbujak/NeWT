@@ -138,7 +138,7 @@ Spec 001 expected phase 2 to need no changes to its tables. Classifying accounts
 | --- | --- | --- | --- |
 | `account_types` | `default_asset_class_id` | TEXT NULL FK → `asset_classes` | The class an account of this type is in when the account doesn't name one |
 | `accounts` | `asset_class_id` | TEXT NULL FK → `asset_classes` | Overrides the type's default for this account |
-| `accounts` | `classify_by_holdings` | INTEGER | `1` (the default): entries with holdings are split by their holdings' classes. `0`: the whole account counts in its class even when it lists holdings (for an account kept as one pot, for example a speculative account whose cash belongs to the same pot) |
+| `accounts` | `classify_by_holdings` | INTEGER | `1` (the default): entries with holdings are split by their holdings' classes. `0`: the whole account counts in its class even when it lists holdings (for an account kept as one pot, for example a speculative account). Cash is the exception: it stays in Cash (see "Where each value goes") |
 
 The migration fills in `default_asset_class_id` for the starting types, matched by their starting names (types renamed or added since are left empty):
 
@@ -174,6 +174,8 @@ This is a deliberate exception to spec 001's "no derived columns" convention: th
 ### Classifying value: which asset class each amount belongs to
 
 For an account's latest entry on or before a date (the same entry net worth uses), its value is placed in classes like this:
+
+**Cash in an asset account is always Cash.** Every `cash` part of an asset account, money market funds included, counts in the Cash class, whatever class its account or security has. A security already classed in Cash, or below it, keeps that class. Rules 2 to 4 place everything else. Liabilities follow rules 1 to 4 as written. What it's made of on the dashboard goes by the same rule ([spec 011](011-dashboard.md)).
 
 1. **The account's class**, `C`, is `accounts.asset_class_id`, or else its type's `default_asset_class_id`, or else none.
 2. If `classify_by_holdings` is `1` and the entry has holdings, each holding's value goes to its security's class.
@@ -268,7 +270,7 @@ On every write, adding to spec 001's rules:
 
 **Real estate as equity.** "12 Main St." (Property, value 800,000.00, ownership 0.5) and its mortgage (300,000.00 owed, ownership 0.5), both in Real estate by their types' defaults. Real estate counts 400,000.00 − 150,000.00 = 250,000.00.
 
-**Before holdings were recorded.** "Brokerage RRSP", Investment, no class set. Its entry on 2025-06-30 has parts `cash CAD 2,000.00` and `invested CAD 48,000.00` and no holdings. Cash gets 2,000.00 and Unclassified 48,000.00. If the account is given the class Equities, Equities gets 50,000.00 (rule 3: with no holdings, the whole entry goes to the account's class) and shows as "Equities (not split)" below Equities.
+**Before holdings were recorded.** "Brokerage RRSP", Investment, no class set. Its entry on 2025-06-30 has parts `cash CAD 2,000.00` and `invested CAD 48,000.00` and no holdings. Cash gets 2,000.00 and Unclassified 48,000.00. If the account is given the class Equities, Equities gets 48,000.00 (rule 3: with no holdings, the entry goes to the account's class), shown as "Equities (not split)" below Equities, and the cash stays in Cash.
 
 **Against targets.** Net worth 1,000,000.00 on 2027-03-31: Equities 700,000.00 (of which US equity 420,000.00, Canadian equity 175,000.00, International equity 105,000.00), Real estate 200,000.00, Cash 100,000.00. The set in force (effective 2027-01-01) has Equities 0.75, Real estate 0.15, Cash 0.10, and below Equities, US equity 0.65, Canadian equity 0.25 and International equity 0.10. Equities: actual 70%, target 75%, target amount 750,000.00, move +50,000.00. Real estate: 20% against 15%, move −50,000.00. Cash: on target. US equity: 60% of Equities against 65%, target amount 0.65 × 700,000.00 = 455,000.00, move +35,000.00. Canadian equity: 25%, on target. International equity: 15% against 10%, target amount 70,000.00, move −35,000.00.
 
