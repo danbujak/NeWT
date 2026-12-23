@@ -17,7 +17,7 @@ use crate::model::EntryPart;
 use crate::store::Queries;
 
 /// The tables exported, in order. `changes` and `local_settings` are left out.
-pub const TABLES: [&str; 21] = [
+pub const TABLES: [&str; 25] = [
     "account_types",
     "tax_treatments",
     "account_groups",
@@ -25,6 +25,10 @@ pub const TABLES: [&str; 21] = [
     "retirement_sources",
     "series",
     "series_points",
+    "income_categories",
+    "income_years",
+    "income_lines",
+    "income_rates",
     "goal_buckets",
     "goal_years",
     "goal_amounts",
@@ -48,8 +52,9 @@ pub const TABLES: [&str; 21] = [
 /// 6 adds `retirement_levels`, `retirement_sources`, the `source_id` of a
 /// bucket and `is_home` of an account (spec 031). 7 adds `series` and
 /// `series_points` (spec 033). 8 gives a series `start_date`, `start_amount`,
-/// `saving`, `growth` and `saving_raise`.
-const FORMAT_VERSION: u32 = 8;
+/// `saving`, `growth` and `saving_raise`. 9 adds `income_categories`,
+/// `income_years`, `income_lines` and `income_rates` (spec 036).
+const FORMAT_VERSION: u32 = 9;
 
 /// A UTF-8 byte order mark, so Excel reads accented names correctly.
 const BOM: &[u8] = "\u{FEFF}".as_bytes();

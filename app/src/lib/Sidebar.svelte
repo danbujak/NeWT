@@ -31,6 +31,7 @@
 	const onTargets = $derived(path.startsWith('/targets'));
 	const onCharts = $derived(path.startsWith('/charts'));
 	const onRetirement = $derived(path.startsWith('/retirement'));
+	const onIncome = $derived(path.startsWith('/income'));
 	const onSnapshots = $derived(path.startsWith('/snapshots'));
 	const onHistory = $derived(path.startsWith('/history'));
 	const onSettings = $derived(path.startsWith('/settings'));
@@ -104,6 +105,9 @@
 		class={["item", { on: onRetirement }]}
 		href="/retirement"
 		aria-current={onRetirement ? 'page' : undefined}>Retirement</a
+	>
+	<a class={["item", { on: onIncome }]} href="/income" aria-current={onIncome ? 'page' : undefined}
+		>Income</a
 	>
 	<a
 		class={["item", { on: onSnapshots }]}
