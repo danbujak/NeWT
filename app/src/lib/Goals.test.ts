@@ -243,3 +243,11 @@ test('a failed move shows the bucket the item is still in', async () => {
 	expect(await screen.findByRole('alert')).toHaveTextContent('busy');
 	await waitFor(() => expect(select).toHaveValue(''));
 });
+
+test('the goals and the buckets are not edited at once', async () => {
+	fakeCore({ goals_screen: goals });
+	render(Goals);
+	await fireEvent.click(await screen.findByRole('button', { name: 'Edit buckets' }));
+	expect(screen.getByRole('button', { name: 'Edit' })).toBeDisabled();
+	expect(screen.getByRole('button', { name: 'Add goal set' })).toBeDisabled();
+});

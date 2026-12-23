@@ -16,10 +16,13 @@
 	let {
 		screen,
 		onchange,
+		locked = false,
 		editing = $bindable(false)
 	}: {
 		screen: GoalsScreen;
 		onchange: () => Promise<void> | void;
+		/** The buckets are being edited, so the goals can't be. */
+		locked?: boolean;
 		editing?: boolean;
 	} = $props();
 
@@ -201,7 +204,7 @@
 			<button class="btn pri" type="button" disabled={busy} onclick={save}>Save</button>
 			<button class="btn" type="button" disabled={busy} onclick={stop}>Cancel</button>
 		{:else}
-			<button class="btn" type="button" onclick={start}>Edit</button>
+			<button class="btn" type="button" disabled={locked} onclick={start}>Edit</button>
 		{/if}
 		{#if adding}
 			<form class="add" onsubmit={add} aria-label="Add a goal set">
@@ -210,7 +213,9 @@
 				<button class="btn" type="button" onclick={() => (adding = false)}>Close</button>
 			</form>
 		{:else}
-			<button class="btn" type="button" onclick={() => (adding = true)}>Add goal set</button>
+			<button class="btn" type="button" disabled={locked} onclick={() => (adding = true)}
+				>Add goal set</button
+			>
 		{/if}
 		<span class="muted">{screen.currency}</span>
 	</div>

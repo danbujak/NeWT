@@ -27,11 +27,16 @@
 		try {
 			const next = await commands.goalsScreen();
 			if (mine !== sent) return;
+			// A table being edited stays up, so nothing typed is lost.
+			if (editingGoals && next.missing_rate) {
+				error = next.missing_rate;
+				return;
+			}
 			screen = next;
 			error = null;
 		} catch (e) {
 			if (mine !== sent) return;
-			screen = null;
+			if (!editingGoals) screen = null;
 			error = screenError(e).message;
 		}
 	}
@@ -168,12 +173,20 @@
 			</div>
 		{/if}
 
-		<GoalsTable {screen} onchange={load} bind:editing={editingGoals} />
+		<GoalsTable
+			{screen}
+			onchange={load}
+			locked={editingBuckets}
+			bind:editing={editingGoals}
+		/>
 		{#if !screen.has_income_buckets}
 			<p class="muted">
 				No income buckets.
-				<button class="link" type="button" onclick={() => (editingBuckets = true)}
-					>Choose buckets</button
+				<button
+					class="link"
+					type="button"
+					disabled={editingGoals}
+					onclick={() => (editingBuckets = true)}>Choose buckets</button
 				>
 			</p>
 		{/if}
