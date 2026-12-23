@@ -1,6 +1,6 @@
 # 028 build plan: the history table
 
-Later change: the date range was removed, so the screen always shows all of history (`history_screen` takes no range, and `history_for` and `default_history_from` are gone), and Select same as previous works on one date at a time. Where this plan mentions a range, From or Show all, the spec is right.
+Later change: the date range was removed, so the screen always shows all of history (`history_screen` takes no range, and `history_for` and `default_history_from` are gone), and Select same as previous works on one date at a time. Later still, Select same as previous, the muted cells and the holdings mark were replaced by a change line under each balance. Where this plan mentions a range, From or Show all, the spec is right.
 
 Build notes: `check_delete_entries` also takes the display currency, as the Snapshots screen's commands do, to compare net worth. `Writer::delete_entry` now gives an entry and its parts and holdings one shared delete mark, which `restore_entry` uses to bring back exactly them.
 

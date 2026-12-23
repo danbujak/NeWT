@@ -16,6 +16,10 @@
 	/** The IDs just deleted, for Undo. */
 	let undo = $state<string[] | null>(null);
 
+	// A change's mark and, for screen readers, what the mark says.
+	const ICONS = { up: '▲', down: '▼', same: '=' };
+	const WORDS = { up: 'up', down: 'down', same: 'no change' };
+
 	/** Only the latest request may update the screen. */
 	let latest = 0;
 
@@ -50,11 +54,6 @@
 		screen?.accounts.map((_, col) => screen!.rows.flatMap((r) => r.cells[col].map((c) => c.entry_id))) ??
 			[]
 	);
-	const rowSame = $derived(
-		screen?.rows.map((r) =>
-			r.cells.flat().filter((c) => c.same_as_previous).map((c) => c.entry_id)
-		) ?? []
-	);
 	const rowState = $derived(rowIds.map(sel));
 	const columnState = $derived(columnIds.map(sel));
 
@@ -70,11 +69,6 @@
 			selected = selected.filter((id) => !drop.has(id));
 		}
 		else selected = [...new Set([...selected, ...ids])];
-	}
-	/** Adds one date's same-as-previous entries; never more than one date. */
-	function selectSame(ids: string[]) {
-		check = null;
-		selected = [...new Set([...selected, ...ids])];
 	}
 	function clear() {
 		check = null;
@@ -237,20 +231,11 @@
 										<b>{row.date}</b>
 									</label>
 									{#if row.snapshot}<span class="tag">Snapshot</span>{/if}
-									{#if rowSame[i].length > 0}
-										<button
-											class="link same-day"
-											type="button"
-											aria-label={`Select same as previous on ${row.date}`}
-											title="Select this date's balances that repeat the previous one"
-											onclick={() => selectSame(rowSame[i])}>Select =</button
-										>
-									{/if}
 								</th>
 								{#each row.cells as cells, col (screen.accounts[col].id)}
 									<td class="n">
 										{#each cells as cell (cell.entry_id)}
-											<label class={['cell', { same: cell.same_as_previous }]}>
+											<label class="cell">
 												<input
 													type="checkbox"
 													aria-label={`Select ${screen.accounts[col].name} on ${row.date}`}
@@ -258,10 +243,15 @@
 													onchange={() => toggle([cell.entry_id])}
 												/>
 												<span>{cell.balance}</span>
-												{#if cell.same_as_previous}<span class="mark" title="Same as previous">=</span>{/if}
-												{#if cell.holdings}<span class="mark" title="Holdings">H</span>{/if}
 												{#if cell.notes}<span class="mark" title={cell.notes}>✎</span>{/if}
 											</label>
+											{#each cell.changes as change, c (c)}
+												<div class={['change', change.direction]}>
+													<span aria-hidden="true">{ICONS[change.direction]}</span>
+													<span class="sr-only">{WORDS[change.direction]}</span>
+													{change.text}
+												</div>
+											{/each}
 										{/each}
 									</td>
 								{/each}
@@ -334,8 +324,20 @@
 	.cell {
 		display: flex;
 	}
-	.cell.same {
-		opacity: 0.55;
+	/* The amount and its change start at the same place, past the checkbox. */
+	table.history td.n {
+		text-align: left;
+	}
+	.change {
+		font-size: 0.8em;
+		padding-left: 21px;
+	}
+	.sr-only {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
 	}
 	.mark,
 	.tag {
@@ -344,11 +346,6 @@
 		border-radius: 4px;
 		padding: 0 4px;
 		margin-left: 4px;
-	}
-	.same-day {
-		display: block;
-		font-size: 0.8em;
-		font-weight: normal;
 	}
 	.small {
 		font-size: 0.8em;

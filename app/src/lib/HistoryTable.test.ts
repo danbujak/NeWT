@@ -8,7 +8,7 @@ afterEach(() => clearMocks());
 
 const box = (name: string | RegExp) => screen.getByRole('checkbox', { name }) as HTMLInputElement;
 
-test('shows a column per account, a row per date, empty cells, = marks and the Snapshot tag', async () => {
+test('shows a column per account, a row per date, empty cells, changes and the Snapshot tag', async () => {
 	fakeCore({ history_screen: historyScreen });
 	render(HistoryTable);
 	await screen.findByText('2026-11-01');
@@ -22,17 +22,23 @@ test('shows a column per account, a row per date, empty cells, = marks and the S
 	expect(screen.queryByLabelText('From')).toBeNull();
 	expect(screen.queryByRole('button', { name: 'Show all' })).toBeNull();
 	expect(newest).toHaveTextContent('1,000.00');
-	expect(within(newest).getByTitle('Same as previous')).toBeInTheDocument();
-	expect(within(newest).getByTitle('Holdings')).toBeInTheDocument();
+	const changes = [...newest.querySelectorAll('.change')].map((c) => [
+		c.className.split(' ')[1],
+		c.textContent!.replace(/\s+/g, ' ').trim()
+	]);
+	expect(changes).toEqual([
+		['same', '= no change 0.00'],
+		['up', '▲ up +500.00'],
+		['down', '▼ down -20.00 CAD']
+	]);
+	expect(screen.getByText('2026-09-30').closest('tr')!.querySelector('.change')).toBeNull();
+	expect(screen.queryByRole('button', { name: /^Select same/ })).toBeNull();
 	expect(within(newest).getByTitle('statement')).toBeInTheDocument();
 	expect(within(screen.getByText('2026-09-30').closest('tr')!).getByText('Snapshot')).toBeInTheDocument();
 });
 
-test('row, column and cell boxes select, with a partial state; one date of Select =; Clear', async () => {
-	// A second date with a repeated balance, which the first date's button must leave alone.
-	const two = structuredClone(historyScreen);
-	two.rows[1].cells[2][0].same_as_previous = true;
-	fakeCore({ history_screen: two });
+test('row, column and cell boxes select, with a partial state; Clear', async () => {
+	fakeCore({ history_screen: historyScreen });
 	render(HistoryTable);
 	await screen.findByText('2026-11-01');
 	expect(screen.getByText('0 selected')).toBeInTheDocument();
@@ -49,12 +55,6 @@ test('row, column and cell boxes select, with a partial state; one date of Selec
 	expect(screen.getByText('2 selected')).toBeInTheDocument();
 	await fireEvent.click(box('Select all entries of Chequing'));
 	expect(screen.getByText('0 selected')).toBeInTheDocument();
-
-	expect(screen.getAllByRole('button', { name: /^Select same as previous/ })).toHaveLength(2);
-	await fireEvent.click(screen.getByRole('button', { name: 'Select same as previous on 2026-11-01' }));
-	expect(screen.getByText('1 selected')).toBeInTheDocument();
-	expect(box('Select Chequing on 2026-11-01').checked).toBe(true);
-	expect(box('Select Old savings on 2026-09-30').checked).toBe(false);
 });
 
 test('delete confirms with counts and each warning, then offers Undo', async () => {

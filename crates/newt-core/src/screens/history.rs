@@ -59,11 +59,33 @@ pub struct HistoryCell {
     /// `12,000.00`, or `10,000.00 CAD + 500.00 USD` when the entry has lines
     /// in more than one currency.
     pub balance: String,
-    pub same_as_previous: bool,
-    pub holdings: bool,
+    /// The change from the account's previous entry, one per currency. Empty
+    /// for the account's first entry.
+    pub changes: Vec<HistoryChange>,
     pub notes: Option<String>,
     /// The entry has a check-in (from the import).
     pub linked_to_snapshot: bool,
+}
+
+/// How much a balance moved since the account's previous entry.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct HistoryChange {
+    /// `+2,000.00`, `-650.00` or `0.00`, with the currency code after it when
+    /// either entry has lines in more than one currency or another currency.
+    pub text: String,
+    pub direction: ChangeDirection,
+}
+
+/// Which way a balance moved. A debt is a negative balance, so paying it down
+/// is `Up`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(rename_all = "snake_case")]
+pub enum ChangeDirection {
+    Up,
+    Down,
+    Same,
 }
 
 /// What deleting a selection would do, worked out without writing.
@@ -80,63 +102,65 @@ pub struct DeleteCheck {
     pub accounts_emptied: Vec<String>,
 }
 
-/// The balance an entry stands for, to compare two entries: its lines by kind
-/// and currency, holdings by security, ownership and book value.
-type Signature = (
-    Vec<(String, String, Decimal)>,
-    Vec<(String, Decimal)>,
-    Decimal,
-    Option<Decimal>,
-);
+/// An entry's signed balance in each of its currencies, the account's own
+/// currency first. An entry with no lines is zero in the account's currency.
+type Balances = BTreeMap<(bool, String), Decimal>;
 
-fn signature(e: &Entry) -> Signature {
-    let mut parts: Vec<_> = e
-        .parts
-        .iter()
-        .map(|p| {
-            (
-                p.kind.to_string(),
-                p.value.currency.to_string(),
-                p.value.amount,
-            )
-        })
-        .collect();
-    parts.sort();
-    let mut holdings: Vec<_> = e
-        .holdings
-        .iter()
-        .map(|h| (h.security_id.to_string(), h.value))
-        .collect();
-    holdings.sort();
-    (parts, holdings, e.ownership.value(), e.book_value)
-}
-
-/// The entry's balance as the Accounts list shows it: the account's own
-/// currency first, any other currency after it.
-fn balance_text(account: &Account, category: Category, e: &Entry) -> String {
-    let mut by_currency: BTreeMap<(bool, String), Decimal> = BTreeMap::new();
+fn balances(account: &Account, category: Category, e: &Entry) -> Balances {
+    let mut by_currency = Balances::new();
     for part in &e.parts {
         let money = signed(category, part.value);
-        let own = part.value.currency != account.currency;
+        let other = part.value.currency != account.currency;
         *by_currency
-            .entry((own, part.value.currency.to_string()))
+            .entry((other, part.value.currency.to_string()))
             .or_default() += money.amount;
     }
     if by_currency.is_empty() {
-        return money_text(Decimal::ZERO);
+        by_currency.insert((false, account.currency.to_string()), Decimal::ZERO);
     }
+    by_currency
+}
+
+/// The balance as the Accounts list shows it.
+fn balance_text(by_currency: &Balances) -> String {
     let many = by_currency.len() > 1;
     by_currency
-        .into_iter()
+        .iter()
         .map(|((_, code), amount)| {
             if many {
-                format!("{} {code}", money_text(amount))
+                format!("{} {code}", money_text(*amount))
             } else {
-                money_text(amount)
+                money_text(*amount)
             }
         })
         .collect::<Vec<_>>()
         .join(" + ")
+}
+
+/// The change from `before` to `now`, currency by currency. A currency only one
+/// side has counts as zero on the other.
+fn changes(before: &Balances, now: &Balances) -> Vec<HistoryChange> {
+    let currencies: BTreeSet<&(bool, String)> = before.keys().chain(now.keys()).collect();
+    let name = currencies.len() > 1 || currencies.iter().any(|(other, _)| *other);
+    currencies
+        .into_iter()
+        .map(|key| {
+            let zero = Decimal::ZERO;
+            let amount = now.get(key).unwrap_or(&zero) - before.get(key).unwrap_or(&zero);
+            let (sign, direction) = if amount.is_zero() {
+                ("", ChangeDirection::Same)
+            } else if amount.is_sign_positive() {
+                ("+", ChangeDirection::Up)
+            } else {
+                ("", ChangeDirection::Down)
+            };
+            let mut text = format!("{sign}{}", money_text(amount));
+            if name {
+                text = format!("{text} {}", key.1);
+            }
+            HistoryChange { text, direction }
+        })
+        .collect()
 }
 
 fn parse_entry_ids(ids: &[String]) -> ScreenResult<Vec<EntryId>> {
@@ -206,21 +230,22 @@ pub fn history_screen(db: &Db, today: NaiveDate) -> ScreenResult<HistoryScreen> 
     for (col, (account, category)) in columns.iter().enumerate() {
         let mut list = by_account.get(&account.id).cloned().unwrap_or_default();
         list.sort_by_key(|e| (e.date, e.id));
-        let mut previous: Option<Signature> = None;
+        let mut previous: Option<Balances> = None;
         for entry in &list {
-            let sig = signature(entry);
-            let same = previous.as_ref() == Some(&sig);
-            previous = Some(sig);
+            let now = balances(account, *category, entry);
+            let change = previous
+                .as_ref()
+                .map_or_else(Vec::new, |b| changes(b, &now));
             rows.entry(entry.date)
                 .or_insert_with(|| vec![Vec::new(); columns.len()])[col]
                 .push(HistoryCell {
                     entry_id: entry.id.to_string(),
-                    balance: balance_text(account, *category, entry),
-                    same_as_previous: same,
-                    holdings: !entry.holdings.is_empty(),
+                    balance: balance_text(&now),
+                    changes: change,
                     notes: entry.notes.clone(),
                     linked_to_snapshot: entry.checkin_id.is_some(),
                 });
+            previous = Some(now);
         }
     }
 
