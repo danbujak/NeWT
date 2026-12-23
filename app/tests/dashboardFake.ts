@@ -9,6 +9,7 @@ handlers.set_dashboard_currency = ({ currency }) => { state.currency = currency;
 // per-computer setting does.
 const hiddenCards = () => JSON.parse(localStorage.getItem('hidden') ?? '[]');
 handlers.set_dashboard_hidden_charts = ({ hidden }) => { localStorage.setItem('hidden', JSON.stringify(hidden)); return null; };
+handlers.set_dashboard_hover_values = ({ on }) => { localStorage.setItem('hover', String(on)); return null; };
 handlers.dashboard_screen = ({ range, trendsRange, displayCurrency }) => {
   const c = displayCurrency, k = FX[c];
   const a = (n) => amt(Math.round(n * k), c);
@@ -33,6 +34,7 @@ handlers.dashboard_screen = ({ range, trendsRange, displayCurrency }) => {
         { label: 'Equities', amount: a(300000), share: '0.66', share_text: '66.5%', color_index: 0 },
         { label: 'Cash', amount: a(151000), share: '0.33', share_text: '33.5%', color_index: 2 }] },
       allocation_time: null },
+    hover_values: localStorage.getItem('hover') !== 'false',
     chart_choices: [
       { key: 'type:cash', title: 'Cash', shown: !hiddenCards().includes('type:cash'), has_data: true },
       { key: 'yoy', title: 'Year-over-year growth', shown: !hiddenCards().includes('yoy'), has_data: true },

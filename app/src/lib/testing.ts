@@ -643,6 +643,7 @@ function dashboardIn(currency: string): DashboardScreen {
 				summary: 'Largest at the last snapshot, 2026-12-01: Real estate 99.8%'
 			}
 		},
+		hover_values: true,
 		chart_choices: [
 			{ key: 'type:cash', title: 'Cash', shown: true, has_data: true },
 			{ key: 'debt', title: 'Total debt', shown: true, has_data: true },

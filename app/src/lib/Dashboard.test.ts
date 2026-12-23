@@ -66,6 +66,46 @@ test('shows the title, net worth, change since the snapshot and the growth figur
 	);
 });
 
+test('the hover values switch is saved and turns the chart popup off', async () => {
+	const saved: unknown[] = [];
+	core({
+		set_dashboard_hover_values: (args: { on: boolean }) => {
+			saved.push(args.on);
+			return null;
+		}
+	});
+	render(Dashboard);
+	const toggle = await screen.findByRole('switch', { name: 'Hover values' });
+	expect(toggle).toBeChecked();
+	await fireEvent.click(toggle);
+	await waitFor(() => expect(saved).toEqual([false]));
+	expect(
+		drawn.options.some(
+			({ option }) =>
+				(option as { tooltip?: { showContent?: boolean } }).tooltip?.showContent === false
+		)
+	).toBe(true);
+});
+
+test('a failed save of the switch shows the error and goes back', async () => {
+	core({
+		set_dashboard_hover_values: () => {
+			throw { field: null, message: 'Could not save the switch.' };
+		}
+	});
+	render(Dashboard);
+	const toggle = await screen.findByRole('switch', { name: 'Hover values' });
+	await fireEvent.click(toggle);
+	expect(await screen.findByRole('alert')).toHaveTextContent('Could not save the switch.');
+	expect(toggle).toBeChecked();
+});
+
+test('the switch starts off when it was left off', async () => {
+	core({ dashboard_screen: { ...dashboardScreen, hover_values: false } });
+	render(Dashboard);
+	expect(await screen.findByRole('switch', { name: 'Hover values' })).not.toBeChecked();
+});
+
 test('says Unavailable for each growth figure when a rate is missing', async () => {
 	const unavailable: DashboardScreen = {
 		...dashboardScreen,
