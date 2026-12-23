@@ -23,7 +23,7 @@
 	/** Counts the loads sent, so an answer to an older request is ignored. */
 	let sent = 0;
 
-	holdCurrency(() => editing !== null);
+	holdCurrency(() => editing !== null || incomeError !== null);
 
 	onMount(load);
 	onDataChanged(load);

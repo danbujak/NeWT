@@ -358,3 +358,6 @@ textarea {
 .currency ~ .top:not(.bar) {
 	align-items: flex-start;
 }
+.currency ~ .alert {
+	display: flow-root;
+}
