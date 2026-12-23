@@ -7,7 +7,7 @@ Last updated: 2026-12-22
 
 ## Goal
 
-Replace the Update all page with one **Update** button on the Accounts page. Pressing it turns the balance of every open account into a text box, each with three small buttons: a green check to accept and record, a red x to cancel, and a yellow pencil that opens the account's own page for the full entry form. The **Updated** column turns green when the account was updated today.
+Replace the Update all page with one **Update** button on the Accounts page. Pressing it turns the balance of every open account into a text box, each with three small buttons: a green check to accept and record, a red x to cancel, and a yellow pencil that opens the account's own page for the full entry form. The **Updated** column is shaded green when the account was updated in the last week, and stands out more when it was updated today.
 
 Updating balances happens on the list you already look at, and the separate page, its rate box, its progress bar and its row-by-row layout go away.
 
@@ -73,7 +73,7 @@ An account whose latest entry has **more than one part** (for example cash and i
 
 New `newt_core::screens::accounts` additions, using spec 010's functions:
 
-- `AccountRow` gains `inline_editable: bool`, `updated_today: bool` (the latest entry's date equals today, computed in the core with `screens::today()`), and `edit_amount: Option<String>` (the single part's amount for the box, exactly as stored; none when the account has no entry or isn't inline editable).
+- `AccountRow` gains `inline_editable: bool`, `updated_today: bool` (the latest entry's date equals today, computed in the core with `screens::today()`), `updated_this_week: bool` (the latest entry is dated 0 to 7 days before today), and `edit_amount: Option<String>` (the single part's amount for the box, exactly as stored; none when the account has no entry or isn't inline editable).
 - `save_inline_balance(db, account_id, amount, today, display_currency)`:
   1. Refuses an account that isn't open today, isn't `inline_editable` ("this account has several parts or holdings: use its page"), or an amount that doesn't read (error on `amount`).
   2. Builds the row from the latest entry on or before today: its one part's kind and currency with the typed amount, its ownership and book value; an account with no entry gets one part of its type's default kind in its main currency and its default ownership.
@@ -92,7 +92,15 @@ On an account with holdings the pencil, and Update, first offer **Manual input**
 
 ### The Updated column
 
-The cell shows the date as now. When `updated_today` is true the cell is green (green text on a light green background, with the word "today" appended so colour is not the only signal), otherwise it is plain. A stale account's date is not coloured; "stale" in the sense of spec 010 stays in the Record snapshot panel.
+The cell shows the date of the latest entry, shaded in three steps by how recent it is:
+
+| Latest entry | Cell |
+| --- | --- |
+| Today (`updated_today`) | Green background, dark green bold text, with the word "today" appended so colour is not the only signal |
+| 1 to 7 days ago (`updated_this_week`) | The same green background, black text |
+| Older, or none | No background, muted text |
+
+In dark mode the background is a deep green, today's text a light green and the week's text the normal light text. The core computes both flags; `updated_this_week` is also true for today. A stale account's date is not coloured; "stale" in the sense of spec 010 stays in the Record snapshot panel.
 
 ### Record snapshot in the sidebar
 
@@ -141,7 +149,7 @@ The Update all route, the `UpdateAll.svelte` component and its tests, the sideba
 - [ ] An account with no entry takes a first entry, including 0 (core test).
 - [ ] The red x drops what was typed and saves nothing; the pencil opens the account's entry form for today with the typed amount carried in and saves nothing (component tests).
 - [ ] An account with several parts or holdings has `inline_editable` false, shows only the pencil in update mode, and the pencil opens the entry form started from its latest entry (core test; component test).
-- [ ] `updated_today` is true exactly when the latest entry is dated today; the Updated cell is green and says "today" then, and plain otherwise (core test; component test).
+- [ ] `updated_today` is true exactly when the latest entry is dated today, and `updated_this_week` when it is dated 0 to 7 days before today; the Updated cell is green with dark green text and says "today" for today, green with black text for the rest of the week, and plain otherwise (core test; component test).
 - [ ] A refused save (amount that doesn't read, closed account, account not editable inline) writes nothing and shows its message under the box.
 - [ ] The entry form's holdings mode shows Statement total and the check; Paste holdings fills it; a typed total never blocks Save (core and component tests).
 - [ ] The Record snapshot button above Settings in the sidebar opens the panel, skips accounts with an unaccepted amount, and the screen shown loads again afterwards (component and flow tests).

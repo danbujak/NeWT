@@ -101,6 +101,9 @@ pub struct AccountRow {
     /// The latest entry is dated today (spec 026): the Updated cell turns
     /// green.
     pub updated_today: bool,
+    /// The latest entry is dated within the last 7 days, today included
+    /// (spec 026): the Updated cell has the same green background.
+    pub updated_this_week: bool,
     /// The Update button can open a one-box editor: the account is open and
     /// its latest entry has at most one part and no holdings.
     pub inline_editable: bool,
@@ -268,6 +271,8 @@ pub fn accounts_overview_on(
             updated_on: counted.map(|e| e.date.to_string()),
             closed_on: closed.map(|c| c.to_string()),
             updated_today: counted.is_some_and(|e| e.date == today),
+            updated_this_week: counted
+                .is_some_and(|e| (0..=7).contains(&(today - e.date).num_days())),
             inline_editable: closed.is_none()
                 && counted.is_none_or(|e| {
                     e.holdings.is_empty()
