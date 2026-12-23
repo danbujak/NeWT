@@ -10,7 +10,9 @@ use std::path::{Path, PathBuf};
 
 use chrono::{DateTime, SecondsFormat, TimeZone, Utc};
 use rusqlite::types::Value;
-use rusqlite::{Connection, OptionalExtension, Transaction, params, params_from_iter};
+use rusqlite::{
+    Connection, OptionalExtension, Transaction, TransactionBehavior, params, params_from_iter,
+};
 
 use crate::error::{Error, Result};
 use crate::ids::ChangeId;
@@ -70,7 +72,12 @@ impl Db {
 
     fn from_connection(mut conn: Connection, path: Option<&Path>, backup: bool) -> Result<Db> {
         conn.pragma_update(None, "foreign_keys", true)?;
-        conn.pragma_update(None, "journal_mode", "WAL")?;
+        // The rollback journal, not the write-ahead log. SQLite's locks on macOS
+        // and Linux are dropped when anything else in the process (a file
+        // dialog reading file types) closes the same file. A write-ahead log is
+        // shared state that another program then removes from under us; with a
+        // rollback journal nothing is held between writes.
+        conn.pragma_update(None, "journal_mode", "DELETE")?;
         // A database whose balances are still parts is converted (spec 027):
         // first a safety backup, then everything from here on in one write.
         let convert = crate::convert::is_needed(&conn)?;
@@ -142,7 +149,11 @@ impl Db {
     /// Runs `f` in one transaction. Everything it writes is saved together if
     /// it returns `Ok`, and nothing is saved if it returns `Err`.
     pub fn write<T>(&mut self, f: impl FnOnce(&mut Writer<'_>) -> Result<T>) -> Result<T> {
-        let tx = self.conn.transaction()?;
+        // The write lock is taken at the start, so a second connection (the
+        // daily backup) is waited for instead of failing part way.
+        let tx = self
+            .conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
         let clock_before = self.clock.get();
         let mut writer = Writer {
             tx,

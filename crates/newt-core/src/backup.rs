@@ -48,11 +48,12 @@ fn remove_if_present(path: &Path) {
     let _ = fs::remove_file(path);
 }
 
-/// Removes a SQLite file and any `-wal` and `-shm` files beside it.
+/// Removes a SQLite file and any journal or log files beside it.
 fn remove_database_files(path: &Path) {
     remove_if_present(path);
     remove_if_present(&with_suffix(path, "-wal"));
     remove_if_present(&with_suffix(path, "-shm"));
+    remove_if_present(&with_suffix(path, "-journal"));
 }
 
 /// Writes a complete copy of `db` to `path`, replacing a file already there.
@@ -496,8 +497,6 @@ fn prepare_inner(backup: &Path, tmp: &Path, settings: &[(String, String)]) -> Re
         }
         tx.commit()?;
     }
-    // Fold the write-ahead log into the file, so the copy is complete alone.
-    conn.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()))?;
     Ok(())
 }
 
@@ -621,9 +620,11 @@ pub fn restore_unopenable(
     );
     if db_path.exists() {
         copy_and_sync(db_path, &safety_copy)?;
-        let wal = with_suffix(db_path, "-wal");
-        if wal.exists() {
-            copy_and_sync(&wal, &with_suffix(&safety_copy, "-wal"))?;
+        for suffix in ["-wal", "-journal"] {
+            let beside = with_suffix(db_path, suffix);
+            if beside.exists() {
+                copy_and_sync(&beside, &with_suffix(&safety_copy, suffix))?;
+            }
         }
     }
 
@@ -636,11 +637,11 @@ pub fn restore_unopenable(
 
     let tmp = with_suffix(db_path, ".restoring");
     prepare(backup, &tmp, &settings)?;
-    // The old log must not be replayed onto the restored file, but it stays
+    // The old log or journal must not be replayed onto the restored file, but it stays
     // until the new file is in place: move it aside, and move it back if the
     // rename fails.
     let mut aside = Vec::new();
-    for suffix in ["-wal", "-shm"] {
+    for suffix in ["-wal", "-shm", "-journal"] {
         let original = with_suffix(db_path, suffix);
         let moved = with_suffix(&original, ".before-restore");
         match fs::rename(&original, &moved) {

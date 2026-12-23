@@ -548,3 +548,38 @@ fn export_json_and_csv_write_their_files_and_daily_backup_runs_once() {
         1
     );
 }
+
+/// Something else in the app's process, such as a file dialog reading a file to
+/// show its type, can open and close the database. On macOS and Linux that
+/// drops every lock the process holds on the file, so another program thinks
+/// nothing has it open. What the app saves afterwards must still reach the file,
+/// even before (or without) a clean close.
+#[test]
+fn nothing_is_lost_when_the_apps_locks_are_dropped_and_the_cli_runs() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let path = dir.path().join("Mine.db");
+    let mut db = newt_core::files::create_new(&path).expect("new database");
+    let classes = || {
+        let (ok, out, err) = newt(&["asset-classes".as_ref(), "--db".as_ref(), path.as_os_str()]);
+        assert!(ok, "{err}");
+        out
+    };
+
+    // Every file a dialog lists: the database and whatever sits beside it.
+    for entry in std::fs::read_dir(dir.path()).expect("list") {
+        drop(std::fs::File::open(entry.expect("entry").path()).expect("open beside SQLite"));
+    }
+    classes();
+
+    db.write(|w| {
+        w.create_asset_class(&newt_core::model::AssetClass::new(
+            "Saved afterwards",
+            None,
+            99,
+        ))
+    })
+    .expect("save");
+    // The database is still open here, as in an app that has not quit.
+    let seen = classes();
+    assert!(seen.contains("Saved afterwards"), "{seen}");
+}

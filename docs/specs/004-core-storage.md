@@ -57,7 +57,9 @@ Out (and where it goes instead):
 ### Database file
 
 - `Db::open(path)` opens or creates the file; `Db::open_in_memory()` is for tests.
-- Every connection turns on foreign keys and WAL journaling (safer and faster writes, and readers don't block the writer).
+- Every connection turns on foreign keys and uses SQLite's rollback journal (`journal_mode=DELETE`); a database still in write-ahead log mode is switched when opened. Not the write-ahead log: on macOS and Linux a process loses all its locks on a file when anything in it, such as a file dialog, closes that file, and another program would then remove the log from under NeWT and lose later saves.
+- A write takes the write lock when its transaction starts, so it waits for another connection instead of failing part way.
+- Before an existing file is checked for opening, a `-journal` left by a crash is rolled back, which puts the file back as it was before the unfinished save.
 - All tables are SQLite `STRICT` tables, so a column declared `TEXT` can't silently hold a number.
 - Unique rules apply to live rows only, as partial unique indexes (`WHERE deleted_at IS NULL`): live account type and tax treatment names, one entry per account and date, one part per entry, kind and currency, one FX rate per date and pair.
 - `changes` has triggers that abort any `UPDATE` or `DELETE`, so the log is append-only even outside NeWT's code.

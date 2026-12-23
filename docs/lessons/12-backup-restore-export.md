@@ -6,7 +6,7 @@ Goes with: [spec 008](../specs/008-backup-and-export.md) (export, daily backup a
 
 - The difference between a backup and an export, and why NeWT has both.
 - How to write a file so that a crash or power cut never leaves a broken one behind: temporary name, flush, rename.
-- What SQLite's write-ahead log is, and why copying `newt.db` with a plain file copy can lose data.
+- Why copying `newt.db` with a plain file copy can give a broken copy.
 - How old daily backups are thinned out, and why that code touches nothing it didn't create.
 - How restore swaps all of your data at once, with a safety copy first, while another program may have the file open.
 - Why a device-only table stays with the computer, not the data.
@@ -55,19 +55,13 @@ pub fn write_backup(db: &Db, path: &Path) -> Result<()> {
 3. **Rename** it to the real name. Within one folder, a rename is **atomic**: other programs see either the old file or the new one, never something in between.
 4. If anything failed, remove the `.partial` file.
 
-So a file named like a backup is always a complete backup. `.and_then(|()| ...)` runs the rename only if writing succeeded, passing an error straight through otherwise. `refuse_database_files` stops you choosing `newt.db` itself (or its `-wal` file) as the target, which would destroy the data being copied.
+So a file named like a backup is always a complete backup. `.and_then(|()| ...)` runs the rename only if writing succeeded, passing an error straight through otherwise. `refuse_database_files` stops you choosing `newt.db` itself (or its `-journal` file) as the target, which would destroy the data being copied.
 
 The same pattern appears in `copy_and_sync`, and the export uses a cousin of it: if any CSV file fails, the whole new export folder is deleted, so a half export is never left behind.
 
 ## 3. Copying a database that's in use
 
-Why not just copy `newt.db` with the file system? Because of how NeWT opens it. Lesson 4 mentioned that `Db::open` sets SQLite's **write-ahead log** mode (WAL):
-
-```rust
-conn.pragma_update(None, "journal_mode", "WAL")?;
-```
-
-In WAL mode SQLite doesn't write changes into `newt.db` straight away. It appends them to a second file, `newt.db-wal`, and folds them into the main file later, at a **checkpoint**. Readers look in both. This makes writes fast and lets readers and a writer work at the same time. But it means `newt.db` on its own can be missing your most recent changes: copy just that file and you can lose the last few minutes, or get a copy from the middle of a write.
+Why not just copy `newt.db` with the file system? During a save SQLite changes the file a page at a time, keeping what was there before in `newt.db-journal` (lesson 4). A plain copy taken in the middle of a save gets some pages old and some new, without the journal that would undo them.
 
 So NeWT asks SQLite itself to make the copy:
 
@@ -83,8 +77,8 @@ fn write_partial(db: &Db, partial: &Path) -> Result<()> {
 }
 ```
 
-- **`VACUUM INTO 'file'`** writes a fresh, compacted database containing everything committed, whether it's in the main file or still in the log. Because it runs as one read, the copy is consistent: a single moment in time.
-- The copy is then switched to the ordinary **rollback journal** (`journal_mode = DELETE`). A file in that mode never needs a `-wal` or `-shm` file beside it, so a backup is one self-contained file you can put on a USB stick or a read-only drive.
+- **`VACUUM INTO 'file'`** writes a fresh, compacted database containing everything committed. Because it runs as one read, the copy is consistent: a single moment in time.
+- The copy is set to the ordinary **rollback journal** (`journal_mode = DELETE`), as the live database is. A file in that mode needs no other file beside it, so a backup is one self-contained file you can put on a USB stick or a read-only drive.
 - The inner `{ ... }` block is a scope: `copy` is dropped (closed) at the closing brace, before the file is reopened to be flushed. On Windows, flushing needs the file open for writing, hence `.write(true)`.
 
 The extension is `.sqlite` on purpose: any SQLite tool can open a backup, even if NeWT ever can't.
@@ -260,7 +254,7 @@ The window may show Open and Save dialogs, and nothing else from that plugin. Th
 
 - A backup is an exact copy of the database; an export is for reading elsewhere. Only a backup restores.
 - Write to a `.partial` name, flush, then rename: a backup's name never points at a broken file.
-- In WAL mode, `newt.db` alone can be missing recent changes. `VACUUM INTO` copies through SQLite, consistently, and the copy is switched to a self-contained journal mode.
+- A plain copy taken during a save can be half old and half new. `VACUUM INTO` copies through SQLite, consistently.
 - Daily backups run on a thread under the database lock; pruning keeps 30 days plus one per month, and deletes only files it recognizes.
 - Restore checks the file, writes a safety copy, migrates a prepared copy, then swaps it in with SQLite's online backup API, all or nothing.
 - `local_settings` belongs to the computer, so restore keeps this machine's.
@@ -281,14 +275,14 @@ This uses a practice database, so your real data isn't touched. Run it from the 
    ls ~/newt-practice
    ```
 
-   While a program has `practice.db` open, SQLite keeps `practice.db-wal` and `practice.db-shm` beside it (when the last connection closes, it folds the log in and removes them). `before.sqlite` never needs them. Check the journal modes:
+   Neither file needs another beside it once it is saved. Check the journal modes:
 
    ```sh
    sqlite3 $P "PRAGMA journal_mode;"
    sqlite3 ~/newt-practice/before.sqlite "PRAGMA journal_mode;"
    ```
 
-   `wal` for the live database, `delete` for the backup.
+   `delete` for both.
 
 2. **Change something, export, then restore.**
 

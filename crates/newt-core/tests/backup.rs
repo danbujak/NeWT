@@ -621,8 +621,18 @@ fn safety_copies_made_in_the_same_second_do_not_replace_each_other() {
 #[test]
 fn a_backup_picked_with_a_write_ahead_log_beside_it_is_restored_whole() {
     let (dir, path, db) = setup();
-    // Copy the live files while the database is open: the newest rows are
-    // still in the log.
+    drop(db);
+    // A copy of a database from when NeWT used a write-ahead log, taken while
+    // it was open: the newest change is still only in the log.
+    let old = rusqlite::Connection::open(&path).unwrap();
+    old.query_row("PRAGMA journal_mode=WAL", [], |_| Ok(()))
+        .unwrap();
+    old.execute(
+        "UPDATE accounts SET deleted_at = '2026-12-20T00:00:00.000Z'
+         WHERE id = (SELECT MIN(id) FROM accounts)",
+        [],
+    )
+    .unwrap();
     let picked = dir.path().join("picked.sqlite");
     fs::copy(&path, &picked).unwrap();
     fs::copy(
@@ -631,13 +641,12 @@ fn a_backup_picked_with_a_write_ahead_log_beside_it_is_restored_whole() {
     )
     .unwrap();
     let summary = backup::inspect(&picked).unwrap();
-    assert_eq!(summary.accounts, 6);
+    assert_eq!(summary.accounts, 5);
 
     let other_dir = tempfile::tempdir().unwrap();
     let mut other = Db::open(&other_dir.path().join("newt.db")).unwrap();
     backup::restore(&mut other, &picked, at("2026-12-20 09:30:00")).unwrap();
-    assert_eq!(other.accounts().unwrap().len(), 6);
-    drop(db);
+    assert_eq!(other.accounts().unwrap().len(), 5);
 }
 
 #[test]

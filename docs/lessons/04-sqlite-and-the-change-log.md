@@ -19,13 +19,13 @@ SQLite keeps a whole database in one ordinary file. Inside, the file is a series
 
 The library is compiled into NeWT (the `bundled` feature of the `rusqlite` crate in [`Cargo.toml`](../../crates/newt-core/Cargo.toml)), so there's no database server to install or start.
 
-NeWT opens the file in **WAL mode** (write-ahead log), set in `Db::from_connection`:
+NeWT uses SQLite's **rollback journal**, set in `Db::from_connection`:
 
 ```rust
-conn.pragma_update(None, "journal_mode", "WAL")?;
+conn.pragma_update(None, "journal_mode", "DELETE")?;
 ```
 
-In WAL mode, new changes are first appended to a second file, `newt.db-wal`, and copied into the main file later. While the app is running you'll see `newt.db-wal` and `newt.db-shm` next to `newt.db`. They are part of the database, which matters for backups (spec 008): copy a live database through SQLite, not with a plain file copy. They disappear when the database is closed cleanly.
+During a save, SQLite first copies the pages it is about to change into a second file, `newt.db-journal`, then changes `newt.db` and deletes the journal. If the app stops part way, the next open uses the journal to undo the half-written save. SQLite also has a **write-ahead log** (WAL) mode, which NeWT used at first. It left it because on macOS and Linux a program loses its locks on a file when anything in it, such as a file dialog, closes that file. Another program could then delete the log while NeWT was still writing to it, and those saves were lost.
 
 The other pragma turns on **foreign keys**:
 
@@ -188,7 +188,7 @@ So every rule in spec 001 has a test showing both "this is refused" and "nothing
 
 ## Recap
 
-- `newt.db` is one SQLite file: pages, B-trees, and in WAL mode two helper files while open.
+- `newt.db` is one SQLite file: pages, B-trees, and a journal file beside it only during a save.
 - Tables are `STRICT`, money and dates are text, foreign keys and `CHECK`s guard values, and a partial unique index works alongside soft delete.
 - Numbered migrations run in order on every open, and a shipped migration is never edited.
 - `Db::write` runs a closure in a transaction: `Ok` commits, `Err` rolls everything back.
