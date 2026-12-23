@@ -151,7 +151,7 @@
 					</select>
 				</label>
 			{:else}
-				<p class="muted">No buckets yet. <a href="/goals">Add them in Goals</a>.</p>
+				<p class="muted">No buckets yet. <a href="/targets?open=milestones">Add them in Targets</a>.</p>
 			{/each}
 		</fieldset>
 		{#if hasHome}

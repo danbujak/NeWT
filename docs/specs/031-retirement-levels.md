@@ -60,7 +60,7 @@ A level has a name, an income a year (above zero) and optionally an after-tax am
 
 ### Screen
 
-The sidebar gains **Retirement**, after Projection (`/retirement`). Top to bottom:
+The sidebar gains **Retirement**, after Charts (`/retirement`). Top to bottom:
 
 1. **Level cards:** name, income, after tax a month, status. A **+** at the top right adds one. Pointing at a card (or focusing it) shows edit and delete icons. Delete asks first.
 2. **What your money pays a year:** one bar per way, each showing what the step before paid and what it adds, with a small line saying which rates and sources make it up, and a dashed line at each level's income.

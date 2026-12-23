@@ -1,5 +1,7 @@
 # 029: Goals
 
+On screen, this is the **Milestones** section of **Targets** (`/targets`), and a goal set is called a **milestone**: a dated goal with targets by asset class. The code and the tables keep the names goals and goal sets.
+
 Status: Done
 Phase: 3
 Depends on: [027 holdings as the only balance record](027-holdings-only-balances.md) (built), [PHASE_3_PLAN.md](../PHASE_3_PLAN.md) (step 1)
@@ -73,9 +75,9 @@ Deleting a bucket is refused while any goal set has a target or stored actual fo
 
 ### Screens
 
-The sidebar gains **Goals**, after Allocation. With no buckets the screen says what a bucket is and offers **Edit buckets**.
+The sidebar has **Targets**, after Allocation. Its first section is **Milestones**, with the line "Dated goals with targets by asset class". It starts closed, showing the next milestone's date and net worth target and how many items are not in a bucket; **Back** from Sort holdings returns with it open. With no buckets it says what a bucket is and offers **Edit buckets**.
 
-The Goals screen, top to bottom:
+Open, the section holds **Edit buckets** and then, top to bottom:
 
 1. A banner when anything with a value today is unsorted: how many items and their total, with **Sort holdings** and **Details…**. **Details…** opens a list of those items, each with its accounts, its CAD value and a bucket dropdown that moves it at once.
 2. **The goals table:** all goal sets in one table that scrolls sideways, with the row names kept in view. Columns run from the newest date on the left to the oldest on the right: the sets still to come (**Target**, **Gap** against today), **Today** (**Actual**), then the passed sets (**Target**, **Actual**, **Gap** each, with where the actuals come from). It opens with the next set and today in view. Each date's columns are a box of their own, with a shaded heading and a gap before the next, and there is room above **Yearly income**. Rows are buckets under their groups (a group row shows its totals, "N% of net worth" today and, under each target, the share the set gives the group), "Not in a bucket yet" (when not zero), net worth, then **Yearly income**: net rental income, the income rate line, the withdrawal rate line and retirement income.
@@ -83,10 +85,10 @@ The Goals screen, top to bottom:
 
 **Editing** is one column at a time:
 
-- Each date's heading, and **Today**'s, has its own **Edit**. It makes that column's typed figures fields in their cells: for a goal set, its date, bucket targets, the net worth total when there are no bucket targets, the rent target, and for a passed set the actuals (an empty one shows the snapshot's figure) and rent actual; for **Today**, today's rent. The other columns' **Edit**, **Add goal set** and **Edit buckets** wait until it is done.
+- Each date's heading, and **Today**'s, has its own **Edit**. It makes that column's typed figures fields in their cells: for a goal set, its date, bucket targets, the net worth total when there are no bucket targets, the rent target, and for a passed set the actuals (an empty one shows the snapshot's figure) and rent actual; for **Today**, today's rent. The other columns' **Edit**, **Add milestone** and **Edit buckets** wait until it is done.
 - **Save** in the heading writes that column only; **Cancel** drops what was typed. Sums, gaps and shares update on saving. Empty means no figure.
-- A stored set being edited has **Delete**, which asks "Delete this goal set?" and removes it on a second **Delete**; **Keep** goes back.
-- **Add goal set**, above the table, asks for a date and adds an empty column in edit mode. A date that already has a set is refused. The set is stored on **Save**, even if left empty.
+- A stored set being edited has **Delete**, which asks "Delete this milestone?" and removes it on a second **Delete**; **Keep** goes back.
+- **Add milestone**, above the table, asks for a date and adds an empty column in edit mode. A date that already has a set is refused. The set is stored on **Save**, even if left empty.
 
 **Edit buckets:** add, rename, reorder and delete buckets; for each, its group (typed, with existing groups offered), a few words on what belongs in it, and how it counts toward income. The two rates are edited here. Groups appear in the order of their first bucket.
 
@@ -123,7 +125,7 @@ A `[[year]]` entry is the goal set of 31 December of that year; `date = "2027-06
 
 ### Built so far
 
-All five PRs of the [build plan](029-goals-plan.md). PR A: the buckets tables, Edit buckets (without the income setting), "What is in each bucket", today's actuals and the unsorted banner. PR B: the Sort holdings page (`/goals/sort`), which the banner opens. Choices made while building:
+All five PRs of the [build plan](029-goals-plan.md). PR A: the buckets tables, Edit buckets (without the income setting), "What is in each bucket", today's actuals and the unsorted banner. PR B: the Sort holdings page (`/targets/sort`), which the banner opens. Choices made while building:
 
 - A bucket's group may be left empty. **Up** and **Down** move a bucket within its group; at the top or bottom of the group, the whole group moves past its neighbour.
 - Amounts on this screen are whole dollars, as in the design.

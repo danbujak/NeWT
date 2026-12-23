@@ -3,4 +3,4 @@
 	import SortHoldings from '#lib/SortHoldings.svelte';
 </script>
 
-<SortHoldings ondone={() => goto('/goals')} />
+<SortHoldings ondone={() => goto('/targets?open=milestones')} />

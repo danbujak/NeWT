@@ -11,24 +11,21 @@ vi.mock('./echarts.ts', () => ({
 
 afterEach(() => clearMocks());
 
+const addSeries = vi.fn();
+
 const shown: ProjectionScreen = {
 	display_currency: 'CAD',
 	input: {
 		target: '5000',
 		saving: '100',
 		growth: '6',
-		plan_year: '',
-		plan_amount: '',
-		plan_saving: '',
-		plan_growth: '',
 		birth_year: ''
 	},
 	today_value: amount('1,000.00'),
 	reach_saving: '2040 · age 50',
 	reach_coast: 'Not within 100 years',
 	note: null,
-	chart: null,
-	series: []
+	chart: null
 };
 
 test('shows when the target is reached and the message beside a refused field', async () => {
@@ -40,7 +37,7 @@ test('shows when the target is reached and the message beside a refused field', 
 		},
 		save_projection: null
 	});
-	render(Projection);
+	render(Projection, { addSeries });
 	expect(await screen.findByText('2040 · age 50')).toBeInTheDocument();
 	expect(screen.getByText('Not within 100 years')).toBeInTheDocument();
 
@@ -59,45 +56,26 @@ test('shows when the target is reached and the message beside a refused field', 
 	);
 });
 
-test('lists a series, switches it off and saves an edit', async () => {
-	const form = {
-		id: 's1',
-		name: 'Baseline',
-		points: [{ id: 'p1', date: '2025-01-01', value: '1,000' }]
+test('a line is switched off from the legend, and a series is added on Targets', async () => {
+	const chart = {
+		from: '2025-01-01',
+		to: '2031-01-01',
+		legend: [{ key: 'coast', name: 'Coast', shown: true, color: null }],
+		actual: [],
+		saving: [],
+		coast: [],
+		goals: [],
+		series: [],
+		target: null,
+		top: null,
+		target_above: false
 	};
-	const series = {
-		id: 's1',
-		name: 'Baseline',
-		shown: true,
-		color: 4,
-		rows: [{ date: '2025-01-01', value: amount('1,000.00') }],
-		form
-	};
-	const calls = fakeCore({
-		projection_screen: { ...shown, series: [series] },
-		show_series: null,
-		save_series: null
-	});
-	render(Projection);
-	const chip = await screen.findByRole('button', { name: 'Baseline' });
-	expect(screen.getByRole('cell', { name: '1,000.00 CAD' })).toBeInTheDocument();
-
-	await fireEvent.click(chip);
+	const calls = fakeCore({ projection_screen: { ...shown, chart }, show_line: null });
+	render(Projection, { addSeries });
+	await fireEvent.click(await screen.findByRole('button', { name: 'Coast' }));
 	await vi.waitFor(() =>
-		expect(calls).toContainEqual({ cmd: 'show_series', args: { id: 's1', shown: false } })
+		expect(calls).toContainEqual({ cmd: 'show_line', args: { key: 'coast', shown: false } })
 	);
-
-	await fireEvent.click(screen.getByRole('button', { name: 'Edit points' }));
-	await fireEvent.input(screen.getByLabelText('Value (CAD)'), { target: { value: '2,000' } });
-	await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-	await vi.waitFor(() =>
-		expect(calls).toContainEqual({
-			cmd: 'save_series',
-			args: {
-				input: { ...form, points: [{ ...form.points[0], value: '2,000' }] },
-				shown: form,
-				currency: 'CAD'
-			}
-		})
-	);
+	await fireEvent.click(screen.getByRole('button', { name: '+ Add series' }));
+	expect(addSeries).toHaveBeenCalled();
 });

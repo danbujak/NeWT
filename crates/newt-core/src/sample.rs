@@ -13,7 +13,7 @@ use crate::goals::{Bucket, BucketFigures, GoalSet, Income, Item};
 use crate::ids::{AssetClassId, SecurityId, SeriesId, SeriesPointId};
 use crate::model::*;
 use crate::money::{Currency, Money, Ownership};
-use crate::series::{Point, Series};
+use crate::series::{Plan, Point, Series};
 use crate::store::Queries;
 
 /// A decimal number written as text.
@@ -608,26 +608,34 @@ pub fn fill(db: &mut Db, today: NaiveDate) -> Result<()> {
     })?;
 
     // The projection's fields.
-    // The original plan starts at the first year end in the history.
+    let projection = [
+        ("projection_target", "1500000"),
+        ("projection_saving", "40000"),
+        ("projection_growth", "0.06"),
+        ("projection_birth_year", "1990"),
+    ];
+    db.write(|w| projection.iter().try_for_each(|(k, v)| w.set_setting(k, v)))?;
+
+    // A calculated series (spec 033), from the first year end in the history.
     let (plan_date, plan_month) = dates
         .iter()
         .zip(&months)
         .find(|(date, _)| date.month() == 12)
         .unwrap_or((&dates[0], &now));
-    // The plan runs from 1 January, so from the year after that year end.
-    let plan_year = (plan_date.year() + 1).to_string();
-    let plan_amount = thousands(plan_month.total()).to_string();
-    let projection = [
-        ("projection_target", "1500000"),
-        ("projection_saving", "40000"),
-        ("projection_growth", "0.06"),
-        ("projection_plan_year", plan_year.as_str()),
-        ("projection_plan_amount", plan_amount.as_str()),
-        ("projection_plan_saving", "30000"),
-        ("projection_plan_growth", "0.06"),
-        ("projection_birth_year", "1990"),
-    ];
-    db.write(|w| projection.iter().try_for_each(|(k, v)| w.set_setting(k, v)))?;
+    let early_plan = Series {
+        id: SeriesId::new(),
+        name: "Early plan".to_string(),
+        points: Vec::new(),
+        plan: Some(Plan {
+            // It runs from 1 January, so from the year after that year end.
+            start: NaiveDate::from_ymd_opt(plan_date.year() + 1, 1, 1).unwrap_or(*plan_date),
+            amount: Money::new(thousands(plan_month.total()), Currency::CAD),
+            saving: Money::new(dec("30000"), Currency::CAD),
+            growth: dec("0.06"),
+            raise: None,
+        }),
+    };
+    db.write(|w| w.save_series(&early_plan))?;
 
     // Retirement levels and sources (spec 031).
     let placed = [
@@ -684,6 +692,7 @@ pub fn fill(db: &mut Db, today: NaiveDate) -> Result<()> {
         id: SeriesId::new(),
         name: "Baseline".to_string(),
         points,
+        plan: None,
     };
     db.write(|w| w.save_series(&baseline))?;
 

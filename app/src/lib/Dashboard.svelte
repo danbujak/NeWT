@@ -8,13 +8,13 @@
 	import Chart from './Chart.svelte';
 	import { onDataChanged } from './dataChanged.svelte.ts';
 	import ChartChooser from './ChartChooser.svelte';
+	import NetWorthChart from './NetWorthChart.svelte';
 	import {
 		appreciationOption,
 		classColor,
 		classHistoryOption,
 		classPieOption,
 		compositionOption,
-		netWorthOption,
 		trendOption,
 		yoyOption
 	} from './charts.ts';
@@ -297,61 +297,13 @@
 				</p>
 			</div>
 		{:else if chart}
-			<div class="card">
-				<div class="top">
-					<h2>Net worth over time</h2>
-					<label class="switch">
-						<input
-							type="checkbox"
-							role="switch"
-							checked={screen.hover_values}
-							onchange={(e) => setHoverValues(e.currentTarget.checked)}
-						/>
-						Hover values
-					</label>
-					<div class="seg" role="group" aria-label="Time range">
-						{#each ranges as [key, label] (key)}
-							<button type="button" aria-pressed={range === key} onclick={() => pickRange(key)}
-								>{label}</button
-							>
-						{/each}
-					</div>
-				</div>
-				<Chart
-					option={(r) => netWorthOption(chart, r, screen?.hover_values)}
-					label="Net worth over time, stacked by type"
-					height={400}
-				/>
-				<div class="legend">
-					<span><i style="background:var(--ink)"></i>Net worth</span>
-					{#each chart.types as t (t.name)}
-						<span><i style="background:{typeColor(t.name)}"></i>{t.name}</span>
-					{/each}
-				</div>
-				<details>
-					<summary>Show as a table</summary>
-					<div class="scroll">
-						<table>
-							<thead>
-								<tr>
-									<th>Date</th>
-									<th class="n">Net worth</th>
-									{#each chart.types as t (t.name)}<th class="n">{t.name}</th>{/each}
-								</tr>
-							</thead>
-							<tbody>
-								{#each [...chart.points].reverse() as p (p.date)}
-									<tr>
-										<td>{p.date}</td>
-										<td class="n">{p.net_worth.text}</td>
-										{#each p.by_type as a, i (i)}<td class="n">{a.text}</td>{/each}
-									</tr>
-								{/each}
-							</tbody>
-						</table>
-					</div>
-				</details>
-			</div>
+			<NetWorthChart
+				{chart}
+				{range}
+				onrange={pickRange}
+				hoverValues={screen.hover_values}
+				onhover={setHoverValues}
+			/>
 
 			{#if screen.chart_choices.length > 0}
 				<div class="top bar">
@@ -567,55 +519,6 @@
 	.made :global([role='img'] path) {
 		cursor: pointer;
 	}
-	.switch {
-		align-self: center;
-		display: flex;
-		align-items: center;
-		gap: 8px;
-		margin-left: auto;
-		margin-right: 16px;
-		font-size: 13px;
-		cursor: pointer;
-	}
-	.switch input {
-		appearance: none;
-		position: relative;
-		width: 32px;
-		height: 18px;
-		margin: 0;
-		border-radius: 9px;
-		background: light-dark(#7d8782, #64766d);
-		cursor: inherit;
-	}
-	.switch input::after {
-		content: '';
-		position: absolute;
-		top: 2px;
-		left: 2px;
-		width: 14px;
-		height: 14px;
-		border-radius: 50%;
-		background: #fff;
-		box-shadow: 0 1px 2px rgb(0 0 0 / 0.3);
-		transition: left 0.15s;
-	}
-	.switch input:checked {
-		background: var(--accent);
-	}
-	.switch input:checked::after {
-		left: 16px;
-	}
-	/* High contrast drops backgrounds, so fall back to a plain checkbox. */
-	@media (forced-colors: active) {
-		.switch input {
-			appearance: auto;
-			width: auto;
-			height: auto;
-		}
-		.switch input::after {
-			display: none;
-		}
-	}
 	.hero {
 		display: grid;
 		grid-template-columns: minmax(0, 1.1fr) minmax(0, 2fr);
@@ -675,8 +578,7 @@
 	table.types td {
 		padding: 7px 6px;
 	}
-	table.types i,
-	.legend i {
+	table.types i {
 		display: inline-block;
 		width: 12px;
 		height: 12px;
@@ -688,14 +590,6 @@
 		font-weight: 700;
 		border-bottom: 0;
 		border-top: 2px solid var(--ink);
-	}
-	.legend {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 14px;
-		font-size: 13px;
-		color: var(--ink2);
-		margin: 6px 0 10px;
 	}
 	.bar {
 		align-items: center;

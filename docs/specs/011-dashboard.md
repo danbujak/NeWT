@@ -196,6 +196,10 @@ None changes an earlier decision; the ones someone might question are also in [D
 5. **The dashboard's currency is remembered per computer** in `local_settings`, since it is a viewing preference, not data.
 6. **The app opens on the dashboard** (supersedes spec 007's decision 5, which opened on Accounts until the dashboard existed).
 
+## Also on Charts
+
+The **Net worth over time** chart, with its range and **Hover values** switches and its table, is also shown on the Charts screen ([spec 030](030-projections.md)). The switch for hover values is one setting for both.
+
 ## Acceptance criteria
 
 - [x] `/` opens the dashboard, and the sidebar's Dashboard item is a link that is highlighted there.

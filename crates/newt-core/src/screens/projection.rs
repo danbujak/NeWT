@@ -1,6 +1,6 @@
-//! The Projection screen (spec 030): net worth carried forward, with and
-//! without further saving, beside history, the original plan, the yearly
-//! goals and a typed target.
+//! The projection chart (spec 030): net worth carried forward, with and
+//! without further saving, beside history, the milestones, the series and a
+//! typed target.
 
 use std::collections::BTreeSet;
 
@@ -16,14 +16,10 @@ use crate::goals::{GoalSet, figure_in, goal_sets, in_range, parse_figure};
 use crate::store::Queries;
 
 /// The fields' `settings` keys, in the order of [`ProjectionInput::fields`].
-const KEYS: [&str; 8] = [
+const KEYS: [&str; 4] = [
     "projection_target",
     "projection_saving",
     "projection_growth",
-    "projection_plan_year",
-    "projection_plan_amount",
-    "projection_plan_saving",
-    "projection_plan_growth",
     "projection_birth_year",
 ];
 
@@ -38,23 +34,15 @@ pub struct ProjectionInput {
     pub target: String,
     pub saving: String,
     pub growth: String,
-    pub plan_year: String,
-    pub plan_amount: String,
-    pub plan_saving: String,
-    pub plan_growth: String,
     pub birth_year: String,
 }
 
 impl ProjectionInput {
-    fn fields(&mut self) -> [&mut String; 8] {
+    fn fields(&mut self) -> [&mut String; 4] {
         [
             &mut self.target,
             &mut self.saving,
             &mut self.growth,
-            &mut self.plan_year,
-            &mut self.plan_amount,
-            &mut self.plan_saving,
-            &mut self.plan_growth,
             &mut self.birth_year,
         ]
     }
@@ -66,10 +54,6 @@ struct Fields {
     saving: Option<Decimal>,
     /// Fractions, not percents.
     growth: Option<Decimal>,
-    plan_year: Option<i32>,
-    plan_amount: Option<Decimal>,
-    plan_saving: Option<Decimal>,
-    plan_growth: Option<Decimal>,
     birth_year: Option<i32>,
 }
 
@@ -79,17 +63,13 @@ impl Fields {
     }
 
     /// The stored text of each field, in the order of [`KEYS`].
-    fn stored(&self) -> [String; 8] {
+    fn stored(&self) -> [String; 4] {
         let n = |v: Option<Decimal>| v.map_or_else(String::new, |v| v.normalize().to_string());
         let y = |v: Option<i32>| v.map_or_else(String::new, |v| v.to_string());
         [
             n(self.target),
             n(self.saving),
             n(self.growth),
-            y(self.plan_year),
-            n(self.plan_amount),
-            n(self.plan_saving),
-            n(self.plan_growth),
             y(self.birth_year),
         ]
     }
@@ -139,10 +119,6 @@ fn read_input(input: &ProjectionInput, today: NaiveDate) -> ScreenResult<Fields>
         target,
         saving: amount_field("saving", &input.saving)?,
         growth: growth_field("growth", &input.growth)?,
-        plan_year: year_field("plan_year", &input.plan_year, today)?,
-        plan_amount: amount_field("plan_amount", &input.plan_amount)?,
-        plan_saving: amount_field("plan_saving", &input.plan_saving)?,
-        plan_growth: growth_field("plan_growth", &input.plan_growth)?,
         birth_year: year_field("birth_year", &input.birth_year, today)?,
     })
 }
@@ -159,7 +135,7 @@ pub(super) fn grouped(value: Decimal) -> String {
 }
 
 /// Where the amounts are in [`KEYS`] and [`ProjectionInput::fields`].
-const AMOUNTS: [usize; 4] = [0, 1, 4, 5];
+const AMOUNTS: [usize; 2] = [0, 1];
 
 /// The stored fields, amounts in CAD, as the command line shows them.
 pub fn projection_input(db: &Db) -> ScreenResult<ProjectionInput> {
@@ -187,10 +163,8 @@ fn projection_input_in(
         }
     }
     // Rates are stored as fractions and typed as percents.
-    for rate in [&mut input.growth, &mut input.plan_growth] {
-        if let Ok(fraction) = crate::money::parse_decimal("rate", rate) {
-            *rate = (fraction * Decimal::ONE_HUNDRED).normalize().to_string();
-        }
+    if let Ok(fraction) = crate::money::parse_decimal("rate", &input.growth) {
+        input.growth = (fraction * Decimal::ONE_HUNDRED).normalize().to_string();
     }
     if input.growth.is_empty() {
         input.growth = "6".to_string();
@@ -278,17 +252,31 @@ pub struct SeriesLine {
     pub points: Vec<SeriesLinePoint>,
 }
 
-/// The chart's lines, already cut to the dates it shows.
+/// A line's name in the chart's legend, which switches it on and off.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct LegendEntry {
+    /// A built-in line's key, or a series' ID.
+    pub key: String,
+    pub name: String,
+    pub shown: bool,
+    /// The number of a series' `--s-type-` colour.
+    pub color: Option<u8>,
+}
+
+/// The chart's lines, already cut to the dates it shows. A line switched off
+/// is empty.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct ProjectionChart {
     /// The first and last date of the time axis.
     pub from: String,
     pub to: String,
+    /// Every line there is, switched on or not.
+    pub legend: Vec<LegendEntry>,
     pub actual: Vec<ProjectionPoint>,
     pub saving: Vec<ProjectionPoint>,
     pub coast: Vec<ProjectionPoint>,
-    pub plan: Vec<ProjectionPoint>,
     pub goals: Vec<ProjectionPoint>,
     /// The series switched on (spec 033).
     pub series: Vec<SeriesLine>,
@@ -315,23 +303,23 @@ pub struct ProjectionScreen {
     /// `None` when there is nothing to draw.
     pub chart: Option<ProjectionChart>,
     pub note: Option<String>,
-    /// Every series, whether switched on or not.
-    pub series: Vec<SeriesCard>,
 }
 
 /// The same month and day `years` later; 29 February becomes the 28th.
-fn years_after(date: NaiveDate, years: i32) -> Option<NaiveDate> {
+pub(super) fn years_after(date: NaiveDate, years: i32) -> Option<NaiveDate> {
     let year = date.year() + years;
     date.with_year(year)
         .or_else(|| NaiveDate::from_ymd_opt(year, 2, 28))
 }
 
-/// `start` carried forward a year at a time, the start included. It ends early
-/// if the figures grow past what can be stored.
-fn carried(
+/// `start` carried forward a year at a time, the start included. `saving` is
+/// added each year and grows by `raise` after it. It ends early if the figures
+/// grow past what can be stored.
+pub(super) fn carried(
     start: Decimal,
-    saving: Decimal,
+    mut saving: Decimal,
     growth: Decimal,
+    raise: Decimal,
     from: NaiveDate,
     years: i32,
 ) -> Vec<(NaiveDate, Decimal)> {
@@ -347,6 +335,11 @@ fn carried(
         };
         value = next.round_dp(6);
         points.push((date, value));
+        // Past what can be stored, the next value ends the line anyway.
+        saving = saving
+            .checked_mul(Decimal::ONE + raise)
+            .filter(|v| in_range(*v))
+            .map_or(saving, |v| v.round_dp(6));
     }
     points
 }
@@ -450,10 +443,10 @@ pub fn projection_screen(
         reach_coast: None,
         chart: None,
         note: None,
-        series: Vec::new(),
     };
-    let (cards, lines) = series_cards(db, &ledger, currency, today)?;
-    screen.series = cards;
+    let lines = chart_series(db, &ledger, currency, today)?;
+    let off = hidden_lines(db)?;
+    let on = |key: &str| !off.iter().any(|k| k == key);
 
     let show = |value: Decimal| Amount::new(Money::new(value, currency));
     let start = match ledger.net_worth(today, currency) {
@@ -488,8 +481,9 @@ pub fn projection_screen(
 
     let saving = fields.saving.unwrap_or_default();
     let growth = fields.growth();
-    let with_saving = carried(start, saving, growth, today, MOST_YEARS);
-    let coasting = carried(start, Decimal::ZERO, growth, today, MOST_YEARS);
+    let none = Decimal::ZERO;
+    let with_saving = carried(start, saving, growth, none, today, MOST_YEARS);
+    let coasting = carried(start, none, growth, none, today, MOST_YEARS);
     if let Some(target) = fields.target {
         let text = |points| reach_text(years_to(points, target), today, fields.birth_year);
         screen.reach_saving = Some(text(&with_saving));
@@ -503,16 +497,10 @@ pub fn projection_screen(
     dates.insert(today);
     dates.retain(|d| *d <= today && first_entry.is_some_and(|f| *d >= f));
 
-    let plan_start = fields
-        .plan_year
-        .zip(fields.plan_amount)
-        .and_then(|(year, amount)| Some((NaiveDate::from_ymd_opt(year, 1, 1)?, amount)));
-
     // As many years back as ahead, but not before there is anything to show.
     let first_point = lines.iter().filter_map(|l| l.points.first()).map(|p| p.0);
-    let earliest = [first_entry, plan_start.map(|p| p.0)]
+    let earliest = first_entry
         .into_iter()
-        .flatten()
         .chain(first_point)
         .min()
         .unwrap_or(today)
@@ -536,29 +524,20 @@ pub fn projection_screen(
             .collect()
     };
 
-    let saving_line = line(with_saving);
-    let coast_line = line(coasting);
-    let plan_line = line(plan_start.map_or_else(Vec::new, |(date, amount)| {
-        let points = carried(
-            amount,
-            fields.plan_saving.unwrap_or_default(),
-            fields.plan_growth.unwrap_or_default(),
-            date,
-            // One past the window, so the line can be cut at its edge.
-            to.year() - date.year() + 1,
-        );
-        cut(&points, from, to)
-    }));
-    let goal_line = line(
-        goals
-            .unwrap_or_default()
-            .iter()
-            .filter_map(|g| Some(g.date).zip(g.net_worth_goal()))
-            .collect(),
-    );
+    let when = |key: &str, points| if on(key) { points } else { Vec::new() };
+    let saving_line = line(when("saving", with_saving));
+    let coast_line = line(when("coast", coasting));
+    let goals: Vec<(NaiveDate, Decimal)> = goals
+        .unwrap_or_default()
+        .iter()
+        .filter_map(|g| Some(g.date).zip(g.net_worth_goal()))
+        .collect();
+    let any_goals = !goals.is_empty();
+    let goal_line = line(when("goals", goals));
 
     let series_lines: Vec<SeriesLine> = lines
         .iter()
+        .filter(|l| on(&l.key))
         .map(|l| {
             let points = cut(&l.points, from, to)
                 .into_iter()
@@ -567,7 +546,7 @@ pub fn projection_screen(
                     SeriesLinePoint {
                         date: d.to_string(),
                         value: show(v),
-                        typed: l.points.iter().any(|p| p.0 == d),
+                        typed: l.typed && l.points.iter().any(|p| p.0 == d),
                     }
                 })
                 .collect();
@@ -584,6 +563,9 @@ pub fn projection_screen(
     for date in dates.into_iter().filter(|d| shown(*d)) {
         match ledger.net_worth(date, currency) {
             Ok(v) => {
+                if !on("actual") {
+                    continue;
+                }
                 highest = highest.max(v.net_worth.amount);
                 actual.push(ProjectionPoint {
                     date: date.to_string(),
@@ -601,7 +583,7 @@ pub fn projection_screen(
         ));
     }
 
-    if lines.iter().any(|l| l.missing) {
+    if lines.iter().any(|l| l.missing && on(&l.key)) {
         let text = "Some series points are left out: no exchange rate.";
         screen.note = Some(match screen.note.take() {
             Some(note) => format!("{note} {text}"),
@@ -609,20 +591,44 @@ pub fn projection_screen(
         });
     }
 
-    let target = fields.target.map(show);
+    let drawn_target = fields.target.filter(|_| on("target"));
+    let target = drawn_target.map(show);
     let top = axis_top(highest.max(Decimal::ZERO));
-    let target_above = fields
-        .target
+    let target_above = drawn_target
         .zip(top)
         .is_some_and(|(target, top)| target > top);
 
+    let entry = |key: &str, name: String, color: Option<u8>| LegendEntry {
+        key: key.to_string(),
+        name,
+        shown: on(key),
+        color,
+    };
+    let mut legend = vec![
+        entry("actual", "Actual".to_string(), None),
+        entry("saving", "Still saving".to_string(), None),
+        entry("coast", "Coast".to_string(), None),
+    ];
+    if any_goals {
+        legend.push(entry("goals", "Milestones".to_string(), None));
+    }
+    if let Some(target) = fields.target {
+        let name = format!("Target {}", show(target).text);
+        legend.push(entry("target", name, None));
+    }
+    legend.extend(
+        lines
+            .iter()
+            .map(|l| entry(&l.key, l.name.clone(), Some(l.color))),
+    );
+
     screen.chart = Some(ProjectionChart {
+        legend,
         from: from.to_string(),
         to: to.to_string(),
         actual,
         saving: saving_line,
         coast: coast_line,
-        plan: plan_line,
         goals: goal_line,
         series: series_lines,
         target,
@@ -643,7 +649,14 @@ mod tests {
 
     #[test]
     fn carries_forward_a_year_at_a_time() {
-        let points = carried(dec!(1000), dec!(100), dec!(0.1), day("2028-02-29"), 2);
+        let points = carried(
+            dec!(1000),
+            dec!(100),
+            dec!(0.1),
+            dec!(0),
+            day("2028-02-29"),
+            2,
+        );
         assert_eq!(
             points,
             vec![
@@ -658,8 +671,15 @@ mod tests {
     }
 
     #[test]
+    fn a_raised_saving_grows_each_year() {
+        let points = carried(dec!(0), dec!(100), dec!(0), dec!(0.1), day("2025-01-01"), 3);
+        let values: Vec<Decimal> = points.iter().map(|p| p.1).collect();
+        assert_eq!(values, [dec!(0), dec!(100), dec!(210), dec!(331)]);
+    }
+
+    #[test]
     fn a_line_is_cut_at_the_edges() {
-        let points = carried(dec!(100), dec!(100), dec!(0), day("2025-01-01"), 3);
+        let points = carried(dec!(100), dec!(100), dec!(0), dec!(0), day("2025-01-01"), 3);
         assert_eq!(
             cut(&points, day("2025-07-02"), day("2026-01-01")),
             vec![
@@ -671,7 +691,14 @@ mod tests {
 
     #[test]
     fn stops_before_the_figures_grow_too_large() {
-        let points = carried(dec!(1000000), dec!(0), dec!(1), day("2026-01-01"), 100);
+        let points = carried(
+            dec!(1000000),
+            dec!(0),
+            dec!(1),
+            dec!(0),
+            day("2026-01-01"),
+            100,
+        );
         assert!(points.len() < 40);
     }
 

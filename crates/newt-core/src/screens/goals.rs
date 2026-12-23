@@ -762,7 +762,7 @@ pub fn save_goals(db: &mut Db, edit: &GoalsEdit, today: NaiveDate) -> ScreenResu
         if !taken.insert(e.set.date) {
             return Err(ScreenError::field(
                 format!("sets.{i}.date"),
-                format!("there is already a goal set for {}", e.set.date),
+                format!("there is already a milestone for {}", e.set.date),
             ));
         }
     }

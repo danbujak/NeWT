@@ -100,8 +100,10 @@ export const commands = {
 	saveSeries: (input: SeriesInput, shown: SeriesInput, currency: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("save_series", { input, shown, currency }, options),
 	/** Deletes a series and its points. */
 	deleteSeries: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("delete_series", { id }, options),
-	/** Switches a series' line on or off. */
-	showSeries: (id: string, shown: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("show_series", { id, shown }, options),
+	/** Switches a chart line on or off. */
+	showLine: (key: string, shown: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("show_line", { key, shown }, options),
+	/** Every series, for the Targets screen. */
+	seriesScreen: (options?: InvokeOptions) => __TAURI_INVOKE<SeriesScreen>("series_screen", undefined, options),
 	/** The Retirement screen as of today. */
 	retirementScreen: (options?: InvokeOptions) => __TAURI_INVOKE<RetirementScreen>("retirement_screen", undefined, options),
 	/** Adds or changes a retirement level. */
@@ -1253,6 +1255,16 @@ export type InlineSaved = {
 
 export type ItemKind = "security" | "account";
 
+/**  A line's name in the chart's legend, which switches it on and off. */
+export type LegendEntry = {
+	/**  A built-in line's key, or a series' ID. */
+	key: string,
+	name: string,
+	shown: boolean,
+	/**  The number of a series' `--s-type-` colour. */
+	color?: number | null,
+};
+
 /**  The two figures behind a row that had loans taken off it. */
 export type LessLoans = {
 	/**  What the assets of this type are worth. */
@@ -1430,6 +1442,18 @@ export type PlacedBucket = {
 	source_id: string,
 };
 
+/**
+ *  What a calculated series is worked out from, as typed. Rates are percents.
+ *  An empty saving or growth is zero; an empty `raise` keeps the saving steady.
+ */
+export type PlanInput = {
+	start: string,
+	amount: string,
+	saving: string,
+	growth: string,
+	raise: string,
+};
+
 /**  One point as typed. An empty ID adds a point. */
 export type PointInput = {
 	id: string,
@@ -1437,15 +1461,19 @@ export type PointInput = {
 	value: string,
 };
 
-/**  The chart's lines, already cut to the dates it shows. */
+/**
+ *  The chart's lines, already cut to the dates it shows. A line switched off
+ *  is empty.
+ */
 export type ProjectionChart = {
 	/**  The first and last date of the time axis. */
 	from: string,
 	to: string,
+	/**  Every line there is, switched on or not. */
+	legend: LegendEntry[],
 	actual: ProjectionPoint[],
 	saving: ProjectionPoint[],
 	coast: ProjectionPoint[],
-	plan: ProjectionPoint[],
 	goals: ProjectionPoint[],
 	/**  The series switched on (spec 033). */
 	series: SeriesLine[],
@@ -1467,10 +1495,6 @@ export type ProjectionInput = {
 	target: string,
 	saving: string,
 	growth: string,
-	plan_year: string,
-	plan_amount: string,
-	plan_saving: string,
-	plan_growth: string,
 	birth_year: string,
 };
 
@@ -1494,8 +1518,6 @@ export type ProjectionScreen = {
 	/**  `None` when there is nothing to draw. */
 	chart?: ProjectionChart | null,
 	note?: string | null,
-	/**  Every series, whether switched on or not. */
-	series: SeriesCard[],
 };
 
 /**  The "1 USD in CAD" box as the screen holds it. */
@@ -1670,20 +1692,25 @@ export type SecurityRow = {
 export type SeriesCard = {
 	id: string,
 	name: string,
-	shown: boolean,
+	/**  One line saying what the series is. */
+	summary: string,
 	/**  The number of its `--s-type-` colour. */
 	color: number,
-	/**  Newest first. */
+	/**  Newest first. A calculated series lists a value a year. */
 	rows: SeriesRow[],
-	/**  The values for the form, oldest first. */
+	/**  The values for the form, points oldest first. */
 	form: SeriesInput,
 };
 
-/**  A series as typed. An empty ID adds a series. */
+/**
+ *  A series as typed. An empty ID adds a series. A calculated series has a
+ *  `plan` and no points.
+ */
 export type SeriesInput = {
 	id: string,
 	name: string,
 	points: PointInput[],
+	plan?: PlanInput | null,
 };
 
 export type SeriesLine = {
@@ -1704,6 +1731,13 @@ export type SeriesRow = {
 	date: string,
 	/**  In the display currency; `None` without a rate. */
 	value?: Amount | null,
+};
+
+/**  Every series, for the Targets screen. */
+export type SeriesScreen = {
+	display_currency: string,
+	series: SeriesCard[],
+	note?: string | null,
 };
 
 /**  One goal set as typed. */

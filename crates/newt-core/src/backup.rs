@@ -523,6 +523,25 @@ pub(crate) fn write_conversion_backup(
     db_path: &Path,
     now: NaiveDateTime,
 ) -> Result<PathBuf> {
+    write_upgrade_backup(conn, db_path, "holdings-conversion", now)
+}
+
+/// The safety backup that comes before the old original plan becomes a series
+/// (spec 033).
+pub(crate) fn write_series_backup(
+    conn: &Connection,
+    db_path: &Path,
+    now: NaiveDateTime,
+) -> Result<PathBuf> {
+    write_upgrade_backup(conn, db_path, "plan-to-series", now)
+}
+
+fn write_upgrade_backup(
+    conn: &Connection,
+    db_path: &Path,
+    what: &str,
+    now: NaiveDateTime,
+) -> Result<PathBuf> {
     let chosen: Option<String> = conn
         .query_row(
             "SELECT value FROM local_settings WHERE key = ?1",
@@ -534,10 +553,7 @@ pub(crate) fn write_conversion_backup(
         ensure_folder(folder, is_default)?;
         let path = free_name(
             folder,
-            &format!(
-                "newt-before-holdings-conversion-{}",
-                now.format("%Y-%m-%d-%H%M%S")
-            ),
+            &format!("newt-before-{what}-{}", now.format("%Y-%m-%d-%H%M%S")),
             "sqlite",
         );
         write_file(conn, &path)?;

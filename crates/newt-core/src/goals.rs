@@ -666,7 +666,7 @@ impl Writer<'_> {
         {
             return Err(Error::invalid(
                 "date",
-                format!("there is already a goal set for {to}"),
+                format!("there is already a milestone for {to}"),
             ));
         }
         for (table, ids) in self.goal_set_rows(from)? {

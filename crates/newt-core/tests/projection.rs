@@ -43,7 +43,6 @@ fn typed() -> ProjectionInput {
         saving: "500".into(),
         growth: "10%".into(),
         birth_year: "1990".into(),
-        ..Default::default()
     }
 }
 
@@ -68,7 +67,7 @@ fn nothing_set_shows_history_and_growth_of_six_percent() {
     let chart = s.chart.unwrap();
     assert_eq!(chart.actual.len(), 3);
     assert_eq!(chart.coast[1].value.amount, "2120");
-    assert!(chart.plan.is_empty() && chart.target.is_none());
+    assert!(chart.series.is_empty() && chart.target.is_none());
 }
 
 #[test]
@@ -88,28 +87,33 @@ fn typed_fields_are_previewed_without_saving_then_saved() {
 }
 
 #[test]
-fn plan_and_goals_are_drawn() {
+fn milestones_are_drawn() {
     let mut db = fixture();
     let mut goal = GoalSet::new("2026-12-31".parse().unwrap());
     goal.net_worth_target = Some(dec("2500"));
     db.write(|w| w.save_goal_set(&goal)).unwrap();
     let input = ProjectionInput {
         target: "10000000".into(),
-        plan_year: "2024".into(),
-        plan_amount: "100".into(),
-        plan_saving: "10".into(),
         ..typed()
     };
     let chart = screens::projection_screen(&db, "3", Some(&input), day(TODAY))
         .unwrap()
         .chart
         .unwrap();
-    assert_eq!(chart.from, "2024-01-01");
-    assert_eq!(chart.to, "2029-06-01");
-    assert_eq!(chart.plan[2].value.amount, "120");
-    assert_eq!(chart.plan.last().unwrap().date, chart.to);
     assert_eq!(chart.goals[0].date, "2026-12-31");
+    assert_eq!(chart.to, "2029-06-01");
     assert!(chart.target_above);
+    let names: Vec<&str> = chart.legend.iter().map(|l| l.name.as_str()).collect();
+    assert_eq!(
+        names,
+        [
+            "Actual",
+            "Still saving",
+            "Coast",
+            "Milestones",
+            "Target 10,000,000.00"
+        ]
+    );
 }
 
 #[test]
@@ -162,13 +166,6 @@ fn refused_values_name_their_field() {
                 ..typed()
             },
         ),
-        (
-            "plan_year",
-            ProjectionInput {
-                plan_year: "2027".into(),
-                ..typed()
-            },
-        ),
     ] {
         let error = save(&mut db, &input, "CAD").unwrap_err();
         assert_eq!(error.field.as_deref(), Some(field));
@@ -186,13 +183,13 @@ fn small_and_fine_amounts_read_back_exactly() {
     let mut db = fixture();
     let input = ProjectionInput {
         target: "0.001".into(),
-        plan_saving: "1234.567".into(),
+        saving: "1234.567".into(),
         ..typed()
     };
     save(&mut db, &input, "CAD").unwrap();
     let stored = screens::projection_input(&db).unwrap();
     assert_eq!(stored.target, "0.001");
-    assert_eq!(stored.plan_saving, "1,234.567");
+    assert_eq!(stored.saving, "1,234.567");
     screens::projection_screen(&db, "5", None, day(TODAY)).unwrap();
 }
 

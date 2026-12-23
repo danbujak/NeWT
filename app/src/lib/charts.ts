@@ -106,8 +106,7 @@ export const projectionLines = [
 	{ key: 'actual', name: 'Actual', color: '--s-type-1', width: 3, type: 'solid' },
 	{ key: 'saving', name: 'Still saving', color: '--s-type-2', width: 2.5, type: 'dashed' },
 	{ key: 'coast', name: 'Coast', color: '--s-type-3', width: 2.5, type: 'dotted' },
-	{ key: 'goals', name: 'Yearly goals', color: '--ink', width: 0, type: 'solid' },
-	{ key: 'plan', name: 'Original plan', color: '--ink2', width: 1, type: 'solid' }
+	{ key: 'goals', name: 'Milestones', color: '--ink', width: 0, type: 'solid' }
 ] as const;
 
 export function projectionOption(c: ProjectionChart, resolve: Resolve): EChartsOption {
@@ -160,7 +159,7 @@ export function projectionOption(c: ProjectionChart, resolve: Resolve): EChartsO
 		},
 		series: [
 			...series,
-			// Series typed by hand (spec 033). A dot marks each typed point, not
+			// The series (spec 033). A dot marks each typed point, not
 			// where a line is cut at the chart's edge.
 			...c.series.map((line) => {
 				const color = resolve(`--s-type-${line.color}`);

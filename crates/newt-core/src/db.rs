@@ -29,10 +29,14 @@ const MIGRATIONS: &[(i64, &str)] = &[
     (7, include_str!("../migrations/0007_goal_dates.sql")),
     (8, include_str!("../migrations/0008_retirement.sql")),
     (9, include_str!("../migrations/0009_series.sql")),
+    (10, include_str!("../migrations/0010_calculated_series.sql")),
 ];
 
 /// The newest schema version this code knows.
 pub const SCHEMA_VERSION: i64 = MIGRATIONS[MIGRATIONS.len() - 1].0;
+
+/// The first schema version with calculated series.
+const CALCULATED_SERIES_VERSION: i64 = 10;
 
 /// An open NeWT database.
 pub struct Db {
@@ -80,6 +84,16 @@ impl Db {
                 chrono::Local::now().naive_local(),
             )?;
         }
+        // The old original plan becomes a series (spec 033), so a safety backup
+        // of the file as it was comes first. A conversion has made one already.
+        if !convert
+            && backup
+            && let Some(path) = path
+            && current_version(&conn).is_ok_and(|v| v < CALCULATED_SERIES_VERSION)
+            && crate::series::has_old_plan(&conn)?
+        {
+            crate::backup::write_series_backup(&conn, path, chrono::Local::now().naive_local())?;
+        }
         migrate(
             &mut conn,
             if convert {
@@ -106,6 +120,7 @@ impl Db {
             // A database made before phase 2: add the starting classes once.
             db.write(crate::seed::seed_holdings)?;
         }
+        crate::series::carry_old_plan(&mut db)?;
         Ok(db)
     }
 
@@ -565,6 +580,60 @@ impl Writer<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A file at schema 9 holding the old original plan.
+    fn with_old_plan(path: &Path, settings: &str) {
+        let mut conn = Connection::open(path).unwrap();
+        migrate(&mut conn, 9).unwrap();
+        conn.execute_batch(&format!(
+            "INSERT INTO settings (key, value) VALUES {settings};"
+        ))
+        .unwrap();
+    }
+
+    #[test]
+    fn the_old_plan_becomes_a_series_after_a_backup() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("newt.db");
+        with_old_plan(
+            &path,
+            "('projection_plan_year', '2020'), ('projection_plan_amount', '1000'),
+             ('projection_plan_saving', 'USD 50'), ('projection_plan_growth', '0.05')",
+        );
+        let db = Db::open(&path).unwrap();
+        let series = crate::series::all_series(&db).unwrap();
+        assert_eq!(series.len(), 1);
+        assert_eq!(series[0].name, "Original plan");
+        let plan = series[0].plan.clone().unwrap();
+        assert_eq!(plan.start.to_string(), "2020-01-01");
+        assert_eq!(plan.amount.amount.to_string(), "1000");
+        assert_eq!(plan.amount.currency, crate::Currency::CAD);
+        assert_eq!(plan.saving.currency, crate::Currency::USD);
+        assert_eq!(plan.growth.to_string(), "0.05");
+        assert_eq!(db.setting("projection_plan_year").unwrap().unwrap(), "");
+
+        let backups = || {
+            std::fs::read_dir(crate::backup::default_backup_folder(&path))
+                .unwrap()
+                .count()
+        };
+        assert_eq!(backups(), 1);
+        drop(db);
+        // Opening again changes nothing.
+        let db = Db::open(&path).unwrap();
+        assert_eq!(crate::series::all_series(&db).unwrap().len(), 1);
+        assert_eq!(backups(), 1);
+    }
+
+    #[test]
+    fn a_plan_that_was_never_drawn_is_left_alone() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("newt.db");
+        with_old_plan(&path, "('projection_plan_year', '2020')");
+        let db = Db::open(&path).unwrap();
+        assert!(crate::series::all_series(&db).unwrap().is_empty());
+        assert!(!crate::backup::default_backup_folder(&path).exists());
+    }
 
     #[test]
     fn goal_years_become_sets_dated_at_the_years_end() {
