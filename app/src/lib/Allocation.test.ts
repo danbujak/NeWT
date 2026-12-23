@@ -66,6 +66,8 @@ test('a negative amount is red and a missing share is a dash', async () => {
 				share: null,
 				share_text: null,
 				target_share_text: null,
+				target_amount: null,
+				gauge: null,
 				to_move: null
 			}
 		]
@@ -191,14 +193,21 @@ test('opens in the currency saved for the dashboard', async () => {
 function withTargets(): AllocationScreen {
 	const base = allocationIn('CAD');
 	const rows = base.rows.map((r) => ({ ...r }));
-	const set = (label: string, target: string | null, move: string | null) => {
+	const set = (label: string, target: string, value: string, move: string) => {
 		const r = rows.find((x) => x.label === label)!;
 		r.target_share_text = target;
-		r.to_move = move ? amount(move) : null;
+		r.target_amount = amount(value);
+		r.to_move = amount(move);
+		r.gauge =
+			move === '0.00'
+				? { fill: '1', status: 'on', text: '100% of target' }
+				: move.startsWith('-')
+					? { fill: '1.06', status: 'over', text: '106% of target' }
+					: { fill: '0.93', status: 'under', text: '93% of target' };
 	};
-	set('Equities', '75.0%', '50.00');
-	set('US equity', '80.0%', '-35.00');
-	set('Cash', '25.0%', '0.00');
+	set('Equities', '75.0%', '750.00', '50.00');
+	set('US equity', '80.0%', '560.00', '-35.00');
+	set('Cash', '25.0%', '250.00', '0.00');
 	return {
 		...base,
 		rows,
@@ -241,13 +250,18 @@ test('with targets: columns, signed moves, blanks, the note and the history', as
 	expect(screen.getByRole('columnheader', { name: /To move/ })).toBeInTheDocument();
 	const eq = screen.getByRole('cell', { name: 'Equities' }).closest('tr')!;
 	expect(eq).toHaveTextContent('75.0%');
+	expect(within(eq).getAllByRole('cell')[4]).toHaveTextContent('750.00 CAD');
 	expect(eq).toHaveTextContent('+50.00 CAD');
+	expect(within(eq).getByRole('img', { name: '93% of target, under' })).toHaveClass('under');
 	const us = screen.getByRole('cell', { name: 'US equity' }).closest('tr')!;
 	expect(us).toHaveTextContent('−35.00 CAD');
+	expect(within(us).getByRole('img', { name: '106% of target, over' })).toHaveClass('over');
 	// Zero is plain, and a class without a target is blank.
 	expect(screen.getByRole('cell', { name: 'Cash' }).closest('tr')).not.toHaveTextContent('+0.00');
 	const ca = screen.getByRole('cell', { name: 'Canadian equity' }).closest('tr')!;
 	expect(within(ca).getAllByRole('cell')[3]).toHaveTextContent('');
+	expect(within(ca).getAllByRole('cell')[4].textContent?.trim()).toBe('');
+	expect(within(ca).queryByRole('img')).not.toBeInTheDocument();
 	expect(screen.getByText(/Some value has no target/)).toBeInTheDocument();
 	expect(screen.getByText('Target history')).toBeInTheDocument();
 	expect(screen.getByText(/In force today/)).toBeInTheDocument();

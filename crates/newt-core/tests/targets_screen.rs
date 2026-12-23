@@ -123,6 +123,28 @@ fn the_worked_example_shows_targets_and_moves() {
         row(&s, "Equities").target_share_text.as_deref(),
         Some("75.0%")
     );
+    let target = |label: &str| row(&s, label).target_amount.as_ref().unwrap().text.clone();
+    assert_eq!(target("Equities"), "750,000.00");
+    // A second-level target is a share of the parent's amount (700,000).
+    assert_eq!(target("US equity"), "455,000.00");
+    let gauge = |label: &str| {
+        let g = row(&s, label).gauge.clone().unwrap();
+        (
+            g.fill.parse::<Decimal>().unwrap().round_dp(3),
+            g.status,
+            g.text,
+        )
+    };
+    assert_eq!(
+        gauge("Equities"),
+        (
+            dec!(0.933),
+            TargetStatus::Under,
+            "93% of target".to_string()
+        )
+    );
+    assert_eq!(gauge("Cash").1, TargetStatus::On);
+    assert_eq!(gauge("Real estate").1, TargetStatus::Over);
     assert_eq!(moved(&s, "Equities"), Some(dec!(50000)));
     assert_eq!(moved(&s, "Real estate"), Some(dec!(-50000)));
     assert_eq!(moved(&s, "Cash"), Some(Decimal::ZERO));
@@ -172,6 +194,7 @@ fn a_past_snapshot_uses_the_set_of_its_time_and_dates_before_the_first_have_none
     // US equity has no target in the later set.
     assert!(row(&s, "US equity").target_share_text.is_none());
     assert!(row(&s, "US equity").to_move.is_none());
+    assert!(row(&s, "US equity").target_amount.is_none());
     // Before the first set there are none.
     db.write(|w| w.create_checkin(&Checkin::new(d("2026-12-31"))))
         .unwrap();

@@ -84,6 +84,8 @@
 		load();
 	}
 
+	const STATUS = { under: 'under', on: 'on target', over: 'over' };
+
 	/** The core's signed amount with an explicit plus for buying. */
 	function moveText(text: string): string {
 		if (text.startsWith('-')) return `−${text.slice(1)}`;
@@ -169,6 +171,7 @@
 						<th class="n">Share <span class="muted">of net worth</span></th>
 						{#if screen.targets}
 							<th class="n">Target</th>
+							<th class="n">Target amount</th>
 							<th class="n">To move (+ buy, − sell)</th>
 						{/if}
 					</tr>
@@ -188,15 +191,35 @@
 							>
 								{#if row.share_text}
 									<span class="pct">{row.share_text}</span>
-									<span class="bar" aria-hidden="true"
-										><i style="--s:{row.share}"></i></span
-									>
+									{#if !screen.targets}
+										<span class="bar" aria-hidden="true"
+											><i style="--s:{row.share}"></i></span
+										>
+									{/if}
 								{:else}
 									<span class="muted" aria-label="No share">–</span>
+								{/if}
+								{#if screen.targets}
+									<span class="gauge">
+										{#if row.gauge}
+											<span
+												class={['bar', row.gauge.status]}
+												role="img"
+												aria-label={`${row.gauge.text}, ${STATUS[row.gauge.status]}`}
+												title={`${row.gauge.text}, ${STATUS[row.gauge.status]}`}
+												><i style="--s:{row.gauge.fill}"></i></span
+											>
+										{/if}
+									</span>
 								{/if}
 							</td>
 							{#if screen.targets}
 								<td class="n">{row.target_share_text ?? ''}</td>
+								<td class="n"
+									>{row.target_amount
+										? `${row.target_amount.text} ${row.target_amount.currency}`
+										: ''}</td
+								>
 								<td class="n">{row.to_move ? `${moveText(row.to_move.text)} ${row.to_move.currency}` : ''}</td>
 							{/if}
 						</tr>
@@ -208,7 +231,7 @@
 								>{screen.net_worth.text} {screen.net_worth.currency}</td
 							>
 							<td></td>
-							{#if screen.targets}<td></td><td></td>{/if}
+							{#if screen.targets}<td></td><td></td><td></td>{/if}
 						</tr>
 					{/if}
 				</tbody>
@@ -317,5 +340,27 @@
 		height: 100%;
 		width: calc(min(var(--s), 1) * 100%);
 		background: var(--accent);
+	}
+	/* Room for half as much again past the target (the core caps the fill). */
+	.gauge {
+		display: inline-block;
+		width: 135px;
+		text-align: left;
+		vertical-align: middle;
+	}
+	.gauge .bar {
+		display: block;
+		overflow: visible;
+	}
+	.gauge .bar i {
+		width: calc(var(--s) * 100%);
+		border-radius: 3px;
+		background: var(--ink2);
+	}
+	.gauge .bar.on i {
+		background: var(--up);
+	}
+	.gauge .bar.over i {
+		background: var(--down);
 	}
 </style>

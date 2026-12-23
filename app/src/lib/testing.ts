@@ -837,6 +837,8 @@ export function allocationIn(
 		share,
 		share_text: shareText,
 		target_share_text: null,
+		target_amount: null,
+		gauge: null,
 		to_move: null,
 	});
 	return {
