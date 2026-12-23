@@ -314,7 +314,8 @@ pub fn fill(db: &mut Db, today: NaiveDate) -> Result<()> {
     let mut wallet = Account::new("Crypto", invest_type, cad);
     wallet.institution = Some("Example Exchange".into());
     wallet.tax_treatment_id = unregistered;
-    let car = Account::new("Car", vehicle_type, cad);
+    let mut car = Account::new("Car", vehicle_type, cad);
+    car.opened_on = Some(dates[CAR_BOUGHT]);
     let mut car_loan = Account::new("Car loan", loan_type, cad);
     car_loan.closed_on = Some(dates[CAR_PAID_OFF]);
     for (account, since) in [
@@ -554,12 +555,13 @@ pub fn fill(db: &mut Db, today: NaiveDate) -> Result<()> {
     let end_of = |year| NaiveDate::from_ymd_opt(year, 12, 31).unwrap_or(today);
     let now = months.last().copied().unwrap_or_default();
     let ids = crate::goals::buckets(db)?;
-    let targets = |date: NaiveDate, values: &Month, times: &str| {
+    // `times` gives each bucket's target as a multiple of its value.
+    let targets = |date: NaiveDate, values: &Month, times: &dyn Fn(usize) -> Decimal| {
         let mut goal = GoalSet::new(date);
-        for (name, value) in values.buckets() {
+        for (n, (name, value)) in values.buckets().into_iter().enumerate() {
             if let Some(bucket) = ids.iter().find(|b| b.name == name) {
                 let figures = BucketFigures {
-                    target: Some(thousands(value * dec(times))),
+                    target: Some(thousands(value * times(n))),
                     actual: None,
                 };
                 goal.buckets.insert(bucket.id, figures);
@@ -568,8 +570,9 @@ pub fn fill(db: &mut Db, today: NaiveDate) -> Result<()> {
         goal
     };
     let mut goals = vec![
-        targets(end_of(year), &now, "1.05"),
-        targets(end_of(year + 1), &now, "1.18"),
+        // Above what the world fund and card, in no bucket, already add.
+        targets(end_of(year), &now, &|_| dec("1.12")),
+        targets(end_of(year + 1), &now, &|_| dec("1.25")),
     ];
     for (goal, rent) in goals.iter_mut().zip(["6000", "8000"]) {
         goal.rent_target = Some(dec(rent));
@@ -579,18 +582,24 @@ pub fn fill(db: &mut Db, today: NaiveDate) -> Result<()> {
         goal.net_worth_target = Some(thousands(now.total() * dec(times)));
         goals.push(goal);
     }
-    // Five finished years, worked out from their snapshots: some targets were
-    // met and some were missed.
-    for (ago, times) in [
-        (5, "0.94"),
-        (4, "1.07"),
-        (3, "0.97"),
-        (2, "1.05"),
-        (1, "0.96"),
+    // Five finished years, worked out from their snapshots: some buckets and
+    // some years met their targets and some missed.
+    let spread = [
+        "-0.06", "0.08", "-0.03", "0.10", "-0.08", "0.09", "-0.04", "0.06",
+    ];
+    for (ago, shift) in [
+        (5, "-0.04"),
+        (4, "0.08"),
+        (3, "-0.02"),
+        (2, "0.07"),
+        (1, "-0.03"),
     ] {
         let end = end_of(year - ago);
         if let Some((_, then)) = dates.iter().zip(&months).find(|(date, _)| **date == end) {
-            goals.push(targets(end, then, times));
+            let turn = ago as usize;
+            goals.push(targets(end, then, &|n| {
+                Decimal::ONE + dec(shift) + dec(spread[(n + turn) % spread.len()])
+            }));
         }
     }
     db.write(|w| {
@@ -605,7 +614,8 @@ pub fn fill(db: &mut Db, today: NaiveDate) -> Result<()> {
         .zip(&months)
         .find(|(date, _)| date.month() == 12)
         .unwrap_or((&dates[0], &now));
-    let plan_year = plan_date.year().to_string();
+    // The plan runs from 1 January, so from the year after that year end.
+    let plan_year = (plan_date.year() + 1).to_string();
     let plan_amount = thousands(plan_month.total()).to_string();
     let projection = [
         ("projection_target", "1500000"),

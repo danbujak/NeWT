@@ -2,10 +2,13 @@
 
 mod support;
 
+use newt_core::calc::Ledger;
+use newt_core::goals::goal_sets;
 use newt_core::model::*;
 use newt_core::sample;
 use newt_core::screens;
-use newt_core::{Db, Queries};
+use newt_core::{Currency, Db, Queries};
+use rust_decimal::Decimal;
 use support::fixture::d;
 
 fn today() -> chrono::NaiveDate {
@@ -100,4 +103,75 @@ fn the_sample_never_replaces_or_touches_another_file() {
     assert_eq!(std::fs::read(&path).unwrap(), bytes);
     // A missing folder is refused rather than made.
     assert!(sample::create_at(&dir.path().join("no/such/Sample.db"), today()).is_err());
+}
+
+#[test]
+fn the_sample_history_and_goals_make_sense() {
+    // The year's ends fall in different places with the day it is built.
+    for day in ["2026-01-01", "2026-12-31", "2028-02-29"] {
+        let today = d(day);
+        let dir = tempfile::tempdir().unwrap();
+        let db = sample::create_at(&dir.path().join("sample.db"), today).unwrap();
+
+        let closed: Vec<_> = db
+            .accounts()
+            .unwrap()
+            .into_iter()
+            .filter_map(|a| a.closed_on.map(|on| (a.id, on)))
+            .collect();
+        assert_eq!(closed.len(), 2);
+        let entries = db.entries().unwrap();
+        for (id, on) in closed {
+            assert!(entries.iter().all(|e| e.account_id != id || e.date < on));
+        }
+
+        let chart = screens::dashboard_screen(&db, "all", "all", "CAD", today)
+            .unwrap()
+            .chart;
+        let totals: Vec<Decimal> = chart
+            .points
+            .iter()
+            .map(|p| &p.net_worth)
+            .map(|a| a.amount.parse().unwrap())
+            .collect();
+        assert!(totals.windows(2).any(|w| w[1] < w[0]), "it goes down too");
+
+        // The plan starts beside the year end its amount comes from.
+        let year: i32 = db
+            .setting("projection_plan_year")
+            .unwrap()
+            .unwrap()
+            .parse()
+            .unwrap();
+        let amount: Decimal = db
+            .setting("projection_plan_amount")
+            .unwrap()
+            .unwrap()
+            .parse()
+            .unwrap();
+        let start = d(&format!("{}-12-31", year - 1));
+        let ledger = Ledger::load(&db).unwrap();
+        let then = ledger.net_worth(start, Currency::CAD).unwrap().net_worth;
+        assert!((then.amount - amount).abs() <= Decimal::from(500));
+
+        let sets = goal_sets(&db).unwrap();
+        let (past, ahead): (Vec<_>, Vec<_>) = sets.iter().partition(|s| s.date < today);
+        assert_eq!(past.len(), 5);
+        let target = |s: &newt_core::goals::GoalSet| -> Decimal {
+            s.buckets.values().filter_map(|f| f.target).sum()
+        };
+        let now = ledger.net_worth(today, Currency::CAD).unwrap().net_worth;
+        assert!(target(ahead[0]) > now.amount);
+        let met: Vec<bool> = past
+            .iter()
+            .map(|s| {
+                let then = ledger.net_worth(s.date, Currency::CAD).unwrap().net_worth;
+                then.amount >= target(s)
+            })
+            .collect();
+        assert!(
+            met.contains(&true) && met.contains(&false),
+            "{day}: {met:?}"
+        );
+    }
 }
