@@ -15,6 +15,9 @@
 	--up: light-dark(#00804f, #3fd39a);
 	--down: light-dark(#c62b3a, #ff7b86);
 	--ok-bg: light-dark(#e3f5ea, #12301f);
+	/* The Updated cell of an account updated today or in the last week. */
+	--fresh-bg: light-dark(#bfe8d0, #1d4d33);
+	--fresh-ink: light-dark(#005c38, #6ee7ae);
 	--bad-bg: light-dark(#fde8ea, #3a1418);
 	/* The account type colours, the same wherever a type is named. The core gives each
 	   type its number (the nine starting types are 1 to 9). */

@@ -13,7 +13,7 @@ state.entries = [
 ];
 const account = { id: 'acc-1', name: 'Example Chequing', number_hint: null, type_name: 'Cash', category: 'asset',
   institution: 'Example Bank', tax_treatment: null, group: null, currency: 'CAD', ownership_percent: '100',
-  closed_on: null, has_entries: true, first_entry_on: null, updated_today: false, inline_editable: true, edit_amount: '1000' };
+  closed_on: null, has_entries: true, first_entry_on: null, updated_today: false, updated_this_week: false, inline_editable: true, edit_amount: '1000' };
 handlers.accounts_overview = () => {
   const latest = state.entries[0];
   return { as_of: '2026-12-20', display_currency: 'CAD', open_count: 1, net_worth: latest.share, missing_rates: [],
