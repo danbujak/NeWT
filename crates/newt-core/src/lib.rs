@@ -18,6 +18,7 @@
 //! - [`merge`]: folding one account into another (spec 018).
 //! - [`rename`]: renaming accounts in bulk from a file (spec 016).
 //! - [`retirement`]: income levels and the sources that pay them (spec 031).
+//! - [`series`]: typed lines plotted beside net worth (spec 033).
 //! - [`store`]: create, read, update and delete for each record, with the
 //!   validation rules.
 //! - [`files`]: opening, creating and saving database files the user picks (specs 021, 025).
@@ -47,6 +48,7 @@ pub mod retirement;
 pub mod sample;
 pub mod screens;
 mod seed;
+pub mod series;
 pub mod store;
 
 pub use calc::Ledger;
