@@ -351,6 +351,11 @@ export type AccountRow = {
 	 */
 	updated_today: boolean,
 	/**
+	 *  The latest entry is dated within the last 7 days, today included
+	 *  (spec 026): the Updated cell has the same green background.
+	 */
+	updated_this_week: boolean,
+	/**
 	 *  The Update button can open a one-box editor: the account is open and
 	 *  its latest entry has at most one part and no holdings.
 	 */

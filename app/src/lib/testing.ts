@@ -64,6 +64,7 @@ export const overview: AccountsOverview = {
 							has_entries: true,
 							first_entry_on: null,
 							updated_today: false,
+							updated_this_week: false,
 							inline_editable: true,
 							edit_amount: '1000'
 						}
@@ -98,6 +99,7 @@ export const overview: AccountsOverview = {
 							has_entries: true,
 							first_entry_on: null,
 							updated_today: false,
+							updated_this_week: false,
 							inline_editable: true,
 							edit_amount: '600000'
 						},
@@ -119,6 +121,7 @@ export const overview: AccountsOverview = {
 							has_entries: false,
 							first_entry_on: null,
 							updated_today: false,
+							updated_this_week: false,
 							inline_editable: true,
 							edit_amount: null
 						}

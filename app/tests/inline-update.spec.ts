@@ -15,7 +15,7 @@ handlers.accounts_overview = () => ({ as_of: '2026-12-20', display_currency: 'CA
     accounts: [{ id: 'acc-1', name: 'Example Chequing', number_hint: null, type_name: 'Cash', category: 'asset',
       institution: 'Example Bank', tax_treatment: null, group: null, currency: 'CAD', ownership_percent: '100',
       closed_on: null, has_entries: true, first_entry_on: null, balance: amount(state.balance), share: amount(state.balance),
-      updated_on: state.today ? '2026-12-20' : '2026-12-01', updated_today: state.today, inline_editable: true,
+      updated_on: state.today ? '2026-12-20' : '2026-12-01', updated_today: state.today, updated_this_week: state.today, inline_editable: true,
       edit_amount: state.balance.replace(/,/g, '') }] }] }] });
 handlers.save_inline_balance = ({ accountId, amount: typed }) => {
   if (!/^[0-9.,]+$/.test(typed)) throw { field: 'amount', message: '"' + typed + '" is not a number' };
