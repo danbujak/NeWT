@@ -131,7 +131,7 @@ pub fn merge_accounts(
     if source_entries.iter().any(|e| e.book_value.is_some()) {
         return Err(Error::invalid(
             "merge",
-            "the account being merged has a book value, so it can't be merged",
+            "the account being merged has a cost basis, so it can't be merged",
         ));
     }
 

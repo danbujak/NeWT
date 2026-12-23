@@ -197,7 +197,7 @@ impl Writer<'_> {
             if with_book > 0 {
                 return Err(Error::invalid(
                     "category",
-                    "entries of accounts of this type have a book value, which only assets can have",
+                    "entries of accounts of this type have a cost basis, which only assets can have",
                 ));
             }
         }
@@ -345,7 +345,7 @@ impl Writer<'_> {
             if with_book > 0 {
                 return Err(Error::invalid(
                     "type_id",
-                    "the account's entries have a book value, which only asset accounts can have",
+                    "the account's entries have a cost basis, which only asset accounts can have",
                 ));
             }
             let with_holdings: i64 = self.conn().query_row(
@@ -516,7 +516,7 @@ impl Writer<'_> {
         {
             return Err(Error::invalid(
                 "book_value",
-                "only asset accounts can have a book value",
+                "only asset accounts can have a cost basis",
             ));
         }
         check_parts(&e.parts)?;

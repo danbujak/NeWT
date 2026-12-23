@@ -321,6 +321,13 @@ export type AccountInput = {
 	 *  Ignored for a liability. True for a new account.
 	 */
 	classify_by_holdings: boolean,
+	/**
+	 *  An asset's cost basis, in the account's currency; empty text means not
+	 *  set. It is the book value of the account's latest entry. `None` when
+	 *  there is no entry to keep it on, or the account is a debt: saving then
+	 *  leaves every entry alone.
+	 */
+	cost_basis?: string | null,
 };
 
 /**  One account in the accounts list. */
@@ -723,8 +730,6 @@ export type DeleteCheck = {
 /**  The entry form, filled in, and what it should show. */
 export type EntryForm = {
 	input: EntryInput,
-	/**  Book value is shown for asset accounts only. */
-	book_value_allowed: boolean,
 	account_name: string,
 	account_currency: string,
 	/**  `balance` or `holdings`: how the form opens (specs 019 and 027). */
@@ -757,8 +762,6 @@ export type EntryInput = {
 	date: string,
 	/**  A percentage: `100`, `50`. */
 	ownership: string,
-	/**  Asset accounts only; empty for none. */
-	book_value: string,
 	notes: string,
 	/**
 	 *  The entry as plain balances (spec 027): one for "one balance", several

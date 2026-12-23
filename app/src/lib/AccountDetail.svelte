@@ -245,7 +245,7 @@
 						? 'Owed'
 						: 'Value'} (whole account, before ownership)</span
 				>
-				{#if chart.has_book_value}<span><i class="dash"></i>Book value</span>{/if}
+				{#if chart.has_book_value}<span><i class="dash"></i>Cost basis</span>{/if}
 			</div>
 		</div>
 	{/if}
@@ -315,7 +315,7 @@
 										{/if}
 										{#if e.book_value}
 											<br /><span class="muted"
-												>Book value {e.book_value.text} {e.book_value.currency}{#if e.appreciation},
+												>Cost basis {e.book_value.text} {e.book_value.currency}{#if e.appreciation},
 													appreciation {e.appreciation.text} {e.appreciation.currency}{/if}</span
 											>
 										{/if}

@@ -267,7 +267,7 @@ export function accountOption(c: AccountChart, resolve: Resolve): EChartsOption 
 	];
 	if (c.has_book_value) {
 		series.push({
-			name: 'Book value',
+			name: 'Cost basis',
 			type: 'line',
 			color: inkColor,
 			itemStyle: { color: inkColor },
@@ -284,7 +284,7 @@ export function accountOption(c: AccountChart, resolve: Resolve): EChartsOption 
 				const p = c.points[(params as { dataIndex: number }[])[0].dataIndex];
 				if (!p) return '';
 				const book = p.book_value
-					? `<br>Book value ${esc(p.book_value.text)} ${esc(p.book_value.currency)}`
+					? `<br>Cost basis ${esc(p.book_value.text)} ${esc(p.book_value.currency)}`
 					: '';
 				return `<b>${esc(p.date)}</b><br>${c.owed ? 'Owed' : 'Value'} ${esc(p.value.text)} ${esc(p.value.currency)}${book}`;
 			}
@@ -352,7 +352,7 @@ export function yoyOption(card: YoyChart, resolve: Resolve): EChartsOption {
 export function appreciationOption(card: AppreciationChart, resolve: Resolve): EChartsOption {
 	const series = [
 		{
-			name: 'Book value',
+			name: 'Cost basis',
 			color: resolve('--s-oth'),
 			pick: 'book_value' as const
 		},
@@ -370,7 +370,7 @@ export function appreciationOption(card: AppreciationChart, resolve: Resolve): E
 			formatter: (params: unknown) => {
 				const p = card.points[(params as { dataIndex: number }[])[0].dataIndex];
 				if (!p) return '';
-				return `<b>${esc(p.date)}</b><br>Book value ${esc(p.book_value.text)}<br>Appreciation ${esc(p.appreciation.text)}<br>Together ${esc(p.total.text)} ${esc(p.total.currency)}`;
+				return `<b>${esc(p.date)}</b><br>Cost basis ${esc(p.book_value.text)}<br>Appreciation ${esc(p.appreciation.text)}<br>Together ${esc(p.total.text)} ${esc(p.total.currency)}`;
 			}
 		},
 		series: series.map((s) => ({

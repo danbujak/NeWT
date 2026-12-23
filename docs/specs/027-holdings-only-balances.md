@@ -98,7 +98,7 @@ The "Add part" list and the separate holdings mode are replaced as follows. Unti
 
 **Where it starts.** A new entry that opens the entry form (**Add entry** on the account page, or the pencil or **Update** on the Accounts list) first offers two choices on an investment account, and on any other asset account whose latest entry has holdings. An investment account is an asset account whose type keeps its balances as `invested`, whether or not it has ever had holdings. The two choices:
 
-Both choices start from the latest entry: ownership and book value carry over, and if that entry is dated today the form edits it, as the pencil does in [026](026-inline-balance-update.md).
+Both choices start from the latest entry: ownership carries over (as does the cost basis, [007](007-accounts-screens.md)), and if that entry is dated today the form edits it, as the pencil does in [026](026-inline-balance-update.md).
 
 - **Manual input** lists the latest entry's holdings with their last values, ready to change, add to or remove from.
 - **JSON input** is one text box with a **Copy the prompt** button ([020](020-paste-holdings.md)). After pasting, the resulting lines are shown, and the only questions are about securities NeWT hasn't seen before (the class of a new one) or can't tell apart.
@@ -111,7 +111,7 @@ The security list offers **General Invested** and **Cash** in the account's curr
 
 **Edit** on an existing entry opens the form directly, with **Paste holdings** still available above the holdings.
 
-**The form**, the same after either choice: **date**, **ownership**, the **holdings** and their **total**, **statement total**, **book value** and **notes**. Ownership, book value and notes stay where they were.
+**The form**, the same after either choice: **date**, **ownership**, the **holdings** and their **total**, **statement total** and **notes**. Ownership and notes stay where they were.
 
 **Statement total** sits right beside the holdings total, with the explanation "Checks that nothing is missing." Its colour says how the check stands, and a message says the same in words:
 

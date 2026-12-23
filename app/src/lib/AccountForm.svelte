@@ -25,6 +25,8 @@
 	let errors = $state<Record<string, string>>({});
 	let saving = $state(false);
 	let confirmingDelete = $state(false);
+	/** The type the account was saved with, to tell why it has no cost basis. */
+	let savedType = $state('');
 
 	$effect(() => {
 		load(id);
@@ -37,6 +39,7 @@
 				commands.formChoices()
 			]);
 			input = form;
+			savedType = form.type_id;
 			choices = lists;
 			errors = {};
 		} catch (e) {
@@ -51,6 +54,11 @@
 	// Only debts have a credit limit; the field shows for those types.
 	const isLiability = $derived(
 		choices?.types.find((t) => t.id === input?.type_id)?.category === 'liability'
+	);
+
+	// A debt being turned into an asset gets the field once it is saved.
+	const wasLiability = $derived(
+		choices?.types.find((t) => t.id === savedType)?.category === 'liability'
 	);
 
 	// The sentence on how the account will be classified, asked again whenever
@@ -179,6 +187,23 @@
 			</label>
 			{#if errors.default_ownership}<span class="err" role="alert">{errors.default_ownership}</span>{/if}
 		</div>
+		{#if id && !isLiability && !wasLiability}
+			<div class="field">
+				<label class="f"
+					>Cost basis (optional)
+					<input
+						type="text"
+						inputmode="decimal"
+						value={input.cost_basis ?? ''}
+						oninput={(e) => (input!.cost_basis = e.currentTarget.value)}
+						disabled={input.cost_basis === null}
+						aria-invalid={errors.cost_basis ? 'true' : undefined}
+					/>
+				</label>
+				{#if input.cost_basis === null}<span class="muted">Add a value first.</span>{/if}
+				{#if errors.cost_basis}<span class="err" role="alert">{errors.cost_basis}</span>{/if}
+			</div>
+		{/if}
 		{#if isLiability || errors.credit_limit}
 			<div class="field">
 				<label class="f"
@@ -291,6 +316,7 @@
 		'currency',
 		'default_ownership',
 		'credit_limit',
+		'cost_basis',
 		'number_hint',
 		'opened_on',
 		'asset_class_id'

@@ -607,10 +607,12 @@ fn update_starts_the_form_from_the_latest_entry_dated_today() {
     assert_eq!(rows_of(&none.input), [("general:invested:CAD", "5")]);
 
     let mut input = a.input("2026-09-30", a.broker_rows());
-    input.book_value = "15,000".into();
     input.notes = "old note".into();
     input.ownership = "50".into();
     save_entry(&mut a.db, &input).unwrap();
+    let mut account = account_form(&a.db, Some(&a.account)).unwrap();
+    account.cost_basis = Some("15,000".into());
+    save_account(&mut a.db, &account).unwrap();
 
     let form = entry_form_from_update(&a.db, &a.account, Some("999"), d(TODAY)).unwrap();
     assert_eq!(form.mode, "holdings");
@@ -618,7 +620,6 @@ fn update_starts_the_form_from_the_latest_entry_dated_today() {
     assert_eq!(form.input.date, TODAY);
     assert_eq!(form.input.notes, "");
     assert_eq!(form.input.ownership, "50");
-    assert_eq!(form.input.book_value, "15000");
     assert_eq!(form.input.holdings.len(), 4);
     let exc = form.input.holdings.iter().find(|h| h.security_id == a.exc);
     assert_eq!(exc.unwrap().value, "4000.00");

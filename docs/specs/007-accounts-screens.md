@@ -94,7 +94,7 @@ The screen has the Group by switch and a "Show closed" checkbox (both inside the
 - the total in the account's currency (all parts converted at the entry's date), before ownership, as a positive amount;
 - ownership %;
 - your share in the display currency at the entry's date (negative for a debt);
-- for an asset with a book value: the book value and the appreciation (total minus book value);
+- for an asset with a cost basis: the cost basis and the appreciation (total minus cost basis);
 - notes.
 
 A total or share that needs a missing FX rate shows as unavailable and the screen names the missing pairs. The share on the account screen uses the rate for each entry's own date, while the accounts list uses the latest rate on or before today, so the two can differ for the same entry.
@@ -121,11 +121,18 @@ Fields, all typed as text and parsed by the core (`save_account`):
 | Main currency | text, suggestions CAD and USD | A 3-letter ISO code |
 | Default ownership % | number, 100 by default | More than 0 and at most 100 |
 | Credit limit | amount, shown only for liability types | Liabilities only, 0 or more |
+| Cost basis | amount in the main currency, when editing an asset account | Optional; see below |
 | Last 4 digits | text | 1 to 4 digits |
 | Opened | date | Optional |
 | Notes | text area | Optional |
 
 Amounts may be typed with thousands separators and spaces (`12,500.00`); the core removes them before parsing. The form for a new account starts with type Cash, currency CAD and 100%. The closing date isn't on the form; it is set with Close account and cleared with Reopen. Saving a new account opens its screen. Editing keeps the account's ID, so its history is untouched.
+
+**Cost basis** is what the screens call an entry's book value (spec 001). It is typed on the account, not on entries:
+
+- The field shows the latest entry's cost basis. Saving a different value writes it to that entry only, so entries before it don't change. The new figure therefore counts from the latest entry's date, including on charts for snapshots taken since. Clearing the field removes it from that entry only; older entries keep theirs, so such an account still can't be made a debt or merged into another (deleting those entries is the only way).
+- A new entry takes the cost basis of the latest entry on or before its date. An edited entry keeps its own.
+- An account with no entry has nowhere to keep it yet, so the field is off with "Add a value first." The New account form and debts don't have the field.
 
 **Delete account** sits at the bottom of the edit form, for an account entered by mistake. It asks for confirmation in place ("Deletes the account and all its entries. To keep history, close it instead.") and then deletes the account with its entries and annotations (spec 004).
 
@@ -137,7 +144,6 @@ Fields (`save_entry`):
 - **Balance**: one amount, labelled with its currency. A new entry takes the kinds and currencies of the account's latest entry (else its type's default kind in its main currency), with the amounts empty so an old balance can't be saved by accident. An older entry with several balances (for example cash and invested) lists each one, editable or removable, with no way to add another.
 - **Holdings** instead of a balance, on asset accounts: see [spec 027, "The entry form"](027-holdings-only-balances.md#the-entry-form).
 - **Ownership %**, the account's default for a new entry.
-- **Book value**, shown for asset accounts only, optional.
 - **Notes**.
 
 A new entry made here has no check-in. Editing an entry keeps its check-in, its ID and the IDs of balances whose kind and currency didn't change (spec 004). The core rejects:
@@ -177,13 +183,15 @@ Recorded here rather than in DECISIONS.md, because none changes an earlier decis
 - [x] The app opens `newt.db` from the app-data folder, the same file the CLI uses, and shows the error in place of the accounts list if it can't.
 - [x] The sidebar showed Dashboard, Accounts and Update all (Update all was later removed, spec 026); Accounts works, the other two said "Coming soon" until specs 010 and 011 built them.
 - [x] The accounts list groups by type then institution by default, with the other two groupings, subtotals, Show closed, and correct handling of accounts with no entries and of missing FX rates (core tests and component tests).
-- [x] The account screen shows the account's details and every entry newest first, with parts, totals, ownership, your share, book value and appreciation (it also marked entries not in a check-in, until spec 010 removed that).
+- [x] The account screen shows the account's details and every entry newest first, with parts, totals, ownership, your share, cost basis and appreciation (it also marked entries not in a check-in, until spec 010 removed that).
 - [x] Accounts can be added, edited, closed, reopened and deleted; entries can be added, edited and deleted; groups can be added, renamed and deleted. Every write goes through the core's write path and is logged (core tests).
 - [x] A rule broken in any form shows the core's message beside the right field, and nothing is saved (core tests per rule the forms add; component tests for the display).
 - [x] No business logic or money arithmetic in Svelte or in Tauri commands; amounts cross as strings.
 - [x] `cargo fmt`, `cargo clippy -- -D warnings`, `cargo test`, `npm run check`, `npm run test` and `npm run test:e2e` pass, and the generated bindings are current.
 - [x] Manual check at the end of milestone M2 (accepted by the owner on 2026-12-20): open the app on the imported database, check that the accounts and their latest balances match `newt-cli accounts`, open an account and check its entries against `newt-cli history`, add a test account, give it an entry, edit and delete the entry, close and reopen the account, then delete it.
 - [x] Docs updated (ARCHITECTURE, NEXT_STEPS, BACKLOG, specs index).
+
+- [ ] Cost basis is typed on Edit account; a change writes the latest entry only, later entries take it, and the entry form has no such field (core and component tests).
 
 ## Open questions
 
