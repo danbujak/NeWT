@@ -75,6 +75,8 @@
 	/** Starts editing one column: a goal set, or today's. */
 	function start(next: Draft | null) {
 		draft = next;
+		adding = false;
+		addError = null;
 		today = !next;
 		deleting = false;
 		rentNow = screen.rent_now;
@@ -98,6 +100,7 @@
 
 	async function add(event: SubmitEvent) {
 		event.preventDefault();
+		if (editing || locked) return;
 		if (!newDate) {
 			addError = 'Pick a date';
 			return;
@@ -108,8 +111,6 @@
 		}
 		const key = `new-${++made}`;
 		start({ key, at: newDate, form: formFor('', newDate) });
-		adding = false;
-		addError = null;
 		newDate = '';
 		await tick();
 		document.getElementById(`set-${key}`)?.scrollIntoView?.({ block: 'nearest', inline: 'center' });
@@ -153,11 +154,15 @@
 			const own = c.kind !== 'today' && c.date === draft?.form.was ? draft : null;
 			return own ? { ...of(c, i, own), key: own.key } : of(c, i, null);
 		});
-		if (draft && !draft.form.was) {
+		// A new set, or one that a reload no longer has, still needs its column.
+		if (draft && !columns.some((c) => c.draft)) {
 			const at = draft.at;
 			const kind = at < screen.today ? 'past' : 'future';
 			// The columns run from the newest date to the oldest.
-			const found = columns.findIndex((c) => (c.kind === 'today' ? screen.today : c.date) < at);
+			// A set dated today is still to come, so it goes before Today.
+			const found = columns.findIndex((c) =>
+				c.kind === 'today' ? kind === 'future' : c.date < at
+			);
 			columns.splice(found < 0 ? columns.length : found, 0, {
 				key: draft.key,
 				kind,

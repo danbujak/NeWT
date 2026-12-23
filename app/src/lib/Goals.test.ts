@@ -128,6 +128,14 @@ test('edits a passed set, and today on its own', async () => {
 	expect(sent[1]).toMatchObject({ edit: { rent_now: '5500', sets: [], deleted: [] } });
 });
 
+test('starting to edit a column closes the date form', async () => {
+	fakeCore({ goals_screen: goals });
+	render(Goals);
+	await fireEvent.click(await screen.findByRole('button', { name: 'Add goal set' }));
+	await click('Edit the 2027-12-31 goal set');
+	expect(screen.queryByLabelText('Date')).not.toBeInTheDocument();
+});
+
 test('adds a goal set for a picked date', async () => {
 	const calls = fakeCore({ goals_screen: goals, save_goals: null });
 	render(Goals);
