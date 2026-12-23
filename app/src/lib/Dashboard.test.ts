@@ -68,7 +68,7 @@ test('shows the title, net worth, change since the snapshot and the growth figur
 
 test('a switch turns off the values shown on hovering the net worth chart', async () => {
 	core();
-	render(Dashboard);
+	const first = render(Dashboard);
 	const toggle = await screen.findByRole('switch', { name: 'Hover values' });
 	expect(toggle).toBeChecked();
 	await fireEvent.click(toggle);
@@ -81,7 +81,13 @@ test('a switch turns off the values shown on hovering the net worth chart', asyn
 			)
 		).toBe(true)
 	);
-	await fireEvent.click(toggle);
+	// Still off after leaving the dashboard and coming back.
+	first.unmount();
+	render(Dashboard);
+	const again = await screen.findByRole('switch', { name: 'Hover values' });
+	expect(again).not.toBeChecked();
+	// Back on, for the tests after this one.
+	await fireEvent.click(again);
 });
 
 test('says Unavailable for each growth figure when a rate is missing', async () => {

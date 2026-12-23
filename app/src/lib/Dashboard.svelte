@@ -550,7 +550,7 @@
 		height: 18px;
 		margin: 0;
 		border-radius: 9px;
-		background: var(--line);
+		background: light-dark(#7d8782, #64766d);
 		cursor: inherit;
 	}
 	.switch input::after {
@@ -570,6 +570,17 @@
 	}
 	.switch input:checked::after {
 		left: 16px;
+	}
+	/* High contrast drops backgrounds, so fall back to a plain checkbox. */
+	@media (forced-colors: active) {
+		.switch input {
+			appearance: auto;
+			width: auto;
+			height: auto;
+		}
+		.switch input::after {
+			display: none;
+		}
 	}
 	.hero {
 		display: grid;
