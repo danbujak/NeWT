@@ -4,6 +4,7 @@
 	import { screenError } from './api.ts';
 	import Chart from './Chart.svelte';
 	import Details from './Details.svelte';
+	import SeriesPanel from './SeriesPanel.svelte';
 	import { projectionLines, projectionOption } from './charts.ts';
 	import { onDataChanged } from './dataChanged.svelte.ts';
 	import { holdCurrency } from './currencyHold.svelte.ts';
@@ -90,6 +91,15 @@
 				fail(e);
 			}
 		});
+	}
+
+	/** After a series is written; the typed fields are saved first. */
+	async function reload() {
+		await saving;
+		// A refused field and its message stay; only the rest is read again.
+		if (!fieldError) return load(null);
+		const next = await commands.projectionScreen(range, accepted);
+		screen = next;
 	}
 
 	function pickRange(key: string) {
@@ -182,26 +192,31 @@
 		</Details>
 	</div>
 
-	{#if chart}
-		<div class="card">
-			<div class="legend">
-				{#each projectionLines as line (line.key)}
-					{#if chart[line.key].length > 0}
-						<span><i style="background:var({line.color})"></i>{line.name}</span>
+	<SeriesPanel series={screen.series} currency={screen.display_currency} changed={reload}>
+		{#if chart}
+			<div class="card">
+				<div class="legend">
+					{#each projectionLines as line (line.key)}
+						{#if chart[line.key].length > 0}
+							<span><i style="background:var({line.color})"></i>{line.name}</span>
+						{/if}
+					{/each}
+					{#if chart.target}
+						<span><i style="background:var(--ink)"></i>Target {chart.target.text}</span>
 					{/if}
-				{/each}
-				{#if chart.target}
-					<span><i style="background:var(--ink)"></i>Target {chart.target.text}</span>
-				{/if}
+					{#each chart.series as line, n (n)}
+						<span><i style="background:var(--s-type-{line.color})"></i>{line.name}</span>
+					{/each}
+				</div>
+				<Chart
+					option={(r) => projectionOption(chart, r)}
+					label="Net worth by year, actual and projected"
+					height={420}
+				/>
+				{#if chart.target_above}<p class="muted">The target is above the chart.</p>{/if}
 			</div>
-			<Chart
-				option={(r) => projectionOption(chart, r)}
-				label="Net worth by year, actual and projected"
-				height={420}
-			/>
-			{#if chart.target_above}<p class="muted">The target is above the chart.</p>{/if}
-		</div>
-	{/if}
+		{/if}
+	</SeriesPanel>
 {/if}
 
 <style>

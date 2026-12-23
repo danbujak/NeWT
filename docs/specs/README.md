@@ -53,5 +53,6 @@ A spec describes one piece of work well enough that someone (a person or an AI a
 | 030 | [Projections](030-projections.md) (net worth carried forward with and without saving, a typed target, the original plan and yearly goals on one chart) | 3 | Done |
 | 031 | [Retirement levels](031-retirement-levels.md) (income levels and how far each is covered, what money pays a year four ways, the sources behind it, net worth needed for a desired income) | 3 | Done |
 | 032 | [One display currency](032-display-currency.md) (the CAD / USD switch applies to the whole app) | 3 | Done |
+| 033 | [Your own series](033-series.md) (named lines of dated values typed by hand, plotted on the Projection chart) | 3 | Done |
 
 Specs 003 to 016 are the phase 1 build. What each adds, the order they are built in and how each is tested are in [PHASE_1_PLAN.md](../PHASE_1_PLAN.md). Spec 017 starts phase 2; the steps and the specs that build it are in [PHASE_2_PLAN.md](../PHASE_2_PLAN.md).

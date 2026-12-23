@@ -148,16 +148,37 @@ export function projectionOption(c: ProjectionChart, resolve: Resolve): EChartsO
 			formatter: (params: unknown) =>
 				(params as { seriesIndex: number; dataIndex: number }[])
 					.map(({ seriesIndex, dataIndex }) => {
-						const line = projectionLines[seriesIndex];
-						const p = line && c[line.key][dataIndex];
+						const fixed = projectionLines[seriesIndex];
+						const line = fixed ?? c.series[seriesIndex - projectionLines.length];
+						const p = fixed ? c[fixed.key][dataIndex] : c.series[seriesIndex - projectionLines.length]?.points[dataIndex];
 						return p
-							? `${line.name} ${esc(p.date)}: <b>${esc(p.value.text)} ${esc(p.value.currency)}</b>`
+							? `${esc(line.name)} ${esc(p.date)}: <b>${esc(p.value.text)} ${esc(p.value.currency)}</b>`
 							: '';
 					})
 					.filter(Boolean)
 					.join('<br>')
 		},
-		series
+		series: [
+			...series,
+			// Series typed by hand (spec 033). A dot marks each typed point, not
+			// where a line is cut at the chart's edge.
+			...c.series.map((line) => {
+				const color = resolve(`--s-type-${line.color}`);
+				return {
+					name: line.name,
+					type: 'line',
+					color,
+					itemStyle: { color },
+					lineStyle: { width: 2.5, color },
+					symbol: 'circle',
+					symbolSize: 8,
+					data: line.points.map((p) => ({
+						value: [p.date, p.value.amount],
+						symbol: p.typed ? 'circle' : 'none'
+					}))
+				};
+			})
+		]
 	};
 }
 
