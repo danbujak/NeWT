@@ -52,7 +52,7 @@ const TODAY: &str = "2026-06-01";
 #[test]
 fn nothing_set_shows_history_and_growth_of_six_percent() {
     let db = fixture();
-    let s = screens::projection_screen(&db, "close", None, day(TODAY)).unwrap();
+    let s = screens::projection_screen(&db, "5", None, day(TODAY)).unwrap();
     assert_eq!(s.input.growth, "6");
     assert_eq!(s.input.target, "");
     assert_eq!(s.reach_saving, None);
@@ -66,7 +66,7 @@ fn nothing_set_shows_history_and_growth_of_six_percent() {
 #[test]
 fn typed_fields_are_previewed_without_saving_then_saved() {
     let mut db = fixture();
-    let s = screens::projection_screen(&db, "close", Some(&typed()), day(TODAY)).unwrap();
+    let s = screens::projection_screen(&db, "5", Some(&typed()), day(TODAY)).unwrap();
     // 2000 -> 2700 -> 3470 with saving; 2000 -> ... -> 3221.02 in 5 years without.
     assert_eq!(s.reach_saving.as_deref(), Some("2028 · age 38"));
     assert_eq!(s.reach_coast.as_deref(), Some("2031 · age 41"));
@@ -92,12 +92,14 @@ fn plan_and_goals_are_drawn() {
         plan_saving: "10".into(),
         ..typed()
     };
-    let chart = screens::projection_screen(&db, "all", Some(&input), day(TODAY))
+    let chart = screens::projection_screen(&db, "3", Some(&input), day(TODAY))
         .unwrap()
         .chart
         .unwrap();
     assert_eq!(chart.from, "2024-01-01");
+    assert_eq!(chart.to, "2029-06-01");
     assert_eq!(chart.plan[2].value.amount, "120");
+    assert_eq!(chart.plan.last().unwrap().date, chart.to);
     assert_eq!(chart.goals[0].date, "2026-12-31");
     assert!(chart.target_above);
 }
@@ -106,7 +108,7 @@ fn plan_and_goals_are_drawn() {
 fn usd_view_converts_at_the_latest_rate() {
     let mut db = fixture();
     screens::set_dashboard_currency(&mut db, "USD").unwrap();
-    let s = screens::projection_screen(&db, "close", None, day(TODAY)).unwrap();
+    let s = screens::projection_screen(&db, "5", None, day(TODAY)).unwrap();
     assert!(s.today_value.is_none());
     assert_eq!(
         s.note.as_deref(),
@@ -121,7 +123,7 @@ fn usd_view_converts_at_the_latest_rate() {
         FxSource::Manual,
     );
     db.write(|w| w.save_fx_rate(&rate)).unwrap();
-    let s = screens::projection_screen(&db, "close", Some(&typed()), day(TODAY)).unwrap();
+    let s = screens::projection_screen(&db, "5", Some(&typed()), day(TODAY)).unwrap();
     assert_eq!(s.today_value.unwrap().amount, "1600");
     assert_eq!(s.chart.unwrap().target.unwrap().amount, "2400");
 }
@@ -182,5 +184,18 @@ fn small_and_fine_amounts_read_back_exactly() {
     let stored = screens::projection_input(&db).unwrap();
     assert_eq!(stored.target, "0.001");
     assert_eq!(stored.plan_saving, "1,234.567");
-    screens::projection_screen(&db, "close", None, day(TODAY)).unwrap();
+    screens::projection_screen(&db, "5", None, day(TODAY)).unwrap();
+}
+
+#[test]
+fn the_range_sets_the_years_ahead() {
+    let db = fixture();
+    for (range, to, points) in [("1", "2027-06-01", 2), ("20", "2046-06-01", 21)] {
+        let chart = screens::projection_screen(&db, range, None, day(TODAY))
+            .unwrap()
+            .chart
+            .unwrap();
+        assert_eq!((chart.to.as_str(), chart.coast.len()), (to, points));
+    }
+    assert!(screens::projection_screen(&db, "7", None, day(TODAY)).is_err());
 }

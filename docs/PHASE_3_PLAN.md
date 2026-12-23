@@ -56,7 +56,7 @@ A Projection screen:
   - **Original plan:** a faint line from the plan you started with, to show how far ahead or behind you are.
   - **Yearly goals:** the net worth targets from Goals, as points at the end of their year.
   - **Target:** a flat line at the amount you type.
-- **Close up** shows the years around today; **All years** shows the whole path.
+- A switch picks how many years ahead the chart looks: 1, 3, 5, 10 or 20.
 - The year (and your age) when you reach the target, both still saving and coasting.
 - Three fields to play with: **Target**, **Saving per year** and **Growth per year**. The chart follows as you type.
 - Under **Details...**: the original plan's start year, starting amount, yearly saving and growth, and your birth year.
