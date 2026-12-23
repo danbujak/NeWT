@@ -4,6 +4,7 @@ Newest first. Each entry records what was decided and why. To change a decision,
 
 | Date | Decision | Why |
 | --- | --- | --- |
+| 2026-12-23 | A new balance starts in the account's currency and the entry form lets the currency be chosen (specs 007 and 026). An amount stored in another currency is never copied into the new one; the box starts empty. Balances that already mix currencies keep their own. Saved entries are unchanged. | Changing an account's currency left every later entry stuck in the old one. |
 | 2026-12-23 | The dashboard ring shows net worth in the middle, a debt type with a positive balance (money owed to the owner) is a slice, and clicking a slice or row opens the accounts list filtered to that type (specs 011 and 007). Supersedes total assets in the middle. | The middle didn't match the headline net worth, and the owner wanted to see what makes up a slice. |
 | 2026-12-23 | On Allocation, **To move** is green with ▲ for money to add and red with ▼ for money to take out, plain at zero (spec 023). The accounts behind a class are grouped by account in name order, then largest first (spec 022). Supersedes To move having no colour and the flat largest-first list. | The owner asked to see the direction at a glance and to keep each account's holdings together. |
 | 2026-12-23 | The sample database covers ten years of made-up monthly history, with accounts that open and close and markets with bad years (spec 025). | Two years was too short to try trends, past goals and the projection against history. |

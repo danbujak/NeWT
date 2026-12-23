@@ -43,6 +43,7 @@
 
 	let input = $state<EntryInput | null>(null);
 	let accountCurrency = $state('');
+	let currencies = $state<string[]>([]);
 	/** The form itself, the question of how to type holdings, or the paste box. */
 	let step = $state<'form' | 'choose' | 'paste'>('form');
 	/** Whether the question was opened from the one-balance form, so Cancel
@@ -94,6 +95,7 @@
 			}
 			loaded = structuredClone(form.input);
 			accountCurrency = form.account_currency;
+			currencies = form.currencies;
 			canUseHoldings = form.can_use_holdings;
 			securityChoices = form.security_choices;
 			defaultBalances = form.default_balances;
@@ -171,7 +173,9 @@
 	async function startFromLatest(): Promise<boolean> {
 		if (mode !== 'balance' || entryId || fromUpdate || !input || !loaded || input.id) return true;
 		try {
-			const latest = (await commands.entryFormFromUpdate(accountId, null)).input;
+			const fromLatest = await commands.entryFormFromUpdate(accountId, null);
+			const latest = fromLatest.input;
+			currencies = fromLatest.currencies;
 			if (input.ownership === loaded.ownership) input.ownership = latest.ownership;
 			loaded.ownership = input.ownership;
 			if (latest.id && input.date === loaded.date) {
@@ -341,7 +345,7 @@
 		if (field === '' || field === 'date' || field === 'ownership' || field === 'balances') return true;
 		if (field === 'holdings') return mode === 'holdings';
 		if (/^holdings\.\d+\.(security|value|quantity)$/.test(field)) return mode === 'holdings';
-		return /^balances\.\d+\.amount$/.test(field);
+		return /^balances\.\d+\.(amount|currency)$/.test(field);
 	}
 </script>
 
@@ -487,6 +491,15 @@
 								aria-invalid={errors[`balances.${i}.amount`] ? 'true' : undefined}
 							/>
 						</label>
+						<label class="f"
+							>Currency
+							<select
+								bind:value={balance.currency}
+								aria-invalid={errors[`balances.${i}.currency`] ? 'true' : undefined}
+							>
+								{#each currencies as code (code)}<option value={code}>{code}</option>{/each}
+							</select>
+						</label>
 						{#if input.balances.length > 1}
 							<button
 								class="link"
@@ -500,6 +513,9 @@
 						{/if}
 						{#if errors[`balances.${i}.amount`]}
 							<span class="err" role="alert">{errors[`balances.${i}.amount`]}</span>
+						{/if}
+						{#if errors[`balances.${i}.currency`]}
+							<span class="err" role="alert">{errors[`balances.${i}.currency`]}</span>
 						{/if}
 					</div>
 				{/each}

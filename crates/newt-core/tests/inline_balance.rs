@@ -2,6 +2,7 @@
 
 mod support;
 
+use newt_core::Currency;
 use newt_core::Queries;
 use newt_core::model::*;
 use newt_core::screens::*;
@@ -192,7 +193,7 @@ fn updated_this_week_reaches_back_seven_days() {
 }
 
 #[test]
-fn a_single_part_in_another_currency_is_not_inline_editable() {
+fn a_single_part_in_another_currency_gets_an_empty_box_that_saves_the_accounts_currency() {
     let mut f = fixture();
     let chequing = f.chequing.clone();
     let mut e = Entry::new(
@@ -203,7 +204,28 @@ fn a_single_part_in_another_currency_is_not_inline_editable() {
     e.checkin_id = None;
     f.db.write(|w| w.save_entry(&e)).unwrap();
     let row = find(&overview(&f, TODAY), "Chequing");
-    assert!(!row.inline_editable);
+    assert!(row.inline_editable);
     assert_eq!(row.edit_amount, None);
-    assert!(save(&mut f, &chequing, "5").is_err());
+    // The same number is still a new balance: it is in another currency.
+    assert!(save(&mut f, &chequing, "10").unwrap().saved);
+    let stored = f.db.entry_on(chequing.id, today_date()).unwrap().unwrap();
+    assert_eq!(stored.parts[0].value.currency, Currency::CAD);
+    assert_eq!(stored.parts[0].value.amount, dec!(10));
+}
+
+#[test]
+fn a_zero_in_another_currency_fills_the_box_and_saves_as_the_accounts() {
+    let mut f = fixture();
+    let chequing = f.chequing.clone();
+    let e = Entry::new(
+        &chequing,
+        today_date(),
+        vec![EntryPart::new(PartKind::Cash, usd(dec!(0)))],
+    );
+    f.db.write(|w| w.save_entry(&e)).unwrap();
+    let row = find(&overview(&f, TODAY), "Chequing");
+    assert_eq!(row.edit_amount.as_deref(), Some("0"));
+    assert!(save(&mut f, &chequing, "0").unwrap().saved);
+    let stored = f.db.entry_on(chequing.id, today_date()).unwrap().unwrap();
+    assert_eq!(stored.parts[0].value.currency, Currency::CAD);
 }

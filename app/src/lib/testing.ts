@@ -240,6 +240,7 @@ export const newEntry: EntryForm = {
 	holdings_first: false,
 	tracks_holdings: false,
 	default_balances: [{ kind: 'cash', currency: 'USD', amount: '' }],
+	currencies: ['USD', 'CAD'],
 	security_choices: [
 		{
 			id: 'sec-exa',
