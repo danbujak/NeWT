@@ -13,7 +13,7 @@ By the end of phase 2, NeWT replaces the spreadsheet's Portfolio tab and the hol
 - An allocation tab shows allocation today and at every snapshot, and Set targets on it saves the targets as a dated set, so each date is compared with the targets in force then.
 - The dashboard gets the spreadsheet's remaining Summary charts plus allocation charts, and you choose which charts it shows.
 
-NeWT doesn't fetch security prices: holdings are entered as values from statements, typed in or pasted as JSON that the owner's own LLM made from a statement ([spec 020](specs/020-paste-holdings.md)). NeWT itself makes no LLM call; reading a statement file with the built-in LLM comes in a later phase (3 or 4, chosen when those phases are planned) and reuses the same JSON format.
+NeWT doesn't fetch security prices: holdings are entered as values from statements, typed in or pasted as JSON that the owner's own LLM made from a statement ([spec 020](specs/020-paste-holdings.md)). NeWT itself makes no LLM call; reading a statement file with the built-in LLM comes in phase 5 and reuses the same JSON format.
 
 ## How phase 2 is run
 

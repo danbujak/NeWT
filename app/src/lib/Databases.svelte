@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { holdUnsaved } from './unsaved.svelte.ts';
 	import { commands, type DatabaseInfo, type RecentEntry } from './bindings.ts';
 	import { reloadApp, screenError } from './api.ts';
 	import { database, refreshDatabase } from './databaseInfo.svelte.ts';
@@ -25,6 +26,7 @@
 	// svelte-ignore state_referenced_locally
 	let name = $state(info.name);
 	let recent = $state<RecentEntry[]>([]);
+	holdUnsaved(() => name.trim() !== info.name && !renamed);
 	// Follows the shared name, so a restore that brings back another name shows.
 	$effect(() => {
 		if (database.info) name = database.info.name;

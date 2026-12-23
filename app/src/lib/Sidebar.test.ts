@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/svelte';
 import { clearMocks } from '@tauri-apps/api/mocks';
-import { afterEach, expect, test } from 'vitest';
+import { afterEach, expect, test, vi } from 'vitest';
 import Sidebar from './Sidebar.svelte';
 import { fakeCore, snapshotCheck } from './testing.ts';
 import { updateMode, startUpdate, endUpdate } from './updateMode.svelte.ts';
@@ -145,4 +145,17 @@ test('Quit asks first when something typed would be lost', async () => {
 	await fireEvent.click(screen.getByRole('button', { name: 'Quit anyway' }));
 	expect(quits()).toBe(1);
 	currencyHold.count = 0;
+});
+
+test('the quit question goes away once nothing is unsaved', async () => {
+	const { unsavedHold } = await import('./unsaved.svelte.ts');
+	fakeCore({ app_version: '9.9.9' });
+	unsavedHold.count = 1;
+	render(Sidebar, { path: '/settings/lists' });
+	await fireEvent.click(screen.getByRole('button', { name: 'Quit' }));
+	expect(screen.getByRole('group', { name: 'Quit NeWT' })).toBeInTheDocument();
+	unsavedHold.count = 0;
+	await vi.waitFor(() =>
+		expect(screen.queryByRole('group', { name: 'Quit NeWT' })).not.toBeInTheDocument()
+	);
 });

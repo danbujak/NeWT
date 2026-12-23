@@ -5,6 +5,7 @@
 	import CurrencySwitch from './CurrencySwitch.svelte';
 	import RecordSnapshot from './RecordSnapshot.svelte';
 	import { currencyHold } from './currencyHold.svelte.ts';
+	import { unsavedHold } from './unsaved.svelte.ts';
 	import { updateMode } from './updateMode.svelte.ts';
 	import { dataChanged, openEntryForm } from './dataChanged.svelte.ts';
 
@@ -24,31 +25,6 @@
 			closeError = screenError(e).message;
 		}
 	}
-	// Quit asks first only when something typed would be lost: an amount not
-	// accepted, an open entry form, or an edit on Goals, Projection or Retirement.
-	let confirmingQuit = $state(false);
-	let quitError = $state<string | null>(null);
-
-	async function quit() {
-		quitError = null;
-		try {
-			await commands.quitApp();
-		} catch (e) {
-			quitError = screenError(e).message;
-		}
-	}
-
-	function askToQuit() {
-		if (skip.length > 0 || currencyHold.count > 0) confirmingQuit = true;
-		else void quit();
-	}
-
-	// Going to another screen closes the question.
-	$effect(() => {
-		void path;
-		confirmingQuit = false;
-	});
-
 	const onDashboard = $derived(path.startsWith('/dashboard'));
 	const onAccounts = $derived(path.startsWith('/accounts') || path.startsWith('/groups'));
 	const onAllocation = $derived(path.startsWith('/allocation'));
@@ -68,6 +44,37 @@
 			.map(([id]) => id),
 		...(openEntryForm.accountId ? [openEntryForm.accountId] : [])
 	]);
+
+	// Quit asks first only when something typed would be lost: an amount not
+	// accepted, or a form that is open or filled in.
+	let confirmingQuit = $state(false);
+	let quitError = $state<string | null>(null);
+
+	async function quit() {
+		quitError = null;
+		try {
+			await commands.quitApp();
+		} catch (e) {
+			quitError = screenError(e).message;
+		}
+	}
+
+	function askToQuit() {
+		if (unsaved) confirmingQuit = true;
+		else void quit();
+	}
+
+	const unsaved = $derived(skip.length > 0 || currencyHold.count > 0 || unsavedHold.count > 0);
+	// Saving or cancelling what was open answers the question.
+	$effect(() => {
+		if (!unsaved) confirmingQuit = false;
+	});
+
+	// Going to another screen closes the question.
+	$effect(() => {
+		void path;
+		confirmingQuit = false;
+	});
 </script>
 
 <svelte:window onkeydown={(e) => e.key === 'Escape' && (confirmingQuit = false)} />
