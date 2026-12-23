@@ -1,5 +1,6 @@
 <script lang="ts">
 	import '../app.css';
+	import { untrack } from 'svelte';
 	import { invalidateAll } from '$app/navigation';
 	import { page } from '$app/state';
 	import BusyOverlay from '#lib/BusyOverlay.svelte';
@@ -7,9 +8,13 @@
 	import { commands } from '#lib/bindings.ts';
 	import Sidebar from '#lib/Sidebar.svelte';
 	import { database } from '#lib/databaseInfo.svelte.ts';
+	import { startFreezeRecorder } from '#lib/freezeRecorder.ts';
 	import { getCurrentWindow } from '@tauri-apps/api/window';
 
 	let { data, children } = $props();
+
+	// Spec 035. The route's pattern, so no ID is ever written down.
+	$effect(() => untrack(() => startFreezeRecorder(() => page.route.id ?? '?')));
 
 	// Once the start has finished, load the page for real.
 	$effect(() => {

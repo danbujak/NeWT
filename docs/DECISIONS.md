@@ -4,6 +4,7 @@ Newest first. Each entry records what was decided and why. To change a decision,
 
 | Date | Decision | Why |
 | --- | --- | --- |
+| 2026-12-23 | The app keeps a small local freeze log: a line a second with the screen, frame and input counts and command names, and no data ([spec 035](specs/035-freeze-recorder.md)) | Short freezes after a launch end before they can be captured, and the system log does not say which part stopped |
 | 2026-12-23 | What it's made of takes each debt off the assets in its asset class (never off cash), instead of listing assets whole and debts apart ([spec 011](specs/011-dashboard.md)). | A home should show as what is owned of it, and the figure should follow the same rule as Allocation. Linking by account group was passed over: it needs setting up and could disagree with Allocation. |
 | 2026-12-23 | History hides closed accounts until **Show closed** is ticked, and a date with only their entries goes with them. Hiding them drops their entries from the selection (spec 028). Supersedes closed accounts always having a column. | The owner asked for the checkbox. Deleting only what is on screen means no balance is lost unseen. |
 | 2026-12-23 | Buttons share one shape and differ by colour: the main action (Save, Add) is a soft green, Cancel is orange, delete stays red, and the rest stay white. Record snapshot in the sidebar stays solid green (spec 007). | The owner found the solid green overpowering and missed the white Cancel beside it. |
