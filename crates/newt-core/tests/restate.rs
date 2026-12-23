@@ -188,3 +188,43 @@ fn naming_an_account_limits_the_change() {
     };
     assert!(dates_to_restate(&db, &wrong).is_err());
 }
+
+#[test]
+fn a_debt_changes_only_when_its_account_is_named() {
+    let mut db = Db::open_in_memory().unwrap();
+    let card = account(&mut db, "Example card", "Credit card", Currency::USD);
+    put(
+        &mut db,
+        &card,
+        "2020-01-01",
+        PartKind::Other,
+        dec!(100),
+        Currency::CAD,
+    );
+    assert!(
+        dates_to_restate(&db, &all("2020-01-01"))
+            .unwrap()
+            .is_empty()
+    );
+    let named = Selection {
+        through: d("2020-01-01"),
+        accounts: vec!["Example card".into()],
+    };
+    assert_eq!(dates_to_restate(&db, &named).unwrap().len(), 1);
+}
+
+#[test]
+fn an_entry_with_another_currency_is_refused() {
+    let mut db = Db::open_in_memory().unwrap();
+    let a = account(&mut db, "Example USD", "Cash", Currency::USD);
+    let e = Entry::new(
+        &a,
+        d("2020-01-01"),
+        vec![
+            EntryPart::new(PartKind::Cash, Money::new(dec!(500), Currency::CAD)),
+            EntryPart::new(PartKind::Invested, Money::new(dec!(100), Currency::USD)),
+        ],
+    );
+    db.write(|w| w.save_entry(&e)).unwrap();
+    assert!(dates_to_restate(&db, &all("2020-01-01")).is_err());
+}

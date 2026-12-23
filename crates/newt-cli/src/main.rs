@@ -164,7 +164,8 @@ enum Command {
         /// The last entry date to change (YYYY-MM-DD).
         #[arg(long)]
         through: NaiveDate,
-        /// Only this account; repeat for more. Every USD account if left out.
+        /// Only this account; repeat for more. Every USD asset account if left
+        /// out; a debt changes only when its account is named.
         #[arg(long = "account")]
         accounts: Vec<String>,
         /// Show what would change without saving anything.
@@ -1147,11 +1148,16 @@ fn restate_usd(
     println!("CAD to USD, keeping the number:");
     for f in &report.figures {
         println!(
-            "  {}  {}  {}  {}",
+            "  {}  {}  {}  {}{}",
             f.date,
             f.account,
             f.kind.as_str(),
-            f.amount
+            f.amount,
+            if f.sets_cost_basis {
+                "  (also its cost basis)"
+            } else {
+                ""
+            }
         );
     }
     let total = |t: Option<Decimal>| t.map_or("no rate".to_string(), |t| t.round_dp(2).to_string());

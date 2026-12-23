@@ -3,7 +3,7 @@
 //! keeps each number and changes its currency, in one write, for accounts
 //! that are in USD.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
 use chrono::NaiveDate;
 use rust_decimal::Decimal;
@@ -20,7 +20,9 @@ use crate::store::Queries;
 pub struct Selection {
     /// The last entry date to restate.
     pub through: NaiveDate,
-    /// Only the accounts with these names; every USD account when empty.
+    /// Only the accounts with these names; every USD asset account when empty.
+    /// What is owed is changed only for an account named here, because the
+    /// spreadsheet kept balances in CAD.
     pub accounts: Vec<String>,
 }
 
@@ -34,6 +36,8 @@ pub struct Restated {
     pub account: String,
     pub kind: PartKind,
     pub amount: Decimal,
+    /// True when the number also became the entry's cost basis.
+    pub sets_cost_basis: bool,
 }
 
 /// CAD net worth on a date, before and after. `None` when a rate is missing.
@@ -67,9 +71,12 @@ fn selected(q: &impl Queries, selection: &Selection) -> Result<Vec<(Account, Ent
     }
     let mut found = Vec::new();
     for account in accounts {
-        if account.currency != Currency::USD
-            || !(selection.accounts.is_empty() || selection.accounts.contains(&account.name))
-        {
+        let wanted = if selection.accounts.is_empty() {
+            q.account_type(account.type_id)?.category == Category::Asset
+        } else {
+            selection.accounts.contains(&account.name)
+        };
+        if account.currency != Currency::USD || !wanted {
             continue;
         }
         for entry in q.entries_for_account(account.id)? {
@@ -85,6 +92,21 @@ fn selected(q: &impl Queries, selection: &Selection) -> Result<Vec<(Account, Ent
                     "holdings",
                     format!(
                         "\"{}\" has holdings on {}, so it can't be restated",
+                        account.name, entry.date
+                    ),
+                ));
+            }
+            // The old layout had only CAD, so another currency on the same
+            // entry means its CAD figure was meant as CAD.
+            if entry
+                .parts
+                .iter()
+                .any(|p| p.value.currency != Currency::CAD && !p.value.amount.is_zero())
+            {
+                return Err(Error::invalid(
+                    "currency",
+                    format!(
+                        "\"{}\" also holds another currency on {}, so it can't be restated",
                         account.name, entry.date
                     ),
                 ));
@@ -131,7 +153,16 @@ pub fn restate(
 ) -> Result<RestateReport> {
     let entries = selected(w, selection)?;
     let dates: BTreeSet<NaiveDate> = entries.iter().map(|(_, e)| e.date).collect();
-    let before = totals(&Ledger::load(&*w)?, &dates)?;
+    let mut shown = dates.clone();
+    if let Some(&first) = dates.first() {
+        shown.extend(
+            w.checkins()?
+                .into_iter()
+                .map(|c| c.date)
+                .filter(|&d| d >= first),
+        );
+    }
+    let before = totals(&Ledger::load(&*w)?, &shown)?;
 
     for &(published, rate) in rates {
         if w.fx_rate_on(published, Currency::USD, Currency::CAD)?
@@ -155,31 +186,35 @@ pub fn restate(
             .entries_for_account(account.id)?
             .iter()
             .any(|e| e.book_value.is_some());
-        let mut sums: BTreeMap<PartKind, Decimal> = BTreeMap::new();
+        let mut parts = Vec::new();
         for part in &entry.parts {
-            if part.value.currency == Currency::CAD && !part.value.amount.is_zero() {
-                report.figures.push(Restated {
-                    date: entry.date,
-                    account: account.name.clone(),
-                    kind: part.kind,
-                    amount: part.value.amount,
-                });
-                if asset && has_cost_basis && part.kind == PartKind::Other {
-                    entry.book_value.get_or_insert(part.value.amount);
-                }
+            if part.value.amount.is_zero() {
+                continue;
             }
-            if !part.value.amount.is_zero() {
-                *sums.entry(part.kind).or_default() += part.value.amount;
+            let sets_cost_basis = asset
+                && has_cost_basis
+                && part.kind == PartKind::Other
+                && entry.book_value.is_none();
+            if sets_cost_basis {
+                entry.book_value = Some(part.value.amount);
             }
+            report.figures.push(Restated {
+                date: entry.date,
+                account: account.name.clone(),
+                kind: part.kind,
+                amount: part.value.amount,
+                sets_cost_basis,
+            });
+            parts.push(EntryPart::new(
+                part.kind,
+                Money::new(part.value.amount, Currency::USD),
+            ));
         }
-        entry.parts = sums
-            .into_iter()
-            .map(|(kind, amount)| EntryPart::new(kind, Money::new(amount, Currency::USD)))
-            .collect();
+        entry.parts = parts;
         w.save_entry(&entry)?;
     }
 
-    let after = totals(&Ledger::load(&*w)?, &dates)?;
+    let after = totals(&Ledger::load(&*w)?, &shown)?;
     report.totals = before
         .into_iter()
         .zip(after)
@@ -188,6 +223,7 @@ pub fn restate(
             before,
             after,
         })
+        .filter(|t| t.before != t.after || dates.contains(&t.date))
         .collect();
     Ok(report)
 }
