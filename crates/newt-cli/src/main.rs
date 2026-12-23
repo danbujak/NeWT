@@ -961,6 +961,8 @@ fn import_retirement(file: &Path, dry_run: bool, db: &DbArg) -> Result<(), Strin
         read.buckets.len(),
         read.home.len()
     );
+    // Refused before any backup is written.
+    newt_core::retirement::check_replace(&mut db, &read).map_err(|e| e.to_string())?;
     if dry_run {
         println!("Dry run: nothing saved.");
         return Ok(());

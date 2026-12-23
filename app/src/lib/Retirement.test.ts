@@ -29,6 +29,7 @@ const shown: RetirementScreen = {
 	marks: [{ name: 'Basics', amount: '$12k', pct: '40' }],
 	desired_income: '60,000',
 	milestones: [{ name: 'Plenty', required: '$2M', pct: '25' }],
+	milestone_note: '',
 	net_worth: '$500,000',
 	sources: [
 		{

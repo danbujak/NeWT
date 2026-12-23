@@ -1433,6 +1433,8 @@ export type RetirementScreen = {
 	/**  As typed, with separators. */
 	desired_income: string,
 	milestones: Milestone[],
+	/**  What to say when there is no milestone. */
+	milestone_note: string,
 	net_worth?: string | null,
 	sources: SourceRow[],
 	/**  Net worth in no source, when there is some. */

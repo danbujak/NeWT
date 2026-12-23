@@ -190,3 +190,57 @@ fn a_file_replaces_everything_or_is_refused() {
     let unknown = file.replace("\"funds\"", "\"Nope\"");
     assert!(newt_core::retirement::read_file(&db, &unknown).is_err());
 }
+
+#[test]
+fn a_home_without_a_residence_source_stays_in_the_totals() {
+    let (mut db, mut edit) = set_up();
+    let screen = screens::retirement_screen(&db, today()).unwrap();
+    for (form, row) in edit.sources.iter_mut().zip(&screen.sources) {
+        form.id = row.id.clone();
+    }
+    edit.sources.pop();
+    screens::save_retirement_sources(&mut db, &edit).unwrap();
+    // The 300,000 home is back with what is in no source.
+    let screen = screens::retirement_screen(&db, today()).unwrap();
+    assert_eq!(screen.unplaced.as_deref(), Some("$400,000"));
+}
+
+#[test]
+fn a_dry_run_refuses_what_a_save_would() {
+    let (mut db, _) = set_up();
+    let file = r#"
+        [[source]]
+        name = "All"
+        kind = "investment"
+        total_rate = "400"
+        cash_rate = "1"
+    "#;
+    let check = |db: &mut Db, text: &str| {
+        let read = newt_core::retirement::read_file(db, text)?;
+        newt_core::retirement::check_replace(db, &read)
+    };
+    assert!(check(&mut db, file).is_err());
+    assert!(check(&mut db, &file.replace("400", "4.125")).is_err());
+    let good = file.replace("400", "4.25");
+    check(&mut db, &good).unwrap();
+    let screen = screens::retirement_screen(&db, today()).unwrap();
+    assert_eq!(screen.sources.len(), 3, "a check saves nothing");
+    let house = good.replace("\"investment\"", "\"residence\"") + "buckets = [\"Funds\"]";
+    assert!(newt_core::retirement::read_file(&db, &house).is_err());
+}
+
+#[test]
+fn says_why_there_is_no_milestone() {
+    let (mut db, mut edit) = set_up();
+    level(&mut db, "A", "1000");
+    let screen = screens::retirement_screen(&db, today()).unwrap();
+    assert_eq!(screen.milestone_note, "Nothing left to reach.");
+    for (form, row) in edit.sources.iter_mut().zip(&screen.sources) {
+        form.id = row.id.clone();
+        form.cash_rate = "0".to_string();
+    }
+    screens::save_retirement_sources(&mut db, &edit).unwrap();
+    let screen = screens::retirement_screen(&db, today()).unwrap();
+    assert!(screen.milestones.is_empty());
+    assert_eq!(screen.milestone_note, "No source pays anything yet.");
+}

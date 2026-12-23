@@ -254,7 +254,7 @@
 						</div>
 					</div>
 				{:else}
-					<p class="muted">{screen.levels.length ? 'Nothing left to reach.' : 'No levels yet.'}</p>
+					<p class="muted">{screen.milestone_note}</p>
 				{/each}
 			</section>
 		</div>

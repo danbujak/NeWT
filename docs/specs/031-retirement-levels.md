@@ -27,7 +27,7 @@ Out: tax (after-tax figures are typed), inflation, past dates, showing amounts i
 A **source** has a name, an optional note, a kind, a **total rate** and a **cash rate**. Kinds:
 
 - **Investment** and **Real estate:** made of goal buckets. A bucket is in one source or none.
-- **Residence** (at most one): made of the accounts picked as the home, such as the property and its mortgage. Those accounts are left out of their buckets.
+- **Residence** (at most one): made of the accounts picked as the home, such as the property and its mortgage. Those accounts are left out of their buckets. Without a residence source the picks are remembered but take nothing out.
 
 A source's value is what its buckets (or home accounts) are worth today, in CAD. It pays `value × rate` a year; a value of zero or less pays nothing. Money in no source pays nothing but counts in net worth.
 
@@ -56,7 +56,7 @@ A level has a name, an income a year (above zero) and optionally an after-tax am
 | **With Residence** | + Primary Residence pays it |
 | **Not Started** | otherwise |
 
-**Next milestones** are worked out: the lowest level that is Not Started (net worth needed counting the residence), and the lowest level that isn't Cash Only (net worth needed on cash income only).
+**Next milestones** are worked out: the lowest level that is Not Started (net worth needed counting the residence), and the lowest level that isn't Cash Only (net worth needed on cash income only). With none to show, the card says whether nothing is left to reach or no source pays anything yet.
 
 ### Screen
 
@@ -79,7 +79,7 @@ With a missing exchange rate the screen says which and shows the levels without 
 | `accounts.is_home` | 0 or 1 |
 | `settings` row `retirement_desired_income` | CAD |
 
-A rate is a percent from 0 to 100 with at most two decimals. The JSON export gains the two tables and columns (format 6).
+A rate is a percent from 0 to 100 with at most two decimals. The home takes accounts, not buckets. The JSON export gains the two tables and columns (format 6).
 
 ### Command line
 
@@ -102,7 +102,7 @@ cash_rate = "1.25"
 buckets = ["Growth stocks"]
 ```
 
-An unknown bucket or account refuses the whole file.
+An unknown bucket or account refuses the whole file. `--dry-run` refuses whatever a real run would.
 
 The sample database has made-up levels, sources and a home.
 

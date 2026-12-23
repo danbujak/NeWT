@@ -145,6 +145,8 @@ pub struct RetirementScreen {
     /// As typed, with separators.
     pub desired_income: String,
     pub milestones: Vec<Milestone>,
+    /// What to say when there is no milestone.
+    pub milestone_note: String,
     pub net_worth: Option<String>,
     pub sources: Vec<SourceRow>,
     /// Net worth in no source, when there is some.
@@ -352,6 +354,7 @@ pub fn retirement_screen(db: &Db, today: NaiveDate) -> ScreenResult<RetirementSc
         marks: Vec::new(),
         desired_income: desired.map(whole).unwrap_or_default(),
         milestones: Vec::new(),
+        milestone_note: String::new(),
         net_worth: None,
         sources: Vec::new(),
         unplaced: None,
@@ -474,6 +477,17 @@ pub fn retirement_screen(db: &Db, today: NaiveDate) -> ScreenResult<RetirementSc
         .into_iter()
         .flatten()
         .collect();
+    }
+    if screen.milestones.is_empty() {
+        let cash = now.pays(&list, Way::CashIncome);
+        screen.milestone_note = if all_levels.is_empty() {
+            "No levels yet."
+        } else if all_levels.iter().all(|l| l.income <= cash) {
+            "Nothing left to reach."
+        } else {
+            "No source pays anything yet."
+        }
+        .to_string();
     }
     Ok(screen)
 }

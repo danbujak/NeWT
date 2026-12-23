@@ -208,13 +208,18 @@ pub struct Standing {
 /// Net worth on `date` split into the sources.
 pub fn standing(db: &Db, ledger: &Ledger, sources: &[Source], date: NaiveDate) -> Result<Standing> {
     let valuation = ledger.net_worth(date, Currency::CAD)?;
-    let at_home = home_accounts(db)?;
     let sorted = assignments(db)?;
     let placed = bucket_sources(db)?;
     let residence: Option<RetirementSourceId> = sources
         .iter()
         .find(|s| s.kind == SourceKind::Residence)
         .map(|s| s.id);
+    // Without a residence source the marks are kept but take nothing out of
+    // the buckets.
+    let at_home = match residence {
+        Some(_) => home_accounts(db)?,
+        None => Default::default(),
+    };
     let mut home = Decimal::ZERO;
     let mut unplaced = Decimal::ZERO;
     let mut values: HashMap<RetirementSourceId, Decimal> = HashMap::new();
@@ -364,6 +369,12 @@ impl Writer<'_> {
         let rate = Decimal::ZERO..=Decimal::ONE;
         if !rate.contains(&source.total_rate) || !rate.contains(&source.cash_rate) {
             return Err(Error::invalid("rate", "a rate is from 0% to 100%"));
+        }
+        if source.total_rate.normalize().scale() > 4 || source.cash_rate.normalize().scale() > 4 {
+            return Err(Error::invalid(
+                "rate",
+                "a rate has at most two decimals as a percent",
+            ));
         }
         let id = source.id.to_string();
         if source.kind == SourceKind::Residence {
@@ -575,6 +586,12 @@ pub fn read_file(db: &Db, text: &str) -> Result<RetirementFile> {
             cash_rate: rate(&s.cash_rate)?,
             sort_order: order,
         };
+        if source.kind == SourceKind::Residence && !s.buckets.is_empty() {
+            return Err(Error::invalid(
+                "bucket",
+                "the home takes accounts, not buckets",
+            ));
+        }
         for name in s.buckets {
             let bucket = bucket_list
                 .iter()
@@ -636,5 +653,20 @@ impl Writer<'_> {
         }
         self.set_home(&file.home)?;
         self.set_desired_income(file.desired_income)
+    }
+}
+
+/// Whether the file could replace what there is: the whole replace in a write
+/// that is always rolled back.
+pub fn check_replace(db: &mut Db, file: &RetirementFile) -> Result<()> {
+    let mut passed = false;
+    let outcome = db.write(|w| {
+        w.replace_retirement(file)?;
+        passed = true;
+        Err::<(), _>(Error::invalid("dry_run", "nothing was saved"))
+    });
+    match outcome {
+        Err(_) if passed => Ok(()),
+        other => other,
     }
 }
