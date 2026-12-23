@@ -23,7 +23,7 @@ Out: any other currency pair; a screen in the app; a change to the import or its
 
 - One account can hold both real CAD figures and USD ones, so the dates and the kinds of balance can be narrowed (`--from`, `--kind`).
 - The command picks entries dated on or before `--through`, on accounts whose currency is USD (all the asset accounts, or those named), that hold a non-zero CAD balance. A liability changes only when named, because the spreadsheet kept what is owed in CAD.
-- Each CAD balance becomes USD with the same number. An asset's entry that has no cost basis gets the restated "other" amount as its cost basis when the account has a cost basis on another entry, because the import left it out.
+- Each CAD balance becomes USD with the same number. An asset's entry that has no cost basis gets the restated "other" amount as its cost basis when the account has a cost basis on another entry, because the import left it out. If the spreadsheet also had an appreciation row, that amount includes it, so check the lines marked as setting a cost basis.
 - For each entry date the Bank of Canada rate published on or before it is fetched and saved. A rate already stored for that day is kept. If a rate can't be fetched, nothing is changed.
 - Everything is one write through the core's write path (`restate.rs`), so each change is in the change log.
 - A safety backup `newt-before-restate-usd-<timestamp>.sqlite` is written first.

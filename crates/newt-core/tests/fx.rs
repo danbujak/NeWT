@@ -461,7 +461,7 @@ fn dates_before_2017_use_the_noon_rate() {
 }
 
 #[test]
-fn only_dates_with_no_earlier_rate_are_missing_and_stored_rates_are_kept() {
+fn dates_with_no_recent_rate_are_missing_and_stored_rates_are_kept() {
     let mut db = Db::open_in_memory().unwrap();
     for day in ["2015-04-01", "2026-01-01"] {
         let checkin = Checkin::new(date(day));
@@ -471,5 +471,10 @@ fn only_dates_with_no_earlier_rate_are_missing_and_stored_rates_are_kept() {
     let rates = [(date("2015-03-31"), dec!(1.2))];
     assert_eq!(save_bank_rates(&mut db, &rates).unwrap(), 1);
     assert_eq!(save_bank_rates(&mut db, &rates).unwrap(), 0);
-    assert!(dates_without_rate(&db).unwrap().is_empty());
+    // The 2015 rate doesn't stand in for 2026.
+    let missing = dates_without_rate(&db).unwrap();
+    assert_eq!(
+        missing.into_iter().collect::<Vec<_>>(),
+        [date("2026-01-01")]
+    );
 }

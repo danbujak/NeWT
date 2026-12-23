@@ -229,16 +229,18 @@ pub fn bank_rate_for(source: &impl RateSource, date: NaiveDate) -> Result<(Naive
         .ok_or_else(|| FetchError::NotPublished { date }.into())
 }
 
-/// The check-in and entry dates that have no USD to CAD rate on or before
-/// them, which is why an amount can't be shown in the other currency.
+/// The check-in and entry dates with no USD to CAD rate from the
+/// [`LOOKBACK_DAYS`] up to them: none at all, or only one carried forward
+/// from long before.
 pub fn dates_without_rate(q: &impl Queries) -> Result<BTreeSet<NaiveDate>> {
     let mut dates: BTreeSet<NaiveDate> = q.checkins()?.into_iter().map(|c| c.date).collect();
     dates.extend(q.entries()?.into_iter().map(|e| e.date));
     let mut missing = BTreeSet::new();
     for date in dates {
-        if q.fx_rate_in_force(date, Currency::USD, Currency::CAD)?
-            .is_none()
-        {
+        let recent = q
+            .fx_rate_in_force(date, Currency::USD, Currency::CAD)?
+            .is_some_and(|r| (date - r.date).num_days() <= LOOKBACK_DAYS as i64);
+        if !recent {
             missing.insert(date);
         }
     }

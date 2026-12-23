@@ -75,7 +75,7 @@ A date before 3 January 2017 is fetched from the discontinued noon rate, series 
 
 ### Many past dates
 
-`newt-cli fx fill [--dry-run]` fetches a rate for every snapshot or entry date that has no USD to CAD rate on or before it, writes a safety backup `newt-before-rates-<timestamp>.sqlite`, and saves them in one write. A rate already stored for a day is kept. If any date can't be fetched, nothing is saved.
+`newt-cli fx fill [--dry-run]` fetches a rate for every snapshot or entry date that has no USD to CAD rate from the 14 days up to it, writes a safety backup `newt-before-rates-<timestamp>.sqlite`, and saves them in one write. A rate already stored for a day is kept. If any date can't be fetched, nothing is saved.
 
 ### Errors
 
