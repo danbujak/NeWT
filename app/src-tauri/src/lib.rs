@@ -3,9 +3,13 @@
 //! Each Tauri command here only calls the core and returns its result. No
 //! rules live in this crate (see AGENTS.md).
 
+mod freeze;
+
 use std::panic::AssertUnwindSafe;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
+use std::sync::OnceLock;
+use std::sync::mpsc::Sender;
 
 use newt_core::Db;
 use newt_core::fx::BankOfCanada;
@@ -341,6 +345,25 @@ fn startup_message(db: State<'_, Database>) -> Option<String> {
 #[tauri::command(async)]
 fn database_opening_message(path: String) -> String {
     opening_message(Some(Path::new(&path)))
+}
+
+/// Where the freeze recorder takes its events, once it has started.
+#[derive(Default)]
+struct Recorder(OnceLock<Sender<freeze::Event>>);
+
+impl Recorder {
+    fn send(&self, event: freeze::Event) {
+        if let Some(events) = self.0.get() {
+            // The recorder stopping must not disturb the app.
+            let _ = events.send(event);
+        }
+    }
+}
+
+/// The page's once-a-second report to the freeze recorder (spec 035).
+#[tauri::command]
+fn freeze_beat(recorder: State<'_, Recorder>, beat: freeze::PageBeat) {
+    recorder.send(freeze::Event::Beat(beat));
 }
 
 /// Returns NeWT's version, as reported by the core.
@@ -1300,6 +1323,7 @@ fn specta_builder() -> Builder<tauri::Wry> {
             suggested_database_path,
             startup_message,
             database_opening_message,
+            freeze_beat,
         ])
 }
 
@@ -1366,6 +1390,8 @@ pub fn run() {
         eprintln!("Could not write TypeScript bindings: {error}");
     }
 
+    let commands = builder.invoke_handler();
+
     let result = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
@@ -1374,6 +1400,16 @@ pub fn run() {
             let state = Database::new(app.path().app_data_dir().ok());
             state.begin_start();
             app.manage(state);
+            let recorder = Recorder::default();
+            if let Ok(dir) = app.path().app_log_dir() {
+                let window = app.handle().clone();
+                let _ = recorder.0.set(freeze::start(dir, move |events| {
+                    let _ = window.run_on_main_thread(move || {
+                        let _ = events.send(freeze::Event::Pong);
+                    });
+                }));
+            }
+            app.manage(recorder);
             // Opening can take seconds (an old database is converted), so it
             // runs beside the window, which stays responsive and says so.
             let handle = app.handle().clone();
@@ -1383,7 +1419,22 @@ pub fn run() {
             });
             Ok(())
         })
-        .invoke_handler(builder.invoke_handler())
+        .invoke_handler(move |invoke| {
+            // The recorder notes each command's name, and how long the ones
+            // that run on the window's thread hold it.
+            let name = invoke.message.command().to_string();
+            if name == "freeze_beat" {
+                return commands(invoke);
+            }
+            let webview = invoke.message.webview_ref().clone();
+            let Some(recorder) = webview.try_state::<Recorder>() else {
+                return commands(invoke);
+            };
+            recorder.send(freeze::Event::CommandStarted(name));
+            let handled = commands(invoke);
+            recorder.send(freeze::Event::CommandReturned);
+            handled
+        })
         .run(tauri::generate_context!());
     if let Err(error) = result {
         eprintln!("NeWT stopped with an error: {error}");

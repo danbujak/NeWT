@@ -55,5 +55,6 @@ A spec describes one piece of work well enough that someone (a person or an AI a
 | 032 | [One display currency](032-display-currency.md) (the CAD / USD switch applies to the whole app) | 3 | Done |
 | 033 | [Your own series](033-series.md) (named lines of dated values typed by hand, plotted on the Projection chart) | 3 | Done |
 | 034 | [Restate old balances as USD](034-restate-usd.md) (a command that turns old CAD figures of USD accounts into USD, with the rate of each date) | 3 | Done |
+| 035 | [Freeze recorder](035-freeze-recorder.md) (a local log that shows afterwards which part of a frozen app stopped) | 3 | Done |
 
 Specs 003 to 016 are the phase 1 build. What each adds, the order they are built in and how each is tested are in [PHASE_1_PLAN.md](../PHASE_1_PLAN.md). Spec 017 starts phase 2; the steps and the specs that build it are in [PHASE_2_PLAN.md](../PHASE_2_PLAN.md).

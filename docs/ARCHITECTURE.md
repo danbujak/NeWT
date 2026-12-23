@@ -126,6 +126,8 @@ Tauri's path API picks the app-data folder for each platform, so the code never 
 | Windows | `%APPDATA%\io.github.danbujak.newt` |
 | Ubuntu (later) | `~/.local/share/io.github.danbujak.newt` |
 
+The app also writes a small `freeze.log` in the platform's log folder (on macOS `~/Library/Logs/io.github.danbujak.newt/`), holding screen routes, command names, counts and times but no data ([spec 035](specs/035-freeze-recorder.md)).
+
 ## Components
 
 **`newt-core` (Rust library crate).** The heart of the app, and where most of the Rust is.
