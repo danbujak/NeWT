@@ -1841,7 +1841,7 @@ export type TargetGauge = {
 	 *  string: 1 is a full bar, more runs past the end.
 	 */
 	fill: string,
-	/**  On target means within 2% of the target amount. */
+	/**  On target is from 5% under the target amount to 2% over it. */
 	status: TargetStatus,
 	/**  "93% of target". */
 	text: string,
@@ -1864,7 +1864,13 @@ export type TargetShareInput = {
 };
 
 /**  Where a class stands against its target. */
-export type TargetStatus = "under" | "on" | "over";
+export type TargetStatus = 
+/**  Below 75% of the target amount. */
+"far" | 
+/**  From 75% up to 95% of it. */
+"near" | 
+/**  From 95% up to 102% of it. */
+"on" | "over";
 
 /**  What the editor shows beside the inputs while the owner types. */
 export type TargetsCheck = {

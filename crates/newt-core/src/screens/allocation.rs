@@ -106,7 +106,11 @@ pub struct AllocationLine {
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "snake_case")]
 pub enum TargetStatus {
-    Under,
+    /// Below 75% of the target amount.
+    Far,
+    /// From 75% up to 95% of it.
+    Near,
+    /// From 95% up to 102% of it.
     On,
     Over,
 }
@@ -118,7 +122,7 @@ pub struct TargetGauge {
     /// The amount over the target amount, from 0 to 1.5, as a decimal
     /// string: 1 is a full bar, more runs past the end.
     pub fill: String,
-    /// On target means within 2% of the target amount.
+    /// On target is from 5% under the target amount to 2% over it.
     pub status: TargetStatus,
     /// "93% of target".
     pub text: String,
@@ -126,11 +130,12 @@ pub struct TargetGauge {
 
 fn gauge(actual: Decimal, target: Decimal) -> TargetGauge {
     let longest = Decimal::new(15, 1);
-    let tolerance = target * Decimal::new(2, 2);
-    let status = if actual - target > tolerance {
+    let status = if actual > target * Decimal::new(102, 2) {
         TargetStatus::Over
-    } else if target - actual > tolerance {
-        TargetStatus::Under
+    } else if actual < target * Decimal::new(75, 2) {
+        TargetStatus::Far
+    } else if actual < target * Decimal::new(95, 2) {
+        TargetStatus::Near
     } else {
         TargetStatus::On
     };
@@ -453,18 +458,20 @@ mod tests {
     }
 
     #[test]
-    fn the_bar_is_on_target_within_two_percent_and_capped() {
+    fn the_bar_is_coloured_by_closeness_and_capped() {
         let at = |actual| {
             let g = gauge(actual, dec!(1000));
             (g.fill, g.status)
         };
-        assert_eq!(at(dec!(980)), ("0.98".to_string(), TargetStatus::On));
+        assert_eq!(at(dec!(500)), ("0.5".to_string(), TargetStatus::Far));
+        assert_eq!(at(dec!(749.99)).1, TargetStatus::Far);
+        assert_eq!(at(dec!(750)).1, TargetStatus::Near);
+        assert_eq!(at(dec!(949.99)).1, TargetStatus::Near);
+        assert_eq!(at(dec!(950)), ("0.95".to_string(), TargetStatus::On));
         assert_eq!(at(dec!(1020)), ("1.02".to_string(), TargetStatus::On));
-        assert_eq!(at(dec!(979.99)).1, TargetStatus::Under);
         assert_eq!(at(dec!(1020.01)).1, TargetStatus::Over);
-        assert_eq!(at(dec!(500)), ("0.5".to_string(), TargetStatus::Under));
         assert_eq!(at(dec!(4000)), ("1.5".to_string(), TargetStatus::Over));
-        assert_eq!(at(dec!(-10)), ("0".to_string(), TargetStatus::Under));
+        assert_eq!(at(dec!(-10)), ("0".to_string(), TargetStatus::Far));
         assert_eq!(gauge(dec!(0), dec!(0)).status, TargetStatus::On);
         assert_eq!(gauge(dec!(5), dec!(0)).fill, "1.5");
     }

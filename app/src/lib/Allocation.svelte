@@ -85,7 +85,7 @@
 		load();
 	}
 
-	const STATUS = { under: 'under', on: 'on target', over: 'over' };
+	const STATUS = { far: 'far under', near: 'a little under', on: 'on target', over: 'over' };
 
 	/** The core's signed amount with an explicit plus for buying. */
 	function moveText(text: string): string {
@@ -352,16 +352,32 @@
 	.gauge .bar {
 		display: block;
 		overflow: visible;
+		position: relative;
+	}
+	/* The mark at 100% of target, over the fill so an excess shows past it. */
+	.gauge .bar::after {
+		content: '';
+		position: absolute;
+		left: calc(100% - 1px);
+		top: -5px;
+		width: 2px;
+		height: 16px;
+		background: var(--ink);
 	}
 	.gauge .bar i {
 		width: calc(var(--s) * 100%);
 		border-radius: 3px;
-		background: var(--ink2);
+		background: var(--down);
+	}
+	.gauge .bar.near i {
+		background: var(--warn);
 	}
 	.gauge .bar.on i {
 		background: var(--up);
 	}
+	/* Striped as well as past the mark, so it isn't taken for far under. */
 	.gauge .bar.over i {
-		background: var(--down);
+		background: repeating-linear-gradient(-45deg, var(--down) 0 4px, transparent 4px 6px)
+			var(--down-soft);
 	}
 </style>
