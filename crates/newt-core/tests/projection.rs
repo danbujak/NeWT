@@ -1,0 +1,186 @@
+//! The Projection screen (spec 030), with made-up data.
+
+use chrono::NaiveDate;
+use newt_core::goals::GoalSet;
+use newt_core::model::*;
+use newt_core::screens::{self, ProjectionInput};
+use newt_core::{Currency, Db, Decimal, Money, Queries};
+
+fn day(text: &str) -> NaiveDate {
+    text.parse().unwrap()
+}
+
+fn dec(text: &str) -> Decimal {
+    text.parse().unwrap()
+}
+
+/// One cash account: 1,000 in 2025, 2,000 in 2026.
+fn fixture() -> Db {
+    let mut db = Db::open_in_memory().unwrap();
+    let cash = db
+        .account_types()
+        .unwrap()
+        .into_iter()
+        .find(|t| t.name == "Cash")
+        .unwrap()
+        .id;
+    let account = Account::new("Savings", cash, Currency::CAD);
+    db.write(|w| {
+        w.create_account(&account)?;
+        for (date, amount) in [("2025-03-01", "1000"), ("2026-03-01", "2000")] {
+            let part = EntryPart::new(PartKind::Cash, Money::new(dec(amount), Currency::CAD));
+            w.save_entry(&Entry::new(&account, day(date), vec![part]))?;
+        }
+        Ok(())
+    })
+    .unwrap();
+    db
+}
+
+fn typed() -> ProjectionInput {
+    ProjectionInput {
+        target: "$3,000".into(),
+        saving: "500".into(),
+        growth: "10%".into(),
+        birth_year: "1990".into(),
+        ..Default::default()
+    }
+}
+
+const TODAY: &str = "2026-06-01";
+
+#[test]
+fn nothing_set_shows_history_and_growth_of_six_percent() {
+    let db = fixture();
+    let s = screens::projection_screen(&db, "close", None, day(TODAY)).unwrap();
+    assert_eq!(s.input.growth, "6");
+    assert_eq!(s.input.target, "");
+    assert_eq!(s.reach_saving, None);
+    assert_eq!(s.today_value.unwrap().amount, "2000");
+    let chart = s.chart.unwrap();
+    assert_eq!(chart.actual.len(), 3);
+    assert_eq!(chart.coast[1].value.amount, "2120");
+    assert!(chart.plan.is_empty() && chart.target.is_none());
+}
+
+#[test]
+fn typed_fields_are_previewed_without_saving_then_saved() {
+    let mut db = fixture();
+    let s = screens::projection_screen(&db, "close", Some(&typed()), day(TODAY)).unwrap();
+    // 2000 -> 2700 -> 3470 with saving; 2000 -> ... -> 3221.02 in 5 years without.
+    assert_eq!(s.reach_saving.as_deref(), Some("2028 · age 38"));
+    assert_eq!(s.reach_coast.as_deref(), Some("2031 · age 41"));
+    assert_eq!(screens::projection_input(&db).unwrap().target, "");
+
+    screens::save_projection(&mut db, &typed(), day(TODAY)).unwrap();
+    let stored = screens::projection_input(&db).unwrap();
+    assert_eq!(stored.target, "3,000");
+    assert_eq!(stored.growth, "10");
+    assert_eq!(db.setting("projection_growth").unwrap().unwrap(), "0.1");
+}
+
+#[test]
+fn plan_and_goals_are_drawn() {
+    let mut db = fixture();
+    let mut goal = GoalSet::new("2026-12-31".parse().unwrap());
+    goal.net_worth_target = Some(dec("2500"));
+    db.write(|w| w.save_goal_set(&goal)).unwrap();
+    let input = ProjectionInput {
+        target: "10000000".into(),
+        plan_year: "2024".into(),
+        plan_amount: "100".into(),
+        plan_saving: "10".into(),
+        ..typed()
+    };
+    let chart = screens::projection_screen(&db, "all", Some(&input), day(TODAY))
+        .unwrap()
+        .chart
+        .unwrap();
+    assert_eq!(chart.from, "2024-01-01");
+    assert_eq!(chart.plan[2].value.amount, "120");
+    assert_eq!(chart.goals[0].date, "2026-12-31");
+    assert!(chart.target_above);
+}
+
+#[test]
+fn usd_view_converts_at_the_latest_rate() {
+    let mut db = fixture();
+    screens::set_dashboard_currency(&mut db, "USD").unwrap();
+    let s = screens::projection_screen(&db, "close", None, day(TODAY)).unwrap();
+    assert!(s.today_value.is_none());
+    assert_eq!(
+        s.note.as_deref(),
+        Some("No CAD to USD rate on or before 2026-06-01.")
+    );
+
+    let rate = FxRate::new(
+        day("2024-01-01"),
+        Currency::USD,
+        Currency::CAD,
+        dec("1.25"),
+        FxSource::Manual,
+    );
+    db.write(|w| w.save_fx_rate(&rate)).unwrap();
+    let s = screens::projection_screen(&db, "close", Some(&typed()), day(TODAY)).unwrap();
+    assert_eq!(s.today_value.unwrap().amount, "1600");
+    assert_eq!(s.chart.unwrap().target.unwrap().amount, "2400");
+}
+
+#[test]
+fn refused_values_name_their_field() {
+    let mut db = fixture();
+    for (field, input) in [
+        (
+            "target",
+            ProjectionInput {
+                target: "0".into(),
+                ..typed()
+            },
+        ),
+        (
+            "saving",
+            ProjectionInput {
+                saving: "lots".into(),
+                ..typed()
+            },
+        ),
+        (
+            "growth",
+            ProjectionInput {
+                growth: "101".into(),
+                ..typed()
+            },
+        ),
+        (
+            "plan_year",
+            ProjectionInput {
+                plan_year: "2027".into(),
+                ..typed()
+            },
+        ),
+    ] {
+        let error = screens::save_projection(&mut db, &input, day(TODAY)).unwrap_err();
+        assert_eq!(error.field.as_deref(), Some(field));
+    }
+    // The other fields were saved all the same.
+    let stored = screens::projection_input(&db).unwrap();
+    assert_eq!(
+        (stored.target.as_str(), stored.saving.as_str()),
+        ("3,000", "500")
+    );
+}
+
+#[test]
+fn small_and_fine_amounts_read_back_exactly() {
+    let mut db = fixture();
+    let input = ProjectionInput {
+        target: "0.001".into(),
+        plan_saving: "1234.567".into(),
+        ..typed()
+    };
+    screens::save_projection(&mut db, &input, day(TODAY)).unwrap();
+    let stored = screens::projection_input(&db).unwrap();
+    assert_eq!(stored.target, "0.001");
+    assert_eq!(stored.plan_saving, "1,234.567");
+    screens::projection_screen(&db, "close", None, day(TODAY)).unwrap();
+}

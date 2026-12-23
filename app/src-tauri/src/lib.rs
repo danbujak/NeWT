@@ -15,11 +15,11 @@ use newt_core::screens::{
     BucketInput, ClassInput, DashboardScreen, DatabaseInfo, DeleteCheck, EntryForm, EntryInput,
     FormChoices, GoalsEdit, GoalsScreen, GroupInput, GroupRow, Grouping, HistoryScreen,
     HoldingInput, HoldingsPreview, InlineSaved, ItemKind, ListsScreen, MarkedUnchanged,
-    PasteApplied, PasteApply, PasteReview, RateBox, RateView, RatesInput, RestorePreview, RowUndo,
-    ScreenError, ScreenResult, SecuritiesScreen, SecurityChoice, SecurityInput, SettingsScreen,
-    SnapshotCheck, SnapshotInput, SnapshotRecorded, SnapshotsScreen, SortChoice, SortReading,
-    SortScreen, StatementCheck, SuggestedPaths, TargetEditor, TargetsCheck, TargetsInput,
-    TaxTreatmentInput, TypeColour, TypeInput,
+    PasteApplied, PasteApply, PasteReview, ProjectionInput, ProjectionScreen, RateBox, RateView,
+    RatesInput, RestorePreview, RowUndo, ScreenError, ScreenResult, SecuritiesScreen,
+    SecurityChoice, SecurityInput, SettingsScreen, SnapshotCheck, SnapshotInput, SnapshotRecorded,
+    SnapshotsScreen, SortChoice, SortReading, SortScreen, StatementCheck, SuggestedPaths,
+    TargetEditor, TargetsCheck, TargetsInput, TaxTreatmentInput, TypeColour, TypeInput,
 };
 use specta_typescript::Typescript;
 use tauri::{Manager, State};
@@ -795,6 +795,22 @@ fn save_goal_rates(db: State<'_, Database>, input: RatesInput) -> Result<(), Scr
     db.with(|db| screens::save_goal_rates(db, &input))
 }
 
+/// The Projection screen as of today. `typed` previews fields unsaved.
+#[tauri::command]
+fn projection_screen(
+    db: State<'_, Database>,
+    range: String,
+    typed: Option<ProjectionInput>,
+) -> Result<ProjectionScreen, ScreenError> {
+    db.with(|db| screens::projection_screen(db, &range, typed.as_ref(), screens::today()))
+}
+
+/// Saves the Projection screen's fields.
+#[tauri::command]
+fn save_projection(db: State<'_, Database>, input: ProjectionInput) -> Result<(), ScreenError> {
+    db.with(|db| screens::save_projection(db, &input, screens::today()))
+}
+
 /// Puts a security or account in a goal bucket (empty for none).
 #[tauri::command]
 fn set_item_bucket(
@@ -1136,6 +1152,8 @@ fn specta_builder() -> Builder<tauri::Wry> {
             fetch_update_rate,
             dashboard_screen,
             goals_screen,
+            projection_screen,
+            save_projection,
             save_goals,
             save_goal_rates,
             save_bucket,

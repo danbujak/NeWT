@@ -1,0 +1,572 @@
+//! The Projection screen (spec 030): net worth carried forward, with and
+//! without further saving, beside history, the original plan, the yearly
+//! goals and a typed target.
+
+use std::collections::BTreeSet;
+
+use chrono::{Datelike, NaiveDate};
+use rust_decimal::Decimal;
+use serde::{Deserialize, Serialize};
+
+use super::*;
+use crate::calc::{Ledger, years_before};
+use crate::db::Db;
+use crate::error::Error;
+use crate::goals::{goal_sets, in_range};
+use crate::store::Queries;
+
+/// The fields' `settings` keys, in the order of [`ProjectionInput::fields`].
+const KEYS: [&str; 8] = [
+    "projection_target",
+    "projection_saving",
+    "projection_growth",
+    "projection_plan_year",
+    "projection_plan_amount",
+    "projection_plan_saving",
+    "projection_plan_growth",
+    "projection_birth_year",
+];
+
+/// How far ahead a target is looked for.
+const MOST_YEARS: i32 = 100;
+
+/// The fields as typed. Amounts are CAD and growth is a percent. Empty means
+/// not set.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct ProjectionInput {
+    pub target: String,
+    pub saving: String,
+    pub growth: String,
+    pub plan_year: String,
+    pub plan_amount: String,
+    pub plan_saving: String,
+    pub plan_growth: String,
+    pub birth_year: String,
+}
+
+impl ProjectionInput {
+    fn fields(&mut self) -> [&mut String; 8] {
+        [
+            &mut self.target,
+            &mut self.saving,
+            &mut self.growth,
+            &mut self.plan_year,
+            &mut self.plan_amount,
+            &mut self.plan_saving,
+            &mut self.plan_growth,
+            &mut self.birth_year,
+        ]
+    }
+}
+
+/// The fields, read.
+struct Fields {
+    target: Option<Decimal>,
+    saving: Option<Decimal>,
+    /// Fractions, not percents.
+    growth: Option<Decimal>,
+    plan_year: Option<i32>,
+    plan_amount: Option<Decimal>,
+    plan_saving: Option<Decimal>,
+    plan_growth: Option<Decimal>,
+    birth_year: Option<i32>,
+}
+
+impl Fields {
+    fn growth(&self) -> Decimal {
+        self.growth.unwrap_or(Decimal::new(6, 2))
+    }
+
+    /// The stored text of each field, in the order of [`KEYS`].
+    fn stored(&self) -> [String; 8] {
+        let n = |v: Option<Decimal>| v.map_or_else(String::new, |v| v.normalize().to_string());
+        let y = |v: Option<i32>| v.map_or_else(String::new, |v| v.to_string());
+        [
+            n(self.target),
+            n(self.saving),
+            n(self.growth),
+            y(self.plan_year),
+            n(self.plan_amount),
+            n(self.plan_saving),
+            n(self.plan_growth),
+            y(self.birth_year),
+        ]
+    }
+}
+
+fn amount_field(field: &str, text: &str) -> ScreenResult<Option<Decimal>> {
+    let text = text.trim().replacen('$', "", 1);
+    let amount = optional_amount(field, &text)?;
+    if amount.is_some_and(|a| !in_range(a)) {
+        return Err(ScreenError::field(field, "that amount is too large"));
+    }
+    Ok(amount)
+}
+
+fn growth_field(field: &str, text: &str) -> ScreenResult<Option<Decimal>> {
+    let text = text.trim();
+    let text = text.strip_suffix('%').unwrap_or(text);
+    let Some(percent) = optional_amount(field, text)? else {
+        return Ok(None);
+    };
+    if percent < Decimal::from(-50) || percent > Decimal::ONE_HUNDRED {
+        return Err(ScreenError::field(field, "use a percent from -50 to 100"));
+    }
+    Ok(Some(percent / Decimal::ONE_HUNDRED))
+}
+
+fn year_field(field: &str, text: &str, today: NaiveDate) -> ScreenResult<Option<i32>> {
+    let text = text.trim();
+    if text.is_empty() {
+        return Ok(None);
+    }
+    match text.parse::<i32>() {
+        Ok(y) if (1900..=today.year()).contains(&y) => Ok(Some(y)),
+        _ => Err(ScreenError::field(
+            field,
+            format!("use a year from 1900 to {}", today.year()),
+        )),
+    }
+}
+
+fn read_input(input: &ProjectionInput, today: NaiveDate) -> ScreenResult<Fields> {
+    let target = amount_field("target", &input.target)?;
+    if target.is_some_and(|t| t <= Decimal::ZERO) {
+        return Err(ScreenError::field("target", "use an amount above zero"));
+    }
+    Ok(Fields {
+        target,
+        saving: amount_field("saving", &input.saving)?,
+        growth: growth_field("growth", &input.growth)?,
+        plan_year: year_field("plan_year", &input.plan_year, today)?,
+        plan_amount: amount_field("plan_amount", &input.plan_amount)?,
+        plan_saving: amount_field("plan_saving", &input.plan_saving)?,
+        plan_growth: growth_field("plan_growth", &input.plan_growth)?,
+        birth_year: year_field("birth_year", &input.birth_year, today)?,
+    })
+}
+
+/// An exact amount with thousands separators, never rounded.
+fn grouped(value: Decimal) -> String {
+    let value = value.normalize();
+    let whole = money_text(value.trunc().abs());
+    let whole = whole.strip_suffix(".00").unwrap_or(&whole);
+    let plain = value.abs().to_string();
+    let fraction = plain.find('.').map_or("", |i| &plain[i..]);
+    let sign = if value < Decimal::ZERO { "-" } else { "" };
+    format!("{sign}{whole}{fraction}")
+}
+
+/// The stored fields as the screen shows them.
+pub fn projection_input(db: &Db) -> ScreenResult<ProjectionInput> {
+    let mut input = ProjectionInput::default();
+    for (key, field) in KEYS.iter().zip(input.fields()) {
+        *field = db.setting(key)?.unwrap_or_default();
+    }
+    // Rates are stored as fractions and typed as percents.
+    for rate in [&mut input.growth, &mut input.plan_growth] {
+        if let Ok(fraction) = crate::money::parse_decimal("rate", rate) {
+            *rate = (fraction * Decimal::ONE_HUNDRED).normalize().to_string();
+        }
+    }
+    // Amounts are shown with thousands separators, which typing accepts too.
+    for amount in [
+        &mut input.target,
+        &mut input.saving,
+        &mut input.plan_amount,
+        &mut input.plan_saving,
+    ] {
+        if let Ok(value) = crate::money::parse_decimal("amount", amount) {
+            *amount = grouped(value);
+        }
+    }
+    if input.growth.is_empty() {
+        input.growth = "6".to_string();
+    }
+    Ok(input)
+}
+
+/// Saves the fields that changed, in one write. A refused field keeps its
+/// stored value and is reported once the others are saved.
+pub fn save_projection(db: &mut Db, input: &ProjectionInput, today: NaiveDate) -> ScreenResult<()> {
+    let mut typed = input.clone();
+    let mut accepted = projection_input(db)?;
+    let mut refused = None;
+    for (i, value) in typed.fields().into_iter().enumerate() {
+        // Each value is checked among fields already accepted.
+        let mut tried = accepted.clone();
+        tried.fields()[i].clone_from(value);
+        match read_input(&tried, today) {
+            Ok(_) => accepted = tried,
+            Err(error) => {
+                refused.get_or_insert(error);
+            }
+        }
+    }
+    let new = read_input(&accepted, today)?.stored();
+    let mut changed = Vec::new();
+    for (key, value) in KEYS.into_iter().zip(new) {
+        if db.setting(key)?.unwrap_or_default() != value {
+            changed.push((key, value));
+        }
+    }
+    if !changed.is_empty() {
+        db.write(|w| changed.iter().try_for_each(|(k, v)| w.set_setting(k, v)))?;
+    }
+    refused.map_or(Ok(()), Err)
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct ProjectionPoint {
+    pub date: String,
+    pub value: Amount,
+}
+
+/// The chart's lines, already cut to the dates it shows.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct ProjectionChart {
+    /// The first and last date of the time axis.
+    pub from: String,
+    pub to: String,
+    pub actual: Vec<ProjectionPoint>,
+    pub saving: Vec<ProjectionPoint>,
+    pub coast: Vec<ProjectionPoint>,
+    pub plan: Vec<ProjectionPoint>,
+    pub goals: Vec<ProjectionPoint>,
+    pub target: Option<Amount>,
+    /// The top of the amount axis, in the display currency. `None` when no
+    /// figure is above zero, and the chart picks its own.
+    pub top: Option<String>,
+    /// The target is above the top of the axis.
+    pub target_above: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct ProjectionScreen {
+    pub display_currency: String,
+    /// The stored fields, or the typed ones when previewing.
+    pub input: ProjectionInput,
+    /// `None` when today's valuation is missing a rate.
+    pub today_value: Option<Amount>,
+    /// "2041 · age 51", "Already there", and so on. `None` without a target
+    /// or today's figure.
+    pub reach_saving: Option<String>,
+    pub reach_coast: Option<String>,
+    /// `None` when there is nothing to draw.
+    pub chart: Option<ProjectionChart>,
+    pub note: Option<String>,
+}
+
+/// The same month and day `years` later; 29 February becomes the 28th.
+fn years_after(date: NaiveDate, years: i32) -> Option<NaiveDate> {
+    let year = date.year() + years;
+    date.with_year(year)
+        .or_else(|| NaiveDate::from_ymd_opt(year, 2, 28))
+}
+
+/// `start` carried forward a year at a time, the start included. It ends early
+/// if the figures grow past what can be stored.
+fn carried(
+    start: Decimal,
+    saving: Decimal,
+    growth: Decimal,
+    from: NaiveDate,
+    years: i32,
+) -> Vec<(NaiveDate, Decimal)> {
+    let mut points = vec![(from, start)];
+    let mut value = start;
+    for n in 1..=years {
+        let next = value
+            .checked_mul(Decimal::ONE + growth)
+            .and_then(|v| v.checked_add(saving))
+            .filter(|v| in_range(*v));
+        let (Some(next), Some(date)) = (next, years_after(from, n)) else {
+            break;
+        };
+        value = next.round_dp(6);
+        points.push((date, value));
+    }
+    points
+}
+
+/// The years until the first point at or above `target`.
+fn years_to(points: &[(NaiveDate, Decimal)], target: Decimal) -> Option<i32> {
+    points
+        .iter()
+        .position(|(_, v)| *v >= target)
+        .map(|n| n as i32)
+}
+
+fn reach_text(years: Option<i32>, today: NaiveDate, birth_year: Option<i32>) -> String {
+    match years {
+        None => format!("Not within {MOST_YEARS} years"),
+        Some(0) => "Already there".to_string(),
+        Some(n) => {
+            let year = today.year() + n;
+            match birth_year {
+                Some(born) => format!("{year} · age {}", year - born),
+                None => year.to_string(),
+            }
+        }
+    }
+}
+
+/// A round number at or above `highest`, for the top of the axis.
+fn axis_top(highest: Decimal) -> Option<Decimal> {
+    if highest <= Decimal::ZERO {
+        return None;
+    }
+    let mut unit = Decimal::ONE;
+    while unit * Decimal::TEN < highest {
+        unit *= Decimal::TEN;
+    }
+    [10, 12, 15, 20, 25, 30, 40, 50, 60, 80, 100]
+        .into_iter()
+        .map(|tenths| unit * Decimal::new(tenths, 1))
+        .find(|top| *top >= highest)
+}
+
+/// The screen as of `today`. `range` is `close` or `all`. `typed` previews
+/// fields without saving them.
+pub fn projection_screen(
+    db: &Db,
+    range: &str,
+    typed: Option<&ProjectionInput>,
+    today: NaiveDate,
+) -> ScreenResult<ProjectionScreen> {
+    let close = match range {
+        "close" => true,
+        "all" => false,
+        _ => {
+            return Err(ScreenError::field("range", "Pick Close up or All years."));
+        }
+    };
+    let input = match typed {
+        Some(input) => input.clone(),
+        None => projection_input(db)?,
+    };
+    let fields = read_input(&input, today)?;
+    let currency = dashboard_currency_code("display_currency", &dashboard_currency(db)?)?;
+    let ledger = Ledger::load(db)?;
+    let mut screen = ProjectionScreen {
+        display_currency: currency.to_string(),
+        input,
+        today_value: None,
+        reach_saving: None,
+        reach_coast: None,
+        chart: None,
+        note: None,
+    };
+
+    // Typed figures and what is carried forward are CAD, shown at today's rate.
+    let show = |cad: Decimal| -> Option<Amount> {
+        ledger
+            .convert(today, Money::new(cad, Currency::CAD), currency)
+            .map(Amount::new)
+    };
+    let start = match (
+        ledger.net_worth(today, Currency::CAD),
+        ledger.net_worth(today, currency),
+    ) {
+        (Ok(cad), Ok(shown)) => {
+            screen.today_value = Some(Amount::new(shown.net_worth));
+            cad.net_worth.amount
+        }
+        (Err(Error::MissingFxRates { pairs, .. }), _)
+        | (_, Err(Error::MissingFxRates { pairs, .. })) => {
+            screen.note = Some(missing_rate_note(&pairs, today));
+            return Ok(screen);
+        }
+        (Err(other), _) | (_, Err(other)) => return Err(other.into()),
+    };
+    if show(Decimal::ONE).is_none() {
+        screen.note = Some(missing_rate_note(&[(Currency::CAD, currency)], today));
+        return Ok(screen);
+    }
+
+    let saving = fields.saving.unwrap_or_default();
+    let growth = fields.growth();
+    let with_saving = carried(start, saving, growth, today, MOST_YEARS);
+    let coasting = carried(start, Decimal::ZERO, growth, today, MOST_YEARS);
+    let mut reached = [None, None];
+    if let Some(target) = fields.target {
+        reached = [years_to(&with_saving, target), years_to(&coasting, target)];
+        screen.reach_saving = Some(reach_text(reached[0], today, fields.birth_year));
+        screen.reach_coast = Some(reach_text(reached[1], today, fields.birth_year));
+    }
+
+    // History.
+    let mut dates: BTreeSet<NaiveDate> = ledger.entry_dates();
+    let first_entry = dates.iter().next().copied();
+    dates.extend(ledger.checkin_dates().iter().copied());
+    dates.insert(today);
+    dates.retain(|d| *d <= today && first_entry.is_some_and(|f| *d >= f));
+
+    let plan_start = fields
+        .plan_year
+        .zip(fields.plan_amount)
+        .and_then(|(year, amount)| Some((NaiveDate::from_ymd_opt(year, 1, 1)?, amount)));
+
+    let (from, to) = if close {
+        (
+            years_before(today, 5).unwrap_or(today),
+            years_after(today, 5).unwrap_or(today),
+        )
+    } else {
+        let from = [first_entry, plan_start.map(|p| p.0)]
+            .into_iter()
+            .flatten()
+            .min()
+            .unwrap_or(today);
+        let ahead = reached
+            .into_iter()
+            .flatten()
+            .map(|n| n + 2)
+            .max()
+            .unwrap_or(0)
+            .clamp(20, 50);
+        (from, years_after(today, ahead).unwrap_or(today))
+    };
+    let shown = |date: NaiveDate| date >= from && date <= to;
+
+    let mut highest = Decimal::MIN;
+    let mut line = |points: Vec<(NaiveDate, Decimal)>| -> Vec<ProjectionPoint> {
+        points
+            .into_iter()
+            .filter(|(d, _)| shown(*d))
+            .filter_map(|(d, v)| {
+                highest = highest.max(v);
+                Some(ProjectionPoint {
+                    date: d.to_string(),
+                    value: show(v)?,
+                })
+            })
+            .collect()
+    };
+
+    let saving_line = line(with_saving);
+    let coast_line = line(coasting);
+    let plan_line = line(plan_start.map_or_else(Vec::new, |(date, amount)| {
+        carried(
+            amount,
+            fields.plan_saving.unwrap_or_default(),
+            fields.plan_growth.unwrap_or_default(),
+            date,
+            to.year() - date.year(),
+        )
+    }));
+    let goal_line = line(
+        goal_sets(db)?
+            .iter()
+            .filter_map(|g| Some(g.date).zip(g.net_worth_goal()))
+            .collect(),
+    );
+
+    let mut actual = Vec::new();
+    let mut left_out = 0;
+    for date in dates.into_iter().filter(|d| shown(*d)) {
+        match ledger.net_worth(date, currency) {
+            Ok(v) => {
+                if let Some(cad) = ledger.convert(today, v.net_worth, Currency::CAD) {
+                    highest = highest.max(cad.amount);
+                }
+                actual.push(ProjectionPoint {
+                    date: date.to_string(),
+                    value: Amount::new(v.net_worth),
+                });
+            }
+            Err(Error::MissingFxRates { .. }) => left_out += 1,
+            Err(other) => return Err(other.into()),
+        }
+    }
+    if left_out > 0 {
+        screen.note = Some(format!(
+            "{left_out} {} left out: no exchange rate.",
+            if left_out == 1 { "date" } else { "dates" }
+        ));
+    }
+
+    // `highest` is CAD; the axis is in the display currency.
+    let target = fields.target.and_then(show);
+    let top = show(highest.max(Decimal::ZERO))
+        .and_then(|a| crate::money::parse_decimal("amount", &a.amount).ok())
+        .and_then(axis_top);
+    let target_above = target
+        .as_ref()
+        .and_then(|a| crate::money::parse_decimal("amount", &a.amount).ok())
+        .zip(top)
+        .is_some_and(|(target, top)| target > top);
+
+    screen.chart = Some(ProjectionChart {
+        from: from.to_string(),
+        to: to.to_string(),
+        actual,
+        saving: saving_line,
+        coast: coast_line,
+        plan: plan_line,
+        goals: goal_line,
+        target,
+        top: top.map(|t| t.normalize().to_string()),
+        target_above,
+    });
+    Ok(screen)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use rust_decimal::dec;
+
+    fn day(text: &str) -> NaiveDate {
+        text.parse().unwrap()
+    }
+
+    #[test]
+    fn carries_forward_a_year_at_a_time() {
+        let points = carried(dec!(1000), dec!(100), dec!(0.1), day("2028-02-29"), 2);
+        assert_eq!(
+            points,
+            vec![
+                (day("2028-02-29"), dec!(1000)),
+                (day("2029-02-28"), dec!(1200)),
+                (day("2030-02-28"), dec!(1420)),
+            ]
+        );
+        assert_eq!(years_to(&points, dec!(1200)), Some(1));
+        assert_eq!(years_to(&points, dec!(1000)), Some(0));
+        assert_eq!(years_to(&points, dec!(2000)), None);
+    }
+
+    #[test]
+    fn stops_before_the_figures_grow_too_large() {
+        let points = carried(dec!(1000000), dec!(0), dec!(1), day("2026-01-01"), 100);
+        assert!(points.len() < 40);
+    }
+
+    #[test]
+    fn amounts_are_grouped_without_rounding() {
+        assert_eq!(grouped(dec!(0.001)), "0.001");
+        assert_eq!(grouped(dec!(-1234567.5)), "-1,234,567.5");
+        assert_eq!(grouped(dec!(3000)), "3,000");
+    }
+
+    #[test]
+    fn the_axis_top_is_round() {
+        assert_eq!(axis_top(dec!(920000)), Some(dec!(1000000)));
+        assert_eq!(axis_top(dec!(1000001)), Some(dec!(1200000)));
+        assert_eq!(axis_top(dec!(0)), None);
+    }
+
+    #[test]
+    fn reach_is_worded() {
+        let today = day("2026-06-30");
+        assert_eq!(reach_text(Some(5), today, Some(1980)), "2031 · age 51");
+        assert_eq!(reach_text(Some(5), today, None), "2031");
+        assert_eq!(reach_text(Some(0), today, None), "Already there");
+        assert_eq!(reach_text(None, today, None), "Not within 100 years");
+    }
+}

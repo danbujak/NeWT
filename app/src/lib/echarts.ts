@@ -5,7 +5,12 @@
 import { init, use } from 'echarts/core';
 import type { EChartsCoreOption } from 'echarts/core';
 import { BarChart, LineChart, PieChart } from 'echarts/charts';
-import { GraphicComponent, GridComponent, TooltipComponent } from 'echarts/components';
+import {
+	GraphicComponent,
+	GridComponent,
+	MarkLineComponent,
+	TooltipComponent
+} from 'echarts/components';
 import { SVGRenderer } from 'echarts/renderers';
 
 use([
@@ -15,6 +20,7 @@ use([
 	GridComponent,
 	TooltipComponent,
 	GraphicComponent,
+	MarkLineComponent,
 	SVGRenderer
 ]);
 

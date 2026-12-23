@@ -688,7 +688,7 @@ pub fn save_goals(db: &mut Db, edit: &GoalsEdit, today: NaiveDate) -> ScreenResu
     for (i, e) in sent.iter().enumerate() {
         if !taken.insert(e.set.date) {
             return Err(ScreenError::field(
-                &format!("sets.{i}.date"),
+                format!("sets.{i}.date"),
                 format!("there is already a goal set for {}", e.set.date),
             ));
         }
