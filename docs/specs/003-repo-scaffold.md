@@ -3,11 +3,11 @@
 Status: Done
 Phase: 1
 Depends on: [ARCHITECTURE.md](../ARCHITECTURE.md) (layout and stack), [PHASE_1_PLAN.md](../PHASE_1_PLAN.md) (testing approach), [DECISIONS.md](../DECISIONS.md) (macOS and Windows only for now)
-Last updated: 2026-12-22 (macOS checks run nightly; docs-only changes skip the app jobs)
+Last updated: 2026-12-23 (Windows checks paused; PR checks run on Ubuntu)
 
 ## Goal
 
-Create the empty project that every later spec builds into: a Rust workspace with `newt-core` and `newt-cli`, a Tauri 2 desktop app with a SvelteKit UI, and CI that checks and builds the app on macOS and Windows. The app does one thing: it shows the version it gets from `newt-core`, which proves the UI, the Tauri shell and the core are connected.
+Create the empty project that every later spec builds into: a Rust workspace with `newt-core` and `newt-cli`, a Tauri 2 desktop app with a SvelteKit UI, and CI that checks and builds the app (on macOS and Windows as first built; Windows is paused, see the CI section). The app does one thing: it shows the version it gets from `newt-core`, which proves the UI, the Tauri shell and the core are connected.
 
 ## Background
 
@@ -26,7 +26,7 @@ In:
 - `app/`: SvelteKit + TypeScript with the static adapter; `app/src-tauri`: the Tauri 2 shell.
 - One command, `app_version`, end to end, with generated TypeScript bindings.
 - Test tooling for every layer, with one real test in each: Rust unit test, CLI test, Vitest component test, Playwright flow test.
-- GitHub Actions CI on macOS and Windows.
+- GitHub Actions CI (Windows checks are paused, see the CI section).
 - Build and run commands in AGENTS.md.
 
 Out (and where it goes instead):
@@ -136,7 +136,9 @@ The bundle identifier also decides the app-data folder name on each platform (fo
 
 ### CI (`.github/workflows/ci.yml`)
 
-Runs on every pull request, every push to `main`, once a night (08:17 UTC) and on demand ("Run workflow" on the Actions tab). Jobs run in parallel; all that run must pass. macOS runners queue for many minutes and GitHub sometimes drops a job that never got one, so pull requests and pushes use only Ubuntu and Windows, and macOS runs at night.
+Runs on every pull request, every push to `main`, once a night (08:17 UTC) and on demand ("Run workflow" on the Actions tab). Jobs run in parallel; all that run must pass. macOS runners queue for many minutes and GitHub sometimes drops a job that never got one, so pull requests and pushes use only Ubuntu, and macOS runs at night.
+
+Windows stays a target and the code stays portable, but **Windows checks and builds are paused** until NeWT is more stable ([backlog](../BACKLOG.md)): nothing in CI compiles or tests on Windows, so a Windows-only break goes unseen until they return.
 
 - A newer push to a PR cancels that PR's older run. Every other run has its own concurrency group, so no run on `main` is cancelled by a later merge.
 - A PR or push whose changed files are all Markdown (`docs/**/*.md` or top-level `*.md`) skips `rust`, `ui` and `app`.
@@ -146,15 +148,17 @@ Runs on every pull request, every push to `main`, once a night (08:17 UTC) and o
 
 | Job | Runners | Steps |
 | --- | --- | --- |
-| `rust` | Windows on PRs and pushes; macOS at night; both on demand | `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace` (includes the bindings check) |
-| `ui` | Ubuntu, every run except the nightly one | `npm ci`, `npm run check`, `npm run test`, `npm run build`, install Playwright's Chromium, `npm run test:e2e` |
-| `app` | Windows on pushes; macOS at night; both on demand; never on PRs | `npm ci`, `npm run tauri build` (ad-hoc signed on macOS), check the macOS app is ad-hoc signed, upload the built app as a CI artifact kept for 30 days (see open question 2) |
+| `rust` | Ubuntu on PRs and pushes; macOS at night; both on demand | install the Linux libraries Tauri needs (Ubuntu only), `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace` (includes the bindings check) |
+| `ui` | Ubuntu, on PRs and on demand | `npm ci`, `npm run check`, `npm run test`, `npm run build`, install Playwright's Chromium, `npm run test:e2e` |
+| `app` | macOS, at night and on demand | `npm ci`, `npm run tauri build` (ad-hoc signed), check the app is ad-hoc signed, upload the built app as a CI artifact kept for 30 days (see open question 2) |
+
+A push to `main` runs `rust` only. It catches two changes that pass separately but break together, and it saves the Rust build cache that new PRs start from: a PR can read a cache saved on `main`, but not one saved by another PR.
 
 Rust builds are cached between runs (`Swatinem/rust-cache`), as are npm downloads, to keep CI time down. The `rust` job needs the UI's `build/` folder to exist for the Tauri crate to compile, so it creates an empty placeholder `app/build/index.html` first; the `app` job does a real UI build.
 
 ### Ad-hoc signing on macOS
 
-`tauri.conf.json` sets `bundle.macOS.signingIdentity` to `"-"`, so every macOS build, in CI and locally, is ad-hoc signed: `codesign` signs the whole app with no certificate. It costs nothing and needs no secrets. An ad-hoc signature proves the app hasn't changed since it was built, but not who built it, so it is not notarized and macOS still treats a downloaded copy as coming from an unidentified developer. The difference is what the user sees: without any signature, macOS calls a downloaded app "damaged" and offers only to move it to the Trash, which can be fixed only with `xattr` in Terminal; with an ad-hoc signature, macOS blocks the first launch with its normal warning, and the user allows it once under System Settings > Privacy & Security > **Open Anyway**. Steps are in AGENTS.md, "Trying a PR's build". Windows builds stay unsigned.
+`tauri.conf.json` sets `bundle.macOS.signingIdentity` to `"-"`, so every macOS build, in CI and locally, is ad-hoc signed: `codesign` signs the whole app with no certificate. It costs nothing and needs no secrets. An ad-hoc signature proves the app hasn't changed since it was built, but not who built it, so it is not notarized and macOS still treats a downloaded copy as coming from an unidentified developer. The difference is what the user sees: without any signature, macOS calls a downloaded app "damaged" and offers only to move it to the Trash, which can be fixed only with `xattr` in Terminal; with an ad-hoc signature, macOS blocks the first launch with its normal warning, and the user allows it once under System Settings > Privacy & Security > **Open Anyway**. Steps are in AGENTS.md, "Trying a PR's build". Windows builds, when CI makes them again, stay unsigned.
 
 ### Content Security Policy
 
@@ -171,7 +175,7 @@ Replace "Build and run commands will be added here once the workspace exists" wi
 - [x] `npm run tauri dev` opens a window titled NeWT showing "Version 0.1.0", with the version coming from `newt_core::version()` through the `app_version` command.
 - [x] `app/src/lib/bindings.ts` is generated by `tauri-specta`; changing the command's return type without regenerating makes `cargo test` fail.
 - [x] A Vitest test and a Playwright test pass using faked commands.
-- [x] CI runs the `rust` and `ui` jobs on every PR, the Windows `app` build on `main` and the macOS `rust` and `app` jobs nightly, as listed, and is green. Markdown-only changes skip them.
+- [x] CI runs the `rust` and `ui` jobs on every PR, the `rust` job on `main` and the macOS `rust` and `app` jobs nightly, as listed, and is green. Markdown-only changes skip them.
 - [x] Breaking each layer on purpose (a failing Rust test, a clippy warning, a Svelte type error, a failing Vitest test) turns CI red. Checked locally once while building this spec (each check exits with an error, which fails its CI step), then reverted.
 - [x] No business logic in the shell or the UI: the command only calls the core.
 - [x] `cargo fmt`, `cargo clippy -- -D warnings`, `cargo test` and `svelte-check` pass.
