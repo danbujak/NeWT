@@ -95,12 +95,16 @@
 		if (!screen) return;
 		screen.hover_values = on;
 		saving = saving.then(async () => {
+			let failed: string | null = null;
 			try {
 				await commands.setDashboardHoverValues(on);
 			} catch (e) {
-				error = screenError(e).message;
-				await load();
+				failed = screenError(e).message;
 			}
+			// Reload either way, so an older load still in flight can't put the
+			// switch back, and a failed save shows what is stored.
+			await load();
+			if (failed) error = failed;
 		});
 	}
 

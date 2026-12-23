@@ -87,6 +87,19 @@ test('the hover values switch is saved and turns the chart popup off', async () 
 	).toBe(true);
 });
 
+test('a failed save of the switch shows the error and goes back', async () => {
+	core({
+		set_dashboard_hover_values: () => {
+			throw { field: null, message: 'Could not save the switch.' };
+		}
+	});
+	render(Dashboard);
+	const toggle = await screen.findByRole('switch', { name: 'Hover values' });
+	await fireEvent.click(toggle);
+	expect(await screen.findByRole('alert')).toHaveTextContent('Could not save the switch.');
+	expect(toggle).toBeChecked();
+});
+
 test('the switch starts off when it was left off', async () => {
 	core({ dashboard_screen: { ...dashboardScreen, hover_values: false } });
 	render(Dashboard);
