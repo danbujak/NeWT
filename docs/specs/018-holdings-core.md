@@ -133,7 +133,7 @@ The "(not split)" row is shown only for a top-level class that has classes below
 - **Zero parts.** A source part of amount zero adds nothing, so a cash account that ended at zero doesn't put a zero cash part on every later entry of the target.
 - **Ownership.** Refused when the two accounts' entries differ in ownership on a merge date where both count. On a date where only the source has value so far (no target entry yet), the new target entry takes the source's ownership.
 - **Check-ins.** A new target entry made on a date where the source's entry belonged to a check-in gets that check-in; otherwise none.
-- **Notes.** The source's account notes are appended to the target's ("Merged from Coinbase Cash: …"). An entry's notes are kept on the target's entry for that date; when both have notes they are joined with " / ".
+- **Notes.** The source's account notes are appended to the target's ("Merged from Example Exchange Cash: …"). An entry's notes are kept on the target's entry for that date; when both have notes they are joined with " / ".
 - **Group.** If the source is in a group and the target isn't, the target joins it; if both are in different groups the target keeps its own.
 - **The marker.** The merge writes the synced setting `accounts_merged` = `true`; the import checks it (below).
 - **Check after.** Inside the same write, before it commits, the merge computes net worth and the totals by part kind at every merge date and check-in date, in the account's currency and in CAD, before and after, from `Ledger::load(w)`; if any differs, it returns an error and the write rolls back. A missing FX rate is skipped for that comparison (it would be missing in both), not an error. Two amounts count as the same when they differ by less than 0.000001, because each valuation line is rounded to 10 decimal places and adding two parts before converting can differ in the last digit.
@@ -143,7 +143,7 @@ The "(not split)" row is shown only for a top-level class that has classes below
 
 The CLI's `merge-accounts` writes a safety backup with `backup::write_backup` into the backup folder (named like restore's safety copy, `before-merge-<timestamp>.db`) before the write, unless `--dry-run`. `--dry-run` runs the merge inside a write and returns an error at the end so nothing is kept, then prints the report. Accounts are named as in `rename-accounts` (name, narrowed by `--source-institution`/`--target-institution` when two share a name).
 
-For the owner's database, the merge to run is Coinbase Cash into Coinbase Crypto. That account's name stays in the owner's database and the step 2 PR description, never in the repository.
+For the owner's database there is one such merge to run: a separate cash account into its main account. The account names stay in the owner's database, never in the repository, pull requests or commit messages.
 
 ### The import refuses after holdings or a merge
 

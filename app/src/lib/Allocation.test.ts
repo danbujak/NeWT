@@ -211,7 +211,7 @@ function withTargets(): AllocationScreen {
 				? { fill: '1', status: 'on', text: '100% of target' }
 				: move.startsWith('-')
 					? { fill: '1.06', status: 'over', text: '106% of target' }
-					: { fill: '0.93', status: 'under', text: '93% of target' };
+					: { fill: '0.93', status: 'near', text: '93% of target' };
 	};
 	set('Equities', '75.0%', '750.00', '50.00');
 	set('US equity', '80.0%', '560.00', '-35.00');
@@ -260,7 +260,7 @@ test('with targets: columns, signed moves, blanks, the note and the history', as
 	expect(eq).toHaveTextContent('75.0%');
 	expect(within(eq).getAllByRole('cell')[4]).toHaveTextContent('750.00 CAD');
 	expect(eq).toHaveTextContent('+50.00 CAD');
-	expect(within(eq).getByRole('img', { name: '93% of target, under' })).toHaveClass('under');
+	expect(within(eq).getByRole('img', { name: '93% of target, a little under' })).toHaveClass('near');
 	const us = screen.getByRole('cell', { name: 'US equity' }).closest('tr')!;
 	expect(us).toHaveTextContent('−35.00 CAD');
 	expect(within(us).getByRole('img', { name: '106% of target, over' })).toHaveClass('over');

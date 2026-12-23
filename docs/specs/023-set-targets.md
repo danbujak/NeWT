@@ -41,7 +41,7 @@ The columns of [spec 022](022-allocation-tab.md) stay (Class, Amount, Share) and
 | Target amount | The target in money, in the display currency: the target share of net worth, or of the parent's amount at the second level. Blank in the same cases as To move. |
 | To move | Target amount minus actual amount, in the display currency, signed: **+** means the class is under target (buy more), **−** means over (sell). Blank when the class has no target, or when its base (net worth, or the parent's amount) is zero or negative. Not coloured red or green, because over or under target isn't good or bad. The header says "To move (+ buy, − sell)". |
 
-**The bar.** While a set is in force the share bar shows how close the class is to its target instead: the amount over the target amount. On target (within 2% of the target amount) is green, under is grey and shorter in proportion, over is red and runs past the full length, up to 150%. A class with no target amount has no bar. A zero target is full green when nothing is held and red when something is. With no set in force the bar is the share, as in spec 022. The bar is coloured on purpose, to show closeness to the target at a glance; To move stays plain.
+**The bar.** While a set is in force the share bar shows how close the class is to its target instead: the amount over the target amount. A mark shows where 100% of target is, and the bar's length is in proportion to the amount. Below 75% of the target amount it is red, from 75% up to 95% yellow, and from 95% up to 102% green. Above 102% it is striped red and runs past the mark, up to 150%. A class with no target amount has no bar. A zero target is full green when nothing is held and red when something is. With no set in force the bar is the share, as in spec 022. The bar is coloured on purpose, to show closeness to the target at a glance; To move stays plain.
 
 The set used is the latest live set whose effective date is on or before the chosen date ([spec 017](017-holdings-model.md), "Against targets"), so Today uses the newest set and a past snapshot the one of its time. Rules for what appears:
 
@@ -94,7 +94,7 @@ pub struct TargetSetRow {
 // added to AllocationLine
 pub target_share_text: Option<String>,   // "75.0%"
 pub target_amount: Option<Amount>,       // None when not shown
-pub gauge: Option<TargetGauge>,          // fill (0 to 1.5), under / on / over, "93% of target"
+pub gauge: Option<TargetGauge>,          // fill (0 to 1.5), far / near / on / over, "93% of target"
 pub to_move: Option<Amount>,             // signed; None when not shown
 ```
 
@@ -137,7 +137,7 @@ pub struct GroupTotal { pub label: String, pub total_text: String, pub ok: bool 
 ## Acceptance criteria
 
 - [x] With the worked example in [spec 017](017-holdings-model.md) ("Against targets"), `allocation_screen` returns the stated target shares, target amounts and moves (Equities +50,000.00, Real estate −50,000.00, US equity +35,000.00, International equity −35,000.00).
-- [x] The bar is green within 2% of the target amount, grey below it, red above it, capped at 150%, and absent without a target amount.
+- [x] The bar is red below 75% of the target amount, yellow below 95%, green up to 102% and striped red above, with a mark at 100%, capped at 150%, and absent without a target amount.
 - [x] A past snapshot is compared with the set in force on its own date; a date before the first set has no targets and the columns are hidden.
 - [x] A class with a target and no value on the date still shows, with amount 0.00 and its move.
 - [x] When every class with value has a target and nothing is Unclassified, the top-level moves add up to zero; otherwise `has_untargeted_value` is true and the note shows.
@@ -162,7 +162,7 @@ These fit decisions already recorded, so they were decided here rather than aske
 - The editor is a panel on the allocation tab, not a route, because it is one small form that returns to the table.
 - Deleting a set is allowed for any set, not only the newest; sets are only data about plans, and the dates it covered fall back to the set before.
 - To move is shown signed with no colour, and no Total for it.
-- The bar counts as on target within 2% of the target amount (980 to 1,020 for a target of 1,000), so small market moves don't turn it grey or red.
+- The bar is green from 95% to 102% of the target amount (950 to 1,020 for a target of 1,000), yellow from 75% and red below, so small market moves don't change its colour and being close shows before being there.
 - Target-only classes appear with amount 0.00, so a new target for an empty class can be seen.
 
 ## Open questions

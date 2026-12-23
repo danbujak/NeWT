@@ -42,7 +42,7 @@ Projection's amounts, Goals' targets, actuals and rent, and Retirement's level i
 
 - A figure typed in USD is that exact USD amount from then on. The CAD view converts it, to cents, at the latest rate on or before today; a past goal set's actuals use the rate on its date. The reverse holds for CAD figures.
 - Switching currency writes nothing. A save writes only the figures whose value changed from what was shown, so saving a form leaves the others as they were typed.
-- Stored as text: `6000000` is CAD, `USD 6000000` is USD, in `goal_years`, `goal_amounts`, `retirement_levels` and `settings`. No migration; figures already stored are CAD. JSON export carries the same text.
+- Stored as text: `1000000` is CAD, `USD 1000000` is USD, in `goal_years`, `goal_amounts`, `retirement_levels` and `settings`. No migration; figures already stored are CAD. JSON export carries the same text.
 - `newt-cli import-goals`, `import-retirement` and `projection` read and write CAD; `newt-cli retirement` shows the dashboard's currency.
 - Without a rate, the screen says so and shows no converted totals.
 
