@@ -357,6 +357,7 @@ fn accounts_overview(
     grouping: Grouping,
     show_closed: bool,
     type_name: Option<String>,
+    less_loans: bool,
 ) -> Result<AccountsOverview, ScreenError> {
     db.with(|db| {
         screens::accounts_overview_of_type(
@@ -366,6 +367,7 @@ fn accounts_overview(
             grouping,
             show_closed,
             type_name.as_deref(),
+            less_loans,
         )
     })
 }

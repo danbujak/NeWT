@@ -201,6 +201,17 @@ impl BookLine {
     }
 }
 
+/// A debt counted against an asset in What it's made of.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NettedLoan {
+    pub account_id: AccountId,
+    pub loan_type: AccountTypeId,
+    /// The type of the assets it comes off.
+    pub asset_type: AccountTypeId,
+    /// What it adds to net worth, so below zero.
+    pub net: Decimal,
+}
+
 /// What to total by in [`Valuation::rollup`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RollupBy {
@@ -865,6 +876,67 @@ impl Ledger {
             classes: self.classes.clone(),
             sources,
         })
+    }
+
+    /// The debts that What it's made of takes off assets (spec 011), by the
+    /// rule Allocation uses: a debt counts in an asset class. It comes off the
+    /// asset type holding the most in the same top-level class, holdings
+    /// placed as Allocation places them. A debt in the class of a Cash type is
+    /// never netted, so card balances stay as debts.
+    pub fn netted_loans(&self, v: &Valuation) -> Result<Vec<NettedLoan>> {
+        let top = |id: AssetClassId| {
+            let class = self.classes.iter().find(|c| c.id == id)?;
+            Some(class.parent_id.unwrap_or(class.id))
+        };
+        let cash: Vec<AssetClassId> = self
+            .types
+            .values()
+            .filter(|t| t.category == Category::Asset && t.default_part_kind == PartKind::Cash)
+            .filter_map(|t| top(t.default_asset_class_id?))
+            .collect();
+        // What each asset type holds in each class.
+        let mut held: BTreeMap<(AssetClassId, AccountTypeId), Decimal> = BTreeMap::new();
+        // Each debt account's type, class and balance.
+        let mut debts: Vec<(AccountId, AccountTypeId, Option<AssetClassId>, Decimal)> = Vec::new();
+        for line in &v.lines {
+            let pieces = self.place_line(line, v.date)?;
+            match line.category {
+                Category::Asset => {
+                    for (class, _, amount) in pieces {
+                        if let Some(class) = class.and_then(top) {
+                            *held.entry((class, line.type_id)).or_default() += amount;
+                        }
+                    }
+                }
+                Category::Liability => match debts.last_mut() {
+                    Some(debt) if debt.0 == line.account_id => debt.3 += line.net.amount,
+                    _ => debts.push((
+                        line.account_id,
+                        line.type_id,
+                        pieces.first().and_then(|p| p.0).and_then(top),
+                        line.net.amount,
+                    )),
+                },
+            }
+        }
+        Ok(debts
+            .into_iter()
+            // A liability that is owed to the owner stays as it is.
+            .filter(|(.., net)| *net < Decimal::ZERO)
+            .filter_map(|(account_id, loan_type, class, net)| {
+                let class = class.filter(|c| !cash.contains(c))?;
+                let ((_, asset_type), _) = held
+                    .iter()
+                    .filter(|((c, _), value)| *c == class && **value > Decimal::ZERO)
+                    .max_by_key(|(_, value)| **value)?;
+                Some(NettedLoan {
+                    account_id,
+                    loan_type,
+                    asset_type: *asset_type,
+                    net,
+                })
+            })
+            .collect())
     }
 
     /// Where one valuation line goes: pieces that add up to `line.net`

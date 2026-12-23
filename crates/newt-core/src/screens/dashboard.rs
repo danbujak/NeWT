@@ -14,7 +14,7 @@ use serde::Serialize;
 
 use super::accounts::entry_total;
 use super::*;
-use crate::calc::{Ledger, RollupBy, RollupKey, Valuation, years_before};
+use crate::calc::{Ledger, NettedLoan, RollupBy, RollupKey, Valuation, years_before};
 use crate::db::Db;
 use crate::error::Error;
 use crate::ids::{AccountId, AccountTypeId};
@@ -117,11 +117,26 @@ pub struct CompositionRow {
     pub category: String,
     /// Negative for liabilities.
     pub value: Amount,
+    /// What `value` is left of, when loans were taken off this asset type.
+    pub less_loans: Option<LessLoans>,
+    /// Some of this debt type's accounts are counted against assets, so are
+    /// not in `value`.
+    pub partly_netted: bool,
     /// "42%", for the types in the ring only.
     pub share: Option<String>,
     /// A positive value, something owned or owed to the owner: drawn in the
     /// ring.
     pub in_ring: bool,
+}
+
+/// The two figures behind a row that had loans taken off it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct LessLoans {
+    /// What the assets of this type are worth.
+    pub assets: Amount,
+    /// What is owed against them, as a positive amount.
+    pub owed: Amount,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -344,7 +359,12 @@ pub fn dashboard_screen(
     match ledger.net_worth(today, currency) {
         Ok(v) => {
             net_worth = Some(Amount::new(v.net_worth));
-            composition = Some(build_composition(&types, &v, currency));
+            composition = Some(build_composition(
+                &types,
+                &ledger.netted_loans(&v)?,
+                &v,
+                currency,
+            ));
         }
         Err(Error::MissingFxRates { pairs, .. }) => {
             missing_rates = pair_texts(&pairs);
@@ -674,23 +694,42 @@ fn line_trend(
 
 fn build_composition(
     types: &[crate::model::AccountType],
+    loans: &[NettedLoan],
     v: &Valuation,
     currency: Currency,
 ) -> Composition {
     let rollup = v.rollup(RollupBy::AccountType);
-    let value_of = |t: &crate::model::AccountType| type_value(&rollup, t.id);
+    // What is owed against each asset type, as a positive amount.
+    let owed_on = |t: &crate::model::AccountType| -> Decimal {
+        -loans
+            .iter()
+            .filter(|l| l.asset_type == t.id)
+            .map(|l| l.net)
+            .sum::<Decimal>()
+    };
+    // Loans leave their own type's row and come off the asset's.
+    let value_of = |t: &crate::model::AccountType| {
+        let moved_out: Decimal = loans
+            .iter()
+            .filter(|l| l.loan_type == t.id)
+            .map(|l| l.net)
+            .sum();
+        type_value(&rollup, t.id) - moved_out - owed_on(t)
+    };
     // A liability type with a positive value is money owed to the owner, so it
     // counts with the assets.
     let ring_total: Decimal = types
         .iter()
-        .map(value_of)
+        .map(&value_of)
         .filter(|x| *x > Decimal::ZERO)
         .sum();
     let mut rows = Vec::new();
     for category in [Category::Asset, Category::Liability] {
         for t in types.iter().filter(|t| t.category == category) {
             let value = value_of(t);
-            if value.is_zero() {
+            let owed = owed_on(t);
+            // A loan as large as its asset still shows, at zero.
+            if value.is_zero() && owed.is_zero() {
                 continue;
             }
             let in_ring = value > Decimal::ZERO;
@@ -698,6 +737,11 @@ fn build_composition(
                 type_name: t.name.clone(),
                 category: category.to_string(),
                 value: Amount::new(Money::new(value, currency)),
+                less_loans: (!owed.is_zero()).then(|| LessLoans {
+                    assets: Amount::new(Money::new(value + owed, currency)),
+                    owed: Amount::new(Money::new(owed, currency)),
+                }),
+                partly_netted: loans.iter().any(|l| l.loan_type == t.id),
                 share: (in_ring && ring_total > Decimal::ZERO)
                     .then(|| whole_percent(value / ring_total)),
                 in_ring,

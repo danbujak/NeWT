@@ -79,10 +79,14 @@ Dates show as `YYYY-MM-DD`, as on the other screens. Figures and changes are sig
 
 On today's valuation:
 
-- A ring chart of each type whose value is more than zero, with net worth in the middle ("Net worth" over the amount): the asset types in the type list's order, then any liability type whose value is positive (money owed to the owner, such as a loan made to someone). Hovering a slice shows the type, amount and share.
-- A table beside it: a row for each type with a value other than zero (colour swatch, name, amount, share), the types in the ring first, then the rest (debts, and any asset type below zero), and a **Net worth** total row. The rows add up to net worth.
-- Shares are whole percentages of the ring's total (the positive types); a type outside the ring has no share.
-- Clicking a slice or a row opens the accounts list filtered to that type ([spec 007](007-accounts-screens.md)). The type name in each row is a link, so the keyboard reaches it too.
+- **Loans come off what they were borrowed for**, by the rule the Allocation page uses ([spec 022](022-allocation-tab.md)): a debt counts in an asset class. It comes off the asset type holding the most in the same top-level class (holdings placed as Allocation places them), so with the starting lists a mortgage comes off Property (Real estate) and a car loan off Vehicle or Other asset (Other). An account's class is its own, or else its type's. A debt in the class of an asset type whose default part kind is Cash is never netted, so credit card and line of credit balances stay as debts. A debt whose class no asset type holds stays as it is, and so does a liability owed to the owner. Account groups play no part.
+- A netted asset row shows what is left, with "600,000.00 less 250,000.00 owed" under it. A netted debt has no row of its own. When more is owed than the assets are worth, the row is negative and is not in the ring.
+- A ring chart of each row whose value is more than zero, with net worth in the middle ("Net worth" over the amount): the asset types in the type list's order, then any liability type whose value is positive (money owed to the owner, such as a loan made to someone). Hovering a slice shows the type, amount and share.
+- A table beside it: a row for each type with a value other than zero or with debts taken off it (colour swatch, name, amount, share), the types in the ring first, then the rest (debts, and any asset type below zero), and a **Net worth** total row. The rows add up to net worth.
+- Shares are whole percentages of the ring's total (the positive rows); a row outside the ring has no share.
+- Clicking a slice or a row opens the accounts list filtered to that type ([spec 007](007-accounts-screens.md)). For a netted row the list also has the debts taken off it, and a debt type's list leaves out the debts taken off an asset, so the total is the row's figure. The type name in each row is a link, so the keyboard reaches it too.
+- The ring groups by account type and Allocation by asset class, so a figure differs from Allocation's when a class holds something of another type, such as a loan owed to the owner or a fund classed as Real estate inside an investment account.
+- The other charts keep assets and debts apart.
 
 ### Net worth over time
 
