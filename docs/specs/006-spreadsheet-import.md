@@ -129,7 +129,7 @@ Each snapshot becomes one check-in, dated as the snapshot, with the note "Import
 - Snapshots with a Conversion Rate store an FX rate USD to CAD, source `import`, dated as the snapshot.
 - History notes become annotations on the matching check-in's date, once each.
 
-**Older rows are in CAD.** Before the newer layout, the spreadsheet stored USD accounts in CAD with no rate. Those rows import as CAD parts on the account, as the spreadsheet shows them. The account's currency (from the latest row) can still be USD; NeWT values each part in its own currency, so totals are unchanged.
+**Older rows are in CAD.** Before the newer layout, the spreadsheet had no currency column or rate and added every number as CAD, including those of USD accounts ([spec 034](034-restate-usd.md) corrects them). Those rows import as CAD parts on the account, as the spreadsheet shows them. The account's currency (from the latest row) can still be USD; NeWT values each part in its own currency, so totals are unchanged.
 
 **Importing again changes nothing.** Accounts are found as described under "Finding existing accounts" and updated, check-ins by date, entries by account and check-in, FX rates by pair and date, and annotations by date and text. An update that changes nothing writes nothing, so a second import adds no rows to the change log.
 
