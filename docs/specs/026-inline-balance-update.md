@@ -20,7 +20,7 @@ Updating balances happens on the list you already look at, and the separate page
 
 In:
 - One **Update** button on the Accounts page, the update mode it switches on, and the inline editors.
-- The Updated column's green "updated today" state.
+- The Updated column's green shading for recent updates.
 - Where every job of the Update all page goes (the table below), including accounts a single box can't represent.
 - Removing the Update all page and its sidebar link, and the core code and commands only it used.
 - Two additions to the entry form so nothing from Update all is lost: it can start from the last balance and holdings, and its holdings mode gets the optional **Statement total** check.
@@ -39,7 +39,7 @@ Out:
 | **Mark the rest unchanged** and **Record snapshot** | The Record snapshot panel (spec 010), opened from the **Record snapshot** button in the sidebar. Mark the rest unchanged stays inside it. Rows with a box open and unsaved are skipped, as unsaved rows were |
 | **Undo** after a save | A small "Saved · Undo" beside the row's balance until the page is left or the list is reloaded by a change; same undo as before |
 | Screen date (back-dating) | Dropped from the list: Update always records today. Another date is entered with the entry form (the pencil, or Add entry on the account page), which already has a date |
-| "6 of 9 accounts updated" bar, "Change since the last snapshot" bar | Dropped. The Record snapshot panel already lists the accounts not updated since the last snapshot and the change; the Updated column shows each account's date and green for today |
+| "6 of 9 accounts updated" bar, "Change since the last snapshot" bar | Dropped. The Record snapshot panel already lists the accounts not updated since the last snapshot and the change; the Updated column shows each account's date, shaded green for the last week |
 | USD to CAD rate box (fetch, type, tag) | An account in its own currency never needed it. For the list's net worth, the existing missing-rate note under the list header gets the same box: the stored rate with its tag, a field to type one, and **Fetch rate** |
 | Several parts or holdings on a row, **Enter holdings** | See below: these accounts show only the pencil, which opens their account page's entry form |
 | **Paste holdings** and the statement check on a holdings row | On the entry form's holdings mode (Paste holdings is already there; the Statement total check is added, see below) |
