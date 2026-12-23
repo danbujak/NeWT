@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { holdUnsaved } from './unsaved.svelte.ts';
 	import Details from './Details.svelte';
 	import { commands, type GroupInput, type GroupRow } from './bindings.ts';
 	import { fieldErrors, screenError } from './api.ts';
@@ -14,6 +15,7 @@
 	let editing = $state<GroupInput | null>(null);
 	let editErrors = $state<Record<string, string>>({});
 	let confirmingDelete = $state<string | null>(null);
+	holdUnsaved(() => editing !== null || adding.name !== '' || adding.notes !== '');
 
 	load();
 

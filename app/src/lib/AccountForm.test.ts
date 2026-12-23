@@ -145,3 +145,13 @@ test('cost basis waits for a first value, and a debt has none', async () => {
 	await fireEvent.change(screen.getByLabelText('Type'), { target: { value: 'type-card' } });
 	expect(screen.queryByLabelText('Cost basis (optional)')).toBeNull();
 });
+
+test('an open account form counts as unsaved, so Quit asks', async () => {
+	const { unsavedHold } = await import('./unsaved.svelte.ts');
+	fakeCore({ account_form: blankAccount, form_choices: choices });
+	const before = unsavedHold.count;
+	const { unmount } = render(AccountForm, { onSaved: vi.fn(), onCancel: vi.fn() });
+	await vi.waitFor(() => expect(unsavedHold.count).toBe(before + 1));
+	unmount();
+	await vi.waitFor(() => expect(unsavedHold.count).toBe(before));
+});

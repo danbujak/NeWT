@@ -186,7 +186,7 @@ const GUESSES=[
  ['Dark mode','The app follows the system light or dark setting.','ok'],
  ['Where the draft is kept','Answer to your question: same database, no new entry type, and no extra file. The data model already has a local_settings table for things that belong to one device and are never synced or logged. The draft is saved there as one JSON value (key "checkin_draft") each time you type, and deleted when you save the check-in or press Start over. That is as simple as a separate .json file, but it lives inside the one newt.db file, so there is nothing extra to find, back up or clean up, and a half-written file can\'t be left behind. Nothing counts in net worth until you save.','ok'],
  ['Paste from statement','Removed. The assistant side panel (guess 17) replaces it.','ok'],
- ['Assistant side panel','New: an "Assistant" button at the top right of every screen opens a side panel for the built-in LLM (phase 4). In Update all you paste a statement or dashboard text into it, it lists the balances it found, and "Fill in" puts them into the matching rows, tagged "From assistant". Those rows still need Confirm. On other screens you can ask about trends; its answers use your real numbers. It uses your own Claude API key and sends only what you paste and your account names. It was left out of the first round because the LLM is planned for phase 4; it is shown now so the layout leaves room for it. The replies here are canned.','ok'],
+ ['Assistant side panel','New: an "Assistant" button at the top right of every screen opens a side panel for the built-in LLM (phase 5). In Update all you paste a statement or dashboard text into it, it lists the balances it found, and "Fill in" puts them into the matching rows, tagged "From assistant". Those rows still need Confirm. On other screens you can ask about trends; its answers use your real numbers. It uses your own Claude API key and sends only what you paste and your account names. It was left out of the first round because the LLM is planned for phase 5; it is shown now so the layout leaves room for it. The replies here are canned.','ok'],
 ];
 const g=n=>GUESSES[n-1][2]==='ok'?'':`<button class="guess ${GUESSES[n-1][2]}" data-g="${n}" aria-label="Guess ${n}: ${GUESSES[n-1][0]}">${GUESSES[n-1][2]==='check'?'Check':'Guess'} ${n}</button>`;
 
@@ -467,7 +467,7 @@ function guesses(){const sec=(st,h,p)=>{const l=GUESSES.map((x,i)=>[i+1,...x]).f
  ${sec('check','Changed, please double check','Each says what changed.')}${sec('new','New guesses','Not answered yet.')}${sec('ok','Agreed','No label in the mock-ups any more.')}`}
 
 
-/* ---------- Assistant side panel (phase 4; canned replies in this mock-up) ---------- */
+/* ---------- Assistant side panel (phase 5; canned replies in this mock-up) ---------- */
 let sideOpen=false,filled=false;
 const PASTE=`Example Broker - Account summary
 TFSA ****0392   Cash 1,204.18   Investments 126,880.42
@@ -481,7 +481,7 @@ function side(){const el=document.getElementById('side');document.body.classList
   m=`<div class="msg ai">Ask me about your numbers. I look them up rather than guess.</div><div class="msg you">How much did my investments grow over the last year?</div>
   <div class="msg ai">Your investment accounts went from ${fm(b,disp)} on ${fd(ya)} to ${fm(a,disp)} on ${fd(last)}, up ${fm(a-b,disp,true)} (${pct(a,b)}). This counts your share only and includes contributions.</div>`}
  el.innerHTML=`<header><b>Assistant</b>${g(17)}<span class="sp"></span><button class="btn" id="side-x" aria-label="Close assistant">Close</button></header>
- <div class="msgs">${m}</div><p class="muted">Phase 4. Uses your own Claude API key. Replies here are canned.</p>
+ <div class="msgs">${m}</div><p class="muted">Phase 5. Uses your own Claude API key. Replies here are canned.</p>
  <form id="side-f"><textarea id="side-in" rows="2" placeholder="Paste text or ask a question" aria-label="Message to the assistant"></textarea><button class="btn pri">Send</button></form>`}
 
 /* ---------- Router and events ---------- */

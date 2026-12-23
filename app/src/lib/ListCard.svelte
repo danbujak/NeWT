@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { holdUnsaved } from './unsaved.svelte.ts';
 	import Details from './Details.svelte';
 	import type { ListChoice } from './bindings.ts';
 	import { fieldErrors } from './api.ts';
@@ -73,6 +74,7 @@
 	let confirming = $state<string | null>(null);
 	/** True while a write is running, so a double click can't send it twice. */
 	let busy = $state(false);
+	holdUnsaved(() => rows.some((r) => r.id === editing) || (adding.name ?? '') !== '');
 
 	const label = (field: ListField, value: string) =>
 		field.choices.find((c) => c.value === value)?.label ?? value;

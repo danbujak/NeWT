@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { holdUnsaved } from './unsaved.svelte.ts';
 	import { untrack } from 'svelte';
 	import {
 		commands,
@@ -50,6 +51,7 @@
 	let error = $state<string | null>(null);
 	/** True while a write is running, so a double click can't send it twice. */
 	let busy = $state(false);
+	holdUnsaved(() => true);
 
 	async function write(action: () => Promise<unknown>): Promise<void> {
 		if (busy) return;

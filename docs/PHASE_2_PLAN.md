@@ -13,7 +13,7 @@ By the end of phase 2, NeWT replaces the spreadsheet's Portfolio tab and the hol
 - An allocation tab shows allocation today and at every snapshot, and Set targets on it saves the targets as a dated set, so each date is compared with the targets in force then.
 - The dashboard gets the spreadsheet's remaining Summary charts plus allocation charts, and you choose which charts it shows.
 
-NeWT doesn't fetch security prices: holdings are entered as values from statements, typed in or pasted as JSON that the owner's own LLM made from a statement ([spec 020](specs/020-paste-holdings.md)). NeWT itself makes no LLM call; reading a statement file with the built-in LLM comes in a later phase (3 or 4, chosen when those phases are planned) and reuses the same JSON format.
+NeWT doesn't fetch security prices: holdings are entered as values from statements, typed in or pasted as JSON that the owner's own LLM made from a statement ([spec 020](specs/020-paste-holdings.md)). NeWT itself makes no LLM call; reading a statement file with the built-in LLM comes in phase 5 and reuses the same JSON format.
 
 ## How phase 2 is run
 
@@ -72,7 +72,7 @@ Kept with their answers so the reasoning stays with the plan.
 2. **What happens to an account that only held a brokerage's cash, kept separately from that brokerage's investments?** Answered by the owner: it is folded into the main account in phase 2, keeping its history as cash parts of the main account. Step 2 builds the merge.
 3. **Do parts stay?** Answered by the owner: yes. Parts stay the balance record for every entry, and where an entry has holdings, its parts are worked out from them.
 4. **Quantities and prices, or values?** Answered by the owner: values from statements. NeWT doesn't fetch prices or revalue holdings between updates.
-5. **Read statements with the built-in LLM in phase 2?** Answered by the owner: no, NeWT makes no LLM call in phase 2; reading statements with the built-in LLM comes in phase 3 or 4. But the owner wants to avoid retyping holdings at every buy or sell, so step 4 adds Paste holdings: he pastes a statement into an LLM he already uses with a prompt NeWT supplies, and pastes the JSON it returns into NeWT.
+5. **Read statements with the built-in LLM in phase 2?** Answered by the owner: no, NeWT makes no LLM call in phase 2; reading statements with the built-in LLM comes in phase 5. But the owner wants to avoid retyping holdings at every buy or sell, so step 4 adds Paste holdings: he pastes a statement into an LLM he already uses with a prompt NeWT supplies, and pastes the JSON it returns into NeWT.
 6. **Does allocation cover the whole net worth?** Answered by the owner: yes, like the Portfolio tab (spec 017, open question 4).
 7. **How are targets set?** Answered by the owner: with Set targets on the allocation tab, saved as a dated set each time.
 8. **History before holdings?** Answered by the owner: no backfill now; past statements can be entered later.

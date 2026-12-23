@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { holdUnsaved } from './unsaved.svelte.ts';
 	import Details from './Details.svelte';
 	import { onMount } from 'svelte';
 	import { commands, type SortItem, type SortScreen } from './bindings.ts';
@@ -110,6 +111,7 @@
 	const left = $derived((screen?.items ?? []).filter((i) => !picks[key(i)]));
 	/** Whether the answer in hand has been read against this list. */
 	let answered = $state(false);
+	holdUnsaved(() => text.trim() !== '' || answered);
 
 	async function save() {
 		if (busy || chosen.length === 0) return;

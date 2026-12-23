@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { holdUnsaved } from './unsaved.svelte.ts';
 	import Details from './Details.svelte';
 	import { commands, type TargetEditor, type TargetsCheck } from './bindings.ts';
 	import { screenError } from './api.ts';
@@ -28,6 +29,7 @@
 	let busy = $state(false);
 	/** True while a date's set is being read, so Save can't pair a new date with old shares. */
 	let loading = $state(true);
+	holdUnsaved(() => true);
 	let loadSent = 0;
 	let checkSent = 0;
 
