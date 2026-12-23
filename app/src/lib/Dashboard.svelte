@@ -4,7 +4,7 @@
 	import { screenError, typeColor } from './api.ts';
 	import Amount from './Amount.svelte';
 	import Chart from './Chart.svelte';
-	import { currencyPicked, onDataChanged } from './dataChanged.svelte.ts';
+	import { onDataChanged } from './dataChanged.svelte.ts';
 	import ChartChooser from './ChartChooser.svelte';
 	import {
 		appreciationOption,
@@ -28,7 +28,6 @@
 		['all', 'All']
 	] as const;
 
-	let currency = $state('CAD');
 	let range = $state('all');
 	/** The Trends cards' own range, apart from the large chart's. */
 	let trendsRange = $state('all');
@@ -38,20 +37,14 @@
 	/** Counts the loads sent, so an answer to an older request is ignored. */
 	let sent = 0;
 
-	onMount(async () => {
-		try {
-			currency = await commands.dashboardCurrency();
-		} catch {
-			// The default stands; load() reports a database that did not open.
-		}
-		await load();
-	});
+	onMount(load);
 
 	onDataChanged(load);
 
 	async function load() {
 		const mine = ++sent;
 		try {
+			const currency = await commands.dashboardCurrency();
 			const next = await commands.dashboardScreen(range, trendsRange, currency);
 			if (mine !== sent) return;
 			screen = next;
@@ -60,19 +53,6 @@
 			if (mine !== sent) return;
 			error = screenError(e).message;
 		}
-	}
-
-	async function pickCurrency(code: string) {
-		if (code === currency) return;
-		try {
-			await commands.setDashboardCurrency(code);
-		} catch (e) {
-			error = screenError(e).message;
-			return;
-		}
-		currency = code;
-		currencyPicked();
-		await load();
 	}
 
 	/** Saves one after another, so quick ticks can't land out of order. */
@@ -191,15 +171,6 @@
 					? `Last snapshot ${screen.last_snapshot}.`
 					: 'No snapshots yet.'}
 			</p>
-		</div>
-		<div class="actions">
-			<div class="seg" role="group" aria-label="Display currency">
-				{#each ['CAD', 'USD'] as code (code)}
-					<button type="button" aria-pressed={currency === code} onclick={() => pickCurrency(code)}
-						>{code}</button
-					>
-				{/each}
-			</div>
 		</div>
 	</div>
 

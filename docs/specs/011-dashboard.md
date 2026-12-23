@@ -52,7 +52,7 @@ Out (and where it goes instead):
 
 From top to bottom, as in the mockups:
 
-1. **Top bar.** The title, then on the right the CAD / USD switch. Under the title: "As of 2026-12-20. Last snapshot 2026-12-01." (or "No snapshots yet.").
+1. **Top bar.** The title, then on the right the CAD / USD switch, which every screen has ([spec 032](032-display-currency.md)). Under the title: "As of 2026-12-20. Last snapshot 2026-12-01." (or "No snapshots yet.").
    - The title is "Your net worth is up 12% over the last year" (or "down 3%") when the last snapshot has a YoY % (spec 005); otherwise "Dashboard". The percentage is the last snapshot's `yoy_percent`, rounded to a whole percent. "Up" when it is zero or more.
 2. **Headline card** (left) and **What it's made of** (right), side by side on a wide window, stacked on a narrow one.
 3. **Net worth over time**, full width.
@@ -110,7 +110,7 @@ Each card is kept uncluttered: a title, one short summary line and a small chart
 
 ### CAD / USD switch
 
-A two-button switch; the chosen currency is saved in `local_settings` under the key `dashboard_currency` (device-only, never synced or logged, as spec 001 describes that table), so the dashboard reopens in the same currency. Missing or unreadable means CAD. Switching reloads the whole dashboard in the new currency. Only CAD and USD are offered.
+A two-button switch. The switch sits at the top right of every screen ([spec 032](032-display-currency.md)). The chosen currency is saved in `local_settings` under the key `dashboard_currency` (device-only, never synced or logged, as spec 001 describes that table), so the dashboard reopens in the same currency. Missing or unreadable means CAD. Switching reloads the whole dashboard in the new currency. Only CAD and USD are offered.
 
 ### Record snapshot
 
