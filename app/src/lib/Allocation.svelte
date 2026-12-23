@@ -22,6 +22,8 @@
 	/** The target set whose delete is being confirmed. */
 	let confirming = $state<string | null>(null);
 	let historyError = $state<string | null>(null);
+	/** The rows showing their accounts, kept when the date or currency changes. */
+	let open = $state<Record<string, boolean>>({});
 	/** Counts the loads sent, so an answer to an older request is ignored. */
 	let sent = 0;
 
@@ -91,6 +93,11 @@
 	function moveText(text: string): string {
 		if (text.startsWith('-')) return `−${text.slice(1)}`;
 		return text === '0.00' ? text : `+${text}`;
+	}
+
+	/** A second-level name can repeat under two parents, so the parent is part of it. */
+	function rowKey(row: AllocationScreen['rows'][number]): string {
+		return JSON.stringify([row.parent_label, row.label]);
 	}
 
 	function negative(text: string): boolean {
@@ -179,10 +186,22 @@
 				</thead>
 				<tbody>
 					{#each screen.rows as row, i (i)}
+						{const key = $derived(rowKey(row))}
 						<tr class={{ child: row.depth > 0 }}>
-							<td class="name" style="padding-left:{row.depth > 0 ? 28 : 8}px"
-								>{row.label}</td
-							>
+							<td class="name" style="padding-left:{row.depth > 0 ? 28 : 8}px">
+								{#if row.parts.length > 0}
+									<button
+										class="open"
+										type="button"
+										aria-expanded={!!open[key]}
+										onclick={() => (open[key] = !open[key])}
+										><span class="arrow" aria-hidden="true">{open[key] ? '▾' : '▸'}</span
+										>{row.label}</button
+									>
+								{:else}
+									<span class="arrow"></span>{row.label}
+								{/if}
+							</td>
 							<td class={["n", { down: negative(row.amount.text) }]}
 								>{row.amount.text} {row.amount.currency}</td
 							>
@@ -224,6 +243,20 @@
 								<td class="n">{row.to_move ? `${moveText(row.to_move.text)} ${row.to_move.currency}` : ''}</td>
 							{/if}
 						</tr>
+						{#if open[key]}
+							{#each row.parts as part, j (j)}
+								<tr class="part">
+									<td class="name" style="padding-left:{row.depth > 0 ? 62 : 42}px">
+										<a href="/accounts/{part.account_id}">{part.account}</a>
+										{#if part.holding}<span class="muted">· {part.holding}</span>{/if}
+									</td>
+									<td class={["n", { down: negative(part.amount.text) }]}
+										>{part.amount.text} {part.amount.currency}</td
+									>
+									<td colspan={screen.targets ? 4 : 1}></td>
+								</tr>
+							{/each}
+						{/if}
 					{/each}
 					{#if screen.net_worth}
 						<tr class="tot">
@@ -322,6 +355,23 @@
 	}
 	.child .name {
 		color: var(--muted, inherit);
+	}
+	button.open {
+		all: unset;
+		cursor: pointer;
+	}
+	button.open:focus-visible {
+		outline: 2px solid var(--accent);
+		outline-offset: 2px;
+	}
+	.arrow {
+		display: inline-block;
+		width: 1.3em;
+		color: var(--ink2);
+	}
+	.part td {
+		font-size: 0.92em;
+		background: var(--panel);
 	}
 	.pct {
 		display: inline-block;

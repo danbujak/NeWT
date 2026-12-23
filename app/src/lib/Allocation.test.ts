@@ -68,7 +68,8 @@ test('a negative amount is red and a missing share is a dash', async () => {
 				target_share_text: null,
 				target_amount: null,
 				gauge: null,
-				to_move: null
+				to_move: null,
+				parts: []
 			}
 		]
 	};
@@ -186,6 +187,30 @@ test('opens in the currency saved for the dashboard', async () => {
 		date: null,
 		displayCurrency: 'USD'
 	});
+});
+
+test('clicking a class lists the accounts behind it, and again hides them', async () => {
+	const base = allocationIn('CAD');
+	base.rows[0].parts = [
+		{ account_id: 'a2', account: 'Brokerage', holding: 'EXA', amount: amount('750.00') },
+		{ account_id: 'a9', account: 'Margin loan', holding: null, amount: amount('-50.00') }
+	];
+	core({ allocation_screen: base });
+	render(Allocation);
+	const button = await screen.findByRole('button', { name: 'Equities' });
+	// A row with nothing behind it has no button.
+	expect(screen.queryByRole('button', { name: 'Cash' })).not.toBeInTheDocument();
+	expect(button).toHaveAttribute('aria-expanded', 'false');
+	await fireEvent.click(button);
+	expect(button).toHaveAttribute('aria-expanded', 'true');
+	const link = screen.getByRole('link', { name: 'Brokerage' });
+	expect(link).toHaveAttribute('href', '/accounts/a2');
+	expect(link.closest('tr')).toHaveTextContent('EXA');
+	expect(link.closest('tr')).toHaveTextContent('750.00 CAD');
+	const loan = screen.getByRole('link', { name: 'Margin loan' }).closest('tr')!;
+	expect(within(loan).getByText('-50.00 CAD')).toHaveClass('down');
+	await fireEvent.click(button);
+	expect(screen.queryByRole('link', { name: 'Brokerage' })).not.toBeInTheDocument();
 });
 
 // --- Targets (spec 023) -----------------------------------------------------
