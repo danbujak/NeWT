@@ -414,7 +414,7 @@
 								<div class="muted">{app.summary}</div>
 								<Chart
 									option={(r) => appreciationOption(app, r)}
-									label="Book value and appreciation over time"
+									label="Cost basis and appreciation over time"
 									height={220}
 								/>
 								<details>
@@ -424,7 +424,7 @@
 											<thead>
 												<tr>
 													<th>Date</th>
-													<th class="n">Book value</th>
+													<th class="n">Cost basis</th>
 													<th class="n">Appreciation</th>
 													<th class="n">Together</th>
 												</tr>

@@ -120,3 +120,28 @@ test('a debt type hides the asset class fields', async () => {
 	expect(screen.queryByLabelText('Asset class')).toBeNull();
 	expect(screen.queryByLabelText('Split by holdings')).toBeNull();
 });
+
+test('editing an asset account sends the typed cost basis', async () => {
+	const calls = fakeCore({
+		account_form: { ...blankAccount, id: 'acc-1', name: '12 Main St.', cost_basis: '400000' },
+		form_choices: choices,
+		save_account: 'acc-1'
+	});
+	render(AccountForm, { id: 'acc-1', onSaved: vi.fn(), onCancel: vi.fn() });
+	const field = await screen.findByLabelText('Cost basis (optional)');
+	expect(field).toHaveValue('400000');
+	await fireEvent.input(field, { target: { value: '425,000' } });
+	await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+	await waitFor(() => expect(calls.some((c) => c.cmd === 'save_account')).toBe(true));
+	const saved = calls.find((c) => c.cmd === 'save_account')!.args.input as typeof blankAccount;
+	expect(saved.cost_basis).toBe('425,000');
+});
+
+test('cost basis waits for a first value, and a debt has none', async () => {
+	fakeCore({ account_form: { ...blankAccount, id: 'acc-1' }, form_choices: choices });
+	render(AccountForm, { id: 'acc-1', onSaved: vi.fn(), onCancel: vi.fn() });
+	expect(await screen.findByLabelText('Cost basis (optional)')).toBeDisabled();
+	expect(screen.getByText('Add a value first.')).toBeInTheDocument();
+	await fireEvent.change(screen.getByLabelText('Type'), { target: { value: 'type-card' } });
+	expect(screen.queryByLabelText('Cost basis (optional)')).toBeNull();
+});

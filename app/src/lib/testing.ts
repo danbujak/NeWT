@@ -213,7 +213,8 @@ export const blankAccount: AccountInput = {
 	opened_on: '',
 	notes: '',
 	asset_class_id: '',
-	classify_by_holdings: true
+	classify_by_holdings: true,
+	cost_basis: null
 };
 
 export const newEntry: EntryForm = {
@@ -222,7 +223,6 @@ export const newEntry: EntryForm = {
 		account_id: 'acc-broker',
 		date: '2026-12-20',
 		ownership: '100',
-		book_value: '',
 		notes: '',
 		balances: [
 			{ kind: 'cash', currency: 'USD', amount: '' },
@@ -230,7 +230,6 @@ export const newEntry: EntryForm = {
 		],
 		holdings: []
 	},
-	book_value_allowed: true,
 	account_name: 'Example Brokerage',
 	account_currency: 'USD',
 	mode: 'balance',

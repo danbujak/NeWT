@@ -41,7 +41,6 @@
 	} = $props();
 
 	let input = $state<EntryInput | null>(null);
-	let bookValueAllowed = $state(false);
 	let accountCurrency = $state('');
 	/** The form itself, the question of how to type holdings, or the paste box. */
 	let step = $state<'form' | 'choose' | 'paste'>('form');
@@ -94,7 +93,6 @@
 			}
 			loaded = structuredClone(form.input);
 			accountCurrency = form.account_currency;
-			bookValueAllowed = form.book_value_allowed;
 			canUseHoldings = form.can_use_holdings;
 			securityChoices = form.security_choices;
 			defaultBalances = form.default_balances;
@@ -168,15 +166,13 @@
 
 	/** Before holdings are typed on a one-balance new entry: start from the
 	 * latest entry, as on an account with holdings. Today's entry is edited,
-	 * and ownership and book value carry over unless already changed here. */
+	 * and ownership carries over unless already changed here. */
 	async function startFromLatest(): Promise<boolean> {
 		if (mode !== 'balance' || entryId || fromUpdate || !input || !loaded || input.id) return true;
 		try {
 			const latest = (await commands.entryFormFromUpdate(accountId, null)).input;
 			if (input.ownership === loaded.ownership) input.ownership = latest.ownership;
-			if (input.book_value === loaded.book_value) input.book_value = latest.book_value;
 			loaded.ownership = input.ownership;
-			loaded.book_value = input.book_value;
 			if (latest.id && input.date === loaded.date) {
 				input.id = loaded.id = latest.id;
 				input.notes ||= latest.notes;
@@ -344,7 +340,6 @@
 		if (field === '' || field === 'date' || field === 'ownership' || field === 'balances') return true;
 		if (field === 'holdings') return mode === 'holdings';
 		if (/^holdings\.\d+\.(security|value|quantity)$/.test(field)) return mode === 'holdings';
-		if (field === 'book_value') return bookValueAllowed;
 		return /^balances\.\d+\.amount$/.test(field);
 	}
 </script>
@@ -405,20 +400,6 @@
 			</label>
 			{#if errors.ownership}<span class="err" role="alert">{errors.ownership}</span>{/if}
 		</div>
-		{#if bookValueAllowed}
-			<div class="field">
-				<label class="f"
-					>Book value (optional)
-					<input
-						type="text"
-						inputmode="decimal"
-						bind:value={input.book_value}
-						aria-invalid={errors.book_value ? 'true' : undefined}
-					/>
-				</label>
-				{#if errors.book_value}<span class="err" role="alert">{errors.book_value}</span>{/if}
-			</div>
-		{/if}
 
 		{#if mode === 'holdings'}
 			<fieldset class="wide box">

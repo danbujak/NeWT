@@ -60,7 +60,7 @@ test('shows book value and appreciation for property', async () => {
 	};
 	fakeCore({ account_detail: house });
 	render(AccountDetail, { id: 'acc-house' });
-	expect(await screen.findByText(/Book value 400,000.00 CAD/)).toHaveTextContent(
+	expect(await screen.findByText(/Cost basis 400,000.00 CAD/)).toHaveTextContent(
 		'appreciation 100,000.00 CAD'
 	);
 });
@@ -154,7 +154,7 @@ test('draws the value chart, with book value dashed, for an account that has ent
 	render(AccountDetail, { id: 'acc-broker' });
 	expect(await screen.findByRole('img', { name: 'Value over time, in CAD' })).toBeInTheDocument();
 	expect(screen.getByText('Value (whole account, before ownership)')).toBeInTheDocument();
-	expect(screen.getByText('Book value')).toBeInTheDocument();
+	expect(screen.getByText('Cost basis')).toBeInTheDocument();
 });
 
 test('calls a liability chart "Amount owed" and draws nothing without entries', async () => {

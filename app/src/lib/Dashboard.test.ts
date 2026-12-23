@@ -324,7 +324,7 @@ test("the new cards show the core's summaries, the pie note and a table for each
 	expect(within(car).getAllByText('Show as a table')).toHaveLength(4);
 	for (const label of [
 		'Year-over-year growth at each snapshot',
-		'Book value and appreciation over time',
+		'Cost basis and appreciation over time',
 		'Allocation by asset class today',
 		'Allocation by asset class at each snapshot'
 	]) {

@@ -29,7 +29,7 @@ In:
 - Trends: a carousel of single-total charts (one per asset type, total debt, and the change at each snapshot), with arrow buttons, arrow keys and swipe. [Spec 024](024-charts.md) adds four more cards after these and a Choose charts button that hides cards on this computer.
 - The CAD / USD switch, remembered on this computer.
 - Loading again after a snapshot is recorded from the sidebar ([spec 026](026-inline-balance-update.md)).
-- The account screen's chart: the account's value over time in its own currency, with book value as a dashed line when it has one.
+- The account screen's chart: the account's value over time in its own currency, with cost basis as a dashed line when it has one.
 - An ECharts wrapper component used by every chart.
 
 Out (and where it goes instead):
@@ -130,8 +130,8 @@ Spec 007's account screen gets the chart from the mockups, between the account's
 
 - Title "Value over time, in USD" for an asset, "Amount owed over time, in CAD" for a liability (the account's main currency).
 - One point per entry, oldest first: the entry's total in the account's main currency at the entry's date, before ownership and positive (the "Total" column of the entries table).
-- When any entry has a book value, a dashed line of book value (in the account's main currency) at the entries that have one.
-- Tooltip: the date, the total and, where present, the book value, in the core's display text.
+- When any entry has a cost basis, a dashed line of cost basis (in the account's main currency) at the entries that have one.
+- Tooltip: the date, the total and, where present, the cost basis, in the core's display text.
 - Legend: "Value (whole account, before ownership)" or "Owed (whole account, before ownership)", and "Book value" when shown.
 - An entry whose total needs a missing rate is left out of the chart; the screen already names missing pairs.
 - An account with no entries shows no chart.
@@ -201,7 +201,7 @@ None changes an earlier decision; the ones someone might question are also in [D
 - [x] The CAD / USD switch changes every amount on the dashboard, and the choice survives closing and reopening the app (core test for the setting; component test that every amount comes back in USD).
 - [x] A missing rate on an old date leaves that date out with the note; a missing rate today shows net worth as unavailable with the note; nothing is guessed (core tests).
 - [x] The dashboard updates after a snapshot is recorded from the sidebar (component test).
-- [x] The account screen shows its value chart, with book value dashed for an account that has one (core test for the points; component test for the option).
+- [x] The account screen shows its value chart, with cost basis dashed for an account that has one (core test for the points; component test for the option).
 - [x] Each chart gets the right series from made-up data (component tests on the option builders), and every amount shown comes from the core.
 - [x] Empty database, accounts with no entries, and a failed command each show their message (component tests).
 - [x] `cargo fmt`, `cargo clippy -- -D warnings`, `cargo test`, `npm run check`, `npm run test` and `npm run test:e2e` pass, and the generated bindings are current.

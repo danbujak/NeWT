@@ -799,7 +799,7 @@ fn merge_accounts(
     );
     if report.target_has_book_value {
         println!(
-            "Note: the account merged into has a book value, which was kept, so its appreciation goes up by the cash merged in."
+            "Note: the account merged into has a cost basis, which was kept, so its appreciation goes up by the cash merged in."
         );
     }
     if dry_run {
@@ -1183,7 +1183,7 @@ fn growth(as_of: Option<NaiveDate>, code: &str, db: &DbArg) -> Result<(), String
     line("Net worth", v.net_worth.amount);
     line("Assets", v.assets().amount);
     line("Liabilities (owed)", v.liabilities().amount);
-    line("Book value", v.book_value().amount);
+    line("Cost basis", v.book_value().amount);
     line("Appreciation", v.appreciation().amount);
 
     let types = db.account_types().map_err(|e| e.to_string())?;

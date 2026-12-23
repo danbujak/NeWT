@@ -343,7 +343,7 @@ fn refusals_write_nothing() {
     e.book_value = Some(dec!(1));
     db.write(|w| w.save_entry(&e)).unwrap();
     let m = rejected(&mut db, "merge", |w| merge_accounts(w, cash.id, main.id));
-    assert!(m.contains("book value"));
+    assert!(m.contains("cost basis"));
     // The target closed while the source still counts.
     let (mut db, main, cash) = crypto();
     db.write(|w| {

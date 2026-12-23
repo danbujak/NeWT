@@ -31,10 +31,10 @@ handlers.entry_form_from_update = () => {
 };
 handlers.entry_form = ({ entryId }) => {
   const old = state.entries.find((e) => e.id === entryId);
-  const base = { book_value_allowed: true, account_name: 'Example Brokerage', account_currency: 'CAD', can_use_holdings: true, default_balances: [{ kind: 'cash', currency: 'CAD', amount: '' }],
+  const base = { account_name: 'Example Brokerage', account_currency: 'CAD', can_use_holdings: true, default_balances: [{ kind: 'cash', currency: 'CAD', amount: '' }],
     security_choices: securities.map(({ id, label, currency, kind }) => ({ id, label, currency, kind })) };
-  const input = old ? { id: old.id, account_id: 'acc-1', date: old.date, ownership: '100', book_value: '', notes: '', balances: old.holdings.length ? [] : old.balances.map((p) => ({ kind: p.kind, currency: p.amount.currency, amount: p.amount.amount })), holdings: old.holdings }
-    : { id: '', account_id: 'acc-1', date: '2026-12-20', ownership: '100', book_value: '', notes: '', balances: [{ kind: 'cash', currency: 'CAD', amount: '' }], holdings: [] };
+  const input = old ? { id: old.id, account_id: 'acc-1', date: old.date, ownership: '100', notes: '', balances: old.holdings.length ? [] : old.balances.map((p) => ({ kind: p.kind, currency: p.amount.currency, amount: p.amount.amount })), holdings: old.holdings }
+    : { id: '', account_id: 'acc-1', date: '2026-12-20', ownership: '100', notes: '', balances: [{ kind: 'cash', currency: 'CAD', amount: '' }], holdings: [] };
   // A new entry on a holdings account says so, with empty values.
   const last = state.entries[0];
   if (!entryId && last && last.holdings.length) return { ...base, mode: 'holdings',

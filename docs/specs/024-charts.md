@@ -31,6 +31,8 @@ Out (and where it goes instead):
 
 ## Design
 
+The screens label an entry's book value "Cost basis" ([spec 007](007-accounts-screens.md)).
+
 ### Where the cards go
 
 The Trends carousel keeps its order: one card per asset type, Total debt, Change at each snapshot, then the four new cards in the order below. All cards, new and old, are shown by default. A card that has nothing to draw is not offered or shown (for example Assets and appreciation when no entry has a book value, or Year-over-year growth when no snapshot has a yearly figure yet); it appears by itself once data exists.

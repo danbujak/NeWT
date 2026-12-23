@@ -823,6 +823,11 @@ pub struct AccountInput {
     /// Count each holding in its own class when an entry lists holdings.
     /// Ignored for a liability. True for a new account.
     pub classify_by_holdings: bool,
+    /// An asset's cost basis, in the account's currency; empty text means not
+    /// set. It is the book value of the account's latest entry. `None` when
+    /// there is no entry to keep it on, or the account is a debt: saving then
+    /// leaves every entry alone.
+    pub cost_basis: Option<String>,
 }
 
 impl Default for AccountInput {
@@ -842,6 +847,7 @@ impl Default for AccountInput {
             notes: String::new(),
             asset_class_id: String::new(),
             classify_by_holdings: true,
+            cost_basis: None,
         }
     }
 }
@@ -910,7 +916,13 @@ pub fn account_form(db: &Db, id: Option<&str>) -> ScreenResult<AccountInput> {
         });
     };
     let a = db.account(parse_id("id", id)?)?;
+    let cost_basis = if db.account_type(a.type_id)?.category == Category::Asset {
+        latest_entry(db, a.id)?.map(|e| e.book_value.map(|b| b.to_string()).unwrap_or_default())
+    } else {
+        None
+    };
     Ok(AccountInput {
+        cost_basis,
         id: a.id.to_string(),
         name: a.name,
         institution: a.institution.unwrap_or_default(),
@@ -929,6 +941,14 @@ pub fn account_form(db: &Db, id: Option<&str>) -> ScreenResult<AccountInput> {
         asset_class_id: a.asset_class_id.map(|c| c.to_string()).unwrap_or_default(),
         classify_by_holdings: a.classify_by_holdings,
     })
+}
+
+/// The account's entry with the latest date.
+fn latest_entry(db: &Db, id: AccountId) -> ScreenResult<Option<crate::model::Entry>> {
+    Ok(db
+        .entries_for_account(id)?
+        .into_iter()
+        .max_by_key(|e| e.date))
 }
 
 /// Saves the account form and returns the account's ID. A new account is
@@ -974,13 +994,31 @@ pub fn save_account(db: &mut Db, input: &AccountInput) -> ScreenResult<String> {
             ..account
         }
     };
+    // A changed cost basis goes on the latest entry only, so what was shown
+    // for earlier dates stays as it was.
+    let mut changed_entry = None;
+    if let Some(typed) = input.cost_basis.as_deref()
+        && !liability
+    {
+        let cost_basis = optional_amount("cost_basis", typed)?;
+        if let Some(mut entry) = latest_entry(db, account.id)?
+            && entry.book_value != cost_basis
+        {
+            entry.book_value = cost_basis;
+            changed_entry = Some(entry);
+        }
+    }
     let is_new = existing.is_none();
     db.write(|w| {
         if is_new {
-            w.create_account(&account).map(|_| ())
+            w.create_account(&account)?;
         } else {
-            w.update_account(&account)
+            w.update_account(&account)?;
         }
+        if let Some(entry) = &changed_entry {
+            w.save_entry(entry)?;
+        }
+        Ok(())
     })?;
     Ok(account.id.to_string())
 }

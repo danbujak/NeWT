@@ -20,8 +20,6 @@ pub struct EntryInput {
     pub date: String,
     /// A percentage: `100`, `50`.
     pub ownership: String,
-    /// Asset accounts only; empty for none.
-    pub book_value: String,
     pub notes: String,
     /// The entry as plain balances (spec 027): one for "one balance", several
     /// only for an older entry that has, say, cash and invested. At least one
@@ -91,8 +89,6 @@ pub struct BalanceInput {
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct EntryForm {
     pub input: EntryInput,
-    /// Book value is shown for asset accounts only.
-    pub book_value_allowed: bool,
     pub account_name: String,
     pub account_currency: String,
     /// `balance` or `holdings`: how the form opens (specs 019 and 027).
@@ -121,7 +117,6 @@ pub fn entry_input(e: &Entry) -> EntryInput {
         account_id: e.account_id.to_string(),
         date: e.date.to_string(),
         ownership: percent_text(e.ownership.value()),
-        book_value: e.book_value.map(|b| b.to_string()).unwrap_or_default(),
         notes: e.notes.clone().unwrap_or_default(),
         // With holdings, they are the balance: leaving these empty means a
         // form that loses its holding rows is refused, not saved as the old
@@ -334,7 +329,6 @@ pub fn entry_form(
                 account_id: account.id.to_string(),
                 date: today.to_string(),
                 ownership: percent_text(account.default_ownership.value()),
-                book_value: String::new(),
                 notes: String::new(),
                 balances,
                 holdings,
@@ -350,7 +344,6 @@ pub fn entry_form(
         }
         .to_string(),
         input,
-        book_value_allowed: asset,
         account_name: account.name,
         account_currency: account.currency.to_string(),
         can_use_holdings: asset,
@@ -369,7 +362,7 @@ pub fn entry_form(
 }
 
 /// The entry form opened by Update (spec 026): dated `today` and started from
-/// the account's latest entry (its balances, holdings, ownership and book value),
+/// the account's latest entry (its balances, holdings and ownership),
 /// because the owner pressed Update on purpose. When that entry is itself
 /// dated `today` the form edits it (its ID and notes are kept), since a second
 /// entry on one date is refused. `amount`, from the pencil, replaces a single
@@ -643,7 +636,6 @@ fn build_entry(db: &Db, input: &EntryInput) -> ScreenResult<(Entry, Vec<EntryPar
     let account = db.account(parse_id::<AccountId>("account_id", &input.account_id)?)?;
     let date = parse_date("date", &input.date)?;
     let ownership = parse_percent("ownership", &input.ownership)?;
-    let book_value = optional_amount("book_value", &input.book_value)?;
     let (holdings, general) = parse_holdings(db, &input.holdings)?;
     if input.balances.is_empty() && holdings.is_empty() && general.is_empty() {
         return Err(ScreenError::field("balances", "enter a balance"));
@@ -689,6 +681,14 @@ fn build_entry(db: &Db, input: &EntryInput) -> ScreenResult<(Entry, Vec<EntryPar
             }
             let mut e = Entry::new(&account, date, parts);
             e.ownership = ownership;
+            // The cost basis is typed on the account (spec 007), so a new
+            // entry takes it from the entry before it.
+            e.book_value = db
+                .entries_for_account(account.id)?
+                .into_iter()
+                .filter(|x| x.date <= date)
+                .max_by_key(|x| x.date)
+                .and_then(|x| x.book_value);
             e
         }
         Some(id) => {
@@ -715,7 +715,6 @@ fn build_entry(db: &Db, input: &EntryInput) -> ScreenResult<(Entry, Vec<EntryPar
         }
     };
     let entry = Entry {
-        book_value,
         notes: optional_text(&input.notes),
         holdings,
         ..entry

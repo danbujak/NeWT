@@ -27,9 +27,7 @@ handlers.account_detail = () => ({ id: 'acc-1', name: 'Example Chequing', instit
 handlers.account_chart = () => ({ currency: 'CAD', owed: false, has_book_value: false, points: [] });
 handlers.form_choices = () => ({ types: [{ id: 't-cash', name: 'Cash', category: 'asset', default_class_label: '' }], tax_treatments: [], groups: [],
   currencies: ['CAD', 'USD'], part_kinds: ['cash', 'invested', 'other'], classes: [] });
-handlers.entry_form = () => ({ input: { id: '', account_id: 'acc-1', date: '2026-12-20', ownership: '100', book_value: '',
-  notes: '', balances: [{ kind: 'cash', currency: 'CAD', amount: '' }], holdings: [] }, book_value_allowed: true,
-  account_name: 'Example Chequing', account_currency: 'CAD', mode: 'balance', can_use_holdings: false, security_choices: [], default_balances: [] });
+handlers.entry_form = () => ({ input: { id: '', account_id: 'acc-1', date: '2026-12-20', ownership: '100', notes: '', balances: [{ kind: 'cash', currency: 'CAD', amount: '' }], holdings: [] }, account_name: 'Example Chequing', account_currency: 'CAD', mode: 'balance', can_use_holdings: false, security_choices: [], default_balances: [] });
 handlers.save_entry = ({ input }) => {
   if (input.balances.some((p) => p.amount.trim() === '')) throw { field: 'balances.0.amount', message: 'enter an amount' };
   const n = input.balances[0].amount.trim();

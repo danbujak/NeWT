@@ -10,7 +10,7 @@ state.classes = [{ id: 'c-eq', name: 'Equities' }, { id: 'c-cash', name: 'Cash' 
 state.securities = [];
 state.account = { id: 'acc-1', name: 'Example Brokerage', institution: 'Example Broker', type_id: 't-inv',
   tax_treatment_id: '', group_id: '', currency: 'CAD', default_ownership: '100', credit_limit: '', number_hint: '',
-  opened_on: '', notes: '', asset_class_id: '', classify_by_holdings: true };
+  opened_on: '', notes: '', asset_class_id: '', classify_by_holdings: true, cost_basis: null };
 const pairs = (list) => list.map((c) => ({ value: c.id, label: c.name }));
 handlers.securities_screen = () => ({
   classes: state.classes.map((c, i) => ({ id: c.id, name: c.name, parent_id: '', depth: 0, used_by: 'Nothing',

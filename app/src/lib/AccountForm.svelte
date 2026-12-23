@@ -178,6 +178,23 @@
 			</label>
 			{#if errors.default_ownership}<span class="err" role="alert">{errors.default_ownership}</span>{/if}
 		</div>
+		{#if id && !isLiability}
+			<div class="field">
+				<label class="f"
+					>Cost basis (optional)
+					<input
+						type="text"
+						inputmode="decimal"
+						value={input.cost_basis ?? ''}
+						oninput={(e) => (input!.cost_basis = e.currentTarget.value)}
+						disabled={input.cost_basis === null}
+						aria-invalid={errors.cost_basis ? 'true' : undefined}
+					/>
+				</label>
+				{#if input.cost_basis === null}<span class="muted">Add a value first.</span>{/if}
+				{#if errors.cost_basis}<span class="err" role="alert">{errors.cost_basis}</span>{/if}
+			</div>
+		{/if}
 		{#if isLiability || errors.credit_limit}
 			<div class="field">
 				<label class="f"
@@ -289,6 +306,7 @@
 		'currency',
 		'default_ownership',
 		'credit_limit',
+		'cost_basis',
 		'number_hint',
 		'opened_on',
 		'asset_class_id'

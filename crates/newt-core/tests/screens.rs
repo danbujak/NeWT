@@ -16,6 +16,13 @@ const TODAY: &str = "2026-12-20";
 /// A field name and a change to a good form that should break that field.
 type Case<T> = (&'static str, Box<dyn Fn(&mut T)>);
 
+/// Types `text` as the account's cost basis on its form.
+fn set_cost_basis(db: &mut Db, account: &str, text: &str) {
+    let mut form = account_form(db, Some(account)).unwrap();
+    form.cost_basis = Some(text.into());
+    save_account(db, &form).unwrap();
+}
+
 struct App {
     db: Db,
 }
@@ -83,7 +90,6 @@ impl App {
             account_id: account.into(),
             date: date.into(),
             ownership: "100".into(),
-            book_value: String::new(),
             notes: String::new(),
             balances: parts
                 .iter()
@@ -346,7 +352,6 @@ fn account_detail_lists_entries_newest_first() {
         account_id: house.clone(),
         date: "2026-07-01".into(),
         ownership: "50".into(),
-        book_value: "400,000".into(),
         notes: "Appraised".into(),
         balances: vec![BalanceInput {
             kind: "other".into(),
@@ -356,6 +361,7 @@ fn account_detail_lists_entries_newest_first() {
         ..EntryInput::default()
     };
     save_entry(&mut app.db, &input).unwrap();
+    set_cost_basis(&mut app.db, &house, "400,000");
 
     let detail = account_detail(&app.db, &broker, "CAD", d(TODAY)).unwrap();
     assert_eq!(detail.name, "Brokerage");
@@ -384,7 +390,6 @@ fn account_detail_lists_entries_newest_first() {
     // A debt's share is negative.
     let card = app.account("Card", "Credit card", "Example Bank", "CAD");
     input.account_id = card.clone();
-    input.book_value = String::new();
     input.ownership = "100".into();
     input.balances[0].amount = "250".into();
     save_entry(&mut app.db, &input).unwrap();
@@ -564,7 +569,6 @@ fn a_new_entry_form_copies_parts_but_not_amounts() {
     let empty = entry_form(&app.db, &broker, None, d(TODAY)).unwrap();
     assert_eq!(empty.input.date, TODAY);
     assert_eq!(empty.input.ownership, "100");
-    assert!(empty.book_value_allowed);
     assert_eq!(
         empty.input.holdings,
         [HoldingInput {
@@ -592,25 +596,21 @@ fn a_new_entry_form_copies_parts_but_not_amounts() {
     );
 
     let card = app.account("Card", "Credit card", "", "CAD");
-    assert!(
-        !entry_form(&app.db, &card, None, d(TODAY))
-            .unwrap()
-            .book_value_allowed
-    );
+    // A debt has no cost basis.
+    app.entry(&card, "2026-06-30", &[("cash", "CAD", "5")]);
+    assert_eq!(account_form(&app.db, Some(&card)).unwrap().cost_basis, None);
 }
 
 #[test]
 fn entry_form_errors_name_their_field_and_save_nothing() {
     let mut app = App::new();
     let bank = app.account("Chequing", "Cash", "Example Bank", "CAD");
-    let card = app.account("Card", "Credit card", "Example Bank", "CAD");
     app.entry(&bank, "2026-06-30", &[("cash", "CAD", "10")]);
     let good = EntryInput {
         id: String::new(),
         account_id: bank.clone(),
         date: "2026-07-31".into(),
         ownership: "100".into(),
-        book_value: String::new(),
         notes: String::new(),
         balances: vec![
             BalanceInput {
@@ -649,7 +649,6 @@ fn entry_form_errors_name_their_field_and_save_nothing() {
         ),
         ("balances", Box::new(|i| i.balances.clear())),
         ("balances", Box::new(|i| i.balances[1].kind = "cash".into())),
-        ("book_value", Box::new(|i| i.book_value = "abc".into())),
     ];
     let before = app.change_count();
     for (field, spoil) in cases {
@@ -658,12 +657,6 @@ fn entry_form_errors_name_their_field_and_save_nothing() {
         let err = save_entry(&mut app.db, &input).unwrap_err();
         assert_eq!(err.field.as_deref(), Some(field), "{err:?}");
     }
-    // Book value is for assets only (a core rule).
-    let mut on_card = good.clone();
-    on_card.account_id = card.clone();
-    on_card.book_value = "100".into();
-    let err = save_entry(&mut app.db, &on_card).unwrap_err();
-    assert_eq!(err.field.as_deref(), Some("book_value"));
     assert_eq!(app.change_count(), before);
     assert_eq!(app.db.entries().unwrap().len(), 1);
 
@@ -844,4 +837,57 @@ fn exports_return_what_they_wrote() {
     );
     let folder = export_csv(&db, dir.path().to_str().unwrap(), d(TODAY)).unwrap();
     assert!(folder.ends_with("NeWT export 2026-12-20"));
+}
+
+#[test]
+fn the_cost_basis_is_typed_on_the_account_and_kept_by_later_entries() {
+    let mut app = App::new();
+    let house = app.account("12 Main St.", "Property", "", "CAD");
+    // Nothing to keep it on until there is an entry.
+    let mut form = account_form(&app.db, Some(&house)).unwrap();
+    assert_eq!(form.cost_basis, None);
+    app.entry(&house, "2026-01-31", &[("other", "CAD", "500000")]);
+    app.entry(&house, "2026-03-31", &[("other", "CAD", "510000")]);
+    set_cost_basis(&mut app.db, &house, "400000");
+
+    let books = |db: &Db| -> Vec<Option<String>> {
+        account_detail(db, &house, "CAD", d(TODAY))
+            .unwrap()
+            .entries
+            .iter()
+            .map(|e| e.book_value.as_ref().map(|b| b.text.clone()))
+            .collect()
+    };
+    let text = |t: &str| Some(t.to_string());
+    // Newest first: only the latest entry changed.
+    assert_eq!(books(&app.db), [text("400,000.00"), None]);
+
+    // A later entry takes it, and so does one dated between.
+    app.entry(&house, "2026-05-31", &[("other", "CAD", "520000")]);
+    app.entry(&house, "2026-02-28", &[("other", "CAD", "505000")]);
+    assert_eq!(
+        books(&app.db),
+        [text("400,000.00"), text("400,000.00"), None, None]
+    );
+
+    // A change leaves earlier dates as they were.
+    set_cost_basis(&mut app.db, &house, "425,000");
+    assert_eq!(
+        books(&app.db)[..2],
+        [text("425,000.00"), text("400,000.00")]
+    );
+
+    // Saving the form unchanged writes no entry.
+    form = account_form(&app.db, Some(&house)).unwrap();
+    assert_eq!(form.cost_basis.as_deref(), Some("425000"));
+    let before = app.change_count();
+    save_account(&mut app.db, &form).unwrap();
+    assert_eq!(app.change_count(), before);
+
+    form.cost_basis = Some("lots".into());
+    let err = save_account(&mut app.db, &form).unwrap_err();
+    assert_eq!(err.field.as_deref(), Some("cost_basis"));
+
+    set_cost_basis(&mut app.db, &house, "");
+    assert_eq!(books(&app.db)[..2], [None, text("400,000.00")]);
 }

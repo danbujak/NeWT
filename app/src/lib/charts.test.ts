@@ -90,7 +90,7 @@ test('snapshot bars are green for up and red for down', () => {
 
 test('the account chart has a value line and, with book value, a dashed one', () => {
 	const series = seriesOf(accountOption(propertyChart, resolve));
-	expect(series.map((s) => s.name)).toEqual(['Value', 'Book value']);
+	expect(series.map((s) => s.name)).toEqual(['Value', 'Cost basis']);
 	expect((series[1] as unknown as { lineStyle: { type: string } }).lineStyle.type).toBe('dashed');
 	expect(series[0].color).toBe('--s-inv');
 	expect(series[0].data[0]).toEqual(['2025-01-01', '500000.00']);
@@ -129,7 +129,7 @@ test('assets and appreciation stack book value under appreciation', () => {
 	const o = appreciationOption(extra.appreciation!, resolve) as unknown as {
 		series: { name: string; stack: string; data: [string, string][] }[];
 	};
-	expect(o.series.map((s) => s.name)).toEqual(['Book value', 'Appreciation']);
+	expect(o.series.map((s) => s.name)).toEqual(['Cost basis', 'Appreciation']);
 	expect(o.series.every((s) => s.stack === 'worth')).toBe(true);
 	expect(o.series[1].data[1]).toEqual([
 		'2026-12-01',

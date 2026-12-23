@@ -38,7 +38,6 @@ test('starts with the balances the core suggests, and saves what is typed', asyn
 	const { calls, onSaved } = setup('ent-new');
 	await screen.findByRole('form', { name: 'New entry' });
 	expect(screen.getByLabelText('Date')).toHaveValue('2026-12-20');
-	expect(screen.getByLabelText('Book value (optional)')).toBeInTheDocument();
 	const amounts = balanceFields();
 	expect(amounts).toHaveLength(2);
 	expect(screen.queryByRole('button', { name: /Add part/ })).toBeNull();
@@ -72,20 +71,6 @@ test("shows the core's message beside the balance it names", async () => {
 	expect(balanceFields()[1]).toHaveAttribute('aria-invalid', 'true');
 	expect(balanceFields()[0]).not.toHaveAttribute('aria-invalid');
 	expect(onSaved).not.toHaveBeenCalled();
-});
-
-test('a debt has no book value field', async () => {
-	fakeCore({
-		entry_form: { ...newEntry, book_value_allowed: false },
-		form_choices: choices
-	});
-	render(EntryForm, {
-		accountId: 'acc-card',
-		onSaved: vi.fn(),
-		onCancel: vi.fn()
-	});
-	await screen.findByRole('form', { name: 'New entry' });
-	expect(screen.queryByLabelText('Book value (optional)')).toBeNull();
 });
 
 test('an error for a field the form does not show still appears', async () => {
@@ -437,13 +422,12 @@ test("Stop tracking on today's entry reloads that entry", async () => {
 test("Use holdings instead starts from the latest entry and edits today's", async () => {
 	const latest = {
 		...newEntry,
-		input: { ...newEntry.input, id: 'ent-today', ownership: '50', book_value: '10' }
+		input: { ...newEntry.input, id: 'ent-today', ownership: '50' }
 	};
 	const { calls, onSaved } = setupWith({ entry_form_from_update: latest });
 	await fireEvent.click(await screen.findByRole('button', { name: 'Use holdings instead' }));
 	await pickManual();
 	expect(screen.getByLabelText('Ownership %')).toHaveValue('50');
-	expect(screen.getByLabelText('Book value (optional)')).toHaveValue('10');
 	await fireEvent.click(screen.getByRole('button', { name: 'Save entry' }));
 	await vi.waitFor(() => expect(onSaved).toHaveBeenCalled());
 	const saved = calls.find((c) => c.cmd === 'save_entry')!.args.input as typeof newEntry.input;
