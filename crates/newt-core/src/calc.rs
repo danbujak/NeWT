@@ -573,7 +573,7 @@ fn target_row(
 type Placed = (Option<AssetClassId>, Option<SecurityId>, Decimal);
 
 /// An asset type that holds cash.
-fn is_cash_type(t: &AccountType) -> bool {
+pub(crate) fn is_cash_type(t: &AccountType) -> bool {
     t.category == Category::Asset && t.default_part_kind == PartKind::Cash
 }
 
