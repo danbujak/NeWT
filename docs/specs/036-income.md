@@ -3,7 +3,7 @@
 Status: Done (the owner's figures are still to be loaded; see the [build plan](036-income-plan.md))
 Phase: 4
 Depends on: [005 calculations](005-calculations.md), [032 display currency](032-display-currency.md), [009 FX rates](009-fx-fetch.md)
-Last updated: 2026-12-23
+Last updated: 2026-12-24
 
 ## Goal
 
@@ -20,6 +20,7 @@ In:
 - Past years kept exactly as typed.
 - Yearly lines (one amount per category, or several that add up), from which new years are worked out.
 - A table of years, four headline figures, two charts and a money-flow diagram for each year.
+- A one-page editor of a year's lines.
 - Bringing both spreadsheets' figures in from a private file.
 
 Out:
@@ -45,7 +46,7 @@ Out:
 
 `salary`, `interest` and `capital_gains` are allowed only on `income`; `rent`, `rental_cost` and `rental_tax` only on `rental`. Deductions and saving need no "counts as": the whole type is total tax, or savings growth.
 
-A database starts with no categories. The first time **Add a line** is opened on an empty list, these are created, all editable: income (Salary and Bonus as `salary`, Interest and dividends as `interest`, Capital gains as `capital_gains`, Employer match and Other income as `none`), deductions (Income tax, Payroll tax, Benefits), saving (Investments, Retirement savings, Cash savings), spending (Housing, Food, Transport, Other spending), rental (Rent as `rent`, Rental expenses as `rental_cost`, Rental tax as `rental_tax`, Mortgage prepayment as `none`). Income and Rent are `in`; the rest are `out`.
+A database starts with no categories. The first time a year editor is opened on an empty list, these are created, all editable: income (Salary and Bonus as `salary`, Interest and dividends as `interest`, Capital gains as `capital_gains`, Employer match and Other income as `none`), deductions (Income tax, Payroll tax, Benefits), saving (Investments, Retirement savings, Cash savings), spending (Housing, Food, Transport, Other spending), rental (Rent as `rent`, Rental expenses as `rental_cost`, Rental tax as `rental_tax`, Mortgage prepayment as `none`). Income and Rent are `in`; the rest are `out`.
 
 **Line.** One amount in one year:
 
@@ -126,19 +127,28 @@ A sidebar entry **Income**, after Retirement, with a **Years / Money flow** swit
 - Chart **Income by year**: lines for Gross, Net and Take home.
 - Chart **Where net worth growth came from**: stacked bars of savings growth and investment growth, negative parts below zero.
 - The table: a column per year, newest first, scrolling sideways with the row names kept in view. Rows, under headings: *Gross income* (Salary, Rental (gross), Interest + dividends, **Gross**), *Net income* (Salary, Rental, Interest + dividends, **Net**, Total tax, **Take home**, Capital gains), *Net worth* (**At close**, Growth, % growth, Savings growth, Investment growth), *Added up over all years shown* (Salary, Gross, Net, Take home). The year's rate is the first row, muted when it is the average. The current year's heading says "so far".
-- **Edit** turns the typed figures and rates into fields, with **Save** and **Cancel**. The fields are in CAD in either view, and the currency switch is held while editing. Only years that were changed are saved, and a year saved elsewhere since editing started is refused. Emptying every figure of a year is refused: use **Delete typed figures**, which takes effect at once. A rate can be typed for any year shown; left empty, the average is used. **Add a past year** (up to the current year) adds a typed column for a year that has no lines; it needs at least one figure. **Delete typed figures** on a typed year (asks first, and says the year will then be worked out from its lines, or disappear if it has none) keeps the rate.
+- A year with lines, and this year and the one before, has **Edit <year>** in its column heading (**Edit <year> detail** for a typed year), which opens the [year editor](#the-year-editor). This year and the one before, where they have no column, have **Enter <year>** above the table.
+- **Edit typed totals** turns the typed figures and rates into fields, with **Save** and **Cancel**. The fields are in CAD in either view, and the currency switch is held while editing. Only years that were changed are saved, and a year saved elsewhere since editing started is refused. Emptying every figure of a year is refused: use **Delete typed figures**, which takes effect at once. A rate can be typed for any year shown; left empty, the average is used. **Add a past year** (up to the current year) adds a typed column for a year that has no lines; it needs at least one figure. **Delete typed figures** on a typed year (asks first, and says the year will then be worked out from its lines, or disappear if it has none) keeps the rate.
 
 Charts and tiles skip blank values: a figure the year lacks has no tile, a chart with no figures at all is left out, and a line joins the years on either side of a gap. The charts run from the oldest year to the newest and include the current one, labelled "so far". In the USD view a year with no rate has no figures, so the tiles are for the latest year that can be shown. With no years and no lines the screen says "No income yet."
 
-**Money flow:**
+**Money flow:** a switch of the years that have lines, the newest selected, and below it **Where 2030's money came from and went** (made-up year) and, if the year has rental lines, a second **Rental** diagram. Nothing is edited here.
 
-- A switch of the years that have lines, the newest selected.
-- **Where 2030's money came from and went** (made-up year): the diagram for everything but rental.
-- **Rental**: a second diagram, shown only if the year has rental lines.
-- **Lines for 2030**: a table of category, type, amount, currency, rate, converted amount, date, source and note, ordered by type then category. Each row can be edited or deleted (delete asks first).
-- **Add a line** and **Edit categories**.
+### The year editor
 
-The **line form** takes a positive amount; the category's usual direction gives the sign. A **Whole year total** tick box marks a total; its date is 31 December of its year. A second tick box reverses the sign: **Money back** on an `out` category, **Money out** on an `in` one. Tables show amounts in the category's usual direction, so a refund of tax shows as a negative amount. Year and date start as the last line added, or today. The amount must be more than 0, and the year no later than this one.
+One page for a year's lines, titled "2030 income", with **Edit categories**, **Save** and **Cancel**.
+
+- A table with a section for each type (income, deductions, saving, spending, rental), listing every category, including those with nothing in them.
+- Columns: category, date, the year's amount, currency, and the year before's amounts (one figure per currency, such as "1,000 CAD + 20 USD").
+- A category with one line, or none, is a single row. One with several lines has a row per line and **+ Add another payment**. A new row is a whole-year total in the currency the category had the year before, else CAD. **Add another payment** makes a dated line (today's date for the current year, else 31 December) in the currency of the last.
+- The date box shows only for dated lines. **More** holds the **Whole year total** tick box, the line's own rate, source, note and **Add another payment**.
+- Amounts are in the category's usual direction: a minus means money going the other way, such as a tax refund. An empty box is no line, and emptying one deletes it on Save. Zero is refused.
+- Each section's heading shows the total of what is typed, in the display currency; rental has none. A section with a line that can't be converted shows none.
+- On a typed year a note says the Years table keeps its typed totals and these entries feed Money flow only.
+- **+ Add a category** under each section, and **Edit categories**, open the category list, but only with nothing unsaved, so that a change to a category never reinterprets what is typed. The table and Save wait until the list is closed.
+- With something unsaved, the currency switch is held and the lines stay as opened.
+- **Save** writes the changed lines in one write and returns to the table. A line left as it was is not rewritten. If the year's lines were changed elsewhere since the page was opened, the save is refused. A refused line is marked.
+- A year with no column is added with **Add a past year** first, unless it is this year or last.
 
 **Edit categories:** add, rename, change what it counts as and its usual direction, reorder within a type, and delete. A category with lines can't be deleted and its type can't change. Changing the usual direction changes how amounts are shown, not the stored amounts.
 
@@ -217,7 +227,8 @@ A stored line that already says what a file's line says is kept rather than repl
 - [x] A year without typed figures is worked out as in the table above, with blanks where there are no lines
 - [x] Growth, % growth, investment growth and the running totals follow the rules above
 - [x] A line with its own rate uses it; else a whole-year total uses the typed rate or the year's average, and a payment uses its date's rate; in both directions
-- [x] The screen has the tiles, both charts, the table, both diagrams, the lines table, the line form and Edit categories
+- [x] The screen has the tiles, both charts, the table, both diagrams, the year editor and Edit categories
+- [x] The year editor saves only changed lines, deletes emptied ones and refuses a stale save
 - [x] Both diagrams balance: every box's inflow equals its outflow or it is an end box
 - [x] `import-income` never changes a sign without a `sign = "opposite"` answer, and `--dry-run` writes nothing
 - [x] `cargo fmt`, `cargo clippy -- -D warnings`, `cargo test` and the UI checks and tests pass

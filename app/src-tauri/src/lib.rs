@@ -18,14 +18,15 @@ use newt_core::screens::{
     self, AccountChart, AccountDetail, AccountInput, AccountsOverview, AllocationScreen,
     BucketInput, ClassInput, DashboardScreen, DatabaseInfo, DeleteCheck, EntryForm, EntryInput,
     FormChoices, GoalsEdit, GoalsScreen, GroupInput, GroupRow, Grouping, HistoryScreen,
-    HoldingInput, HoldingsPreview, IncomeCategoryInput, IncomeLineInput, IncomeLinesScreen,
-    IncomeRates, IncomeScreen, IncomeYearInput, InlineSaved, ItemKind, LevelInput, ListsScreen,
-    MarkedUnchanged, PasteApplied, PasteApply, PasteReview, ProjectionInput, ProjectionScreen,
-    RateBox, RateView, RatesInput, RestorePreview, RetirementScreen, RowUndo, ScreenError,
-    ScreenResult, SecuritiesScreen, SecurityChoice, SecurityInput, SeriesInput, SettingsScreen,
-    SnapshotCheck, SnapshotInput, SnapshotRecorded, SnapshotsScreen, SortChoice, SortReading,
-    SortScreen, SourcesEdit, StatementCheck, SuggestedPaths, TargetEditor, TargetsCheck,
-    TargetsInput, TaxTreatmentInput, TypeColour, TypeInput,
+    HoldingInput, HoldingsPreview, IncomeCategoryInput, IncomeEditor, IncomeLineInput,
+    IncomeLinesScreen, IncomeRates, IncomeScreen, IncomeSectionTotal, IncomeYearInput, InlineSaved,
+    ItemKind, LevelInput, ListsScreen, MarkedUnchanged, PasteApplied, PasteApply, PasteReview,
+    ProjectionInput, ProjectionScreen, RateBox, RateView, RatesInput, RestorePreview,
+    RetirementScreen, RowUndo, ScreenError, ScreenResult, SecuritiesScreen, SecurityChoice,
+    SecurityInput, SeriesInput, SettingsScreen, SnapshotCheck, SnapshotInput, SnapshotRecorded,
+    SnapshotsScreen, SortChoice, SortReading, SortScreen, SourcesEdit, StatementCheck,
+    SuggestedPaths, TargetEditor, TargetsCheck, TargetsInput, TaxTreatmentInput, TypeColour,
+    TypeInput,
 };
 use specta_typescript::Typescript;
 use tauri::{Manager, State};
@@ -931,7 +932,7 @@ fn income_lines_screen(
     db: State<'_, Database>,
     year: Option<i32>,
 ) -> Result<IncomeLinesScreen, ScreenError> {
-    db.with(|db| screens::income_lines_screen(db, year, screens::today()))
+    db.with(|db| screens::income_lines_screen(db, year))
 }
 
 /// Creates the starting income categories, if there are none.
@@ -940,19 +941,31 @@ fn add_starter_categories(db: State<'_, Database>) -> Result<(), ScreenError> {
     db.with(screens::add_starter_categories)
 }
 
-/// Saves a line and returns the year it counts in.
+/// The one-page editor of a year's income lines.
 #[tauri::command]
-fn save_income_line(
-    db: State<'_, Database>,
-    line: IncomeLineInput,
-    shown: Option<IncomeLineInput>,
-) -> Result<i32, ScreenError> {
-    db.with(|db| screens::save_income_line(db, &line, shown.as_ref(), screens::today()))
+fn income_year_editor(db: State<'_, Database>, year: i32) -> Result<IncomeEditor, ScreenError> {
+    db.with(|db| screens::income_year_editor(db, year, screens::today()))
 }
 
+/// The totals of the lines being typed.
 #[tauri::command]
-fn delete_income_line(db: State<'_, Database>, id: String) -> Result<(), ScreenError> {
-    db.with(|db| screens::delete_income_line(db, &id))
+fn income_year_totals(
+    db: State<'_, Database>,
+    year: i32,
+    lines: Vec<IncomeLineInput>,
+) -> Result<Vec<IncomeSectionTotal>, ScreenError> {
+    db.with(|db| screens::income_year_totals(db, year, &lines))
+}
+
+/// Saves a year's income lines.
+#[tauri::command]
+fn save_income_year_lines(
+    db: State<'_, Database>,
+    year: i32,
+    lines: Vec<IncomeLineInput>,
+    shown: Vec<IncomeLineInput>,
+) -> Result<(), ScreenError> {
+    db.with(|db| screens::save_income_year_lines(db, year, &lines, &shown, screens::today()))
 }
 
 #[tauri::command]
@@ -1378,8 +1391,9 @@ fn specta_builder() -> Builder<tauri::Wry> {
             fetch_income_rates,
             income_lines_screen,
             add_starter_categories,
-            save_income_line,
-            delete_income_line,
+            income_year_editor,
+            income_year_totals,
+            save_income_year_lines,
             save_income_category,
             move_income_category,
             delete_income_category,
