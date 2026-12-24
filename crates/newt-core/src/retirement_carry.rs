@@ -5,7 +5,7 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 
 use crate::calc::Ledger;
 use crate::db::Db;
-use crate::error::{Error, Result};
+use crate::error::Result;
 use crate::goals::{Item, assignments};
 use crate::ids::{AssetClassId, BucketId, RetirementSourceId};
 use crate::model::SecurityKind;
@@ -47,7 +47,7 @@ pub(crate) fn carry_bucket_sources(db: &mut Db) -> Result<()> {
     // for a class with none, its securities.
     let mut found: HashMap<AssetClassId, HashSet<Option<RetirementSourceId>>> = HashMap::new();
     let mut money: HashSet<AssetClassId> = HashSet::new();
-    for (class, was) in moves.iter().flatten() {
+    for (class, was) in &moves {
         if let Some(class) = class {
             money.insert(*class);
             if let Some(was) = was {
@@ -55,15 +55,13 @@ pub(crate) fn carry_bucket_sources(db: &mut Db) -> Result<()> {
             }
         }
     }
-    if moves.is_some() {
-        for security in db.securities()? {
-            let was = sorted
-                .get(&Item::Security(security.id))
-                .and_then(|b| buckets.get(b));
-            let class = security.asset_class_id;
-            if let (Some(was), false) = (was, money.contains(&class)) {
-                found.entry(class).or_default().insert(*was);
-            }
+    for security in db.securities()? {
+        let was = sorted
+            .get(&Item::Security(security.id))
+            .and_then(|b| buckets.get(b));
+        let class = security.asset_class_id;
+        if let (Some(was), false) = (was, money.contains(&class)) {
+            found.entry(class).or_default().insert(*was);
         }
     }
     let only = |id: AssetClassId| -> Option<RetirementSourceId> {
@@ -92,19 +90,12 @@ pub(crate) fn carry_bucket_sources(db: &mut Db) -> Result<()> {
         id.and_then(|id| classes.iter().find(|c| c.id == id))
             .map_or_else(|| "Unclassified".to_string(), |c| c.name.clone())
     };
-    let moved: BTreeSet<String> = match &moves {
-        Some(moves) => moves
-            .iter()
-            // Money in no bucket was in no source.
-            .filter(|(class, was)| {
-                was.flatten() != class.and_then(|c| source_of(&classes, &placed, c))
-            })
-            .map(|(class, _)| name(*class))
-            .collect(),
-        // Without exchange rates nothing can be told apart, so nothing is
-        // filled and the sources are to be chosen by hand.
-        None => classes.iter().map(|c| c.name.clone()).collect(),
-    };
+    let moved: BTreeSet<String> = moves
+        .iter()
+        // Money in no bucket was in no source.
+        .filter(|(class, was)| was.flatten() != class.and_then(|c| source_of(&classes, &placed, c)))
+        .map(|(class, _)| name(*class))
+        .collect();
     db.write(|w| {
         // In class order, so the change log is the same each time.
         for class in &classes {
@@ -122,22 +113,18 @@ pub(crate) fn carry_bucket_sources(db: &mut Db) -> Result<()> {
 
 /// Each piece of today's money, the home aside: its class now, and the source
 /// its bucket was in (`Some(None)` for a bucket in none, `None` for money in
-/// no bucket). `None` altogether without the exchange rates.
+/// no bucket). Nothing of zero is a piece.
 fn todays_moves(
     db: &Db,
     sorted: &HashMap<Item, BucketId>,
     buckets: &HashMap<BucketId, Option<RetirementSourceId>>,
-) -> Result<Option<Moves>> {
-    let ledger = Ledger::load(db)?;
+) -> Result<Moves> {
+    let mut ledger = Ledger::load(db)?;
+    // Which class and source money is in doesn't depend on exchange rates, so
+    // a missing one mustn't stop the carry-over.
+    ledger.at_par(Currency::CAD);
     let date = crate::screens::today();
-    let valuation = match ledger
-        .net_worth(date, Currency::CAD)
-        .or_else(|_| ledger.net_worth(date, Currency::USD))
-    {
-        Ok(valuation) => valuation,
-        Err(Error::MissingFxRates { .. }) => return Ok(None),
-        Err(e) => return Err(e),
-    };
+    let valuation = ledger.net_worth(date, Currency::CAD)?;
     let has_home = sources(db)?.iter().any(|s| s.kind == SourceKind::Residence);
     let at_home = match has_home {
         true => home_accounts(db)?,
@@ -154,12 +141,17 @@ fn todays_moves(
         match pieces.as_slice() {
             // A balance counted in one class, whatever it holds.
             [(class, None, _)] => {
-                for (item, _) in ledger.split_line(line, date) {
-                    moves.push((*class, was(item)));
+                for (item, amount) in ledger.split_line(line, date) {
+                    if !amount.is_zero() {
+                        moves.push((*class, was(item)));
+                    }
                 }
             }
             _ => {
-                for (class, security, _) in pieces {
+                for (class, security, amount) in pieces {
+                    if amount.is_zero() {
+                        continue;
+                    }
                     let item = security
                         .filter(|id| {
                             ledger
@@ -172,7 +164,7 @@ fn todays_moves(
             }
         }
     }
-    Ok(Some(moves))
+    Ok(moves)
 }
 
 #[cfg(test)]

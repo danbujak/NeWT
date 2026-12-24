@@ -1013,6 +1013,22 @@ impl Ledger {
             })
     }
 
+    /// Takes every rate to `to` as 1, in place of the stored ones: enough to
+    /// say which class each piece of money is in, which no rate changes.
+    pub(crate) fn at_par(&mut self, to: Currency) {
+        let first = NaiveDate::MIN;
+        let rates: Vec<FxRate> = self
+            .entries
+            .values()
+            .flatten()
+            .flat_map(|e| &e.parts)
+            .map(|p| p.value.currency)
+            .filter(|from| *from != to)
+            .map(|from| FxRate::new(first, from, to, Decimal::ONE, FxSource::Manual))
+            .collect();
+        self.fx = FxTable::new(&rates);
+    }
+
     pub(crate) fn security(&self, id: SecurityId) -> Option<&Security> {
         self.securities.get(&id)
     }

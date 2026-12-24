@@ -380,3 +380,59 @@ fn it_runs_once_and_saving_the_sources_clears_the_note() {
     screens::save_retirement_sources(&mut s.db, &edit).unwrap();
     assert!(s.moved().is_empty());
 }
+
+#[test]
+fn empty_balances_and_holdings_have_no_say() {
+    let mut s = set_up();
+    let fund = s.security("EXF", "US equity");
+    let sold = s.security("EXS", "US equity");
+    // The brokerage itself is in a bucket, with no cash left in it.
+    let broker = s.brokerage("Broker", &[(&fund, 300_000), (&sold, 0)], 0);
+    let bank = s.account("Bank", "Cash", PartKind::Cash, 50_000);
+    let old = s.account("Old", "Cash", PartKind::Cash, 0);
+    s.bucket(
+        "Growth",
+        "Stocks",
+        &[
+            Item::Security(fund.id),
+            Item::Account(broker),
+            Item::Account(old),
+        ],
+    );
+    s.bucket(
+        "Cash",
+        "Savings",
+        &[Item::Account(bank), Item::Security(sold.id)],
+    );
+    let before = s.before();
+
+    s.carry();
+
+    assert_eq!(s.after(), before);
+    assert!(s.moved().is_empty(), "{:?}", s.moved());
+}
+
+#[test]
+fn a_missing_exchange_rate_does_not_stop_it() {
+    let mut s = set_up();
+    let types = s.db.account_types().unwrap();
+    let type_id = types.iter().find(|t| t.name == "Cash").unwrap().id;
+    let account = Account::new("US bank", type_id, Currency::USD);
+    let money = Money::new(Decimal::from(100), Currency::USD);
+    let entry = Entry::new(
+        &account,
+        date(),
+        vec![EntryPart::new(PartKind::Cash, money)],
+    );
+    s.db.write(|w| {
+        w.create_account(&account)?;
+        w.save_entry(&entry)
+    })
+    .unwrap();
+    s.bucket("Cash", "Savings", &[Item::Account(account.id)]);
+
+    s.carry();
+
+    assert_eq!(s.in_source("Cash").as_deref(), Some("Savings"));
+    assert!(s.moved().is_empty(), "{:?}", s.moved());
+}

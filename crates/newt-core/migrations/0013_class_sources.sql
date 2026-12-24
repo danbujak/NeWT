@@ -2,7 +2,7 @@
 --
 -- The bucket columns are kept. Where buckets were placed in sources, a flag
 -- asks Rust to carry that over to the classes through the logged write path
--- when the database is opened (retirement.rs).
+-- when the database is opened (retirement_carry.rs).
 
 ALTER TABLE asset_classes ADD COLUMN source_id TEXT REFERENCES retirement_sources (id);
 

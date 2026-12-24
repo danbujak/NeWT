@@ -51,7 +51,7 @@ A new column, `asset_classes.source_id` (migration 0013). It is filled from the 
 - A class gets a source only when all of its money today that is in a bucket is in that one source. A class with no money today goes by its live securities.
 - A parent class is left empty if a class below it holds bucketed money and gets no source of its own, since that class would follow the parent.
 - Money in no bucket is not considered, so it starts counting when its class gets a source.
-- Without the exchange rates to value today's money, nothing is filled.
+- Empty balances and holdings don't count. Exchange rates don't matter, so a missing one changes nothing.
 
 The result can differ from what buckets gave: a class holding money from two sources is left empty (splitting it into two second-level classes and sorting the securities into them gives the old result back), money in no bucket can start counting, and brokerage cash follows the Cash class. The Retirement screen names every class whose money counts differently (**Check the sources of: …**) until the sources are saved.
 

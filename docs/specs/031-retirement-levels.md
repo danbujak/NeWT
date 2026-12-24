@@ -29,7 +29,7 @@ A **source** has a name, an optional note, a kind, a **total rate** and a **cash
 - **Investment** and **Real estate:** made of asset classes. A class is in one source or none; a second-level class in none follows its parent.
 - **Residence** (at most one): made of the accounts picked as the home, such as the property and its mortgage. Those accounts are left out of their classes. Without a residence source the picks are remembered but take nothing out.
 
-A source's value is what its classes (or home accounts) are worth today, placed as Allocation places it,, in the dashboard's currency ([spec 032](032-display-currency.md)). It pays `value × rate` a year; a value of zero or less pays nothing. Money in no source pays nothing but counts in net worth.
+A source's value is what its classes (or home accounts) are worth today, placed as Allocation places it, in the dashboard's currency ([spec 032](032-display-currency.md)). It pays `value × rate` a year; a value of zero or less pays nothing. Money in no source pays nothing but counts in net worth.
 
 ### Four ways of counting
 
