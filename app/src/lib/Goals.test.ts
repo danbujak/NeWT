@@ -198,7 +198,7 @@ test('Cancel drops what was typed', async () => {
 	await click('Cancel');
 	await click('Edit the 2027-12-31 milestone');
 	expect(screen.getByLabelText('Bonds target, 2027-12-31')).toHaveValue('1500');
-	expect(calls.every((c) => c.cmd === 'goals_screen')).toBe(true);
+	expect(calls.every((c) => c.cmd === 'goals_screen' || c.cmd === 'preview_goals')).toBe(true);
 });
 
 test('what is in each bucket starts closed', async () => {
@@ -326,4 +326,34 @@ test('the goals and the buckets are not edited at once', async () => {
 	expect(screen.getByRole('button', { name: 'Edit today' })).toBeDisabled();
 	expect(screen.getByRole('button', { name: 'Edit the 2027-12-31 milestone' })).toBeDisabled();
 	expect(screen.getByRole('button', { name: 'Add milestone' })).toBeDisabled();
+});
+
+test('totals follow what is typed, before saving', async () => {
+	const live = structuredClone(goals);
+	const at = live.columns.findIndex((c) => c.date === '2027-12-31');
+	live.rows.find((r) => r.kind === 'net_worth')!.cells[at].target = '9,876';
+	let refused = false;
+	const calls = fakeCore({
+		goals_screen: goals,
+		preview_goals: () => {
+			if (refused) throw { field: 'sets.0.buckets.bkt-bonds', message: 'not a number' };
+			return live;
+		}
+	});
+	render(Goals, { open: true });
+	const table = await screen.findByRole('table', { name: 'Milestones' });
+	await click('Edit the 2027-12-31 milestone');
+	await type('Bonds target, 2027-12-31', '9000');
+	await waitFor(() => expect(rowOf(table, 'Net worth')).toHaveTextContent('9,876'));
+	expect(calls.findLast((c) => c.cmd === 'preview_goals')).toMatchObject({
+		args: { edit: { sets: [{ date: '2027-12-31' }], deleted: [] } }
+	});
+	// A half-typed figure keeps the last totals and says nothing.
+	refused = true;
+	await type('Bonds target, 2027-12-31', '9000x');
+	expect(rowOf(table, 'Net worth')).toHaveTextContent('9,876');
+	expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+	await click('Cancel');
+	expect(rowOf(table, 'Net worth')).not.toHaveTextContent('9,876');
+	expect(calls.some((c) => c.cmd === 'save_goals')).toBe(false);
 });

@@ -95,7 +95,7 @@ Open, the section holds **Edit buckets** and then, top to bottom:
 **Editing** is one column at a time:
 
 - Each date's heading, and **Today**'s, has its own **Edit**. It makes that column's typed figures fields in their cells: for a goal set, its date, bucket targets, the net worth total when there are no bucket targets, the rent target, and for a passed set the actuals (an empty one shows the snapshot's figure) and rent actual; for **Today**, today's rent. The other columns' **Edit**, **Add milestone** and **Edit buckets** wait until it is done.
-- **Save** in the heading writes that column only; **Cancel** drops what was typed. Sums, gaps and shares update on saving. Empty means no figure.
+- **Save** in the heading writes that column only; **Cancel** drops what was typed. Sums, gaps and shares, in every column they affect, follow what is typed; while a figure or date can't be read yet, the last ones stay. Empty means no figure.
 - A stored set being edited has **Delete**, which asks "Delete this milestone?" and removes it on a second **Delete**; **Keep** goes back.
 - **Add milestone**, above the table, asks for a date and adds an empty column in edit mode. A date that already has a set is refused. The set is stored on **Save**, even if left empty.
 

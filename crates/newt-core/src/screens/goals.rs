@@ -340,6 +340,29 @@ fn shown_figures(
 
 /// The Goals screen as of `today`, in the dashboard's currency.
 pub fn goals_screen(db: &Db, today: NaiveDate) -> ScreenResult<GoalsScreen> {
+    screen_of(db, today, goal_sets(db)?, rent_now(db)?)
+}
+
+/// The Goals screen as it would be after saving `edit`, without writing: what
+/// the table shows while it is being typed in. Refuses what
+/// [`save_goals`] would refuse.
+pub fn preview_goals(db: &Db, edit: &GoalsEdit, today: NaiveDate) -> ScreenResult<GoalsScreen> {
+    let read = read_edit(db, edit, today)?;
+    let mut sets = read.stored;
+    let replaced: BTreeSet<NaiveDate> = read.sent.iter().filter_map(|e| e.was).collect();
+    sets.retain(|g| !read.deleted.contains(&g.date) && !replaced.contains(&g.date));
+    sets.extend(read.sent.into_iter().map(|e| e.set));
+    sets.sort_by_key(|g| g.date);
+    screen_of(db, today, sets, read.rent)
+}
+
+/// The screen showing these goal sets (oldest first) and this rent.
+fn screen_of(
+    db: &Db,
+    today: NaiveDate,
+    stored: Vec<GoalSet>,
+    rent: Option<Money>,
+) -> ScreenResult<GoalsScreen> {
     let list = buckets(db)?;
     let mut groups: Vec<String> = Vec::new();
     for b in &list {
@@ -349,8 +372,6 @@ pub fn goals_screen(db: &Db, today: NaiveDate) -> ScreenResult<GoalsScreen> {
     }
     let currency = dashboard_currency_code("display_currency", &dashboard_currency(db)?)?;
     let ledger = Ledger::load(db)?;
-    let stored = goal_sets(db)?;
-    let rent = rent_now(db)?;
     let shown = shown_figures(&ledger, &stored, rent, currency, today);
     let missing_rate = shown
         .is_none()
@@ -726,10 +747,15 @@ fn edited(
     Ok(Edited { was, set })
 }
 
-/// Saves everything edited in the table in one write. Stored actuals are read
-/// only for a set dated before `today`; a later set's are left as they are.
-/// A changed figure is stored in the currency the table showed.
-pub fn save_goals(db: &mut Db, edit: &GoalsEdit, today: NaiveDate) -> ScreenResult<()> {
+/// A [`GoalsEdit`] read and checked against what is stored.
+struct ReadEdit {
+    stored: Vec<GoalSet>,
+    rent: Option<Money>,
+    deleted: BTreeSet<NaiveDate>,
+    sent: Vec<Edited>,
+}
+
+fn read_edit(db: &Db, edit: &GoalsEdit, today: NaiveDate) -> ScreenResult<ReadEdit> {
     let currency = dashboard_currency_code("currency", &edit.currency)?;
     let usd = currency == Currency::USD;
     let stored = goal_sets(db)?;
@@ -766,6 +792,24 @@ pub fn save_goals(db: &mut Db, edit: &GoalsEdit, today: NaiveDate) -> ScreenResu
             ));
         }
     }
+    Ok(ReadEdit {
+        stored,
+        rent,
+        deleted,
+        sent,
+    })
+}
+
+/// Saves everything edited in the table in one write. Stored actuals are read
+/// only for a set dated before `today`; a later set's are left as they are.
+/// A changed figure is stored in the currency the table showed.
+pub fn save_goals(db: &mut Db, edit: &GoalsEdit, today: NaiveDate) -> ScreenResult<()> {
+    let ReadEdit {
+        rent,
+        deleted,
+        sent,
+        ..
+    } = read_edit(db, edit, today)?;
     // Move in an order that frees each date before it is taken.
     let mut moves: Vec<(NaiveDate, NaiveDate)> = sent
         .iter()
