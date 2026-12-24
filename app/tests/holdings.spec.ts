@@ -81,6 +81,15 @@ test('enter holdings from the account screen, edit them, and stop tracking', asy
 	await page.getByRole('button', { name: 'Manual input' }).click();
 	await form.getByLabel('Security 1').selectOption({ label: 'EXA · Example US Equity ETF (USD)' });
 	await form.getByLabel('Value 1').fill('14,000');
+	// In a wide window a lone holding still sits under its headings.
+	const size = page.viewportSize()!;
+	await page.setViewportSize({ width: 1600, height: 800 });
+	const heading = await form.locator('.titles').first().boundingBox();
+	const value = await form.getByLabel('Value 1').boundingBox();
+	const security = await form.getByLabel('Security 1').boundingBox();
+	expect(security!.x).toBeCloseTo(heading!.x, 0);
+	expect(value!.y).toBeGreaterThan(heading!.y + heading!.height - 1);
+	await page.setViewportSize(size);
 	await form.getByRole('button', { name: '+ Add holding' }).click();
 	await form.getByLabel('Security 2').selectOption({ label: 'CAD cash' });
 	await form.getByLabel('Value 2').fill('1000');
