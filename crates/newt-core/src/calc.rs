@@ -19,6 +19,10 @@ use crate::store::Queries;
 
 /// Growth "per month" means per 30 days, as in the spreadsheet's History tab.
 pub const DAYS_PER_MONTH: i64 = 30;
+/// How far after the day growth looks back to a snapshot may still be and count
+/// for it, so check-ins a few days off don't stretch a year by a whole quarter,
+/// and a gap in check-ins doesn't shrink it to weeks.
+const SNAPSHOT_DRIFT_DAYS: i64 = 31;
 
 /// Each line's value is rounded to this many decimal places (far below a
 /// cent), so that totals added in any order are exactly equal: an inverse
@@ -388,7 +392,8 @@ pub struct HistoryRow {
     pub net_worth: Money,
     /// Net worth now minus at the previous check-in date.
     pub change_since_previous: Option<Money>,
-    /// Net worth now minus as of the same date one year earlier.
+    /// Net worth now minus at the snapshot for the same date one year
+    /// earlier.
     pub yoy_change: Option<Money>,
     /// `yoy_change` as a fraction of net worth a year earlier (0.25 is 25%).
     /// `None` when net worth a year earlier was zero.
@@ -1174,7 +1179,7 @@ impl Ledger {
             } else {
                 None
             };
-            let (yoy_change, yoy_percent) = match years_before(date, 1).filter(|d| *d >= start) {
+            let (yoy_change, yoy_percent) = match self.snapshot_years_before(date, 1) {
                 Some(year_ago) => {
                     let then = worth(year_ago)?;
                     let change = now - then;
@@ -1187,7 +1192,7 @@ impl Ledger {
                 }
                 None => (None, None),
             };
-            let avg_monthly_2y = match years_before(date, 2).filter(|d| *d >= start) {
+            let avg_monthly_2y = match self.snapshot_years_before(date, 2) {
                 Some(two_years_ago) => {
                     let then = worth(two_years_ago)?;
                     per_month(now - then, two_years_ago, date)
@@ -1208,6 +1213,23 @@ impl Ledger {
         Ok(rows)
     }
 
+    /// The snapshot that `date` is compared with for growth over `years`: the
+    /// last one on or before the same day that many years earlier, or one up
+    /// to [`SNAPSHOT_DRIFT_DAYS`] after that day when it is nearer. Balances
+    /// are entered over several days, so a date between snapshots can hold
+    /// half of an update. `None` when that day is before the first check-in.
+    fn snapshot_years_before(&self, date: NaiveDate, years: u32) -> Option<NaiveDate> {
+        let target = years_before(date, years)?;
+        if target < *self.checkin_dates.first()? {
+            return None;
+        }
+        self.checkin_dates
+            .iter()
+            .copied()
+            .take_while(|d| *d < date && (*d - target).num_days() <= SNAPSHOT_DRIFT_DAYS)
+            .min_by_key(|d| (*d - target).num_days().abs())
+    }
+
     /// Net worth at check-in `date` against a year earlier: the change and its
     /// fraction, as in [`HistoryRow`]. `None` when the year-earlier date is
     /// before the first check-in. Needs rates on only these two dates, so an
@@ -1217,10 +1239,7 @@ impl Ledger {
         date: NaiveDate,
         currency: Currency,
     ) -> Result<Option<(Money, Option<Decimal>)>> {
-        let Some(&start) = self.checkin_dates.first() else {
-            return Ok(None);
-        };
-        let Some(year_ago) = years_before(date, 1).filter(|d| *d >= start) else {
+        let Some(year_ago) = self.snapshot_years_before(date, 1) else {
             return Ok(None);
         };
         let now = self.net_worth(date, currency)?.net_worth;
