@@ -57,5 +57,6 @@ A spec describes one piece of work well enough that someone (a person or an AI a
 | 034 | [Restate old balances as USD](034-restate-usd.md) (a command that turns old CAD figures of USD accounts into USD, with the rate of each date) | 3 | Done |
 | 035 | [Freeze recorder](035-freeze-recorder.md) (a local log that shows afterwards which part of a frozen app stopped) | 3 | Done |
 | 036 | [Income and the yearly money flow](036-income.md) (past years as typed, yearly lines, charts, a Sankey diagram for each year, import from a private file; [build plan](036-income-plan.md)) | 4 | Done |
+| 037 | [Net worth milestones filled from target allocation](037-milestones-from-allocation.md) (a milestone is a date and a net worth; class amounts follow the target allocation; replaces goal buckets) | 3 | Ready |
 
 Specs 003 to 016 are the phase 1 build. What each adds, the order they are built in and how each is tested are in [PHASE_1_PLAN.md](../PHASE_1_PLAN.md). Spec 017 starts phase 2; the steps and the specs that build it are in [PHASE_2_PLAN.md](../PHASE_2_PLAN.md).
