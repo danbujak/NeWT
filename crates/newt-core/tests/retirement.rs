@@ -2,9 +2,10 @@
 
 use chrono::NaiveDate;
 use newt_core::db::Db;
-use newt_core::model::{Account, Entry, EntryPart, FxRate, FxSource, PartKind};
+use newt_core::ids::AssetClassId;
+use newt_core::model::{Account, AssetClass, Entry, EntryPart, FxRate, FxSource, PartKind};
 use newt_core::retirement::{SourceKind, desired_income, levels};
-use newt_core::screens::{self, BucketPlace, LevelInput, SourceForm, SourcesEdit};
+use newt_core::screens::{self, ClassPlace, LevelInput, SourceForm, SourcesEdit};
 use newt_core::{Currency, Money, Queries};
 
 fn today() -> NaiveDate {
@@ -34,14 +35,23 @@ fn account(db: &mut Db, name: &str, balance: &str) -> String {
     account.id.to_string()
 }
 
-fn bucket(db: &mut Db, name: &str, account: &str) -> String {
-    let input = screens::BucketInput {
-        name: name.to_string(),
-        ..Default::default()
-    };
-    let id = screens::save_bucket(db, &input).unwrap();
-    screens::set_item_bucket(db, screens::ItemKind::Account, account, &id).unwrap();
-    id
+/// A new top-level class holding the whole of `account`.
+fn class_of(db: &mut Db, name: &str, account: &str) -> String {
+    let class = AssetClass::new(name, None, 20);
+    db.write(|w| w.create_asset_class(&class)).unwrap();
+    put_in_class(db, account, class.id);
+    class.id.to_string()
+}
+
+fn put_in_class(db: &mut Db, account: &str, class: AssetClassId) {
+    let mut account = db
+        .accounts()
+        .unwrap()
+        .into_iter()
+        .find(|a| a.id.to_string() == account)
+        .unwrap();
+    account.asset_class_id = Some(class);
+    db.write(|w| w.update_account(&account)).unwrap();
 }
 
 fn source(name: &str, kind: SourceKind, total: &str, cash: &str) -> SourceForm {
@@ -63,21 +73,21 @@ fn set_up() -> (Db, SourcesEdit) {
     let rental = account(&mut db, "Rental", "200000");
     let home = account(&mut db, "Home", "300000");
     account(&mut db, "Loose", "100000");
-    let funds = bucket(&mut db, "Funds", &invest);
-    let rentals = bucket(&mut db, "Rentals", &rental);
+    let funds = class_of(&mut db, "Funds", &invest);
+    let rentals = class_of(&mut db, "Rentals", &rental);
     let edit = SourcesEdit {
         sources: vec![
             source("Stocks", SourceKind::Investment, "4", "2"),
             source("Property", SourceKind::RealEstate, "5", "3"),
             source("House", SourceKind::Residence, "4", "0"),
         ],
-        buckets: vec![
-            BucketPlace {
-                bucket_id: funds,
+        classes: vec![
+            ClassPlace {
+                class_id: funds,
                 source: "Stocks".to_string(),
             },
-            BucketPlace {
-                bucket_id: rentals,
+            ClassPlace {
+                class_id: rentals,
                 source: "Property".to_string(),
             },
         ],
@@ -184,7 +194,7 @@ fn a_file_replaces_everything_or_is_refused() {
         kind = "investment"
         total_rate = "4"
         cash_rate = "1.25"
-        buckets = ["funds"]
+        classes = ["funds"]
     "#;
     let read = newt_core::retirement::read_file(&db, file).unwrap();
     db.write(|w| w.replace_retirement(&read)).unwrap();
@@ -230,7 +240,7 @@ fn a_dry_run_refuses_what_a_save_would() {
     check(&mut db, &good).unwrap();
     let screen = screens::retirement_screen(&db, today()).unwrap();
     assert_eq!(screen.sources.len(), 3, "a check saves nothing");
-    let house = good.replace("\"investment\"", "\"residence\"") + "buckets = [\"Funds\"]";
+    let house = good.replace("\"investment\"", "\"residence\"") + "classes = [\"Funds\"]";
     assert!(newt_core::retirement::read_file(&db, &house).is_err());
 }
 
@@ -288,4 +298,41 @@ fn usd_figures_keep_their_currency_and_switching_changes_nothing() {
         desired_income(&db).unwrap().unwrap().currency,
         Currency::USD
     );
+}
+
+#[test]
+fn a_class_below_another_counts_with_it_unless_placed() {
+    let (mut db, mut edit) = set_up();
+    let loose = account(&mut db, "Below", "50000");
+    let funds: AssetClassId = edit.classes[0].class_id.parse().unwrap();
+    let below = AssetClass::new("Below funds", Some(funds), 1);
+    db.write(|w| w.create_asset_class(&below)).unwrap();
+    put_in_class(&mut db, &loose, below.id);
+    let value = |db: &Db| {
+        let screen = screens::retirement_screen(db, today()).unwrap();
+        screen
+            .sources
+            .iter()
+            .map(|s| s.value.clone())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(value(&db), ["$550,000", "$200,000", "$300,000"]);
+
+    let screen = screens::retirement_screen(&db, today()).unwrap();
+    let row = screen
+        .classes
+        .iter()
+        .find(|c| c.name == "Below funds")
+        .unwrap();
+    assert_eq!(row.parent.as_deref(), Some("Funds"));
+    assert_eq!(row.source_id, "");
+    for (form, row) in edit.sources.iter_mut().zip(&screen.sources) {
+        form.id = row.id.clone();
+    }
+    edit.classes.push(ClassPlace {
+        class_id: below.id.to_string(),
+        source: "Property".to_string(),
+    });
+    screens::save_retirement_sources(&mut db, &edit).unwrap();
+    assert_eq!(value(&db), ["$500,000", "$250,000", "$300,000"]);
 }

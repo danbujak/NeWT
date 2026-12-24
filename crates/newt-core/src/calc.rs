@@ -575,7 +575,7 @@ fn target_row(
 
 /// One piece of a valuation line: its class (`None` is Unclassified), the
 /// holding's security if it is one, and the signed value.
-type Placed = (Option<AssetClassId>, Option<SecurityId>, Decimal);
+pub(crate) type Placed = (Option<AssetClassId>, Option<SecurityId>, Decimal);
 
 /// An asset type that holds cash.
 pub(crate) fn is_cash_type(t: &AccountType) -> bool {
@@ -1013,6 +1013,10 @@ impl Ledger {
             })
     }
 
+    pub(crate) fn security(&self, id: SecurityId) -> Option<&Security> {
+        self.securities.get(&id)
+    }
+
     /// The top-level class `id` is in.
     fn top_class(&self, id: AssetClassId) -> Option<AssetClassId> {
         let class = self.classes.iter().find(|c| c.id == id)?;
@@ -1033,7 +1037,7 @@ impl Ledger {
     ///
     /// Cash in an account of another type than Cash is in a Cash class,
     /// whatever class its account or security has (spec 017).
-    fn place_line(&self, line: &Line, date: NaiveDate) -> Result<Vec<Placed>> {
+    pub(crate) fn place_line(&self, line: &Line, date: NaiveDate) -> Result<Vec<Placed>> {
         let mut pieces = self.place_by_class(line, date)?;
         if self.is_cash_elsewhere(line) {
             let mut cash = self.cash_classes();

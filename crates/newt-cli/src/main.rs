@@ -1018,6 +1018,9 @@ fn retirement(db: &DbArg) -> Result<(), String> {
             s.name, s.value, s.total_rate, s.cash_rate
         );
     }
+    if !screen.moved.is_empty() {
+        println!("Check the source of: {}.", screen.moved.join(", "));
+    }
     println!("A year pays:");
     for step in &screen.steps {
         println!(
@@ -1036,10 +1039,10 @@ fn import_retirement(file: &Path, dry_run: bool, db: &DbArg) -> Result<(), Strin
     let mut db = db.open()?;
     let read = newt_core::retirement::read_file(&db, &text).map_err(|e| e.to_string())?;
     println!(
-        "{} levels, {} sources, {} buckets placed, {} home accounts.",
+        "{} levels, {} sources, {} asset classes placed, {} home accounts.",
         read.levels.len(),
         read.sources.len(),
-        read.buckets.len(),
+        read.classes.len(),
         read.home.len()
     );
     // Refused before any backup is written.
