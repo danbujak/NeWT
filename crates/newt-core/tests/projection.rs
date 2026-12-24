@@ -106,13 +106,7 @@ fn milestones_are_drawn() {
     let names: Vec<&str> = chart.legend.iter().map(|l| l.name.as_str()).collect();
     assert_eq!(
         names,
-        [
-            "Actual",
-            "Trend · saves 901 a year",
-            "Still saving",
-            "Coast",
-            "Milestones"
-        ]
+        ["Actual", "Trend", "Still saving", "Coast", "Milestones"]
     );
 }
 
@@ -264,19 +258,20 @@ fn a_figure_typed_in_usd_stays_that_amount_and_switching_changes_nothing() {
 #[test]
 fn today_without_figures_is_not_history_for_the_trend() {
     let db = fixture();
-    let name = |today: &str| {
+    // A year on from today, which holds the saving read from history.
+    let next_year = |today: &str| {
         screens::projection_screen(&db, "5", None, day(today))
             .unwrap()
             .chart
             .unwrap()
-            .legend
-            .into_iter()
-            .find(|l| l.key == "trend")
-            .map(|l| l.name)
+            .trend
+            .get(1)
+            .map(|p| p.value.amount.clone())
     };
-    assert_eq!(name("2026-06-01"), name("2027-02-20"));
+    assert!(next_year("2026-06-01").is_some());
+    assert_eq!(next_year("2026-06-01"), next_year("2027-02-20"));
     // One entry, more than a year old: nothing to read a saving from.
-    assert_eq!(name("2025-06-15"), None);
+    assert_eq!(next_year("2025-06-15"), None);
 }
 
 #[test]
@@ -289,12 +284,7 @@ fn a_close_up_chart_still_looks_back_three_years() {
     assert_eq!(chart.trend.len(), 2);
     // The older entry is fitted but not drawn.
     assert!(chart.actual.iter().all(|p| p.date.as_str() >= "2025-06-01"));
-    assert!(
-        chart
-            .legend
-            .iter()
-            .any(|l| l.name.starts_with("Trend · saves "))
-    );
+    assert!(chart.legend.iter().any(|l| l.key == "trend"));
 }
 
 #[test]
