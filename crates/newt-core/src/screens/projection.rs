@@ -603,17 +603,8 @@ pub fn projection_screen(
             Err(other) => return Err(other.into()),
         }
     }
-    // What was saved each year, given the typed growth. The legend names it.
+    // What was saved each year, given the typed growth.
     let seen = saving_seen(&history, growth);
-    let trend_name = seen.map(|saving| {
-        let amount = grouped(saving.round().abs());
-        let verb = if saving.round() < none {
-            "draws"
-        } else {
-            "saves"
-        };
-        format!("Trend · {verb} {amount} a year")
-    });
     let trend = seen.map_or_else(Vec::new, |s| {
         carried(start, s, growth, none, today, years as i32)
     });
@@ -676,8 +667,8 @@ pub fn projection_screen(
         color,
     };
     let mut legend = vec![entry("actual", "Actual".to_string(), None)];
-    if let Some(name) = trend_name {
-        legend.push(entry("trend", name, None));
+    if seen.is_some() {
+        legend.push(entry("trend", "Trend".to_string(), None));
     }
     legend.extend([
         entry("saving", "Still saving".to_string(), None),
