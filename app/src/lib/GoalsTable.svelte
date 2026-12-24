@@ -51,6 +51,12 @@
 	/** What editing started from: a figure left like this stays as stored. */
 	let was: { sets: SetForm[]; rent: string; currency: string } = { sets: [], rent: '', currency: '' };
 	let errors = $state<Record<string, string>>({});
+	/** The table as it would be once saved, and the date the edited set had then. */
+	let preview = $state<{ screen: GoalsScreen; date: string } | null>(null);
+	/** Counts the previews asked for, so an answer to an older one is ignored. */
+	let previewSent = 0;
+	/** What Save would send before anything is typed: nothing to work out yet. */
+	let untouched: string | null = null;
 	/** True while a write is running, so a double click can't send it twice. */
 	let busy = $state(false);
 	let adding = $state(false);
@@ -85,6 +91,8 @@
 		rentNow = screen.rent_now;
 		was = $state.snapshot({ sets: screen.sets, rent: screen.rent_now, currency: screen.currency });
 		errors = {};
+		clearPreview();
+		untouched = JSON.stringify(sending());
 		editing = true;
 	}
 
@@ -99,6 +107,7 @@
 		deleting = false;
 		editing = false;
 		errors = {};
+		clearPreview();
 	}
 
 	async function add(event: SubmitEvent) {
@@ -119,21 +128,61 @@
 		document.getElementById(`set-${key}`)?.scrollIntoView?.({ block: 'nearest', inline: 'center' });
 	}
 
+	function clearPreview() {
+		previewSent++;
+		preview = null;
+	}
+
+	/** What Save sends: the column being edited, or its set's deletion. */
+	const sending = (remove = false) =>
+		$state.snapshot({
+			sets: draft && !remove ? [draft.form] : [],
+			deleted: draft && remove ? [draft.form.was] : [],
+			rent_now: today ? rentNow : was.rent,
+			currency: was.currency,
+			shown: was.sets,
+			shown_rent: was.rent
+		});
+
+	/** Asks the core for the figures as typed. A half-typed one keeps the last. */
+	async function recheck(typed: ReturnType<typeof sending>) {
+		const mine = ++previewSent;
+		try {
+			const next = await commands.previewGoals(typed);
+			// Without a rate there are no rows, which would take the fields away.
+			if (mine === previewSent && !next.missing_rate) preview = { screen: next, date: typed.sets[0]?.date ?? '' };
+		} catch {
+			// Save says what is wrong.
+		}
+	}
+
+	$effect(() => {
+		if (!draft && !today) return;
+		// A reload while editing needs new figures too.
+		void screen;
+		const typed = sending();
+		if (JSON.stringify(typed) === untouched) return;
+		// Once something is typed, going back to it needs working out too.
+		untouched = null;
+		untrack(() => recheck(typed));
+	});
+
+	/** The table to read figures from. */
+	const live = $derived(preview?.screen ?? screen);
+	/** A column's place in `live`, or -1 when it has none there. */
+	const liveIndex = (s: Shown) => {
+		const date = s.draft ? (preview?.date ?? s.draft.at) : s.date;
+		return live.columns.findIndex((c) =>
+			s.kind === 'today' ? c.kind === 'today' : c.kind !== 'today' && c.date === date
+		);
+	};
+
 	/** Writes the column being edited, or deletes its set. Others are left alone. */
 	async function write(remove = false) {
 		if (busy) return;
 		busy = true;
 		try {
-			await commands.saveGoals(
-				$state.snapshot({
-					sets: draft && !remove ? [draft.form] : [],
-					deleted: draft && remove ? [draft.form.was] : [],
-					rent_now: today ? rentNow : was.rent,
-					currency: was.currency,
-					shown: was.sets,
-					shown_rent: was.rent
-				})
-			);
+			await commands.saveGoals(sending(remove));
 			await onchange();
 			stop();
 		} catch (e) {
@@ -188,7 +237,8 @@
 	const negative = (text: string) => text.startsWith('-');
 	const gapClass = (text: string) => text && (negative(text) ? 'down' : 'up');
 	const empty: GoalCell = { target: '', amount: '', gap: '' };
-	const cellOf = (cells: GoalCell[], s: Shown) => cells[s.index] ?? empty;
+	const cellOf = (cells: GoalCell[], s: Shown) => cells[liveIndex(s)] ?? empty;
+	const sourceOf = (s: Shown) => live.columns[liveIndex(s)]?.source ?? s.source;
 	/** Where a set's figure for a bucket is in its form. */
 	const place = (s: Shown, id: string) => s.draft!.form.buckets.findIndex((b) => b.bucket_id === id);
 	const invalid = (field: string) => (errors[field] ? 'true' : undefined);
@@ -282,7 +332,7 @@
 							{:else}
 								{s.date}
 							{/if}
-							{#if s.source}<span class="muted source">{s.source}</span>{/if}
+							{#if sourceOf(s)}<span class="muted source">{sourceOf(s)}</span>{/if}
 							<span class="buttons">
 								{#if s.kind === 'today' ? today : s.draft}
 									{#if deleting}
@@ -336,7 +386,7 @@
 				</tr>
 			</thead>
 			<tbody>
-				{#each screen.rows as row, i (i)}
+				{#each live.rows as row, i (i)}
 					<tr class={{ tot: row.kind === 'group' || row.kind === 'net_worth' }}>
 						<th class={['name', { indented: row.indented }]} scope="row"
 							>{row.label}
@@ -404,7 +454,7 @@
 						<td class={['edge', tone(s)]} colspan={span(s.kind)}></td>
 					{/each}
 				</tr>
-				{#each screen.income as row, i (i)}
+				{#each live.income as row, i (i)}
 					<tr class={{ tot: row.kind === 'total' }}>
 						<th class="name wrap" scope="row">{row.label}</th>
 						{#each shown as s (s.key)}

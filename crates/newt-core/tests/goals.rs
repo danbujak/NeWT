@@ -1189,3 +1189,37 @@ fn a_new_credit_card_goes_in_the_bucket_holding_the_most_cash() {
     assert_eq!(sorted[&Item::Account(empty)], house.id);
     assert_eq!(sorted.get(&Item::Account(unsorted)), None);
 }
+
+#[test]
+fn a_preview_shows_what_saving_would_and_writes_nothing() {
+    let mut f = fixture();
+    let bonds = add(&mut f.db, "Bonds", "Investments");
+    let today = day("2026-12-31");
+    save(
+        &mut f.db,
+        vec![set("2027-12-31", "", &[(&bonds, "5")])],
+        today,
+    )
+    .unwrap();
+    let before = goal_sets(&f.db).unwrap();
+
+    let shown = screens::goals_screen(&f.db, today).unwrap();
+    let mut form = shown.sets[0].clone();
+    form.date = "2028-12-31".into();
+    form.buckets[0].target = "900".into();
+    let edit = GoalsEdit {
+        currency: "CAD".into(),
+        sets: vec![form],
+        shown: shown.sets.clone(),
+        rent_now: "1200".into(),
+        ..Default::default()
+    };
+    let preview = screens::preview_goals(&f.db, &edit, today).unwrap();
+    assert_eq!(goal_sets(&f.db).unwrap(), before);
+    assert_eq!(preview.columns[0].date, "2028-12-31");
+    assert_eq!(row(&preview, "Investments")[0][0], "900");
+    assert_eq!(row(&preview, "Net worth")[0][0], "900");
+
+    screens::save_goals(&mut f.db, &edit, today).unwrap();
+    assert_eq!(screens::goals_screen(&f.db, today).unwrap(), preview);
+}

@@ -138,6 +138,8 @@ export const commands = {
 	saveDesiredIncome: (income: string, shown: string, currency: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("save_desired_income", { income, shown, currency }, options),
 	/** Saves the retirement sources, which buckets they hold and the home. */
 	saveRetirementSources: (edit: SourcesEdit, options?: InvokeOptions) => __TAURI_INVOKE<null>("save_retirement_sources", { edit }, options),
+	/** The Goals screen as it would be after saving `edit`; writes nothing. */
+	previewGoals: (edit: GoalsEdit, options?: InvokeOptions) => __TAURI_INVOKE<GoalsScreen>("preview_goals", { edit }, options),
 	/** Saves everything edited in the goals table. */
 	saveGoals: (edit: GoalsEdit, options?: InvokeOptions) => __TAURI_INVOKE<null>("save_goals", { edit }, options),
 	/** Saves the two yearly rates of Goals. */

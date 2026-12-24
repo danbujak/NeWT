@@ -777,6 +777,12 @@ fn goals_screen(db: State<'_, Database>) -> Result<GoalsScreen, ScreenError> {
     db.with(|db| screens::goals_screen(db, screens::today()))
 }
 
+/// The Goals screen as it would be after saving `edit`; writes nothing.
+#[tauri::command]
+fn preview_goals(db: State<'_, Database>, edit: GoalsEdit) -> Result<GoalsScreen, ScreenError> {
+    db.with(|db| screens::preview_goals(db, &edit, screens::today()))
+}
+
 /// The Sort holdings page as of today.
 #[tauri::command]
 fn sort_screen(db: State<'_, Database>) -> Result<SortScreen, ScreenError> {
@@ -1401,6 +1407,7 @@ fn specta_builder() -> Builder<tauri::Wry> {
             delete_retirement_level,
             save_desired_income,
             save_retirement_sources,
+            preview_goals,
             save_goals,
             save_goal_rates,
             save_bucket,
