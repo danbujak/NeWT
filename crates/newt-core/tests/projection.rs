@@ -256,6 +256,29 @@ fn a_figure_typed_in_usd_stays_that_amount_and_switching_changes_nothing() {
 }
 
 #[test]
+fn today_without_figures_is_not_history_for_the_trend() {
+    let db = fixture();
+    // One entry, more than 90 days old: nothing to draw a trend through.
+    let chart = screens::projection_screen(&db, "5", None, day("2025-06-15"))
+        .unwrap()
+        .chart
+        .unwrap();
+    assert!(chart.trend.is_empty());
+    // The pace of the two entries stays the same however late it is.
+    for today in ["2026-06-01", "2027-02-20"] {
+        let chart = screens::projection_screen(&db, "5", None, day(today))
+            .unwrap()
+            .chart
+            .unwrap();
+        let next = &chart.trend[1].value.amount;
+        assert!(
+            next.starts_with("3000") || next.starts_with("3002"),
+            "{next}"
+        );
+    }
+}
+
+#[test]
 fn the_trend_starts_at_today_and_stays_when_actual_is_off() {
     let mut db = fixture();
     screens::show_line(&mut db, "actual", false).unwrap();

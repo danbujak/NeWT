@@ -543,6 +543,7 @@ pub fn projection_screen(
     let mut dates: BTreeSet<NaiveDate> = ledger.entry_dates();
     let first_entry = dates.iter().next().copied();
     dates.extend(ledger.checkin_dates().iter().copied());
+    let recorded_today = dates.contains(&today);
     dates.insert(today);
     dates.retain(|d| *d <= today && first_entry.is_some_and(|f| *d >= f));
 
@@ -590,7 +591,11 @@ pub fn projection_screen(
     for date in dates.into_iter().filter(|d| shown(*d)) {
         match ledger.net_worth(date, currency) {
             Ok(v) => {
-                history.push((date, v.net_worth.amount));
+                // Today without figures of its own is the last ones carried
+                // forward, which would flatten the trend as time passes.
+                if date != today || recorded_today {
+                    history.push((date, v.net_worth.amount));
+                }
                 if !on("actual") {
                     continue;
                 }

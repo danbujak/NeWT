@@ -40,7 +40,7 @@ Each line's name is a button that switches the line off (struck through) and on.
 ### Figures
 
 - **Actual:** net worth on each entry date, snapshot date and today.
-- **Trend:** the history on the chart (the dates Actual covers) carried on as a straight line: the slope is the least-squares fit through those points, and the line starts at today's net worth, with a point a year. So the year switch also sets how far back it looks. It needs 90 days of history, and is left out of the chart and the line names without it. It is drawn dashed in Actual's colour, and stays when Actual is switched off.
+- **Trend:** the history on the chart (the dates Actual covers) carried on as a straight line: the slope is the least-squares fit through those points, and the line starts at today's net worth, with a point a year. So the year switch also sets how far back it looks. Today counts as history only when it has an entry or a snapshot of its own, so the trend doesn't flatten as time passes without one. It needs 90 days of history, and is left out of the chart and the line names without it. It is drawn dashed in Actual's colour, and stays when Actual is switched off.
 - **Still saving** and **Coast** start at today's net worth. Each later point is one year on: `previous × (1 + growth) + saving`, with no saving for coast. The reach year is the calendar year of the first point at or above the target.
 - **Milestones:** each milestone's net worth target ([spec 029](029-goals.md)), at its date.
 - Arithmetic is exact decimal, done in the core. Growth compounds yearly.
@@ -64,7 +64,7 @@ The sample database has made-up values for every field.
 ## Acceptance criteria
 
 - [x] Screen, chart and fields as above, with made-up data in tests
-- [x] Core tests for the formula, reach years, saved fields, currency and refused values
+- [x] Core tests for the trend, the formula, reach years, saved fields, currency and refused values
 - [x] `cargo fmt`, `cargo clippy -- -D warnings` and `cargo test` pass
 - [x] Docs updated
 
