@@ -95,7 +95,7 @@ One chart, about 400 px high:
 
 - **Points.** One point per date in the chosen range that is a snapshot (check-in) date, plus today. Balances are saved one at a time over several days, so a date between snapshots can show money as gone when only one side of a move has been entered; those dates make no point. Each point is the valuation on that date, carrying every account's latest balance forward (spec 005), so a balance saved since the last snapshot shows in today's point. No point is before the first entry or after today.
   - **Before the first snapshot** (or with no snapshot at all) there is nothing else to go by, so each date with a live entry is a point.
-  - **The range's start date** is also a point, when there is history before it, if the range holds no snapshot or starts before the first one. Otherwise the range begins at its first snapshot.
+  - **The range's start date** is also a point, when there is history before it, so a 1Y chart starts exactly a year ago. It is valued as of the last snapshot on or before it, or as of the start date itself when there is none.
 - **Ranges.** 1Y, 3Y, 5Y and All, a segmented switch. A range of N years starts on today's calendar date N years earlier (29 February becomes 28 February). All starts at the first entry. The default is All.
 - **Series.** One stacked area per account type that has a value other than zero at some point in the range, in the type list's order, assets stacked above zero and liabilities below. Net worth is a thick line on top. Each type has its own colour, the same as on the accounts list ([spec 013](013-list-editing.md), Colours).
 - **Tooltip.** Hovering shows the date, net worth and each type's value at that point, using the core's display text.
@@ -192,7 +192,7 @@ Recorded here because the mockups predate spec 010's rework:
 
 None changes an earlier decision; the ones someone might question are also in [DECISIONS.md](../DECISIONS.md).
 
-1. **Chart points are snapshot dates and today** (with entry dates only for history from before the first snapshot). A snapshot says everything was up to date; a date part way through a round of updates can show a dip that never happened, for example after closing an account and before entering where its money went.
+1. **Chart points are snapshot dates and today** (with entry dates only for history from before the first snapshot). A snapshot says everything was up to date; a date part way through a round of updates can show a dip that never happened, for example when money has left one account and not yet been entered in the other.
 2. **A date with a missing FX rate is left out of the charts, with a note**, instead of failing the whole dashboard, so one old missing rate doesn't hide everything. Today's net worth still shows as unavailable rather than guessed.
 3. **Growth figures stay at the last snapshot** (spec 005's `Ledger::growth`), so they match the spreadsheet's History tab and don't swing with a half-finished round of updates; "since the last snapshot" shows the movement after it.
 4. **Chart values are passed to ECharts as decimal strings** from the core; ECharts converts them to numbers only to place them on screen. Every amount a person reads (tooltips, tables, summaries) is the core's text. This keeps the "no floats for money" rule for every number that is shown or stored.

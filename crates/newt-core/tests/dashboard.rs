@@ -213,9 +213,10 @@ fn chart_points_are_snapshots_and_today() {
     }
     assert_eq!(all.chart.points[0].net_worth.text, "102,250.00");
     assert_eq!(all.chart.points[1].net_worth.text, "104,600.00");
-    // 1Y starts at its first snapshot, not on a date between snapshots.
+    // 1Y starts exactly a year before today, as of the snapshot before.
     let one = screen(&db, "1y", "CAD");
-    assert_eq!(dates(&one), ["2026-06-01", TODAY_DATE]);
+    assert_eq!(dates(&one), ["2025-12-20", "2026-06-01", TODAY_DATE]);
+    assert_eq!(one.chart.points[0].net_worth.text, "104,600.00");
     // 3Y starts 2023-12-20, before the first entry, so nothing is inserted.
     let three = screen(&db, "3y", "CAD");
     assert_eq!(dates(&three), dates(&all)[..]);
@@ -268,7 +269,7 @@ fn history_before_the_first_snapshot_keeps_its_entry_dates() {
             TODAY_DATE
         ]
     );
-    // The range starts before the first snapshot, so its start is a point.
+    // No snapshot as early as the range's start, so it is valued as it is.
     assert_eq!(
         dates(&screen(&db, "1y", "CAD")),
         ["2025-12-20", "2026-06-01", "2026-07-01", TODAY_DATE]
@@ -281,9 +282,28 @@ fn history_before_the_first_snapshot_keeps_its_entry_dates() {
 }
 
 #[test]
-fn a_range_without_a_snapshot_still_starts_at_its_start() {
-    let db = chequing_history(&["2024-01-01", "2026-06-01"], &["2024-01-01"]);
-    assert_eq!(dates(&screen(&db, "1y", "CAD")), ["2025-12-20", TODAY_DATE]);
+fn a_range_starts_as_of_the_snapshot_before_it() {
+    // Money entered after the last snapshot before the range is left out of
+    // the start, with one, two or no snapshots inside the range.
+    for later in [&[][..], &["2026-12-15"][..]] {
+        let mut snapshots = vec!["2025-06-01"];
+        snapshots.extend(later);
+        let mut db = chequing_history(&["2025-01-01"], &snapshots);
+        db.write(|w| {
+            let savings = Account::new("Savings", w.accounts()?[0].type_id, Currency::CAD);
+            w.create_account(&savings)?;
+            let part = EntryPart::new(PartKind::Cash, cad(dec!(500)));
+            w.save_entry(&Entry::new(&savings, d("2025-09-01"), vec![part]))?;
+            Ok(())
+        })
+        .unwrap();
+        let s = screen(&db, "1y", "CAD");
+        let mut expected = vec!["2025-12-20"];
+        expected.extend(later);
+        expected.push(TODAY_DATE);
+        assert_eq!(dates(&s), expected);
+        assert_eq!(s.chart.points[0].net_worth.text, "1,000.00");
+    }
 }
 
 #[test]

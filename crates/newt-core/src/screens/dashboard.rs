@@ -300,34 +300,38 @@ pub(super) fn history_dates(
     dates
 }
 
-/// The dates a chart over the last `years` (`None` is all of history) has
-/// points on: [`history_dates`] and today. The start of the range is one too
-/// when the range would otherwise begin later than it has to: there is no
-/// snapshot in it, or none as early as its start.
+/// The points of a chart over the last `years` (`None` is all of history):
+/// each date drawn, with the date it is valued on. They are [`history_dates`]
+/// and today. When there is history before the range, its start is a point
+/// too, valued on the last snapshot up to then, so that it is no half-entered
+/// date either.
 fn chart_dates(
     entry_dates: &BTreeSet<NaiveDate>,
     checkin_dates: &[NaiveDate],
     years: Option<u32>,
     today: NaiveDate,
-) -> BTreeSet<NaiveDate> {
+) -> BTreeMap<NaiveDate, NaiveDate> {
     let Some(&first) = entry_dates.iter().next() else {
-        return BTreeSet::new();
+        return BTreeMap::new();
     };
     if first > today {
-        return BTreeSet::new();
+        return BTreeMap::new();
     }
-    let mut dates = history_dates(entry_dates, checkin_dates, today);
-    dates.insert(today);
-    let start = years.and_then(|n| years_before(today, n));
-    if let Some(start) = start {
-        dates.retain(|d| *d >= start);
-        let mut snapshots = checkin_dates
-            .iter()
-            .filter(|d| **d >= first && **d <= today);
-        let earliest = snapshots.clone().min();
-        let none_in_range = !snapshots.any(|d| *d >= start);
-        if first < start && (none_in_range || earliest.is_none_or(|s| *s > start)) {
-            dates.insert(start);
+    let mut dates: BTreeMap<NaiveDate, NaiveDate> =
+        history_dates(entry_dates, checkin_dates, today)
+            .into_iter()
+            .chain([today])
+            .map(|d| (d, d))
+            .collect();
+    if let Some(start) = years.and_then(|n| years_before(today, n)) {
+        dates.retain(|d, _| *d >= start);
+        if first < start {
+            let snapshot = checkin_dates
+                .iter()
+                .copied()
+                .filter(|d| *d >= first && *d <= start)
+                .max();
+            dates.entry(start).or_insert(snapshot.unwrap_or(start));
         }
     }
     dates
@@ -336,11 +340,11 @@ fn chart_dates(
 /// The valuations on the dates that have their rates.
 fn value_dates(
     valuer: &mut Valuer,
-    dates: &BTreeSet<NaiveDate>,
+    dates: &BTreeMap<NaiveDate, NaiveDate>,
 ) -> ScreenResult<Vec<(NaiveDate, Valuation)>> {
     let mut points = Vec::new();
-    for &date in dates {
-        if let Some(v) = valuer.on(date)? {
+    for (&date, &valued_on) in dates {
+        if let Some(v) = valuer.on(valued_on)? {
             points.push((date, v.clone()));
         }
     }
@@ -498,7 +502,11 @@ pub fn dashboard_screen(
     let trend_points = value_dates(&mut valuer, &trend_dates)?;
 
     // One note for the dates either range leaves out.
-    let asked: BTreeSet<NaiveDate> = dates.union(&trend_dates).copied().collect();
+    let asked: BTreeSet<NaiveDate> = dates
+        .values()
+        .chain(trend_dates.values())
+        .copied()
+        .collect();
     let mut left_out_of_either = 0u32;
     for &date in &asked {
         if valuer.on(date)?.is_none() {
@@ -570,7 +578,7 @@ pub fn dashboard_screen(
             .collect();
         trends.push(line_trend("debt".to_string(), "Total debt", None, &values));
     }
-    let range_start = trend_dates.iter().next().copied();
+    let range_start = trend_dates.keys().next().copied();
     let all_checkins = checkin_dates;
     let mut bars = Vec::new();
     for (i, &d) in all_checkins.iter().enumerate() {
