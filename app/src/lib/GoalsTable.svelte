@@ -149,7 +149,8 @@
 		const mine = ++previewSent;
 		try {
 			const next = await commands.previewGoals(typed);
-			if (mine === previewSent) preview = { screen: next, date: typed.sets[0]?.date ?? '' };
+			// Without a rate there are no rows, which would take the fields away.
+			if (mine === previewSent && !next.missing_rate) preview = { screen: next, date: typed.sets[0]?.date ?? '' };
 		} catch {
 			// Save says what is wrong.
 		}
@@ -237,9 +238,7 @@
 	const gapClass = (text: string) => text && (negative(text) ? 'down' : 'up');
 	const empty: GoalCell = { target: '', amount: '', gap: '' };
 	const cellOf = (cells: GoalCell[], s: Shown) => cells[liveIndex(s)] ?? empty;
-	/** A bucket's stored or snapshot actual, not what is being typed. */
-	const savedAmount = (bucket: string, s: Shown) =>
-		screen.rows.find((r) => r.bucket_id === bucket)?.cells[s.index]?.amount ?? '';
+	const sourceOf = (s: Shown) => live.columns[liveIndex(s)]?.source ?? s.source;
 	/** Where a set's figure for a bucket is in its form. */
 	const place = (s: Shown, id: string) => s.draft!.form.buckets.findIndex((b) => b.bucket_id === id);
 	const invalid = (field: string) => (errors[field] ? 'true' : undefined);
@@ -333,7 +332,7 @@
 							{:else}
 								{s.date}
 							{/if}
-							{#if s.source}<span class="muted source">{s.source}</span>{/if}
+							{#if sourceOf(s)}<span class="muted source">{sourceOf(s)}</span>{/if}
 							<span class="buttons">
 								{#if s.kind === 'today' ? today : s.draft}
 									{#if deleting}
@@ -428,7 +427,7 @@
 											(v) => (s.draft!.form.buckets[at].actual = v),
 											`${row.label} actual, ${s.draft.at}`,
 											`sets.0.actuals.${row.bucket_id}`,
-											savedAmount(row.bucket_id, s)
+											cell.amount
 										)}
 									{:else}
 										{cell.amount}

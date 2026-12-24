@@ -357,3 +357,23 @@ test('totals follow what is typed, before saving', async () => {
 	expect(rowOf(table, 'Net worth')).not.toHaveTextContent('9,876');
 	expect(calls.some((c) => c.cmd === 'save_goals')).toBe(false);
 });
+
+test('a past column follows the preview, and a missing rate keeps the fields', async () => {
+	const live = structuredClone(goals);
+	live.columns.find((c) => c.date === '2025-12-31')!.source = 'Snapshot of 2025-12-01';
+	let noRate = false;
+	fakeCore({
+		goals_screen: goals,
+		preview_goals: () =>
+			noRate ? { ...live, missing_rate: 'No rate', columns: [], rows: [], income: [] } : live
+	});
+	render(Goals, { open: true });
+	const table = await screen.findByRole('table', { name: 'Milestones' });
+	await click('Edit the 2025-12-31 milestone');
+	await type('Bonds target, 2025-12-31', '9000');
+	await waitFor(() => expect(table).toHaveTextContent('Snapshot of 2025-12-01'));
+	noRate = true;
+	await type('Bonds target, 2025-12-31', '9001');
+	expect(screen.getByLabelText('Bonds target, 2025-12-31')).toHaveValue('9001');
+	expect(table).toHaveTextContent('Snapshot of 2025-12-01');
+});
