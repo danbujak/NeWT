@@ -273,27 +273,65 @@ fn type_value(rollup: &[(RollupKey, Money)], id: AccountTypeId) -> Decimal {
         .unwrap_or(Decimal::ZERO)
 }
 
-/// The dates a chart over the last `years` (`None` is all of history) has
-/// points on: entry dates, check-in dates, today and the start of the range.
+/// The dates net worth over time is drawn on: each snapshot up to today. A
+/// date between snapshots has only the balances entered so far, so it could
+/// show a change that never happened. History from before the first snapshot
+/// (or all of it, with none) has only its entry dates to go by. Nothing is
+/// before the first entry, and today is left for the caller to add.
+pub(super) fn history_dates(
+    entry_dates: &BTreeSet<NaiveDate>,
+    checkin_dates: &[NaiveDate],
+    today: NaiveDate,
+) -> BTreeSet<NaiveDate> {
+    let Some(&first) = entry_dates.iter().next() else {
+        return BTreeSet::new();
+    };
+    let snapshots: BTreeSet<NaiveDate> = checkin_dates
+        .iter()
+        .copied()
+        .filter(|d| *d >= first && *d <= today)
+        .collect();
+    let mut dates: BTreeSet<NaiveDate> = entry_dates
+        .iter()
+        .copied()
+        .filter(|d| *d <= today && snapshots.first().is_none_or(|s| d < s))
+        .collect();
+    dates.extend(snapshots);
+    dates
+}
+
+/// The points of a chart over the last `years` (`None` is all of history):
+/// each date drawn, with the date it is valued on. They are [`history_dates`]
+/// and today. When there is history before the range, its start is a point
+/// too, valued on the last snapshot up to then, so that it is no half-entered
+/// date either.
 fn chart_dates(
     entry_dates: &BTreeSet<NaiveDate>,
     checkin_dates: &[NaiveDate],
     years: Option<u32>,
     today: NaiveDate,
-) -> BTreeSet<NaiveDate> {
-    let mut dates = BTreeSet::new();
+) -> BTreeMap<NaiveDate, NaiveDate> {
     let Some(&first) = entry_dates.iter().next() else {
-        return dates;
+        return BTreeMap::new();
     };
-    let start = years.and_then(|n| years_before(today, n));
-    dates.extend(entry_dates.iter().copied());
-    dates.extend(checkin_dates.iter().copied());
-    dates.insert(today);
-    dates.retain(|d| *d >= first && *d <= today);
-    if let Some(start) = start {
-        dates.retain(|d| *d >= start);
+    if first > today {
+        return BTreeMap::new();
+    }
+    let mut dates: BTreeMap<NaiveDate, NaiveDate> =
+        history_dates(entry_dates, checkin_dates, today)
+            .into_iter()
+            .chain([today])
+            .map(|d| (d, d))
+            .collect();
+    if let Some(start) = years.and_then(|n| years_before(today, n)) {
+        dates.retain(|d, _| *d >= start);
         if first < start {
-            dates.insert(start);
+            let snapshot = checkin_dates
+                .iter()
+                .copied()
+                .filter(|d| *d >= first && *d <= start)
+                .max();
+            dates.entry(start).or_insert(snapshot.unwrap_or(start));
         }
     }
     dates
@@ -302,11 +340,11 @@ fn chart_dates(
 /// The valuations on the dates that have their rates.
 fn value_dates(
     valuer: &mut Valuer,
-    dates: &BTreeSet<NaiveDate>,
+    dates: &BTreeMap<NaiveDate, NaiveDate>,
 ) -> ScreenResult<Vec<(NaiveDate, Valuation)>> {
     let mut points = Vec::new();
-    for &date in dates {
-        if let Some(v) = valuer.on(date)? {
+    for (&date, &valued_on) in dates {
+        if let Some(v) = valuer.on(valued_on)? {
             points.push((date, v.clone()));
         }
     }
@@ -464,7 +502,11 @@ pub fn dashboard_screen(
     let trend_points = value_dates(&mut valuer, &trend_dates)?;
 
     // One note for the dates either range leaves out.
-    let asked: BTreeSet<NaiveDate> = dates.union(&trend_dates).copied().collect();
+    let asked: BTreeSet<NaiveDate> = dates
+        .values()
+        .chain(trend_dates.values())
+        .copied()
+        .collect();
     let mut left_out_of_either = 0u32;
     for &date in &asked {
         if valuer.on(date)?.is_none() {
@@ -536,7 +578,7 @@ pub fn dashboard_screen(
             .collect();
         trends.push(line_trend("debt".to_string(), "Total debt", None, &values));
     }
-    let range_start = trend_dates.iter().next().copied();
+    let range_start = trend_dates.keys().next().copied();
     let all_checkins = checkin_dates;
     let mut bars = Vec::new();
     for (i, &d) in all_checkins.iter().enumerate() {

@@ -2,12 +2,11 @@
 //! without further saving, beside history, the milestones, the series and a
 //! typed target.
 
-use std::collections::BTreeSet;
-
 use chrono::{Datelike, NaiveDate};
 use rust_decimal::{Decimal, MathematicalOps};
 use serde::{Deserialize, Serialize};
 
+use super::dashboard::history_dates;
 use super::*;
 use crate::calc::{Ledger, years_before};
 use crate::db::Db;
@@ -534,12 +533,13 @@ pub fn projection_screen(
     }
 
     // History.
-    let mut dates: BTreeSet<NaiveDate> = ledger.entry_dates();
-    let first_entry = dates.iter().next().copied();
-    dates.extend(ledger.checkin_dates().iter().copied());
+    let entry_dates = ledger.entry_dates();
+    let first_entry = entry_dates.iter().next().copied();
+    let mut dates = history_dates(&entry_dates, ledger.checkin_dates(), today);
     let recorded_today = dates.contains(&today);
-    dates.insert(today);
-    dates.retain(|d| *d <= today && first_entry.is_some_and(|f| *d >= f));
+    if first_entry.is_some_and(|f| f <= today) {
+        dates.insert(today);
+    }
 
     // As many years back as ahead, but not before there is anything to show.
     let first_point = lines.iter().filter_map(|l| l.points.first()).map(|p| p.0);
