@@ -5,7 +5,7 @@
 use std::collections::BTreeSet;
 
 use chrono::{Datelike, NaiveDate};
-use rust_decimal::Decimal;
+use rust_decimal::{Decimal, MathematicalOps};
 use serde::{Deserialize, Serialize};
 
 use super::*;
@@ -26,8 +26,12 @@ const KEYS: [&str; 4] = [
 /// How far ahead a target is looked for.
 const MOST_YEARS: i32 = 100;
 
-/// The shortest history a trend is drawn from.
-const TREND_DAYS: i64 = 90;
+/// The shortest history a trend is drawn from: a yearly figure read from less
+/// is mostly noise.
+const TREND_DAYS: i64 = 365;
+
+/// The fewest years the trend looks back, however close up the chart is.
+const TREND_YEARS: u32 = 3;
 
 /// The fields as typed. Amounts are in the display currency and growth is a percent. Empty means
 /// not set.
@@ -278,7 +282,7 @@ pub struct ProjectionChart {
     /// Every line there is, switched on or not.
     pub legend: Vec<LegendEntry>,
     pub actual: Vec<ProjectionPoint>,
-    /// The history on the chart carried on as a straight line.
+    /// Today's figure carried on with the saving that history shows.
     pub trend: Vec<ProjectionPoint>,
     pub saving: Vec<ProjectionPoint>,
     pub coast: Vec<ProjectionPoint>,
@@ -379,48 +383,35 @@ fn cut(
         .collect()
 }
 
-/// How much the straight line that best fits `history` (least squares) rises
-/// each day. `None` when the history is shorter than [`TREND_DAYS`].
-fn daily_rise(history: &[(NaiveDate, Decimal)]) -> Option<Decimal> {
+/// The yearly saving that history shows, if money grows at `growth` a year:
+/// the least-squares fit of `balance × g + saving × (g − 1) / growth` to it,
+/// where `g` is `(1 + growth)` to the power of the years since its start.
+/// `None` when the history is shorter than [`TREND_DAYS`].
+fn saving_seen(history: &[(NaiveDate, Decimal)], growth: Decimal) -> Option<Decimal> {
     let first = history.first()?.0;
     if (history.last()?.0 - first).num_days() < TREND_DAYS {
         return None;
     }
-    let count = Decimal::from(history.len());
-    let day = |date: NaiveDate| Decimal::from((date - first).num_days());
-    let (mut days, mut amounts) = (Decimal::ZERO, Decimal::ZERO);
-    for &(date, amount) in history {
-        days = days.checked_add(day(date))?;
-        amounts = amounts.checked_add(amount)?;
+    // Sums of the normal equations: g·g, g·h, h·h, g·v and h·v.
+    let mut sums = [Decimal::ZERO; 5];
+    for &(date, value) in history {
+        let years = Decimal::from((date - first).num_days()) / Decimal::new(36525, 2);
+        let (g, h) = if growth.is_zero() {
+            (Decimal::ONE, years)
+        } else {
+            let g = (Decimal::ONE + growth).checked_powd(years)?;
+            (g, (g - Decimal::ONE).checked_div(growth)?)
+        };
+        let terms = [(g, g), (g, h), (h, h), (g, value), (h, value)];
+        for (sum, (a, b)) in sums.iter_mut().zip(terms) {
+            *sum = sum.checked_add(a.checked_mul(b)?)?;
+        }
     }
-    let (mean_day, mean) = (days / count, amounts / count);
-    let (mut across, mut squares) = (Decimal::ZERO, Decimal::ZERO);
-    for &(date, amount) in history {
-        let from_mean = day(date) - mean_day;
-        across = across.checked_add(from_mean.checked_mul(amount - mean)?)?;
-        squares = squares.checked_add(from_mean.checked_mul(from_mean)?)?;
-    }
-    across.checked_div(squares)
-}
-
-/// `start` carried on for `years` at the pace of `history`, a point a year.
-fn trend(
-    history: &[(NaiveDate, Decimal)],
-    start: Decimal,
-    from: NaiveDate,
-    years: i32,
-) -> Vec<(NaiveDate, Decimal)> {
-    let Some(rise) = daily_rise(history) else {
-        return Vec::new();
-    };
-    (0..=years)
-        .map_while(|n| {
-            let date = years_after(from, n)?;
-            let added = rise.checked_mul(Decimal::from((date - from).num_days()))?;
-            let value = start.checked_add(added).filter(|v| in_range(*v))?;
-            Some((date, value.round_dp(6)))
-        })
-        .collect()
+    let [gg, gh, hh, gv, hv] = sums;
+    let across = gg.checked_mul(hv)?.checked_sub(gh.checked_mul(gv)?)?;
+    let spread = gg.checked_mul(hh)?.checked_sub(gh.checked_mul(gh)?)?;
+    let saving = across.checked_div(spread)?;
+    in_range(saving).then(|| saving.round_dp(6))
 }
 
 /// The years until the first point at or above `target`.
@@ -588,25 +579,41 @@ pub fn projection_screen(
     let mut history = Vec::new();
     let mut actual = Vec::new();
     let mut left_out = 0;
-    for date in dates.into_iter().filter(|d| shown(*d)) {
+    // The trend looks back as far as the chart does, and never less than
+    // [`TREND_YEARS`].
+    let fit_from = years_before(today, years.max(TREND_YEARS));
+    let fits = |date: NaiveDate| fit_from.is_none_or(|back| date >= back);
+    for date in dates.into_iter().filter(|d| shown(*d) || fits(*d)) {
         match ledger.net_worth(date, currency) {
             Ok(v) => {
                 // Today without figures of its own is the last ones carried
                 // forward, which would flatten the trend as time passes.
-                if date != today || recorded_today {
+                if fits(date) && (date != today || recorded_today) {
                     history.push((date, v.net_worth.amount));
                 }
-                if !on("actual") {
+                if !on("actual") || !shown(date) {
                     continue;
                 }
                 actual.push((date, v.net_worth.amount));
             }
-            Err(Error::MissingFxRates { .. }) => left_out += 1,
+            Err(Error::MissingFxRates { .. }) => left_out += i32::from(shown(date)),
             Err(other) => return Err(other.into()),
         }
     }
-    let trend = trend(&history, start, today, years as i32);
-    let any_trend = !trend.is_empty();
+    // What was saved each year, given the typed growth. The legend names it.
+    let seen = saving_seen(&history, growth);
+    let trend_name = seen.map(|saving| {
+        let amount = grouped(saving.round().abs());
+        let verb = if saving.round() < none {
+            "draws"
+        } else {
+            "saves"
+        };
+        format!("Trend · {verb} {amount} a year")
+    });
+    let trend = seen.map_or_else(Vec::new, |s| {
+        carried(start, s, growth, none, today, years as i32)
+    });
     let actual_line = line(actual);
     let trend_line = line(when("trend", trend));
 
@@ -666,8 +673,8 @@ pub fn projection_screen(
         color,
     };
     let mut legend = vec![entry("actual", "Actual".to_string(), None)];
-    if any_trend {
-        legend.push(entry("trend", "Trend".to_string(), None));
+    if let Some(name) = trend_name {
+        legend.push(entry("trend", name, None));
     }
     legend.extend([
         entry("saving", "Still saving".to_string(), None),
@@ -771,31 +778,30 @@ mod tests {
     }
 
     #[test]
-    fn the_trend_carries_on_at_the_pace_of_history() {
-        // 10 a day, then carried on from a different figure.
+    fn the_saving_is_read_from_history() {
+        // 1,000 growing 10% a year with 100 added each year.
         let history = [
-            (day("2025-01-01"), dec!(1000)),
-            (day("2025-04-11"), dec!(2000)),
-            (day("2025-07-20"), dec!(3000)),
+            (day("2021-01-01"), dec!(1000)),
+            (day("2022-01-01"), dec!(1200)),
+            (day("2023-01-01"), dec!(1420)),
+            (day("2024-01-01"), dec!(1662)),
+            (day("2025-01-01"), dec!(1928.2)),
         ];
-        assert_eq!(
-            trend(&history, dec!(5000), day("2026-01-01"), 2),
-            vec![
-                (day("2026-01-01"), dec!(5000)),
-                (day("2027-01-01"), dec!(8650)),
-                (day("2028-01-01"), dec!(12300)),
-            ]
-        );
+        let saving = saving_seen(&history, dec!(0.1)).unwrap();
+        assert_eq!(saving.round(), dec!(100));
+        // Without growth, the same rise is all saving.
+        let saving = saving_seen(&history, dec!(0)).unwrap();
+        assert_eq!(saving.round(), dec!(232));
     }
 
     #[test]
-    fn no_trend_from_a_short_history() {
-        let history = [
+    fn no_saving_is_read_from_under_a_year() {
+        let short = [
             (day("2025-01-01"), dec!(1000)),
-            (day("2025-03-31"), dec!(2000)),
+            (day("2025-12-31"), dec!(1100)),
         ];
-        assert!(trend(&history, dec!(2000), day("2025-03-31"), 2).is_empty());
-        assert!(trend(&history[..1], dec!(1000), day("2025-01-01"), 2).is_empty());
+        assert!(saving_seen(&short, dec!(0.06)).is_none());
+        assert!(saving_seen(&short[..1], dec!(0.06)).is_none());
     }
 
     #[test]

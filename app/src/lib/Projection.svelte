@@ -191,7 +191,7 @@
 			<div class="fields">
 				{@render field('birth_year', 'Birth year', '')}
 			</div>
-			<p class="muted">Trend = the history on the chart, carried on as a straight line.</p>
+			<p class="muted">Trend = Growth per year, plus the yearly saving your history shows.</p>
 			<p class="muted">Inflation is not included.</p>
 		</Details>
 	</div>
