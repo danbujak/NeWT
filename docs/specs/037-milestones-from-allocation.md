@@ -1,0 +1,79 @@
+# 037: Net worth milestones filled from target allocation
+
+Status: Ready
+Phase: 3
+Depends on: [023 set targets](023-set-targets.md), [029 goals](029-goals.md), [031 retirement levels](031-retirement-levels.md)
+Last updated: 2026-12-24
+
+## Goal
+
+The target allocation is the one mix the owner maintains. A milestone is a date and a net worth, and NeWT works out what each asset class should then hold, so Targets and Allocation can't disagree. This replaces goal buckets.
+
+## Background
+
+- Allocation and its targets: [spec 017](017-holdings-model.md), [022](022-allocation-tab.md), [023](023-set-targets.md). Classes form two levels and are edited in Settings.
+- Goals have their own buckets, with typed amounts ([spec 029](029-goals.md)). Retirement sources are made of those buckets ([spec 031](031-retirement-levels.md)). Two groupings of the same money drift apart.
+
+## Scope
+
+In: milestone targets by asset class; the new milestones table; yearly income and retirement sources by class; removing buckets from the screens.
+
+Out: any change to the Allocation screen, which keeps Set targets, target amounts, To move and its bars; automatic sorting of holdings into classes.
+
+## Design
+
+### Milestones table
+
+The section of Targets is **Net worth milestones**. Its rows are the asset classes, as Allocation lists them, then Unclassified when it has value, then Net worth, then Yearly income.
+
+Every column is one milestone with **Target**, **Actual** and **Gap** (actual minus target), newest on the left. There is no separate Today column. A milestone's editable figures are its date, net worth and net rental income.
+
+- **Class target:** the class's share times the milestone's net worth. A second-level class is its share of its parent's target. Amounts are whole dollars, and the rounding remainder goes to the largest shares so that rows add up to the total above them. A class with no share has a blank target. Debts are netted inside their class, as on Allocation.
+- **Which shares:** a milestone dated today or later uses the target set in force today, so changing the targets updates every coming milestone. A passed one uses the set in force on its date, and is blank when there is none.
+- **Coming milestones:** actual is today's allocation. The header shows a progress bar (today's net worth over the target) and the time left.
+- **The next milestone** (the earliest dated today or later) is highlighted. Its gaps are coloured and carry Allocation's bar, with the same thresholds. Gaps of later milestones are grey.
+- **Passed milestones:** class actuals come from the last snapshot in the twelve months up to the date. Net worth actual is that snapshot's, or else the sum of the stored bucket actuals. Only the net worth gap is coloured. The header shows the share of the target reached.
+- Today's net rental income is edited with the next milestone, as its rent actual.
+
+A milestone's typed net worth wins over the sum of any old bucket targets. A milestone that has only bucket targets uses their sum until a total is typed.
+
+### Old typed figures
+
+Nothing is deleted. Bucket targets and actuals typed earlier stay in the database and the export, and show in a closed, read-only section, **Earlier typed targets**, under the table. The section is left out when there are none.
+
+### Income by class
+
+Each asset class has an income setting: not counted, at the income rate, or at the withdrawal rate. A second-level class left at not counted follows its parent. The settings and the two rates are edited from the milestones section. Yearly income for a column is rent plus each rate times the classes that count at it, from that column's targets and actuals.
+
+### Retirement sources by class
+
+A source of kind investment or real estate is made of asset classes. A class is in one source or none, and a second-level class in none follows its parent. The home stays a list of accounts, whose value is taken out of their classes. `import-retirement` takes `classes` in place of `buckets`.
+
+### Migration
+
+New columns on `asset_classes`: `income` and `source_id`. Each is filled from buckets only where the answer is unambiguous: every live security of the class that is in a bucket agrees on the income setting or the source. Otherwise it is left empty for the owner to set. Bucket tables and columns are kept. The export format number goes up.
+
+### Removed
+
+Edit buckets, Sort holdings, What is in each bucket, the unsorted banner and the rule that puts a new credit card in a bucket.
+
+## Build plan
+
+Two PRs, in order, each leaving the app working.
+
+1. **Retirement and income settings by class.** The migration, the class income setting and source, the Retirement screen and `import-retirement`. A core test shows that made-up data placed by bucket gives the same source values, pay and level statuses once placed by the matching classes.
+2. **Milestones by class.** The table above, Earlier typed targets, yearly income by class, and removing the bucket screens. The sample database gets Bonds and Income stocks classes, a target set and milestones. Specs 029 and 031 are updated to match.
+
+## Acceptance criteria
+
+- [ ] Changing the target set changes the class targets of every coming milestone, and no passed one that has an earlier set.
+- [ ] Class targets add up to their parent and to net worth exactly, with shares that don't divide evenly.
+- [ ] Actuals add up to net worth, matching Allocation on the same date.
+- [ ] Figures typed before this change are still shown and exported.
+- [ ] Retirement results match before and after for equivalent placing.
+
+Manual check by the owner: make Bonds and Income stocks classes, set targets, then compare the next milestone with Allocation and check the Retirement screen.
+
+## Open questions
+
+None.
