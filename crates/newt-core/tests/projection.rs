@@ -123,7 +123,16 @@ fn milestones_are_drawn() {
     assert_eq!(chart.to, "2029-06-01");
     assert!(chart.target_above);
     let names: Vec<&str> = chart.legend.iter().map(|l| l.name.as_str()).collect();
-    assert_eq!(names, ["Actual", "Still saving", "Coast", "Milestones",]);
+    assert_eq!(
+        names,
+        [
+            "Actual",
+            "Trend · saves 901 a year",
+            "Still saving",
+            "Coast",
+            "Milestones"
+        ]
+    );
 }
 
 #[test]
@@ -269,4 +278,62 @@ fn a_figure_typed_in_usd_stays_that_amount_and_switching_changes_nothing() {
         (s.input.target.as_str(), s.input.saving.as_str()),
         ("8,000", "500")
     );
+}
+
+#[test]
+fn today_without_figures_is_not_history_for_the_trend() {
+    let db = fixture();
+    let name = |today: &str| {
+        screens::projection_screen(&db, "5", None, day(today))
+            .unwrap()
+            .chart
+            .unwrap()
+            .legend
+            .into_iter()
+            .find(|l| l.key == "trend")
+            .map(|l| l.name)
+    };
+    assert_eq!(name("2026-06-01"), name("2027-02-20"));
+    // One entry, more than a year old: nothing to read a saving from.
+    assert_eq!(name("2025-06-15"), None);
+}
+
+#[test]
+fn a_close_up_chart_still_looks_back_three_years() {
+    let db = fixture();
+    let chart = screens::projection_screen(&db, "1", None, day(TODAY))
+        .unwrap()
+        .chart
+        .unwrap();
+    assert_eq!(chart.trend.len(), 2);
+    // The older entry is fitted but not drawn.
+    assert!(chart.actual.iter().all(|p| p.date.as_str() >= "2025-06-01"));
+    assert!(
+        chart
+            .legend
+            .iter()
+            .any(|l| l.name.starts_with("Trend · saves "))
+    );
+}
+
+#[test]
+fn the_trend_starts_at_today_and_stays_when_actual_is_off() {
+    let mut db = fixture();
+    screens::show_line(&mut db, "actual", false).unwrap();
+    let chart = screens::projection_screen(&db, "5", None, day(TODAY))
+        .unwrap()
+        .chart
+        .unwrap();
+    assert!(chart.actual.is_empty());
+    assert_eq!(chart.trend.len(), 6);
+    assert_eq!(chart.trend[0].date, TODAY);
+    assert_eq!(chart.trend[0].value.amount, "2000");
+
+    screens::show_line(&mut db, "trend", false).unwrap();
+    let chart = screens::projection_screen(&db, "5", None, day(TODAY))
+        .unwrap()
+        .chart
+        .unwrap();
+    assert!(chart.trend.is_empty());
+    assert!(chart.legend.iter().any(|l| l.key == "trend" && !l.shown));
 }

@@ -93,7 +93,9 @@ On today's valuation:
 
 One chart, about 400 px high:
 
-- **Points.** One point per date in the chosen range that is: a date with a live entry, a check-in date, or today; plus the range's start date when there is history before it, so a 1Y chart starts exactly a year ago. No point is before the first entry or after today. Each point is the valuation on that date, carrying every account's latest balance forward (spec 005).
+- **Points.** One point per date in the chosen range that is a snapshot (check-in) date, plus today. Balances are saved one at a time over several days, so a date between snapshots can show money as gone when only one side of a move has been entered; those dates make no point. Each point is the valuation on that date, carrying every account's latest balance forward (spec 005), so a balance saved since the last snapshot shows in today's point. No point is before the first entry or after today.
+  - **Before the first snapshot** (or with no snapshot at all) there is nothing else to go by, so each date with a live entry is a point.
+  - **The range's start date** is also a point, when there is history before it, if the range holds no snapshot or starts before the first one. Otherwise the range begins at its first snapshot.
 - **Ranges.** 1Y, 3Y, 5Y and All, a segmented switch. A range of N years starts on today's calendar date N years earlier (29 February becomes 28 February). All starts at the first entry. The default is All.
 - **Series.** One stacked area per account type that has a value other than zero at some point in the range, in the type list's order, assets stacked above zero and liabilities below. Net worth is a thick line on top. Each type has its own colour, the same as on the accounts list ([spec 013](013-list-editing.md), Colours).
 - **Tooltip.** Hovering shows the date, net worth and each type's value at that point, using the core's display text.
@@ -190,7 +192,7 @@ Recorded here because the mockups predate spec 010's rework:
 
 None changes an earlier decision; the ones someone might question are also in [DECISIONS.md](../DECISIONS.md).
 
-1. **Chart points are entry dates, check-in dates and today**, not check-ins only, because balances are now saved between snapshots and the chart should show them. A partly updated date is still a true valuation: every account carries its latest balance forward.
+1. **Chart points are snapshot dates and today** (with entry dates only for history from before the first snapshot). A snapshot says everything was up to date; a date part way through a round of updates can show a dip that never happened, for example after closing an account and before entering where its money went.
 2. **A date with a missing FX rate is left out of the charts, with a note**, instead of failing the whole dashboard, so one old missing rate doesn't hide everything. Today's net worth still shows as unavailable rather than guessed.
 3. **Growth figures stay at the last snapshot** (spec 005's `Ledger::growth`), so they match the spreadsheet's History tab and don't swing with a half-finished round of updates; "since the last snapshot" shows the movement after it.
 4. **Chart values are passed to ECharts as decimal strings** from the core; ECharts converts them to numbers only to place them on screen. Every amount a person reads (tooltips, tables, summaries) is the core's text. This keeps the "no floats for money" rule for every number that is shown or stored.
@@ -206,7 +208,7 @@ The **Net worth over time** chart, with its range and **Hover values** switches 
 - [x] `/` opens the dashboard, and the sidebar's Dashboard item is a link that is highlighted there.
 - [x] Net worth today, the change since the last snapshot and the four growth figures match `newt-cli growth` and `newt-cli networth --as-of` for the same dates on the same database (core tests on made-up data; manual check on real data).
 - [x] The composition rows add up to net worth, the ring shows only positive types (a loan owed to the owner among them), and shares are whole percentages of the ring's total (core test).
-- [x] The chart's points are exactly the entry dates, check-in dates, today and the range start described above, and each point's type values add up to its net worth (core test).
+- [x] The chart's points are exactly the dates described under Points, and each point's type values add up to its net worth (core test).
 - [x] 1Y, 3Y, 5Y and All above the large chart change its points and the table; the Trends switch changes the cards and leaves the large chart alone (core test and component test).
 - [x] Trends: one card per asset type shown, total debt, and the snapshot bars, with the right summaries (core test); the carousel scrolls with the buttons and the arrow keys and wraps at both ends (component test and Playwright).
 - [x] The CAD / USD switch changes every amount on the dashboard, and the choice survives closing and reopening the app (core test for the setting; component test that every amount comes back in USD).
