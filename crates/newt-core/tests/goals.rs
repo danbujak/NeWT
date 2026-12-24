@@ -1152,6 +1152,32 @@ fn a_new_credit_card_goes_in_the_bucket_holding_the_most_cash() {
         })
         .unwrap();
     }
+    // A fund in an unsorted cash account doesn't make its bucket a choice.
+    let other = Account::new("Other savings", cash_type, Currency::CAD);
+    let investments = Bucket {
+        sort_order: 3,
+        ..Bucket::new("Investments", "")
+    };
+    let class = db.asset_classes().unwrap()[0].id;
+    let fund = Security::new(
+        SecurityKind::CashLike,
+        Some("EXMM"),
+        "Example Money Market",
+        Currency::CAD,
+        class,
+    );
+    db.write(|w| {
+        w.create_account(&other)?;
+        w.create_bucket(&investments)?;
+        w.create_security(&fund)?;
+        let mut entry = Entry::new(&other, day("2026-06-30"), vec![]);
+        entry.holdings = vec![Holding::new(fund.id, dec("5000"))];
+        w.save_entry(&entry)?;
+        w.set_bucket(Item::Security(fund.id), Some(investments.id))?;
+        Ok(())
+    })
+    .unwrap();
+
     let card = add_account(&mut db, "Third card", "Credit card");
     let loan = add_account(&mut db, "Car loan", "Loan");
     let line = add_account(&mut db, "Credit line", "Line of credit");

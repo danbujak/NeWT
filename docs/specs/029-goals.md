@@ -43,6 +43,7 @@ An item has one bucket or none. Sorting is remembered, so more of a sorted secur
 
 - A credit card is an account, added with the account form, whose type is a liability with "credit card" in its name. Loans, mortgages and lines of credit are not.
 - The cash accounts are the open asset accounts of a type that holds cash. Cash in a brokerage account doesn't count.
+- Only a bucket with a cash account in it can be chosen. A fund sorted by itself into another bucket adds nothing to that bucket, even when a cash account holds it.
 - When they are in more than one bucket, the card goes in the bucket with the most of that cash today, in CAD. With nothing in them, or a missing exchange rate, it is the first of those buckets in order.
 - When no cash account is in a bucket, the card stays unsorted.
 - It is set once, when the card is added. The owner can move it like any item, and accounts that already exist are left as they are.
@@ -161,6 +162,7 @@ The separate yearly tables and the **Edit targets** form of PRs C to E were then
 - [x] The prompt contains no amount, units or account number; a bad answer (not JSON, unknown bucket, wrong number or name) saves nothing and says why.
 - [x] Every typed figure can be edited in place, one column at a time; a goal set can be added for any date, moved to another and deleted; a bucket with figures can't be deleted.
 - [x] `import-goals` brings in a made-up file; `--dry-run` writes nothing.
+- [x] A new credit card goes in the bucket with the most cash; loans and lines of credit, and accounts that already exist, don't move.
 - [x] The sample database has made-up buckets and targets.
 - [x] `cargo fmt`, `cargo clippy -- -D warnings`, `cargo test --workspace`, `npm run check`, `npm run test` and the flow tests pass.
 - [x] Docs updated (ARCHITECTURE, DECISIONS, NEXT_STEPS, AGENTS.md command table).

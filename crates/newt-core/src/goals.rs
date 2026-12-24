@@ -831,8 +831,9 @@ pub(crate) fn cash_bucket(db: &Db, date: NaiveDate) -> Result<Option<BucketId>> 
                     continue;
                 }
                 for (item, value) in ledger.split_line(line, date) {
-                    if let Some(bucket) = sorted.get(&item) {
-                        *totals.entry(*bucket).or_default() += value;
+                    // Only the buckets a cash account is in can be chosen.
+                    if let Some(total) = sorted.get(&item).and_then(|b| totals.get_mut(b)) {
+                        *total += value;
                     }
                 }
             }
