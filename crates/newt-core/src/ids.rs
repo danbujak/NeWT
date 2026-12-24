@@ -105,6 +105,10 @@ id_type!(
     IncomeYearId,
     /// Identifies a row in `income_rates`.
     IncomeRateId,
+    /// Identifies a row in `income_categories`.
+    IncomeCategoryId,
+    /// Identifies a row in `income_lines`.
+    IncomeLineId,
 );
 
 #[cfg(test)]

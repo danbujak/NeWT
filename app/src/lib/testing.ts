@@ -456,6 +456,7 @@ export function fakeCore(
 		database_opening_message: 'Opening your database…',
 		type_colours: [],
 		dashboard_currency: 'CAD',
+		fetch_income_rates: { saved: false, error: null },
 		...given
 	};
 	const calls: Call[] = [];

@@ -9,10 +9,14 @@ use newt_core::export::write_json;
 use newt_core::fx::{FetchError, RateSource, year_average};
 use newt_core::income::{Figure, average_rates, income_years, years_needing_average};
 use newt_core::income_import::plan_income;
+use newt_core::income_lines::{categories, lines};
 use newt_core::model::*;
 use newt_core::screens::{
-    IncomeScreen, IncomeYearInput, delete_income_figures, fetch_income_rates, income_rates_wanted,
-    income_screen, save_income_rates, save_income_years, set_dashboard_currency,
+    IncomeCategoryInput, IncomeLineInput, IncomeRatesWanted, IncomeScreen, IncomeYearInput,
+    add_starter_categories, delete_income_category, delete_income_figures, delete_income_line,
+    fetch_income_rates, income_lines_screen, income_rates_wanted, income_screen,
+    move_income_category, save_income_category, save_income_line, save_income_rates,
+    save_income_years, set_dashboard_currency,
 };
 use newt_core::{Currency, Db, Queries};
 use rust_decimal::dec;
@@ -50,6 +54,13 @@ impl RateSource for Rates {
                 {{"d": "{end}", "{series}": {{"v": "1.3000"}}}}
             ]}}"#
         ))
+    }
+}
+
+fn years(years: &[i32]) -> IncomeRatesWanted {
+    IncomeRatesWanted {
+        years: years.to_vec(),
+        dates: Vec::new(),
     }
 }
 
@@ -183,11 +194,11 @@ fn usd_divides_by_the_typed_rate_else_the_average() {
     assert_eq!(row(&before, "Salary", 0), ["625", "500"]);
 
     let wanted = income_rates_wanted(&db, date(TODAY)).unwrap();
-    assert_eq!(wanted, [2029]);
+    assert_eq!(wanted.years, [2029]);
     let source = Rates::default();
     let (rates, error) = fetch_income_rates(&source, &wanted, date(TODAY));
     assert!(error.is_none());
-    assert_eq!(rates[0].rate, dec!(1.25));
+    assert_eq!(rates.averages[0].rate, dec!(1.25));
     save_income_rates(&mut db, &rates).unwrap();
     assert!(income_rates_wanted(&db, date(TODAY)).unwrap().is_empty());
 
@@ -212,7 +223,7 @@ fn a_year_without_a_rate_is_blank_and_named() {
             down: true,
             ..Rates::default()
         },
-        &[2029],
+        &years(&[2029]),
         date(TODAY),
     );
     assert!(rates.is_empty());
@@ -244,19 +255,23 @@ fn the_average_of_this_year_is_to_date_and_refreshed() {
 
     let mut db = Db::open_in_memory().unwrap();
     add(&mut db, input(2031, &[("salary", "1")]));
-    let (rates, _) = fetch_income_rates(&source, &[2031], date(TODAY));
+    let (rates, _) = fetch_income_rates(&source, &years(&[2031]), date(TODAY));
     save_income_rates(&mut db, &rates).unwrap();
     // At most once a day while the year isn't over, however old its last rate.
-    assert!(years_needing_average(&db, date(TODAY)).unwrap().is_empty());
+    assert!(
+        years_needing_average(&db, date(TODAY), Currency::USD)
+            .unwrap()
+            .is_empty()
+    );
     assert_eq!(
-        years_needing_average(&db, date("2031-06-16")).unwrap(),
+        years_needing_average(&db, date("2031-06-16"), Currency::USD).unwrap(),
         [2031]
     );
     // Asked for after the year, it is final.
-    let (rates, _) = fetch_income_rates(&source, &[2031], date("2032-01-05"));
+    let (rates, _) = fetch_income_rates(&source, &years(&[2031]), date("2032-01-05"));
     save_income_rates(&mut db, &rates).unwrap();
     assert!(
-        years_needing_average(&db, date("2032-03-01"))
+        years_needing_average(&db, date("2032-03-01"), Currency::USD)
             .unwrap()
             .is_empty()
     );
@@ -347,6 +362,299 @@ fn the_export_holds_income_years() {
     let json: serde_json::Value = serde_json::from_str(&text).unwrap();
     assert_eq!(json["income_years"][0]["salary"], "1000");
     assert_eq!(json["income_rates"], serde_json::json!([]));
+}
+
+/// A new line of the starting category `name`.
+fn line(db: &mut Db, year: i32, name: &str, amount: &str) -> IncomeLineInput {
+    add_starter_categories(db).unwrap();
+    let category = categories(db)
+        .unwrap()
+        .into_iter()
+        .find(|c| c.name == name)
+        .unwrap();
+    IncomeLineInput {
+        year: year.to_string(),
+        date: format!("{year}-03-10"),
+        category_id: category.id.to_string(),
+        amount: amount.into(),
+        currency: "CAD".into(),
+        ..IncomeLineInput::default()
+    }
+}
+
+fn add_line(db: &mut Db, line: &IncomeLineInput) {
+    save_income_line(db, line, None, date(TODAY)).unwrap();
+}
+
+#[test]
+fn a_year_with_lines_is_worked_out() {
+    let mut db = Db::open_in_memory().unwrap();
+    for (name, amount) in [
+        ("Salary", "1000"),
+        ("Bonus", "100"),
+        ("Interest and dividends", "10"),
+        ("Capital gains", "7"),
+        ("Employer match", "5000"),
+        ("Income tax", "200"),
+        ("Investments", "300"),
+        ("Food", "50"),
+        ("Rent", "400"),
+        ("Rental expenses", "90"),
+        ("Rental tax", "40"),
+        ("Mortgage prepayment", "60"),
+    ] {
+        let line = line(&mut db, 2030, name, amount);
+        add_line(&mut db, &line);
+    }
+    // A refund of tax lowers the total.
+    let mut refund = line(&mut db, 2030, "Income tax", "20");
+    refund.reversed = true;
+    add_line(&mut db, &refund);
+
+    let found = screen(&db);
+    let salary = |nth| row(&found, "Salary", nth);
+    assert_eq!(salary(0), ["1,100"]);
+    assert_eq!(salary(1), ["1,100"]);
+    assert_eq!(row(&found, "Rental (gross)", 0), ["400"]);
+    assert_eq!(row(&found, "Gross", 0), ["1,510"]);
+    assert_eq!(row(&found, "Rental", 0), ["270"]);
+    assert_eq!(row(&found, "Net", 0), ["1,380"]);
+    assert_eq!(row(&found, "Total tax", 0), ["180"]);
+    assert_eq!(row(&found, "Take home", 0), ["1,200"]);
+    assert_eq!(row(&found, "Capital gains", 0), ["7"]);
+    assert_eq!(row(&found, "Savings growth", 0), ["300"]);
+    assert_eq!(row(&found, "At close", 0), [""]);
+    assert!(!found.columns[0].typed);
+
+    // A figure with no lines is blank; a total leaves it out.
+    let only = line(&mut db, 2029, "Salary", "500");
+    add_line(&mut db, &only);
+    let found = screen(&db);
+    assert_eq!(row(&found, "Rental (gross)", 0), ["400", ""]);
+    assert_eq!(row(&found, "Gross", 0), ["1,510", "500"]);
+    assert_eq!(row(&found, "Total tax", 0), ["180", ""]);
+    assert_eq!(row(&found, "Gross", 1), ["2,010", "500"]);
+}
+
+#[test]
+fn typed_figures_win_over_lines_and_only_a_rate_can_be_typed_without_them() {
+    let mut db = Db::open_in_memory().unwrap();
+    let salary = line(&mut db, 2030, "Salary", "1000");
+    add_line(&mut db, &salary);
+    let shown: Vec<_> = screen(&db).columns.into_iter().map(|c| c.form).collect();
+
+    let mut figures = shown.clone();
+    figures[0].figures.insert("salary".into(), "5".into());
+    assert!(save_income_years(&mut db, &figures, &shown, date(TODAY)).is_err());
+    let added = save_income_years(&mut db, &[input(2030, &[("net", "1")])], &[], date(TODAY));
+    assert!(added.is_err());
+
+    let mut rate = shown.clone();
+    rate[0].usd_rate = "1.5".into();
+    save_income_years(&mut db, &rate, &shown, date(TODAY)).unwrap();
+    assert_eq!(row(&screen(&db), "USD to CAD rate", 0), ["1.5"]);
+    assert_eq!(row(&screen(&db), "Salary", 0), ["1,000"]);
+}
+
+#[test]
+fn each_line_converts_with_its_own_rate_the_years_or_its_dates() {
+    let mut db = Db::open_in_memory().unwrap();
+    usd_rate_on(&mut db, "2030-03-10", dec!(2));
+    let mut own = line(&mut db, 2030, "Salary", "100");
+    own.currency = "USD".into();
+    own.rate = "3".into();
+    add_line(&mut db, &own);
+    let mut paid = line(&mut db, 2030, "Bonus", "100");
+    paid.currency = "USD".into();
+    add_line(&mut db, &paid);
+    let mut total = line(&mut db, 2030, "Interest and dividends", "100");
+    total.currency = "USD".into();
+    total.whole_year = true;
+    add_line(&mut db, &total);
+
+    // The whole-year total wants the year's average, even in CAD.
+    let wanted = income_rates_wanted(&db, date(TODAY)).unwrap();
+    assert_eq!(wanted.years, [2030]);
+    assert!(wanted.dates.is_empty());
+    // Without one, the latest rate on or before its date.
+    assert_eq!(row(&screen(&db), "Interest + dividends", 0), ["200"]);
+    let (rates, _) = fetch_income_rates(&Rates::default(), &wanted, date(TODAY));
+    save_income_rates(&mut db, &rates).unwrap();
+    let found = screen(&db);
+    assert_eq!(row(&found, "Salary", 0), ["500"]);
+    assert_eq!(row(&found, "Interest + dividends", 0), ["125"]);
+
+    // The other way: CAD divided by the same rates.
+    let mut cad = line(&mut db, 2030, "Food", "100");
+    cad.date = "2030-03-11".into();
+    add_line(&mut db, &cad);
+    set_dashboard_currency(&mut db, "USD").unwrap();
+    let flow = income_lines_screen(&db, None, date(TODAY)).unwrap();
+    let converted: Vec<_> = flow
+        .rows
+        .iter()
+        .map(|r| (r.category.as_str(), r.converted.as_str()))
+        .collect();
+    assert_eq!(
+        converted,
+        [
+            ("Salary", "100"),
+            ("Bonus", "100"),
+            ("Interest and dividends", "100"),
+            ("Food", "50"),
+        ]
+    );
+    assert!(flow.note.is_none());
+}
+
+#[test]
+fn a_usd_payment_with_no_rate_is_fetched() {
+    let mut db = Db::open_in_memory().unwrap();
+    let mut paid = line(&mut db, 2030, "Salary", "100");
+    paid.currency = "USD".into();
+    add_line(&mut db, &paid);
+    let found = screen(&db);
+    assert_eq!(row(&found, "Salary", 0), [""]);
+    assert_eq!(row(&found, "Gross", 1), [""]);
+    assert_eq!(found.note.as_deref(), Some("No USD to CAD rate for 2030."));
+
+    let wanted = income_rates_wanted(&db, date(TODAY)).unwrap();
+    assert_eq!(wanted.dates, [date("2030-03-10")]);
+    let (rates, error) = fetch_income_rates(&Rates::default(), &wanted, date(TODAY));
+    assert!(error.is_none());
+    save_income_rates(&mut db, &rates).unwrap();
+    assert_eq!(row(&screen(&db), "Salary", 0), ["130"]);
+    assert!(
+        income_rates_wanted(&db, date(TODAY))
+            .unwrap()
+            .dates
+            .is_empty()
+    );
+}
+
+#[test]
+fn the_line_form_signs_amounts_and_refuses_stale_edits() {
+    let mut db = Db::open_in_memory().unwrap();
+    let mut tax = line(&mut db, 2030, "Income tax", "1,000");
+    tax.whole_year = true;
+    add_line(&mut db, &tax);
+    let stored = &lines(&db).unwrap()[0];
+    assert_eq!(stored.amount, dec!(-1000));
+    assert_eq!(stored.date, date("2030-12-31"));
+
+    let flow = income_lines_screen(&db, None, date(TODAY)).unwrap();
+    assert_eq!(flow.rows[0].amount, "1,000");
+    // A new line starts where the last one was.
+    assert_eq!(
+        (flow.blank.year.as_str(), flow.blank.date.as_str()),
+        ("2030", "2030-12-31")
+    );
+    let shown = flow.rows[0].form.clone();
+    let mut edited = shown.clone();
+    edited.reversed = true;
+    save_income_line(&mut db, &edited, Some(&shown), date(TODAY)).unwrap();
+    assert_eq!(lines(&db).unwrap()[0].amount, dec!(1000));
+    assert!(save_income_line(&mut db, &edited, Some(&shown), date(TODAY)).is_err());
+
+    for (field, bad) in [
+        (
+            "amount",
+            IncomeLineInput {
+                amount: "-1".into(),
+                ..tax.clone()
+            },
+        ),
+        (
+            "year",
+            IncomeLineInput {
+                year: "2032".into(),
+                ..tax.clone()
+            },
+        ),
+        (
+            "currency",
+            IncomeLineInput {
+                currency: "EUR".into(),
+                ..tax.clone()
+            },
+        ),
+        (
+            "rate",
+            IncomeLineInput {
+                rate: "0".into(),
+                ..tax.clone()
+            },
+        ),
+        (
+            "category_id",
+            IncomeLineInput {
+                category_id: String::new(),
+                ..tax.clone()
+            },
+        ),
+    ] {
+        let refused = save_income_line(&mut db, &bad, None, date(TODAY)).unwrap_err();
+        assert_eq!(refused.field.as_deref(), Some(field));
+    }
+
+    delete_income_line(&mut db, &shown.id).unwrap();
+    assert!(lines(&db).unwrap().is_empty());
+}
+
+#[test]
+fn categories_are_named_once_keep_their_type_with_lines_and_reorder() {
+    let mut db = Db::open_in_memory().unwrap();
+    let salary = line(&mut db, 2030, "Salary", "1");
+    add_line(&mut db, &salary);
+    // The starting list is made once.
+    let count = categories(&db).unwrap().len();
+    add_starter_categories(&mut db).unwrap();
+    assert_eq!(categories(&db).unwrap().len(), count);
+
+    let flow = income_lines_screen(&db, None, date(TODAY)).unwrap();
+    let form = |name: &str| {
+        flow.categories
+            .iter()
+            .find(|c| c.form.name == name)
+            .unwrap()
+            .form
+            .clone()
+    };
+    let new = |name: &str, kind: &str, counts_as: &str| IncomeCategoryInput {
+        id: String::new(),
+        name: name.into(),
+        kind: kind.into(),
+        counts_as: counts_as.into(),
+        direction: "out".into(),
+    };
+    assert!(save_income_category(&mut db, &new("salary", "income", "none"), None).is_err());
+    assert!(save_income_category(&mut db, &new("Travel", "spending", "rent"), None).is_err());
+    save_income_category(&mut db, &new("Travel", "spending", "none"), None).unwrap();
+    assert_eq!(categories(&db).unwrap().len(), count + 1);
+
+    let used = form("Salary");
+    let mut moved = used.clone();
+    moved.kind = "spending".into();
+    moved.counts_as = "none".into();
+    assert!(save_income_category(&mut db, &moved, Some(&used)).is_err());
+    assert!(delete_income_category(&mut db, &used.id).is_err());
+
+    let bonus = form("Bonus");
+    move_income_category(&mut db, &bonus.id, true).unwrap();
+    let first = categories(&db).unwrap().remove(0);
+    assert_eq!(first.name, "Bonus");
+    delete_income_category(&mut db, &bonus.id).unwrap();
+    assert_eq!(categories(&db).unwrap().len(), count);
+}
+
+#[test]
+fn the_sample_database_has_income() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = newt_core::sample::create_at(&dir.path().join("sample.newt"), date(TODAY)).unwrap();
+    let found = screen(&db);
+    assert_eq!(found.columns.len(), 10);
+    assert!(found.note.is_none());
+    assert!(found.columns[0].so_far && !found.columns[0].typed);
 }
 
 #[test]

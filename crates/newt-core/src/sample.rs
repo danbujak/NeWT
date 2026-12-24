@@ -10,7 +10,9 @@ use rust_decimal::Decimal;
 use crate::db::Db;
 use crate::error::Result;
 use crate::goals::{Bucket, BucketFigures, GoalSet, Income, Item};
-use crate::ids::{AssetClassId, SecurityId, SeriesId, SeriesPointId};
+use crate::ids::{AssetClassId, IncomeLineId, SecurityId, SeriesId, SeriesPointId};
+use crate::income::{Figure, IncomeYear};
+use crate::income_lines::{Line, categories};
 use crate::model::*;
 use crate::money::{Currency, Money, Ownership};
 use crate::series::{Plan, Point, Series};
@@ -677,6 +679,8 @@ pub fn fill(db: &mut Db, today: NaiveDate) -> Result<()> {
     let retirement = crate::retirement::read_file(db, &file)?;
     db.write(|w| w.replace_retirement(&retirement))?;
 
+    fill_income(db, today)?;
+
     // A made-up series beside net worth (spec 033).
     let points = dates
         .iter()
@@ -723,5 +727,92 @@ pub fn fill(db: &mut Db, today: NaiveDate) -> Result<()> {
             .collect::<Result<Vec<_>>>()?;
         db.write(|w| w.save_target_set(&TargetSet::new(date, lines)))?;
     }
+    Ok(())
+}
+
+/// Made-up income (spec 036): typed figures for the older years, and lines for
+/// the last two years and this one.
+fn fill_income(db: &mut Db, today: NaiveDate) -> Result<()> {
+    let this = today.year();
+    for (year, n) in (this - 9..=this - 3).zip(0i64..) {
+        let salary = 80_000 + 4_000 * n;
+        let interest = 500 + 100 * n;
+        let tax = 18_000 + 1_000 * n;
+        let gross = salary + interest;
+        let mut record = IncomeYear::new(year);
+        for (figure, value) in [
+            (Figure::Salary, salary),
+            (Figure::Interest, interest),
+            (Figure::Gross, gross),
+            (Figure::NetSalary, salary),
+            (Figure::NetInterest, interest),
+            (Figure::Net, gross),
+            (Figure::TotalTax, tax),
+            (Figure::TakeHome, gross - tax),
+            (Figure::AtClose, 150_000 + 40_000 * n),
+            (Figure::SavingsGrowth, 15_000 + 1_000 * n),
+        ] {
+            record.figures.insert(figure, Decimal::from(value));
+        }
+        db.write(|w| w.save_income_year(&record))?;
+    }
+
+    db.write(|w| w.add_starter_categories())?;
+    let categories = categories(db)?;
+    let mut lines = Vec::new();
+    for (year, raise) in (this - 2..=this).zip(1i64..) {
+        // This year isn't over: its figures are payments made early in it.
+        let whole_year = year < this;
+        let day = if whole_year { (12, 31) } else { (1, 1) };
+        let date = NaiveDate::from_ymd_opt(year, day.0, day.1).unwrap_or(today);
+        for (name, amount) in [
+            ("Salary", 104_000 + 4_000 * raise),
+            ("Bonus", 8_000),
+            ("Interest and dividends", 1_500),
+            ("Capital gains", 2_000),
+            ("Income tax", -24_000),
+            ("Payroll tax", -5_000),
+            ("Investments", -20_000),
+            ("Cash savings", -5_000),
+            ("Housing", -30_000),
+            ("Food", -12_000),
+            ("Transport", -6_000),
+            ("Other spending", -9_000),
+            ("Rent", 18_000),
+            ("Rental expenses", -7_000),
+            ("Rental tax", -2_000),
+        ] {
+            let Some(category) = categories.iter().find(|c| c.name == name) else {
+                continue;
+            };
+            lines.push(Line {
+                id: IncomeLineId::new(),
+                year,
+                date,
+                category_id: category.id,
+                amount: Decimal::from(amount),
+                currency: Currency::CAD,
+                rate: None,
+                source: None,
+                note: None,
+                whole_year,
+            });
+        }
+        if let Some(category) = categories.iter().find(|c| c.name == "Other income") {
+            lines.push(Line {
+                id: IncomeLineId::new(),
+                year,
+                date,
+                category_id: category.id,
+                amount: Decimal::from(1_000),
+                currency: Currency::USD,
+                rate: Some(dec("1.35")),
+                source: Some("Example Client".to_string()),
+                note: None,
+                whole_year,
+            });
+        }
+    }
+    db.write(|w| lines.iter().try_for_each(|l| w.save_income_line(l)))?;
     Ok(())
 }
