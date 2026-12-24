@@ -178,9 +178,13 @@
 	{/if}
 	<div class="head muted">Units are for reference only.</div>
 	<div class="list">
-		<!-- One heading per column; the second shows only beside a second column. -->
-		{#each rows.length > 1 ? [0, 1] : [0] as column (column)}
-			<div class={['hrow', 'titles', column === 1 && 'second']} aria-hidden="true">
+		<!-- One heading per column. With one holding the second is blank but still
+		     takes its cell, so the holding starts on the next line. -->
+		{#each [0, 1] as column (column)}
+			<div
+				class={['hrow', 'titles', column === 1 && 'second', rows.length < column + 1 && 'blank']}
+				aria-hidden="true"
+			>
 				<span>Security</span><span>Value</span><span>Units</span>
 			</div>
 		{/each}
@@ -321,7 +325,7 @@
 	}
 	.hrow {
 		display: grid;
-		grid-template-columns: minmax(0, 1fr) 8.5rem 5rem 28px;
+		grid-template-columns: minmax(0, 1fr) 9.5rem 5rem 28px;
 		gap: 2px 6px;
 		align-items: center;
 	}
@@ -331,6 +335,9 @@
 	}
 	.titles.second {
 		display: none;
+	}
+	.blank {
+		visibility: hidden;
 	}
 	@container (min-width: 900px) {
 		.list {

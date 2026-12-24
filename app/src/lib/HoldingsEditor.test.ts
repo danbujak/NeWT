@@ -97,9 +97,9 @@ test('New security… opens the fields in place, creates it, and selects it', as
 	expect(screen.getByLabelText('Security 1')).toHaveValue('sec-new');
 });
 
-test('heads a second column only when there is a second holding', async () => {
-	render(HoldingsEditor, { initial: rows(), choices });
-	expect(screen.getAllByText('Security', { selector: '.titles span' })).toHaveLength(2);
+test('blanks the second column heading while there is one holding', async () => {
+	const { container } = render(HoldingsEditor, { initial: rows(), choices });
+	expect(container.querySelector('.titles.second')).not.toHaveClass('blank');
 	await fireEvent.click(screen.getByRole('button', { name: 'Remove holding 2' }));
-	expect(screen.getAllByText('Security', { selector: '.titles span' })).toHaveLength(1);
+	expect(container.querySelector('.titles.second')).toHaveClass('blank');
 });
