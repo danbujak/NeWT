@@ -1277,6 +1277,27 @@ export type IncomeCategoryRow = {
 	has_lines: boolean,
 };
 
+/**  One year in the charts; a blank figure is `None`. */
+export type IncomeChartYear = {
+	year: number,
+	so_far: boolean,
+	gross?: Amount | null,
+	net?: Amount | null,
+	take_home?: Amount | null,
+	savings_growth?: Amount | null,
+	investment_growth?: Amount | null,
+};
+
+/**  The headline figures and both charts. */
+export type IncomeCharts = {
+	/**  The year the tiles are for: the latest one before this year. */
+	tile_year?: number | null,
+	/**  Only the figures that year has. */
+	tiles: IncomeTile[],
+	/**  Oldest first. */
+	years: IncomeChartYear[],
+};
+
 export type IncomeChoice = {
 	value: string,
 	label: string,
@@ -1374,6 +1395,7 @@ export type IncomeScreen = {
 	/**  Newest first. */
 	columns: IncomeColumn[],
 	rows: IncomeTableRow[],
+	charts: IncomeCharts,
 	/**  One line naming the years that lack a rate. */
 	note?: string | null,
 };
@@ -1395,6 +1417,12 @@ export type IncomeTableRow = {
 };
 
 export type IncomeTableRowKind = "heading" | "plain" | "total";
+
+/**  One headline figure. */
+export type IncomeTile = {
+	label: string,
+	value: Amount,
+};
 
 export type IncomeTypeChoice = {
 	value: string,

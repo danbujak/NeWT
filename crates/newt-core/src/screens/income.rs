@@ -69,6 +69,39 @@ pub struct IncomeTableRow {
     pub cells: Vec<IncomeTableCell>,
 }
 
+/// One headline figure.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct IncomeTile {
+    pub label: String,
+    pub value: Amount,
+}
+
+/// One year in the charts; a blank figure is `None`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct IncomeChartYear {
+    pub year: i32,
+    pub so_far: bool,
+    pub gross: Option<Amount>,
+    pub net: Option<Amount>,
+    pub take_home: Option<Amount>,
+    pub savings_growth: Option<Amount>,
+    pub investment_growth: Option<Amount>,
+}
+
+/// The headline figures and both charts.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct IncomeCharts {
+    /// The year the tiles are for: the latest one before this year.
+    pub tile_year: Option<i32>,
+    /// Only the figures that year has.
+    pub tiles: Vec<IncomeTile>,
+    /// Oldest first.
+    pub years: Vec<IncomeChartYear>,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct IncomeScreen {
@@ -76,6 +109,7 @@ pub struct IncomeScreen {
     /// Newest first.
     pub columns: Vec<IncomeColumn>,
     pub rows: Vec<IncomeTableRow>,
+    pub charts: IncomeCharts,
     /// One line naming the years that lack a rate.
     pub note: Option<String>,
 }
@@ -199,6 +233,63 @@ fn table_rows(table: &[YearFigures], exact: bool) -> Vec<IncomeTableRow> {
     rows
 }
 
+/// `table` is newest first here. Figures read as they do in the table.
+fn charts(table: &[YearFigures], currency: Currency, today: NaiveDate) -> IncomeCharts {
+    let amount = |value: Option<Decimal>, exact: bool| {
+        value.map(|v| Amount {
+            amount: v.normalize().to_string(),
+            currency: currency.to_string(),
+            text: shown(v, exact),
+        })
+    };
+    let exact = currency == Currency::CAD;
+    let years: Vec<IncomeChartYear> = table
+        .iter()
+        .rev()
+        .map(|y| {
+            let figure = |f| amount(y.values.get(&f).copied(), exact);
+            IncomeChartYear {
+                year: y.year,
+                so_far: y.year == today.year(),
+                gross: figure(Figure::Gross),
+                net: figure(Figure::Net),
+                take_home: figure(Figure::TakeHome),
+                savings_growth: figure(Figure::SavingsGrowth),
+                investment_growth: amount(y.investment_growth, false),
+            }
+        })
+        .collect();
+    let latest = years.iter().rev().find(|y| {
+        y.year < today.year()
+            && table
+                .iter()
+                .any(|t| t.year == y.year && !t.values.is_empty())
+    });
+    let tiles = latest
+        .map(|y| {
+            [
+                ("Gross income", &y.gross),
+                ("Take home", &y.take_home),
+                ("Savings growth", &y.savings_growth),
+                ("Investment growth", &y.investment_growth),
+            ]
+            .into_iter()
+            .filter_map(|(label, value)| {
+                value.clone().map(|value| IncomeTile {
+                    label: label.to_string(),
+                    value,
+                })
+            })
+            .collect()
+        })
+        .unwrap_or_default();
+    IncomeCharts {
+        tile_year: latest.map(|y| y.year),
+        tiles,
+        years,
+    }
+}
+
 fn form(year: &IncomeYear) -> IncomeYearInput {
     IncomeYearInput {
         year: year.year.to_string(),
@@ -249,6 +340,7 @@ pub fn income_screen(db: &Db, today: NaiveDate) -> ScreenResult<IncomeScreen> {
     Ok(IncomeScreen {
         currency: currency.to_string(),
         rows: table_rows(&table, currency == Currency::CAD),
+        charts: charts(&table, currency, today),
         columns,
         note: (!lacking.is_empty())
             .then(|| format!("No USD to CAD rate for {}.", lacking.join(", "))),

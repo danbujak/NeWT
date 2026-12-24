@@ -656,3 +656,44 @@ fn the_sample_database_has_income() {
     assert!(found.note.is_none());
     assert!(found.columns[0].so_far && !found.columns[0].typed);
 }
+
+#[test]
+fn tiles_are_for_the_last_finished_year_and_charts_run_oldest_first() {
+    let mut db = Db::open_in_memory().unwrap();
+    add(
+        &mut db,
+        input(2029, &[("gross", "90000"), ("at_close", "200000")]),
+    );
+    add(
+        &mut db,
+        input(
+            2030,
+            &[
+                ("gross", "100000"),
+                ("at_close", "210000"),
+                ("savings_growth", "20000"),
+            ],
+        ),
+    );
+    add(&mut db, input(2031, &[("gross", "5000")]));
+    let charts = screen(&db).charts;
+    assert_eq!(charts.tile_year, Some(2030));
+    let tiles: Vec<_> = charts
+        .tiles
+        .iter()
+        .map(|t| (t.label.as_str(), t.value.text.as_str()))
+        .collect();
+    // No take home typed, so no tile for it.
+    assert_eq!(
+        tiles,
+        [
+            ("Gross income", "100,000"),
+            ("Savings growth", "20,000"),
+            ("Investment growth", "-10,000"),
+        ]
+    );
+    let years: Vec<_> = charts.years.iter().map(|y| (y.year, y.so_far)).collect();
+    assert_eq!(years, [(2029, false), (2030, false), (2031, true)]);
+    assert_eq!(charts.years[1].gross.as_ref().unwrap().amount, "100000");
+    assert!(charts.years[0].take_home.is_none());
+}

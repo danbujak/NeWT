@@ -1,6 +1,6 @@
 # 036: Income and the yearly money flow
 
-Status: In progress (past years table built; see the [build plan](036-income-plan.md))
+Status: In progress (past years, tiles, charts and yearly lines built; see the [build plan](036-income-plan.md))
 Phase: 4
 Depends on: [005 calculations](005-calculations.md), [032 display currency](032-display-currency.md), [009 FX rates](009-fx-fetch.md)
 Last updated: 2026-12-23
@@ -71,7 +71,7 @@ All four are written through the core's write path with `changes` rows, use UUID
 
 **The year's rate** is the typed rate if there is one, else the year's **average rate**.
 
-The average is the mean of the Bank of Canada's daily USD to CAD rates for that year, to four places ([spec 009](009-fx-fetch.md) series: `FXUSDCAD` from 2017, the noon rate `IEXE0101` before). For a finished year this is the Bank's annual average. For the current year it covers the days published so far. An average asked for before its year was over is fetched again, at most once a day, until it has been asked for after the year, when it is final. There is no average before 2008, the first whole year of daily rates. It is fetched when the Income screen is shown in USD and a year on it has neither a typed rate nor a final average, and is kept, so the screen works offline afterwards. A failed fetch says so in one line and changes nothing.
+The average is the mean of the Bank of Canada's daily USD to CAD rates for that year, to four places ([spec 009](009-fx-fetch.md) series: `FXUSDCAD` from 2017, the noon rate `IEXE0101` before). For a finished year this is the Bank's annual average. For the current year it covers the days published so far. An average asked for before its year was over is fetched again, at most once a day, until it has been asked for after the year, when it is final. There is no average before 2008, the first whole year of daily rates. It is fetched when the Income screen is shown in USD and a year on it has neither a typed rate nor a final average, and in either view when such a year has a USD whole-year total without its own rate. It is kept, so the screen works offline afterwards. A failed fetch says so in one line and changes nothing.
 
 A **line** is converted with:
 
@@ -128,7 +128,7 @@ A sidebar entry **Income**, after Retirement, with a **Years / Money flow** swit
 - The table: a column per year, newest first, scrolling sideways with the row names kept in view. Rows, under headings: *Gross income* (Salary, Rental (gross), Interest + dividends, **Gross**), *Net income* (Salary, Rental, Interest + dividends, **Net**, Total tax, **Take home**, Capital gains), *Net worth* (**At close**, Growth, % growth, Savings growth, Investment growth), *Added up over all years shown* (Salary, Gross, Net, Take home). The year's rate is the first row, muted when it is the average. The current year's heading says "so far".
 - **Edit** turns the typed figures and rates into fields, with **Save** and **Cancel**. The fields are in CAD in either view, and the currency switch is held while editing. Only years that were changed are saved, and a year saved elsewhere since editing started is refused. Emptying every figure of a year is refused: use **Delete typed figures**, which takes effect at once. A rate can be typed for any year shown; left empty, the average is used. **Add a past year** (up to the current year) adds a typed column for a year that has no lines; it needs at least one figure. **Delete typed figures** on a typed year (asks first, and says the year will then be worked out from its lines, or disappear if it has none) keeps the rate.
 
-Charts and tiles skip blank values. With no years and no lines the screen says "No income yet."
+Charts and tiles skip blank values: a figure the year lacks has no tile, a chart with no figures at all is left out, and a line joins the years on either side of a gap. The charts run from the oldest year to the newest and include the current one, labelled "so far". In the USD view a year with no rate has no figures, so the tiles are for the latest year that can be shown. With no years and no lines the screen says "No income yet."
 
 **Money flow:**
 
@@ -138,7 +138,7 @@ Charts and tiles skip blank values. With no years and no lines the screen says "
 - **Lines for 2030**: a table of category, type, amount, currency, rate, converted amount, date, source and note, ordered by type then category. Each row can be edited or deleted (delete asks first).
 - **Add a line** and **Edit categories**.
 
-The **line form** takes a positive amount; the category's usual direction gives the sign. A **Whole year total** tick box marks a total; its date is 31 December of its year. A second tick box reverses the sign: **Money back** on an `out` category, **Money out** on an `in` one. Tables show amounts in the category's usual direction, so a refund of tax shows as a negative amount. Year and date start as the last line added, or today.
+The **line form** takes a positive amount; the category's usual direction gives the sign. A **Whole year total** tick box marks a total; its date is 31 December of its year. A second tick box reverses the sign: **Money back** on an `out` category, **Money out** on an `in` one. Tables show amounts in the category's usual direction, so a refund of tax shows as a negative amount. Year and date start as the last line added, or today. The amount must be more than 0, and the year no later than this one.
 
 **Edit categories:** add, rename, change what it counts as and its usual direction, reorder within a type, and delete. A category with lines can't be deleted and its type can't change. Changing the usual direction changes how amounts are shown, not the stored amounts.
 
@@ -209,9 +209,9 @@ sign = "opposite"
 ## Acceptance criteria
 
 - [x] A typed year shows exactly the typed figures; empty ones are blank
-- [ ] A year without typed figures is worked out as in the table above, with blanks where there are no lines
-- [ ] Growth, % growth, investment growth and the running totals follow the rules above
-- [ ] A line with its own rate uses it; else a whole-year total uses the typed rate or the year's average, and a payment uses its date's rate; in both directions
+- [x] A year without typed figures is worked out as in the table above, with blanks where there are no lines
+- [x] Growth, % growth, investment growth and the running totals follow the rules above
+- [x] A line with its own rate uses it; else a whole-year total uses the typed rate or the year's average, and a payment uses its date's rate; in both directions
 - [ ] The screen has the tiles, both charts, the table, both diagrams, the lines table, the line form and Edit categories
 - [ ] Both diagrams balance: every box's inflow equals its outflow or it is an end box
 - [ ] `import-income` never changes a sign without a `sign = "opposite"` answer, and `--dry-run` writes nothing
