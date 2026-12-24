@@ -178,6 +178,12 @@
 		return columns;
 	});
 
+	/** The earliest goal set dated today or later. The columns run newest first. */
+	const next = $derived(shown.findLast((s) => s.kind === 'future')?.key);
+	/** How a column is shaded: passed, today and next, or as it is. */
+	const tone = (s: Shown) =>
+		s.kind === 'past' ? 'past' : s.kind === 'today' || s.key === next ? 'now' : '';
+
 	const span = (kind: GoalColumnKind) => (kind === 'past' ? 3 : kind === 'today' ? 1 : 2);
 	const negative = (text: string) => text.startsWith('-');
 	const gapClass = (text: string) => text && (negative(text) ? 'down' : 'up');
@@ -263,7 +269,7 @@
 					<th class="name"></th>
 					{#each shown as s (s.key)}
 						{@render space('th')}
-						<th class="set" colspan={span(s.kind)} data-kind={s.kind} id={`set-${s.key}`}>
+						<th class={['set', tone(s)]} colspan={span(s.kind)} data-kind={s.kind} id={`set-${s.key}`}>
 							{#if s.kind === 'today'}
 								Today
 							{:else if s.draft}
@@ -320,11 +326,11 @@
 					{#each shown as s (s.key)}
 						{@render space('th')}
 						{#if s.kind === 'today'}
-							<th class="n edge">Actual</th>
+							<th class={['n', 'edge', tone(s)]}>Actual</th>
 						{:else}
-							<th class="n edge">Target</th>
-							{#if s.kind === 'past'}<th class="n">Actual</th>{/if}
-							<th class="n">Gap</th>
+							<th class={['n', 'edge', tone(s)]}>Target</th>
+							{#if s.kind === 'past'}<th class={['n', tone(s)]}>Actual</th>{/if}
+							<th class={['n', tone(s)]}>Gap</th>
 						{/if}
 					{/each}
 				</tr>
@@ -340,7 +346,7 @@
 							{const cell = $derived(cellOf(row.cells, s))}
 							{@render space('td')}
 							{#if s.kind !== 'today'}
-								<td class="n edge">
+								<td class={['n', 'edge', tone(s)]}>
 									{#if s.draft && row.kind === 'bucket'}
 										{const at = $derived(place(s, row.bucket_id))}
 										{@render money(
@@ -363,7 +369,7 @@
 								</td>
 							{/if}
 							{#if s.kind !== 'future'}
-								<td class={['n', { edge: s.kind === 'today', down: negative(cell.amount) }]}>
+								<td class={['n', tone(s), { edge: s.kind === 'today', down: negative(cell.amount) }]}>
 									{#if s.draft && s.kind === 'past' && row.kind === 'bucket'}
 										{const at = $derived(place(s, row.bucket_id))}
 										{@render money(
@@ -379,7 +385,7 @@
 								</td>
 							{/if}
 							{#if s.kind !== 'today'}
-								<td class={['n', gapClass(cell.gap)]}>{cell.gap}</td>
+								<td class={['n', tone(s), gapClass(cell.gap)]}>{cell.gap}</td>
 							{/if}
 						{/each}
 					</tr>
@@ -388,14 +394,14 @@
 					<td class="name"></td>
 					{#each shown as s (s.key)}
 						{@render space('td')}
-						<td class="edge" colspan={span(s.kind)}></td>
+						<td class={['edge', tone(s)]} colspan={span(s.kind)}></td>
 					{/each}
 				</tr>
 				<tr class="tot">
 					<th class="name" scope="row">Yearly income</th>
 					{#each shown as s (s.key)}
 						{@render space('td')}
-						<td class="edge" colspan={span(s.kind)}></td>
+						<td class={['edge', tone(s)]} colspan={span(s.kind)}></td>
 					{/each}
 				</tr>
 				{#each screen.income as row, i (i)}
@@ -405,7 +411,7 @@
 							{const cell = $derived(cellOf(row.cells, s))}
 							{@render space('td')}
 							{#if s.kind !== 'today'}
-								<td class="n edge">
+								<td class={['n', 'edge', tone(s)]}>
 									{#if s.draft && row.kind === 'rent'}
 										{@render money(
 											s.draft.form.rent_target,
@@ -419,7 +425,7 @@
 								</td>
 							{/if}
 							{#if s.kind !== 'future'}
-								<td class={['n', { edge: s.kind === 'today', down: negative(cell.amount) }]}>
+								<td class={['n', tone(s), { edge: s.kind === 'today', down: negative(cell.amount) }]}>
 									{#if today && s.kind === 'today' && row.kind === 'rent'}
 										{@render money(
 											rentNow,
@@ -440,7 +446,7 @@
 								</td>
 							{/if}
 							{#if s.kind !== 'today'}
-								<td class={['n', gapClass(cell.gap)]}>{cell.gap}</td>
+								<td class={['n', tone(s), gapClass(cell.gap)]}>{cell.gap}</td>
 							{/if}
 						{/each}
 					</tr>
@@ -483,6 +489,14 @@
 		border-radius: 12px 12px 0 0;
 	}
 	table {
+		--past: light-dark(
+			color-mix(in srgb, var(--ink2) 9%, var(--bg)),
+			color-mix(in srgb, var(--ink2) 6%, var(--bg))
+		);
+		--past-strong: light-dark(
+			color-mix(in srgb, var(--ink2) 15%, var(--bg)),
+			color-mix(in srgb, var(--ink2) 11%, var(--bg))
+		);
 		--edge: color-mix(in srgb, var(--ink2) 55%, var(--bg));
 	}
 	/* The box around one date: its left and right sides, and the bottom. */
@@ -515,6 +529,33 @@
 		padding: 0;
 		border: 0;
 		background: none;
+	}
+	/* Passed dates are greyed a little; today and the next date stand out. */
+	thead th.past,
+	tbody td.past {
+		background: var(--past);
+	}
+	tbody td.past:not(.up, .down) {
+		color: color-mix(in srgb, var(--ink) 45%, var(--ink2));
+	}
+	thead th.set.past,
+	tbody tr.tot td.past:not(.between) {
+		background: var(--past-strong);
+	}
+	thead th.set.past {
+		color: var(--ink2);
+	}
+	thead th.now,
+	tbody td.now {
+		--edge: var(--accent);
+		background: color-mix(in srgb, var(--accent) 7%, var(--bg));
+	}
+	tbody tr.tot td.now:not(.between) {
+		background: color-mix(in srgb, var(--accent) 14%, var(--bg));
+	}
+	thead th.set.now {
+		background: var(--pri-bg);
+		color: var(--pri-ink);
 	}
 	tr.space td {
 		height: 32px;

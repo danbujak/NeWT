@@ -1,6 +1,6 @@
 # 036: Income and the yearly money flow
 
-Status: In progress (past years, tiles, charts and yearly lines built; see the [build plan](036-income-plan.md))
+Status: Done (the owner's figures are still to be loaded; see the [build plan](036-income-plan.md))
 Phase: 4
 Depends on: [005 calculations](005-calculations.md), [032 display currency](032-display-currency.md), [009 FX rates](009-fx-fetch.md)
 Last updated: 2026-12-23
@@ -153,7 +153,9 @@ Each category's lines for the year are first netted into one signed, converted a
 - An income category that nets negative (a purchase bigger than a sale) hangs straight off Income.
 - If more came in than went out, **Left over** takes the difference. If less, a source **From savings** supplies it.
 
-*Rental diagram*: rental categories that net positive → **Rental income** → those that net negative, with **Cash** taking what is left, or a source **Shortfall** supplying what is missing.
+*Rental diagram*: rental categories that net positive → **Rental income** → those that net negative, with **Cash** taking what is left, or a source **Shortfall** supplying what is missing. A usually `out` category that nets positive is marked "(money back)" here too.
+
+If a line can't be converted, the diagram it belongs in is left out.
 
 The diagrams are drawn with ECharts' Sankey chart. Each box shows its name and amount. The core returns the boxes and bands; the UI only draws them.
 
@@ -194,7 +196,8 @@ sign = "opposite"
 ```
 
 - Amounts are strings. A line's `amount` carries **the sign it has in the spreadsheet**. A year's figures are copied as typed; a dash or an empty cell is left out.
-- `whole_year` defaults to `false` and is never guessed from the date.
+- `whole_year` defaults to `false` and is never guessed from the date. A whole-year total is dated 31 December of its year.
+- A line may also have `rate`, `source` and `note`. Its `date`, `type`, `category`, `amount` and `currency` are required, and a zero amount is refused. Amounts have no thousands separators.
 - `counts_as` defaults to `none`; `direction` defaults to `in` for income and `out` otherwise. Categories are matched by type and name ignoring capitals; an existing one keeps its settings. A line naming a category that is neither there nor in the file refuses the import.
 - Both `[[year]]` entries and lines are **replaced by year**: a year in the file's `[[year]]` list has its typed figures and rate set to the file's; a year that has `[[line]]` entries has all its lines replaced by them. Other years are untouched.
 - A safety backup is written first, then everything in one write. A file that changes nothing writes nothing.
@@ -202,7 +205,9 @@ sign = "opposite"
 **Signs are never changed silently.** A line is *against the usual direction* when an `out` category has a positive amount or an `in` category a negative one.
 
 - In deductions this is a refund: it is stored as written and listed under "Money back".
-- Anywhere else the line needs a `sign` answer: `"as-typed"` stores it as written; `"opposite"` stores it negated and adds "Typed as 1000 in the spreadsheet" to its note. Without an answer the import is refused.
+- Anywhere else the line needs a `sign` answer: `"as-typed"` stores it as written; `"opposite"` stores it negated and adds "Typed as 1000 in the spreadsheet" to its note. Without an answer the import is refused. `"opposite"` on any other line, a deductions refund included, is refused.
+
+A stored line that already says what a file's line says is kept rather than replaced. After saving, the Bank's rate is fetched for each USD payment that lacks one; a failed fetch says so and leaves the import saved.
 
 `--dry-run` lists the categories matched and created; per year, the typed figures to be set and the totals of the lines by type; every line marked whole year, and every other line dated 31 December; every "Money back" line; and every line against the usual direction with its answer, or "needs an answer" and the year's totals both ways.
 
@@ -212,11 +217,11 @@ sign = "opposite"
 - [x] A year without typed figures is worked out as in the table above, with blanks where there are no lines
 - [x] Growth, % growth, investment growth and the running totals follow the rules above
 - [x] A line with its own rate uses it; else a whole-year total uses the typed rate or the year's average, and a payment uses its date's rate; in both directions
-- [ ] The screen has the tiles, both charts, the table, both diagrams, the lines table, the line form and Edit categories
-- [ ] Both diagrams balance: every box's inflow equals its outflow or it is an end box
-- [ ] `import-income` never changes a sign without a `sign = "opposite"` answer, and `--dry-run` writes nothing
-- [ ] `cargo fmt`, `cargo clippy -- -D warnings`, `cargo test` and the UI checks and tests pass
-- [ ] Docs updated (DECISIONS, REQUIREMENTS, ARCHITECTURE, NEXT_STEPS, BACKLOG, AGENTS command row)
+- [x] The screen has the tiles, both charts, the table, both diagrams, the lines table, the line form and Edit categories
+- [x] Both diagrams balance: every box's inflow equals its outflow or it is an end box
+- [x] `import-income` never changes a sign without a `sign = "opposite"` answer, and `--dry-run` writes nothing
+- [x] `cargo fmt`, `cargo clippy -- -D warnings`, `cargo test` and the UI checks and tests pass
+- [x] Docs updated (DECISIONS, REQUIREMENTS, ARCHITECTURE, NEXT_STEPS, BACKLOG, AGENTS command row)
 
 ## Open questions
 

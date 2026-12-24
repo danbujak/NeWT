@@ -18,6 +18,7 @@ use newt_core::import::{
 };
 use newt_core::model::{FxRate, FxSource, PartKind};
 use newt_core::restate::{Selection, dates_to_restate, preview_restate, restate};
+use newt_core::screens::{IncomeRatesWanted, fetch_income_rates, save_income_rates};
 use newt_core::{Currency, Db, Decimal, Ledger, Money, Queries};
 
 /// The app's bundle identifier, which names its data folder on every platform.
@@ -208,8 +209,8 @@ enum Command {
         #[command(flatten)]
         db: DbArg,
     },
-    /// Bring in typed yearly income figures from a file (after a safety
-    /// backup). The listed years' figures are replaced.
+    /// Bring in yearly income figures and lines from a file (after a safety
+    /// backup). The listed years' figures and lines are replaced.
     ImportIncome {
         /// The income file (TOML). Keep it outside the repository.
         file: PathBuf,
@@ -218,6 +219,9 @@ enum Command {
         dry_run: bool,
         #[command(flatten)]
         db: DbArg,
+        /// Another Bank of Canada Valet address (for tests).
+        #[arg(long, value_name = "URL", hide = true)]
+        valet_url: Option<String>,
     },
     /// Show the projection chart's fields, or save the ones given.
     Projection {
@@ -485,7 +489,12 @@ fn main() -> ExitCode {
             dry_run,
             db,
         }) => import_goals(&file, create_buckets, dry_run, &db),
-        Some(Command::ImportIncome { file, dry_run, db }) => import_income(&file, dry_run, &db),
+        Some(Command::ImportIncome {
+            file,
+            dry_run,
+            db,
+            valet_url,
+        }) => import_income(&file, dry_run, &db, valet_url),
         Some(Command::Projection { fields, db }) => projection(fields, &db),
         Some(Command::Retirement { db }) => retirement(&db),
         Some(Command::ImportRetirement { file, dry_run, db }) => {
@@ -1052,7 +1061,12 @@ fn import_retirement(file: &Path, dry_run: bool, db: &DbArg) -> Result<(), Strin
     Ok(())
 }
 
-fn import_income(file: &Path, dry_run: bool, db: &DbArg) -> Result<(), String> {
+fn import_income(
+    file: &Path,
+    dry_run: bool,
+    db: &DbArg,
+    valet_url: Option<String>,
+) -> Result<(), String> {
     let text =
         std::fs::read_to_string(file).map_err(|e| format!("can't read {}: {e}", file.display()))?;
     let mut db = db.open()?;
@@ -1071,9 +1085,18 @@ fn import_income(file: &Path, dry_run: bool, db: &DbArg) -> Result<(), String> {
         );
     }
     println!("{} figures to change.", plan.changes.len());
+    print_income_lines(&plan);
+    let unanswered = plan.unanswered();
+    if unanswered > 0 {
+        println!("{unanswered} line(s) need a sign answer before this can be imported.");
+    }
     if dry_run {
         println!("Nothing was saved.");
         return Ok(());
+    }
+    // Refused before any backup is written.
+    if unanswered > 0 {
+        return Err("add sign = \"as-typed\" or \"opposite\" to those lines".to_string());
     }
     if plan.is_empty() {
         println!("Nothing to change.");
@@ -1089,7 +1112,116 @@ fn import_income(file: &Path, dry_run: bool, db: &DbArg) -> Result<(), String> {
     db.write(|w| w.import_income(&plan))
         .map_err(|e| e.to_string())?;
     println!("Saved.");
+    fetch_payment_rates(&mut db, valet_url);
     Ok(())
+}
+
+fn print_income_lines(plan: &newt_core::income_import::IncomePlan) {
+    use newt_core::income_import::{Against, PlannedLine, Sign};
+
+    let names = |list: &[(newt_core::income_lines::CategoryType, String)]| {
+        list.iter()
+            .map(|(kind, name)| format!("{} \"{name}\"", kind.name()))
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+    if !plan.matched.is_empty() {
+        println!("Categories matched: {}.", names(&plan.matched));
+    }
+    if !plan.created.is_empty() {
+        println!("Categories to create: {}.", names(&plan.created));
+    }
+    for year in &plan.line_years {
+        println!(
+            "  {}  lines: {} to add, {} to remove",
+            year.year, year.added, year.removed
+        );
+        for t in &year.totals {
+            println!(
+                "  {}  {} total: {} {}",
+                year.year,
+                t.kind.name(),
+                t.total,
+                t.currency
+            );
+        }
+    }
+    let describe = |l: &PlannedLine| {
+        format!(
+            "  {}  {}  {} \"{}\"  {} {}",
+            l.year,
+            l.date,
+            l.kind.name(),
+            l.category,
+            l.typed,
+            l.currency
+        )
+    };
+    let list = |title: &str, pick: &dyn Fn(&PlannedLine) -> bool| {
+        let picked: Vec<_> = plan.lines.iter().filter(|l| pick(l)).collect();
+        if !picked.is_empty() {
+            println!("{title}:");
+            for line in picked {
+                println!("{}", describe(line));
+            }
+        }
+    };
+    if !plan.removed.is_empty() {
+        println!("Stored lines to remove:");
+        for line in &plan.removed {
+            println!("{}", describe(line));
+        }
+    }
+    list("Whole-year totals", &|l| l.whole_year);
+    list("Dated 31 December but not marked whole year", &|l| {
+        !l.whole_year && l.date.format("%m-%d").to_string() == "12-31"
+    });
+    list("Money back", &|l| l.against == Some(Against::MoneyBack));
+    let against: Vec<_> = plan
+        .lines
+        .iter()
+        .filter_map(|l| {
+            let answer = match l.against? {
+                Against::MoneyBack => return None,
+                Against::Answered(Sign::AsTyped) => "as-typed".to_string(),
+                Against::Answered(Sign::Opposite) => "opposite".to_string(),
+                Against::NeedsAnswer { as_typed, opposite } => format!(
+                    "needs an answer ({} {} total: {as_typed} as typed, {opposite} opposite)",
+                    l.year,
+                    l.kind.name()
+                ),
+            };
+            Some(format!("{}  {answer}", describe(l)))
+        })
+        .collect();
+    if !against.is_empty() {
+        println!("Against the usual direction:");
+        for line in against {
+            println!("{line}");
+        }
+    }
+}
+
+/// Fetches the Bank's rate for each USD payment that has none near its date. A
+/// failure is said in a line: the Income screen asks again.
+fn fetch_payment_rates(db: &mut Db, valet_url: Option<String>) {
+    let source = valet_url.map_or_else(BankOfCanada::new, |url| BankOfCanada::with_base_url(&url));
+    let dates = match newt_core::income_lines::payment_dates_without_rate(db, today()) {
+        Ok(dates) => dates.into_iter().collect(),
+        Err(e) => return println!("{e}"),
+    };
+    let wanted = IncomeRatesWanted {
+        years: Vec::new(),
+        dates,
+    };
+    // A date the Bank has no rate for is left out without stopping the rest.
+    let (rates, failed) = fetch_income_rates(&source, &wanted, today());
+    if let Err(e) = save_income_rates(db, &rates) {
+        println!("Couldn't save the rates: {}", e.message);
+    }
+    if let Some(failed) = failed {
+        println!("{failed}");
+    }
 }
 
 fn import_goals(
