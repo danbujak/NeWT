@@ -3,7 +3,7 @@
 Status: Done
 Phase: 2
 Depends on: [spec 017](017-holdings-model.md) (the model), [spec 018](018-holdings-core.md) (the core this puts screens on), [spec 007](007-accounts-screens.md) (account screens and forms), [spec 010](010-update-all.md) (Update all), [spec 013](013-list-editing.md) (the Lists screen), [PHASE_2_PLAN.md](../PHASE_2_PLAN.md) (step 3)
-Last updated: 2026-12-21
+Last updated: 2026-12-24
 
 Build plan: [019-holdings-screens-plan.md](019-holdings-screens-plan.md).
 
@@ -119,14 +119,14 @@ The Account types card on the Lists screen (spec 013) gains a **Default class** 
 
 The entry form is described in [spec 027, "The entry form"](027-holdings-only-balances.md#the-entry-form): when it offers Manual input and JSON input, switching between one balance and holdings, and the holdings total and Statement total. This section describes its holdings table. A liability's form has no holdings (rule 4 of spec 017).
 
-- **Holdings fields.** A **Holdings** table, one row per holding:
+- **Holdings fields.** A **Holdings** table, one short line per holding, under the column headings Security, Value and Units. Where the holdings box is at least 900px wide (a window wider than the app's default) the lines sit in two columns, filled left to right, each with its own headings; otherwise there is one column. A security's full label shows on hover, since a narrow column cuts it off. Errors show on their own line under the holding, and the New security fields open across the full width.
 
 | Part of the row | Input |
 | --- | --- |
 | Security | a choice of live securities, labelled "EXA · Example US Equity ETF (USD)" or "CAD cash", sorted by class then name, with a last choice **New security…** that opens the Add a security fields in place (same rules as the securities screen; saving selects it) |
 | Value | an amount in the security's currency, the currency shown beside it; may be negative (a margin cash balance, spec 017) |
 | Units | optional, not for Cash securities; "for reference, nothing uses it" under the heading |
-| Remove | removes the row |
+| Remove (✕) | removes the row |
 
   **+ Add holding** adds a row. The last row can't be removed ("Needs at least one holding."), and the form refuses to save two rows with the same security. **New security…** starts with the account's currency, and adding the security never saves the entry.
 - **Incomplete rows.** The form notes how many rows have no security or readable value ("2 holdings are incomplete"); they are left out of the holdings total. Typing amounts with thousands separators works as everywhere else.

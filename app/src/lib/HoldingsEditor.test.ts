@@ -27,8 +27,8 @@ test('adds and removes rows, and the last row cannot be removed', async () => {
 
 test('shows the currency by the value, and no units for cash', async () => {
 	render(HoldingsEditor, { initial: rows(), choices });
-	expect(screen.getByLabelText('Value 1').closest('label')).toHaveTextContent('Value USD');
-	expect(screen.getByLabelText('Value 2').closest('label')).toHaveTextContent('Value CAD');
+	expect(screen.getByLabelText('Value 1').closest('label')).toHaveTextContent('USD');
+	expect(screen.getByLabelText('Value 2').closest('label')).toHaveTextContent('CAD');
 	expect(screen.getByLabelText('Units 1')).toBeInTheDocument();
 	expect(screen.queryByLabelText('Units 2')).toBeNull();
 });
@@ -95,4 +95,11 @@ test('New security… opens the fields in place, creates it, and selects it', as
 		class_id: 'cl-us'
 	});
 	expect(screen.getByLabelText('Security 1')).toHaveValue('sec-new');
+});
+
+test('blanks the second column heading while there is one holding', async () => {
+	const { container } = render(HoldingsEditor, { initial: rows(), choices });
+	expect(container.querySelector('.titles.second')).not.toHaveClass('blank');
+	await fireEvent.click(screen.getByRole('button', { name: 'Remove holding 2' }));
+	expect(container.querySelector('.titles.second')).toHaveClass('blank');
 });

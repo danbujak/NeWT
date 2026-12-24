@@ -9,8 +9,8 @@
 	import { fieldErrors } from './api.ts';
 	import PasteHoldings from './PasteHoldings.svelte';
 
-	// The table of holdings on the entry form (spec 019): one row per holding,
-	// with a security, a value and optional units. It holds no logic beyond
+	// The table of holdings on the entry form (spec 019): one short line per
+	// holding, with a security, a value and optional units. It holds no logic beyond
 	// showing what the core returned and sending what was typed; the total, the
 	// rules and the new-security checks are all in the core. Amounts stay
 	// strings.
@@ -85,6 +85,9 @@
 	});
 	let freshErrors = $state<Record<string, string>>({});
 	let busy = $state(false);
+
+	const invalid = (i: number, field: string) =>
+		errors[`holdings.${i}.${field}`] ? 'true' : undefined;
 
 	function add() {
 		rows.push({ security_id: '', value: '', quantity: '' });
@@ -174,32 +177,34 @@
 		{/if}
 	{/if}
 	<div class="head muted">Units are for reference only.</div>
-	{#each rows as row, i (i)}
-		<div class="hrow">
-			<div class="field">
-				<label class="f"
-					>Security
-					<select
-						aria-label="Security {i + 1}"
-						{disabled}
-						value={row.security_id}
-						aria-invalid={errors[`holdings.${i}.security`] ? 'true' : undefined}
-						onchange={(e) => pick(i, e.currentTarget.value)}
-					>
-						<option value="">Choose…</option>
-						{#each offered(row.security_id) as c (c.id)}
-							<option value={c.id}>{c.label}</option>
-						{/each}
-						<option value={NEW}>New security…</option>
-					</select>
-				</label>
-				{#if errors[`holdings.${i}.security`]}
-					<span class="err" role="alert">{errors[`holdings.${i}.security`]}</span>
-				{/if}
+	<div class="list">
+		<!-- One heading per column. With one holding the second is blank but still
+		     takes its cell, so the holding starts on the next line. -->
+		{#each [0, 1] as column (column)}
+			<div
+				class={['hrow', 'titles', column === 1 && 'second', rows.length < column + 1 && 'blank']}
+				aria-hidden="true"
+			>
+				<span>Security</span><span>Value</span><span>Units</span>
 			</div>
-			<div class="field">
-				<label class="f"
-					>Value {currencyOf(row.security_id)}
+		{/each}
+		{#each rows as row, i (i)}
+			<div class="hrow">
+				<select
+					aria-label="Security {i + 1}"
+					title={choices.find((c) => c.id === row.security_id)?.label}
+					{disabled}
+					value={row.security_id}
+					aria-invalid={invalid(i, 'security')}
+					onchange={(e) => pick(i, e.currentTarget.value)}
+				>
+					<option value="">Choose…</option>
+					{#each offered(row.security_id) as c (c.id)}
+						<option value={c.id}>{c.label}</option>
+					{/each}
+					<option value={NEW}>New security…</option>
+				</select>
+				<label class="amount">
 					<input
 						type="text"
 						inputmode="decimal"
@@ -207,97 +212,94 @@
 						{disabled}
 						bind:value={row.value}
 						oninput={() => onchange?.()}
-						aria-invalid={errors[`holdings.${i}.value`] ? 'true' : undefined}
+						aria-invalid={invalid(i, 'value')}
 					/>
+					<span class="muted">{currencyOf(row.security_id)}</span>
 				</label>
-				{#if errors[`holdings.${i}.value`]}
-					<span class="err" role="alert">{errors[`holdings.${i}.value`]}</span>
+				{#if noUnits(row.security_id)}
+					<span></span>
+				{:else}
+					<input
+						type="text"
+						inputmode="decimal"
+						aria-label="Units {i + 1}"
+						{disabled}
+						bind:value={row.quantity}
+						oninput={() => onchange?.()}
+						aria-invalid={invalid(i, 'quantity')}
+					/>
 				{/if}
-			</div>
-			{#if !noUnits(row.security_id)}
-				<div class="field">
-					<label class="f"
-						>Units (optional)
-						<input
-							type="text"
-							inputmode="decimal"
-							aria-label="Units {i + 1}"
-							{disabled}
-							bind:value={row.quantity}
-							oninput={() => onchange?.()}
-							aria-invalid={errors[`holdings.${i}.quantity`] ? 'true' : undefined}
-						/>
-					</label>
-					{#if errors[`holdings.${i}.quantity`]}
-						<span class="err" role="alert">{errors[`holdings.${i}.quantity`]}</span>
+				<button
+					class="link remove"
+					type="button"
+					disabled={disabled || rows.length <= 1}
+					title={rows.length <= 1 ? 'Needs at least one holding.' : 'Remove'}
+					aria-label="Remove holding {i + 1}"
+					onclick={() => remove(i)}>✕</button
+				>
+				{#each noUnits(row.security_id) ? ['security', 'value'] : ['security', 'value', 'quantity'] as field (field)}
+					{#if errors[`holdings.${i}.${field}`]}
+						<span class="err" role="alert">{errors[`holdings.${i}.${field}`]}</span>
 					{/if}
-				</div>
-			{/if}
-			<button
-				class="link"
-				type="button"
-				disabled={disabled || rows.length <= 1}
-				title={rows.length <= 1 ? 'Needs at least one holding.' : undefined}
-				aria-label="Remove holding {i + 1}"
-				onclick={() => remove(i)}>Remove</button
-			>
-		</div>
-		{#if creating === i}
-			<!-- Not a <form>: it sits inside the entry's form, whose Save it would
-			     otherwise also set off. -->
-			<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-			<div class="hrow newsec" role="form" aria-label="New security" onkeydown={newSecurityKey}>
-				<label class="f"
-					>Kind
-					<select bind:value={fresh.kind} onchange={kindChanged}>
-						{#each setup?.kinds ?? [] as k (k.value)}
-							<option value={k.value}>{k.label}</option>
-						{/each}
-					</select>
-				</label>
-				{#if fresh.kind !== 'currency'}
-					<div class="field">
-						<label class="f"
-							>Symbol (optional)
-							<input type="text" bind:value={fresh.symbol} size="8" />
-						</label>
-						{#if freshErrors.symbol}<span class="err" role="alert">{freshErrors.symbol}</span>{/if}
-					</div>
-				{/if}
-				<div class="field">
+				{/each}
+			</div>
+			{#if creating === i}
+				<!-- Not a <form>: it sits inside the entry's form, whose Save it would
+				     otherwise also set off. -->
+				<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+				<div class="newsec" role="form" aria-label="New security" onkeydown={newSecurityKey}>
 					<label class="f"
-						>Name
-						<input type="text" bind:value={fresh.name} />
-					</label>
-					{#if freshErrors.name}<span class="err" role="alert">{freshErrors.name}</span>{/if}
-				</div>
-				<div class="field">
-					<label class="f"
-						>Currency
-						<input type="text" bind:value={fresh.currency} size="5" />
-					</label>
-					{#if freshErrors.currency}<span class="err" role="alert">{freshErrors.currency}</span>{/if}
-				</div>
-				<div class="field">
-					<label class="f"
-						>Class
-						<select bind:value={fresh.class_id}>
-							<option value="">Pick a class…</option>
-							{#each setup?.class_choices ?? [] as c (c.value)}
-								<option value={c.value}>{c.label}</option>
+						>Kind
+						<select bind:value={fresh.kind} onchange={kindChanged}>
+							{#each setup?.kinds ?? [] as k (k.value)}
+								<option value={k.value}>{k.label}</option>
 							{/each}
 						</select>
 					</label>
-					{#if freshErrors.class}<span class="err" role="alert">{freshErrors.class}</span>{/if}
+					{#if fresh.kind !== 'currency'}
+						<div class="field">
+							<label class="f"
+								>Symbol (optional)
+								<input type="text" bind:value={fresh.symbol} size="8" />
+							</label>
+							{#if freshErrors.symbol}<span class="err" role="alert">{freshErrors.symbol}</span>{/if}
+						</div>
+					{/if}
+					<div class="field">
+						<label class="f"
+							>Name
+							<input type="text" bind:value={fresh.name} />
+						</label>
+						{#if freshErrors.name}<span class="err" role="alert">{freshErrors.name}</span>{/if}
+					</div>
+					<div class="field">
+						<label class="f"
+							>Currency
+							<input type="text" bind:value={fresh.currency} size="5" />
+						</label>
+						{#if freshErrors.currency}<span class="err" role="alert">{freshErrors.currency}</span>{/if}
+					</div>
+					<div class="field">
+						<label class="f"
+							>Class
+							<select bind:value={fresh.class_id}>
+								<option value="">Pick a class…</option>
+								{#each setup?.class_choices ?? [] as c (c.value)}
+									<option value={c.value}>{c.label}</option>
+								{/each}
+							</select>
+						</label>
+						{#if freshErrors.class}<span class="err" role="alert">{freshErrors.class}</span>{/if}
+					</div>
+					{#if freshErrors['']}<span class="err" role="alert">{freshErrors['']}</span>{/if}
+					<button class="btn pri" type="button" disabled={busy} onclick={createSecurity}
+						>Add security</button
+					>
+					<button class="btn cancel" type="button" onclick={() => (creating = null)}>Cancel</button>
 				</div>
-				{#if freshErrors['']}<span class="err" role="alert">{freshErrors['']}</span>{/if}
-				<button class="btn pri" type="button" disabled={busy} onclick={createSecurity}
-					>Add security</button
-				>
-				<button class="btn cancel" type="button" onclick={() => (creating = null)}>Cancel</button>
-			</div>
-		{/if}
-	{/each}
+			{/if}
+		{/each}
+	</div>
 	{#if !disabled}
 		<button class="link" type="button" onclick={add}>+ Add holding</button>
 	{/if}
@@ -305,18 +307,74 @@
 </div>
 
 <style>
-	.hrow {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 8px 12px;
-		align-items: flex-end;
-		margin-bottom: 8px;
+	.holdings {
+		container-type: inline-size;
 	}
 	.head {
 		font-size: 13px;
 		margin-bottom: 6px;
 	}
+	/* One holding to a line, in two columns where there is room for both. */
+	.list {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		grid-auto-flow: row dense;
+		gap: 4px 28px;
+		align-items: start;
+		margin-bottom: 4px;
+	}
+	.hrow {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) 9.5rem 5rem 28px;
+		gap: 2px 6px;
+		align-items: center;
+	}
+	.titles {
+		font-size: 12px;
+		color: var(--ink2);
+	}
+	.titles.second {
+		display: none;
+	}
+	.blank {
+		visibility: hidden;
+	}
+	@container (min-width: 900px) {
+		.list {
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+		}
+		.titles.second {
+			display: grid;
+		}
+	}
+	.hrow select,
+	.hrow input {
+		width: 100%;
+		min-width: 0;
+		min-height: 34px;
+		padding: 4px 8px;
+		font-size: 14px;
+	}
+	.amount {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) 2.2rem;
+		gap: 4px;
+		align-items: center;
+		font-size: 12px;
+	}
+	.remove {
+		padding: 0;
+	}
+	.hrow .err {
+		grid-column: 1 / -1;
+	}
 	.newsec {
+		grid-column: 1 / -1;
+		display: flex;
+		flex-wrap: wrap;
+		gap: 8px 12px;
+		align-items: flex-end;
+		margin-bottom: 8px;
 		border-left: 3px solid var(--line);
 		padding-left: 10px;
 	}
