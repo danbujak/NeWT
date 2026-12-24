@@ -48,6 +48,22 @@ test('shows every milestone and today in one table', async () => {
 	expect(screen.getByRole('status')).toHaveTextContent('(650 CAD)');
 });
 
+test('shades passed dates and marks today and the next one', async () => {
+	fakeCore({ goals_screen: goals });
+	render(Goals, { open: true });
+	const table = await screen.findByRole('table', { name: 'Milestones' });
+	const head = (text: string) => within(table).getByText(text).closest('th')!;
+	expect(head('2025-12-31')).toHaveClass('past');
+	expect(head('Today')).toHaveClass('now');
+	expect(head('2027-12-31')).toHaveClass('now');
+	// A new set dated sooner becomes the next one.
+	await fireEvent.click(screen.getByRole('button', { name: 'Add milestone' }));
+	await fireEvent.input(screen.getByLabelText('Date'), { target: { value: '2027-06-30' } });
+	await fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+	expect(screen.getByLabelText('Date of the 2027-06-30 milestone').closest('th')).toHaveClass('now');
+	expect(head('2027-12-31')).not.toHaveClass('now');
+});
+
 const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
 /** Waits for a save to finish: no column is being edited. */
 const idle = () =>
