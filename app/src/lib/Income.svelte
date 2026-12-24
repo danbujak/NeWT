@@ -6,11 +6,15 @@
 	import { holdUnsaved } from './unsaved.svelte.ts';
 	import { onDataChanged } from './dataChanged.svelte.ts';
 	import IncomeCharts from './IncomeCharts.svelte';
+	import IncomeLines from './IncomeLines.svelte';
 	import IncomeTable, { type Draft } from './IncomeTable.svelte';
 
 	// The Income screen (spec 036). The core works out every figure; this
 	// screen sends what is typed to it and shows what comes back.
 
+	let view = $state<'years' | 'flow'>('years');
+	/** A form is open in the Money flow view. */
+	let flowBusy = $state(false);
 	let screen = $state<IncomeScreen | null>(null);
 	let error = $state<string | null>(null);
 	let rateError = $state<string | null>(null);
@@ -39,18 +43,29 @@
 			if (mine !== sent) return;
 			screen = next;
 			error = null;
-			if (next.currency !== 'USD') rateError = null;
-			else if (fetch) await fetchRates();
+			// Not waited for, so no button waits on the network.
+			if (fetch) void fetchRates();
 		} catch (e) {
 			if (mine === sent) error = screenError(e).message;
 		}
 	}
 
-	/** The yearly average rates come from the Bank of Canada, once. */
+	function show(next: 'years' | 'flow') {
+		if (view === next) return;
+		view = next;
+		// Lines saved in the other view change the worked-out years.
+		if (next === 'years') load();
+	}
+
+	/** The rates lacking come from the Bank of Canada, once. */
 	async function fetchRates() {
-		const result = await commands.fetchIncomeRates();
-		rateError = result.error ?? null;
-		if (result.saved) await load(false);
+		try {
+			const result = await commands.fetchIncomeRates();
+			rateError = result.error ?? null;
+			if (result.saved) await load(false);
+		} catch (e) {
+			rateError = screenError(e).message;
+		}
 	}
 
 	const copy = (form: IncomeYearInput): IncomeYearInput => ({
@@ -113,7 +128,15 @@
 			delete draft![String(year)];
 			shown = shown.filter((f) => f.year !== String(year));
 			await load();
-			if (screen!.columns.length === 0 && Object.keys(draft!).length === 0) cancel();
+			// A year with lines stays, worked out, and its rate can be typed.
+			// Editing may have been cancelled meanwhile.
+			if (!draft) return;
+			const left = screen!.columns.find((c) => c.year === year);
+			if (left) {
+				draft[String(year)] = copy(left.form);
+				shown.push(copy(left.form));
+			}
+			if (screen!.columns.length === 0 && Object.keys(draft).length === 0) cancel();
 		} catch (e) {
 			saveError = { field: '', message: screenError(e).message };
 		}
@@ -127,7 +150,21 @@
 {#if screen}
 	<div class="top">
 		<h1>Income</h1>
-		<div class="actions">
+		<div class="seg" role="group" aria-label="View">
+			<button
+				type="button"
+				aria-pressed={view === 'years'}
+				disabled={flowBusy}
+				onclick={() => show('years')}>Years</button
+			>
+			<button
+				type="button"
+				aria-pressed={view === 'flow'}
+				disabled={draft !== null || adding !== null}
+				onclick={() => show('flow')}>Money flow</button
+			>
+		</div>
+		<div class="actions" hidden={view !== 'years'}>
 			{#if adding !== null}
 				<form class="actions" aria-label="Add a past year" onsubmit={addYear}>
 					<label
@@ -157,37 +194,44 @@
 		</div>
 	</div>
 
-	{#if screen.note}<p class="note" role="status">{screen.note}</p>{/if}
-	{#if rateError}<p class="note" role="status">{rateError}</p>{/if}
-	{#if draft && screen.currency !== 'CAD'}
-		<p class="note" role="status">Boxes are in CAD; other rows are in {screen.currency}.</p>
-	{/if}
-	{#if saveError}<p class="alert" role="alert">{saveError.message}</p>{/if}
-	{#if deleting !== null}
-		<div class="actions confirm" role="group" aria-label="Delete typed figures">
-			<span
-				>Delete the typed figures for {deleting}? It is then worked out from its lines, or
-				disappears if it has none. This happens now, not on Save.</span
-			>
-			<button class="btn danger" type="button" onclick={() => remove(deleting!)}>Delete</button>
-			<button class="btn cancel" type="button" onclick={() => (deleting = null)}>Cancel</button>
-		</div>
-	{/if}
-
-	{#if screen.columns.length === 0 && !draft}
-		<p class="muted">No income yet.</p>
+	{#if view === 'flow'}
+		<IncomeLines bind:busy={flowBusy} />
 	{:else}
-		<IncomeCharts charts={screen.charts} />
-		<IncomeTable
-			{screen}
-			{draft}
-			invalid={saveError?.field ?? ''}
-			ondelete={(year) => (deleting = year)}
-		/>
+		{#if screen.note}<p class="note" role="status">{screen.note}</p>{/if}
+		{#if rateError}<p class="note" role="status">{rateError}</p>{/if}
+		{#if draft && screen.currency !== 'CAD'}
+			<p class="note" role="status">Boxes are in CAD; other rows are in {screen.currency}.</p>
+		{/if}
+		{#if saveError}<p class="alert" role="alert">{saveError.message}</p>{/if}
+		{#if deleting !== null}
+			<div class="actions confirm" role="group" aria-label="Delete typed figures">
+				<span
+					>Delete the typed figures for {deleting}? It is then worked out from its lines, or
+					disappears if it has none. This happens now, not on Save.</span
+				>
+				<button class="btn danger" type="button" onclick={() => remove(deleting!)}>Delete</button>
+				<button class="btn cancel" type="button" onclick={() => (deleting = null)}>Cancel</button>
+			</div>
+		{/if}
+
+		{#if screen.columns.length === 0 && !draft}
+			<p class="muted">No income yet.</p>
+		{:else}
+			<IncomeCharts charts={screen.charts} />
+			<IncomeTable
+				{screen}
+				{draft}
+				invalid={saveError?.field ?? ''}
+				ondelete={(year) => (deleting = year)}
+			/>
+		{/if}
 	{/if}
 {/if}
 
 <style>
+	.actions[hidden] {
+		display: none;
+	}
 	.confirm {
 		margin-bottom: 14px;
 	}
