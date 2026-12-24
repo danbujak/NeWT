@@ -9,6 +9,7 @@ import type {
 	ClassHistory,
 	ClassPie,
 	Composition,
+	IncomeChartYear,
 	NetWorthChart,
 	ProjectionChart,
 	Trend,
@@ -480,4 +481,71 @@ export function classHistoryOption(card: ClassHistory, _resolve: Resolve): EChar
 			data: card.columns.map((col) => col.shares[i])
 		}))
 	};
+}
+
+// --- Spec 036: income ------------------------------------------------------
+
+export type IncomeSeries = {
+	key: 'gross' | 'net' | 'take_home' | 'savings_growth' | 'investment_growth';
+	name: string;
+	color: string;
+};
+
+export const incomeLines: IncomeSeries[] = [
+	{ key: 'gross', name: 'Gross', color: '--s-type-2' },
+	{ key: 'net', name: 'Net', color: '--accent' },
+	{ key: 'take_home', name: 'Take home', color: '--s-type-3' }
+];
+
+export const growthBars: IncomeSeries[] = [
+	{ key: 'savings_growth', name: 'Savings growth', color: '--s-type-2' },
+	{ key: 'investment_growth', name: 'Investment growth', color: '--s-type-3' }
+];
+
+function yearly(
+	type: 'line' | 'bar',
+	lines: IncomeSeries[],
+	years: IncomeChartYear[],
+	resolve: Resolve
+): EChartsOption {
+	const label = (y: IncomeChartYear) => (y.so_far ? `${y.year} so far` : String(y.year));
+	return {
+		animation: false,
+		...axes(4),
+		xAxis: { type: 'category', data: years.map(label) },
+		tooltip: {
+			trigger: 'axis',
+			formatter: (params: unknown) => {
+				const y = years[(params as { dataIndex: number }[])[0].dataIndex];
+				if (!y) return '';
+				const rows = lines.flatMap((line) => {
+					const value = y[line.key];
+					return value ? [`${line.name} ${esc(value.text)} ${esc(value.currency)}`] : [];
+				});
+				return [`<b>${esc(label(y))}</b>`, ...rows].join('<br>');
+			}
+		},
+		series: lines.map((line) => {
+			const color = resolve(line.color);
+			return {
+				name: line.name,
+				type,
+				color,
+				itemStyle: { color },
+				...(type === 'line'
+					? { lineStyle: { width: 2.5, color }, symbol: 'circle', symbolSize: 7, connectNulls: true }
+					: { stack: 'growth', barMaxWidth: 40 }),
+				data: years.map((y) => y[line.key]?.amount ?? null)
+			};
+		})
+	};
+}
+
+export function incomeByYearOption(years: IncomeChartYear[], resolve: Resolve): EChartsOption {
+	return yearly('line', incomeLines, years, resolve);
+}
+
+/** Stacked, with negative parts below zero. */
+export function growthSourceOption(years: IncomeChartYear[], resolve: Resolve): EChartsOption {
+	return yearly('bar', growthBars, years, resolve);
 }

@@ -5,6 +5,7 @@
 	import { holdCurrency } from './currencyHold.svelte.ts';
 	import { holdUnsaved } from './unsaved.svelte.ts';
 	import { onDataChanged } from './dataChanged.svelte.ts';
+	import IncomeCharts from './IncomeCharts.svelte';
 	import IncomeTable, { type Draft } from './IncomeTable.svelte';
 
 	// The Income screen (spec 036). The core works out every figure; this
@@ -176,6 +177,7 @@
 	{#if screen.columns.length === 0 && !draft}
 		<p class="muted">No income yet.</p>
 	{:else}
+		<IncomeCharts charts={screen.charts} />
 		<IncomeTable
 			{screen}
 			{draft}

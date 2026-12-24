@@ -18,6 +18,7 @@ const shown: IncomeScreen = {
 		{ kind: 'plain', label: 'Salary', field: 'salary', cells: [cell('100,000')] },
 		{ kind: 'plain', label: 'Growth', field: null, cells: [cell('5,000')] }
 	],
+	charts: { tile_year: null, tiles: [], years: [] },
 	note: null
 };
 
