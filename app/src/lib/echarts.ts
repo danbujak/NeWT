@@ -4,7 +4,7 @@
 
 import { init, use } from 'echarts/core';
 import type { EChartsCoreOption } from 'echarts/core';
-import { BarChart, LineChart, PieChart } from 'echarts/charts';
+import { BarChart, LineChart, PieChart, SankeyChart } from 'echarts/charts';
 import {
 	GraphicComponent,
 	GridComponent,
@@ -17,6 +17,7 @@ use([
 	LineChart,
 	BarChart,
 	PieChart,
+	SankeyChart,
 	GridComponent,
 	TooltipComponent,
 	GraphicComponent,

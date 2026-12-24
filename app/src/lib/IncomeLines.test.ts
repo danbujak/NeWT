@@ -7,6 +7,11 @@ import { fakeCore } from './testing.ts';
 
 // All figures are made up.
 
+// ECharts can't draw in jsdom.
+vi.mock('./echarts.ts', () => ({
+	createChart: () => ({ setOption() {}, resize() {}, dispose() {}, onClick() {} })
+}));
+
 afterEach(() => clearMocks());
 
 const blank: IncomeLineInput = {
@@ -62,6 +67,8 @@ const shown: IncomeLinesScreen = {
 		}
 	],
 	types: [{ value: 'spending', label: 'Spending', counts_as: [{ value: 'none', label: 'Nothing' }] }],
+	flow: null,
+	rental: null,
 	blank,
 	note: null
 };
@@ -131,4 +138,18 @@ test('creates the starting categories for the first line, and edits categories',
 		category: { id: '', name: 'Travel', kind: 'spending', counts_as: 'none', direction: 'out' },
 		shown: null
 	});
+});
+
+test('shows a diagram for each part of the year that has one', async () => {
+	const box = { id: 'income', name: 'Income', column: 1, tone: 'source', value: '1', text: '1' };
+	const diagram = { boxes: [box], bands: [] };
+	fakeCore({
+		income_lines_screen: { ...shown, flow: diagram, rental: diagram },
+		fetch_income_rates: { saved: false, error: null }
+	});
+	render(IncomeLines);
+	expect(
+		await screen.findByRole('img', { name: "Where 2030's money came from and went" })
+	).toBeDefined();
+	expect(screen.getByRole('img', { name: 'Rental' })).toBeDefined();
 });
