@@ -5,6 +5,7 @@ use newt_core::goals::{
     Bucket, BucketFigures, GoalSet, Income, Item, assignments, buckets, goal_sets,
 };
 use newt_core::goals_import::plan_goals;
+use newt_core::ids::AccountId;
 use newt_core::merge::merge_accounts;
 use newt_core::model::*;
 use newt_core::screens::{
@@ -1077,4 +1078,88 @@ fn a_goal_typed_in_usd_stays_that_amount() {
     let screen = screens::goals_screen(&f.db, today).unwrap();
     assert_ne!(screen.sets[0].buckets[0].target, "900");
     assert_eq!(goal_sets(&f.db).unwrap(), stored);
+}
+
+/// Saves the account form for a new account of `kind`.
+fn add_account(db: &mut Db, name: &str, kind: &str) -> AccountId {
+    let input = screens::AccountInput {
+        id: String::new(),
+        name: name.to_string(),
+        institution: String::new(),
+        type_id: type_id(db, kind).to_string(),
+        tax_treatment_id: String::new(),
+        group_id: String::new(),
+        currency: "CAD".to_string(),
+        default_ownership: "100".to_string(),
+        credit_limit: String::new(),
+        number_hint: String::new(),
+        opened_on: String::new(),
+        notes: String::new(),
+        asset_class_id: String::new(),
+        classify_by_holdings: true,
+        cost_basis: None,
+    };
+    screens::save_account(db, &input).unwrap().parse().unwrap()
+}
+
+#[test]
+fn a_new_credit_card_goes_in_the_bucket_holding_the_most_cash() {
+    let mut db = Db::open_in_memory().unwrap();
+    let cash_type = type_id(&db, "Cash");
+    let small = Account::new("Small savings", cash_type, Currency::CAD);
+    let large = Account::new("Large savings", cash_type, Currency::CAD);
+    let house = Bucket {
+        sort_order: 1,
+        ..Bucket::new("House fund", "")
+    };
+    let spending = Bucket {
+        sort_order: 2,
+        ..Bucket::new("Spending", "")
+    };
+    db.write(|w| {
+        w.create_account(&small)?;
+        w.create_account(&large)?;
+        w.create_bucket(&house)?;
+        w.create_bucket(&spending)?;
+        Ok(())
+    })
+    .unwrap();
+
+    // With no cash account in a bucket, the card waits to be sorted.
+    let unsorted = add_account(&mut db, "First card", "Credit card");
+    assert_eq!(
+        assignments(&db).unwrap().get(&Item::Account(unsorted)),
+        None
+    );
+
+    db.write(|w| {
+        w.set_bucket(Item::Account(small.id), Some(house.id))?;
+        w.set_bucket(Item::Account(large.id), Some(spending.id))?;
+        Ok(())
+    })
+    .unwrap();
+    // Nothing in either yet: the first such bucket.
+    let empty = add_account(&mut db, "Second card", "Credit card");
+    assert_eq!(assignments(&db).unwrap()[&Item::Account(empty)], house.id);
+
+    for (account, amount) in [(&small, "100"), (&large, "900")] {
+        db.write(|w| {
+            w.save_entry(&Entry::new(
+                account,
+                day("2026-06-30"),
+                vec![cash(amount, Currency::CAD)],
+            ))
+        })
+        .unwrap();
+    }
+    let card = add_account(&mut db, "Third card", "Credit card");
+    let loan = add_account(&mut db, "Car loan", "Loan");
+    let line = add_account(&mut db, "Credit line", "Line of credit");
+    let sorted = assignments(&db).unwrap();
+    assert_eq!(sorted[&Item::Account(card)], spending.id);
+    assert_eq!(sorted.get(&Item::Account(loan)), None);
+    assert_eq!(sorted.get(&Item::Account(line)), None);
+    // A card already sorted, or still unsorted, is left where it is.
+    assert_eq!(sorted[&Item::Account(empty)], house.id);
+    assert_eq!(sorted.get(&Item::Account(unsorted)), None);
 }

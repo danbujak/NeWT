@@ -5,18 +5,18 @@
 //! A bucket is set with [`Writer::set_bucket`], never through the account or
 //! security writes, so saving those forms can't clear it.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use chrono::{Datelike, NaiveDate};
 use rusqlite::{Connection, OptionalExtension};
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 
-use crate::calc::{Ledger, Line, Valuation};
+use crate::calc::{Ledger, Line, Valuation, is_cash_type};
 use crate::db::{Columns, Db, Val, Writer};
 use crate::error::{Error, Result};
-use crate::ids::{AccountId, BucketId, GoalAmountId, GoalYearId, SecurityId};
-use crate::model::SecurityKind;
+use crate::ids::{AccountId, AccountTypeId, BucketId, GoalAmountId, GoalYearId, SecurityId};
+use crate::model::{AccountType, Category, SecurityKind};
 use crate::money::{Currency, Money, parse_decimal};
 use crate::store::{Queries, rows};
 
@@ -792,6 +792,63 @@ impl Writer<'_> {
             None => Ok(()),
         }
     }
+}
+
+/// A credit card: a liability whose type's name says so.
+pub(crate) fn is_credit_card(t: &AccountType) -> bool {
+    t.category == Category::Liability && t.name.to_lowercase().contains("credit card")
+}
+
+/// The bucket that holds the most cash on `date`, counting the accounts of the
+/// asset types that hold cash (spec 029). With no rate to compare them by, or
+/// nothing in them, the first such bucket in order. `None` when no open cash
+/// account is in a bucket.
+pub(crate) fn cash_bucket(db: &Db, date: NaiveDate) -> Result<Option<BucketId>> {
+    let cash_types: HashSet<AccountTypeId> = db
+        .account_types()?
+        .iter()
+        .filter(|t| is_cash_type(t))
+        .map(|t| t.id)
+        .collect();
+    let cash_accounts: HashSet<AccountId> = db
+        .accounts()?
+        .into_iter()
+        .filter(|a| cash_types.contains(&a.type_id))
+        .filter(|a| a.closed_on.is_none_or(|closed| closed > date))
+        .map(|a| a.id)
+        .collect();
+    let sorted = assignments(db)?;
+    let mut totals: HashMap<BucketId, Decimal> = cash_accounts
+        .iter()
+        .filter_map(|id| sorted.get(&Item::Account(*id)))
+        .map(|bucket| (*bucket, Decimal::ZERO))
+        .collect();
+    let ledger = Ledger::load(db)?;
+    match ledger.net_worth(date, Currency::CAD) {
+        Ok(valuation) => {
+            for line in &valuation.lines {
+                if !cash_accounts.contains(&line.account_id) {
+                    continue;
+                }
+                for (item, value) in ledger.split_line(line, date) {
+                    if let Some(bucket) = sorted.get(&item) {
+                        *totals.entry(*bucket).or_default() += value;
+                    }
+                }
+            }
+        }
+        Err(Error::MissingFxRates { .. }) => {}
+        Err(e) => return Err(e),
+    }
+    let mut best: Option<(BucketId, Decimal)> = None;
+    for bucket in buckets(db)? {
+        if let Some(total) = totals.get(&bucket.id)
+            && best.is_none_or(|(_, most)| *total > most)
+        {
+            best = Some((bucket.id, *total));
+        }
+    }
+    Ok(best.map(|(id, _)| id))
 }
 
 /// Net worth on a date, split by item. Items are in the order first met.
