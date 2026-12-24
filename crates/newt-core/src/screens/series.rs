@@ -17,7 +17,7 @@ use crate::store::Queries;
 const HIDDEN: &str = "projection_hidden_series";
 
 /// The chart's own lines, which can be switched off like a series.
-pub(super) const BUILT_IN_LINES: [&str; 4] = ["actual", "saving", "coast", "goals"];
+pub(super) const BUILT_IN_LINES: [&str; 5] = ["actual", "trend", "saving", "coast", "goals"];
 
 /// The account type colours the lines take, leaving out the chart's own.
 const COLORS: [u8; 7] = [4, 7, 9, 8, 12, 10, 11];

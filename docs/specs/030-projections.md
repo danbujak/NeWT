@@ -30,9 +30,9 @@ The projection is headed **Projection**, with the line "Your milestones and seri
 
 1. Three figures: **Today** (net worth), **Reach target, still saving** and **Reach target, coasting**, each as `2041 · age 51` (age only with a birth year), `Already there`, or `Not within 100 years`. Without a target they say `Type a target`.
 2. Three fields: **Target**, **Saving per year**, **Growth per year**. The chart follows as they are typed; a field is saved when it is left or Enter is pressed. A refused value is named beside its field and the chart keeps the last good figures. Under them: "Coast = you stop saving today and your money just grows."
-3. **Details…**: **Birth year**, and a note that inflation is not included.
+3. **Details…**: **Birth year**, what Trend is, and a note that inflation is not included.
 4. The chart card. At its top, the line names and, at the top right, a **1Y / 3Y / 5Y / 10Y / 20Y** switch, starting at 5Y: how many years ahead of today the chart looks. It shows as many years back, but no earlier than the first history or series date.
-5. The chart: **Actual**, **Still saving**, **Coast**, **Milestones** (points), **Target** (flat line) and each series. The target line never stretches the amount axis; when it is above the chart, a note under the chart says so.
+5. The chart: **Actual**, **Trend**, **Still saving**, **Coast**, **Milestones** (points), **Target** (flat line) and each series. The target line never stretches the amount axis; when it is above the chart, a note under the chart says so.
 6. **+ Add series**, which opens the new series form on Targets ([spec 033](033-series.md)).
 
 Each line's name is a button that switches the line off (struck through) and on. A line switched off takes no part in the amount axis; the figures above the chart don't change. A button shows its line's mark: a diamond for the milestones, which are drawn as diamonds, and a short bar for a line. The typed target has no button: it is always drawn and is labelled on its line. The choice is remembered on this computer only (`local_settings`, `projection_hidden_series`).
@@ -40,6 +40,7 @@ Each line's name is a button that switches the line off (struck through) and on.
 ### Figures
 
 - **Actual:** net worth on each entry date, snapshot date and today.
+- **Trend:** the history on the chart (the dates Actual covers) carried on as a straight line: the slope is the least-squares fit through those points, and the line starts at today's net worth, with a point a year. So the year switch also sets how far back it looks. It needs 90 days of history, and is left out of the chart and the line names without it. It is drawn dashed in Actual's colour, and stays when Actual is switched off.
 - **Still saving** and **Coast** start at today's net worth. Each later point is one year on: `previous × (1 + growth) + saving`, with no saving for coast. The reach year is the calendar year of the first point at or above the target.
 - **Milestones:** each milestone's net worth target ([spec 029](029-goals.md)), at its date.
 - Arithmetic is exact decimal, done in the core. Growth compounds yearly.

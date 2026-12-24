@@ -26,6 +26,9 @@ const KEYS: [&str; 4] = [
 /// How far ahead a target is looked for.
 const MOST_YEARS: i32 = 100;
 
+/// The shortest history a trend is drawn from.
+const TREND_DAYS: i64 = 90;
+
 /// The fields as typed. Amounts are in the display currency and growth is a percent. Empty means
 /// not set.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -275,6 +278,8 @@ pub struct ProjectionChart {
     /// Every line there is, switched on or not.
     pub legend: Vec<LegendEntry>,
     pub actual: Vec<ProjectionPoint>,
+    /// The history on the chart carried on as a straight line.
+    pub trend: Vec<ProjectionPoint>,
     pub saving: Vec<ProjectionPoint>,
     pub coast: Vec<ProjectionPoint>,
     pub goals: Vec<ProjectionPoint>,
@@ -371,6 +376,50 @@ fn cut(
                 .filter(|(d, _)| *d >= from && *d <= to),
         )
         .chain(at(to))
+        .collect()
+}
+
+/// How much the straight line that best fits `history` (least squares) rises
+/// each day. `None` when the history is shorter than [`TREND_DAYS`].
+fn daily_rise(history: &[(NaiveDate, Decimal)]) -> Option<Decimal> {
+    let first = history.first()?.0;
+    if (history.last()?.0 - first).num_days() < TREND_DAYS {
+        return None;
+    }
+    let count = Decimal::from(history.len());
+    let day = |date: NaiveDate| Decimal::from((date - first).num_days());
+    let (mut days, mut amounts) = (Decimal::ZERO, Decimal::ZERO);
+    for &(date, amount) in history {
+        days = days.checked_add(day(date))?;
+        amounts = amounts.checked_add(amount)?;
+    }
+    let (mean_day, mean) = (days / count, amounts / count);
+    let (mut across, mut squares) = (Decimal::ZERO, Decimal::ZERO);
+    for &(date, amount) in history {
+        let from_mean = day(date) - mean_day;
+        across = across.checked_add(from_mean.checked_mul(amount - mean)?)?;
+        squares = squares.checked_add(from_mean.checked_mul(from_mean)?)?;
+    }
+    across.checked_div(squares)
+}
+
+/// `start` carried on for `years` at the pace of `history`, a point a year.
+fn trend(
+    history: &[(NaiveDate, Decimal)],
+    start: Decimal,
+    from: NaiveDate,
+    years: i32,
+) -> Vec<(NaiveDate, Decimal)> {
+    let Some(rise) = daily_rise(history) else {
+        return Vec::new();
+    };
+    (0..=years)
+        .map_while(|n| {
+            let date = years_after(from, n)?;
+            let added = rise.checked_mul(Decimal::from((date - from).num_days()))?;
+            let value = start.checked_add(added).filter(|v| in_range(*v))?;
+            Some((date, value.round_dp(6)))
+        })
         .collect()
 }
 
@@ -535,6 +584,27 @@ pub fn projection_screen(
     let any_goals = !goals.is_empty();
     let goal_line = line(when("goals", goals));
 
+    let mut history = Vec::new();
+    let mut actual = Vec::new();
+    let mut left_out = 0;
+    for date in dates.into_iter().filter(|d| shown(*d)) {
+        match ledger.net_worth(date, currency) {
+            Ok(v) => {
+                history.push((date, v.net_worth.amount));
+                if !on("actual") {
+                    continue;
+                }
+                actual.push((date, v.net_worth.amount));
+            }
+            Err(Error::MissingFxRates { .. }) => left_out += 1,
+            Err(other) => return Err(other.into()),
+        }
+    }
+    let trend = trend(&history, start, today, years as i32);
+    let any_trend = !trend.is_empty();
+    let actual_line = line(actual);
+    let trend_line = line(when("trend", trend));
+
     let series_lines: Vec<SeriesLine> = lines
         .iter()
         .filter(|l| on(&l.key))
@@ -558,24 +628,6 @@ pub fn projection_screen(
         })
         .collect();
 
-    let mut actual = Vec::new();
-    let mut left_out = 0;
-    for date in dates.into_iter().filter(|d| shown(*d)) {
-        match ledger.net_worth(date, currency) {
-            Ok(v) => {
-                if !on("actual") {
-                    continue;
-                }
-                highest = highest.max(v.net_worth.amount);
-                actual.push(ProjectionPoint {
-                    date: date.to_string(),
-                    value: Amount::new(v.net_worth),
-                });
-            }
-            Err(Error::MissingFxRates { .. }) => left_out += 1,
-            Err(other) => return Err(other.into()),
-        }
-    }
     if left_out > 0 {
         screen.note = Some(format!(
             "{left_out} {} left out: no exchange rate.",
@@ -608,11 +660,14 @@ pub fn projection_screen(
         shown: on(key),
         color,
     };
-    let mut legend = vec![
-        entry("actual", "Actual".to_string(), None),
+    let mut legend = vec![entry("actual", "Actual".to_string(), None)];
+    if any_trend {
+        legend.push(entry("trend", "Trend".to_string(), None));
+    }
+    legend.extend([
         entry("saving", "Still saving".to_string(), None),
         entry("coast", "Coast".to_string(), None),
-    ];
+    ]);
     if any_goals {
         legend.push(entry("goals", "Milestones".to_string(), None));
     }
@@ -626,7 +681,8 @@ pub fn projection_screen(
         legend,
         from: from.to_string(),
         to: to.to_string(),
-        actual,
+        actual: actual_line,
+        trend: trend_line,
         saving: saving_line,
         coast: coast_line,
         goals: goal_line,
@@ -707,6 +763,34 @@ mod tests {
         assert_eq!(grouped(dec!(0.001)), "0.001");
         assert_eq!(grouped(dec!(-1234567.5)), "-1,234,567.5");
         assert_eq!(grouped(dec!(3000)), "3,000");
+    }
+
+    #[test]
+    fn the_trend_carries_on_at_the_pace_of_history() {
+        // 10 a day, then carried on from a different figure.
+        let history = [
+            (day("2025-01-01"), dec!(1000)),
+            (day("2025-04-11"), dec!(2000)),
+            (day("2025-07-20"), dec!(3000)),
+        ];
+        assert_eq!(
+            trend(&history, dec!(5000), day("2026-01-01"), 2),
+            vec![
+                (day("2026-01-01"), dec!(5000)),
+                (day("2027-01-01"), dec!(8650)),
+                (day("2028-01-01"), dec!(12300)),
+            ]
+        );
+    }
+
+    #[test]
+    fn no_trend_from_a_short_history() {
+        let history = [
+            (day("2025-01-01"), dec!(1000)),
+            (day("2025-03-31"), dec!(2000)),
+        ];
+        assert!(trend(&history, dec!(2000), day("2025-03-31"), 2).is_empty());
+        assert!(trend(&history[..1], dec!(1000), day("2025-01-01"), 2).is_empty());
     }
 
     #[test]

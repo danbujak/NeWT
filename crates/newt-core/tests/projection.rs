@@ -104,7 +104,10 @@ fn milestones_are_drawn() {
     assert_eq!(chart.to, "2029-06-01");
     assert!(chart.target_above);
     let names: Vec<&str> = chart.legend.iter().map(|l| l.name.as_str()).collect();
-    assert_eq!(names, ["Actual", "Still saving", "Coast", "Milestones",]);
+    assert_eq!(
+        names,
+        ["Actual", "Trend", "Still saving", "Coast", "Milestones"]
+    );
 }
 
 #[test]
@@ -250,4 +253,26 @@ fn a_figure_typed_in_usd_stays_that_amount_and_switching_changes_nothing() {
         (s.input.target.as_str(), s.input.saving.as_str()),
         ("8,000", "500")
     );
+}
+
+#[test]
+fn the_trend_starts_at_today_and_stays_when_actual_is_off() {
+    let mut db = fixture();
+    screens::show_line(&mut db, "actual", false).unwrap();
+    let chart = screens::projection_screen(&db, "5", None, day(TODAY))
+        .unwrap()
+        .chart
+        .unwrap();
+    assert!(chart.actual.is_empty());
+    assert_eq!(chart.trend.len(), 6);
+    assert_eq!(chart.trend[0].date, TODAY);
+    assert_eq!(chart.trend[0].value.amount, "2000");
+
+    screens::show_line(&mut db, "trend", false).unwrap();
+    let chart = screens::projection_screen(&db, "5", None, day(TODAY))
+        .unwrap()
+        .chart
+        .unwrap();
+    assert!(chart.trend.is_empty());
+    assert!(chart.legend.iter().any(|l| l.key == "trend" && !l.shown));
 }

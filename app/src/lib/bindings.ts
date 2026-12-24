@@ -1564,6 +1564,8 @@ export type ProjectionChart = {
 	/**  Every line there is, switched on or not. */
 	legend: LegendEntry[],
 	actual: ProjectionPoint[],
+	/**  The history on the chart carried on as a straight line. */
+	trend: ProjectionPoint[],
 	saving: ProjectionPoint[],
 	coast: ProjectionPoint[],
 	goals: ProjectionPoint[],

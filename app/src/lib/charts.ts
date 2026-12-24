@@ -104,6 +104,8 @@ export function netWorthOption(
 /** The Projection screen's lines, with the key their legend uses. */
 export const projectionLines = [
 	{ key: 'actual', name: 'Actual', color: '--s-type-1', width: 3, type: 'solid' },
+	// Actual carried on, so it keeps that line's colour.
+	{ key: 'trend', name: 'Trend', color: '--s-type-1', width: 2, type: 'dashed' },
 	{ key: 'saving', name: 'Still saving', color: '--s-type-2', width: 2.5, type: 'dashed' },
 	{ key: 'coast', name: 'Coast', color: '--s-type-3', width: 2.5, type: 'dotted' },
 	{ key: 'goals', name: 'Milestones', color: '--ink', width: 0, type: 'solid' }
