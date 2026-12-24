@@ -26,9 +26,6 @@ const COLORS: [u8; 7] = [4, 7, 9, 8, 12, 10, 11];
 /// chart.
 const DRAWN_YEARS: i32 = 21;
 
-/// How far past today a calculated series' table goes.
-const LISTED_YEARS: i32 = 10;
-
 /// One point as typed. An empty ID adds a point.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
@@ -78,7 +75,8 @@ pub struct SeriesCard {
     pub summary: String,
     /// The number of its `--s-type-` colour.
     pub color: u8,
-    /// Newest first. A calculated series lists a value a year.
+    /// Typed points, newest first. Empty for a calculated series, which is its
+    /// summary and its line.
     pub rows: Vec<SeriesRow>,
     /// The values for the form, points oldest first.
     pub form: SeriesInput,
@@ -204,14 +202,6 @@ fn read_series(
         let summary = match &series.plan {
             Some(plan) => {
                 let (points, typed, summary, short) = calculated(plan, ledger, currency, today);
-                let last = years_after(today, LISTED_YEARS).unwrap_or(today);
-                rows.extend(
-                    points
-                        .iter()
-                        .enumerate()
-                        .filter(|(n, (date, _))| *n == 0 || *date <= last)
-                        .map(|(_, (date, value))| row(*date, Some(value.round_dp(2)))),
-                );
                 form.plan = Some(typed);
                 drawn = points;
                 missing = short;
