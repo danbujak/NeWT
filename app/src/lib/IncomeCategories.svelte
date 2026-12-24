@@ -1,0 +1,211 @@
+<script lang="ts">
+	import {
+		commands,
+		type IncomeCategoryInput,
+		type IncomeCategoryRow,
+		type IncomeLinesScreen
+	} from './bindings.ts';
+	import { screenError } from './api.ts';
+	import { holdUnsaved } from './unsaved.svelte.ts';
+
+	// The categories lines are filed under (spec 036).
+
+	let {
+		screen,
+		open = $bindable(false),
+		onchange,
+		onclose
+	}: {
+		screen: IncomeLinesScreen;
+		/** Whether a category form is open. */
+		open?: boolean;
+		onchange: () => Promise<void>;
+		onclose: () => void;
+	} = $props();
+
+	let editing = $state<{ form: IncomeCategoryInput; shown: IncomeCategoryInput | null } | null>(
+		null
+	);
+	let deleting = $state<IncomeCategoryRow | null>(null);
+	let error = $state<string | null>(null);
+
+	holdUnsaved(() => editing !== null);
+	$effect(() => {
+		open = editing !== null;
+	});
+
+	const choices = $derived(
+		screen.types.find((t) => t.value === editing?.form.kind)?.counts_as ?? []
+	);
+	const locked = $derived(
+		screen.categories.some((c) => c.form.id === editing?.form.id && c.has_lines)
+	);
+
+	function add() {
+		error = null;
+		editing = {
+			form: { id: '', name: '', kind: 'spending', counts_as: 'none', direction: 'out' },
+			shown: null
+		};
+	}
+
+	function typePicked() {
+		const form = editing!.form;
+		if (!choices.some((c) => c.value === form.counts_as)) form.counts_as = 'none';
+		if (form.id === '') form.direction = form.kind === 'income' ? 'in' : 'out';
+	}
+
+	async function run(command: () => Promise<unknown>) {
+		try {
+			await command();
+			error = null;
+			await onchange();
+			return true;
+		} catch (e) {
+			error = screenError(e).message;
+			return false;
+		}
+	}
+
+	async function save(event: Event) {
+		event.preventDefault();
+		const { form, shown } = $state.snapshot(editing!);
+		if (await run(() => commands.saveIncomeCategory(form, shown))) editing = null;
+	}
+
+	async function remove() {
+		if (await run(() => commands.deleteIncomeCategory(deleting!.form.id))) deleting = null;
+	}
+</script>
+
+<section class="card" aria-label="Categories">
+	<div class="top">
+		<h2>Categories</h2>
+		<div class="actions">
+			<button class="btn" type="button" disabled={editing !== null} onclick={add}
+				>Add a category</button
+			>
+			<button class="btn" type="button" disabled={editing !== null} onclick={onclose}>Done</button>
+		</div>
+	</div>
+	{#if error}<p class="alert" role="alert">{error}</p>{/if}
+
+	{#if editing}
+		<form class="edit" aria-label="Category" onsubmit={save}>
+			<div class="form">
+				<label class="f">Name <input type="text" bind:value={editing.form.name} /></label>
+				<label class="f"
+					>Type
+					<select bind:value={editing.form.kind} disabled={locked} onchange={typePicked}>
+						{#each screen.types as type (type.value)}
+							<option value={type.value}>{type.label}</option>
+						{/each}
+					</select>
+				</label>
+				<label class="f"
+					>Counts as
+					<select bind:value={editing.form.counts_as} disabled={choices.length < 2}>
+						{#each choices as choice (choice.value)}
+							<option value={choice.value}>{choice.label}</option>
+						{/each}
+					</select>
+				</label>
+				<label class="f"
+					>Usual direction
+					<select bind:value={editing.form.direction}>
+						<option value="in">Money in</option>
+						<option value="out">Money out</option>
+					</select>
+				</label>
+			</div>
+			<div class="actions">
+				<button class="btn pri" type="submit">Save category</button>
+				<button class="btn cancel" type="button" onclick={() => (editing = null)}>Cancel</button>
+			</div>
+		</form>
+	{/if}
+
+	{#if deleting}
+		<div class="actions confirm" role="group" aria-label="Delete category">
+			<span>Delete the {deleting.form.name} category?</span>
+			<button class="btn danger" type="button" onclick={remove}>Delete</button>
+			<button class="btn cancel" type="button" onclick={() => (deleting = null)}>Cancel</button>
+		</div>
+	{/if}
+
+	<div class="scroll">
+		<table aria-label="Categories">
+			<thead>
+				<tr>
+					<th>Name</th>
+					<th>Type</th>
+					<th>Counts as</th>
+					<th>Usual direction</th>
+					<th></th>
+				</tr>
+			</thead>
+			<tbody>
+				{#each screen.categories as row (row.form.id)}
+					<tr>
+						<td>{row.form.name}</td>
+						<td>{row.type_label}</td>
+						<td>{row.form.counts_as === 'none' ? '' : row.counts_as_label}</td>
+						<td>{row.form.direction === 'in' ? 'Money in' : 'Money out'}</td>
+						<td class="n">
+							<button
+								class="link"
+								type="button"
+								aria-label={`Move ${row.form.name} up`}
+								disabled={row.first || editing !== null}
+								onclick={() => run(() => commands.moveIncomeCategory(row.form.id, true))}>↑</button
+							>
+							<button
+								class="link"
+								type="button"
+								aria-label={`Move ${row.form.name} down`}
+								disabled={row.last || editing !== null}
+								onclick={() => run(() => commands.moveIncomeCategory(row.form.id, false))}>↓</button
+							>
+							<button
+								class="link"
+								type="button"
+								aria-label={`Edit category ${row.form.name}`}
+								disabled={editing !== null}
+								onclick={() => {
+									error = null;
+									editing = { form: { ...row.form }, shown: { ...row.form } };
+								}}>Edit</button
+							>
+							{#if !row.has_lines}
+								<button
+									class="link remove"
+									type="button"
+									aria-label={`Delete category ${row.form.name}`}
+									disabled={editing !== null}
+									onclick={() => (deleting = row)}>Delete</button
+								>
+							{/if}
+						</td>
+					</tr>
+				{/each}
+			</tbody>
+		</table>
+	</div>
+</section>
+
+<style>
+	.edit,
+	.confirm {
+		margin-bottom: 14px;
+	}
+	.edit .actions {
+		margin-top: 14px;
+	}
+	.remove {
+		color: var(--down);
+	}
+	.link:disabled {
+		opacity: 0.4;
+		cursor: default;
+	}
+</style>

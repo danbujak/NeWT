@@ -68,7 +68,7 @@
 				{#each columns as column (column.year)}
 					<th class="n">
 						{column.year}{#if column.saved?.so_far}&nbsp;so far{/if}
-						{#if draft && column.saved}
+						{#if draft && column.saved?.typed}
 							<button
 								class="link"
 								type="button"
@@ -93,7 +93,7 @@
 						{#each columns as column (column.year)}
 							{const cell = $derived(column.saved ? row.cells[column.at] : undefined)}
 							<td class={['n', { neg: cell?.negative, muted: cell?.muted }]}>
-								{#if draft && row.field && draft[column.year]}
+								{#if draft && row.field && draft[column.year] && (row.field === 'usd_rate' || column.saved?.typed !== false)}
 									<input
 										type="text"
 										inputmode="decimal"

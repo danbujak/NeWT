@@ -113,10 +113,20 @@ export const commands = {
 	/** Deletes a year's typed income figures. */
 	deleteIncomeFigures: (year: number, options?: InvokeOptions) => __TAURI_INVOKE<null>("delete_income_figures", { year }, options),
 	/**
-	 * Fetches the yearly average rates the Income screen lacks. As with
+	 * Fetches the rates the Income screen lacks. As with
 	 * [`fetch_update_rate`], the database isn't held while the requests run.
 	 */
 	fetchIncomeRates: (options?: InvokeOptions) => __TAURI_INVOKE<IncomeRates>("fetch_income_rates", undefined, options),
+	/** The lines of one year, for the Money flow view. */
+	incomeLinesScreen: (year: number | null, options?: InvokeOptions) => __TAURI_INVOKE<IncomeLinesScreen>("income_lines_screen", { year }, options),
+	/** Creates the starting income categories, if there are none. */
+	addStarterCategories: (options?: InvokeOptions) => __TAURI_INVOKE<null>("add_starter_categories", undefined, options),
+	/** Saves a line and returns the year it counts in. */
+	saveIncomeLine: (line: IncomeLineInput, shown: IncomeLineInput | null, options?: InvokeOptions) => __TAURI_INVOKE<number>("save_income_line", { line, shown }, options),
+	deleteIncomeLine: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("delete_income_line", { id }, options),
+	saveIncomeCategory: (category: IncomeCategoryInput, shown: IncomeCategoryInput | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("save_income_category", { category, shown }, options),
+	moveIncomeCategory: (id: string, up: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("move_income_category", { id, up }, options),
+	deleteIncomeCategory: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("delete_income_category", { id }, options),
 	/** Adds or changes a retirement level. */
 	saveRetirementLevel: (input: LevelInput, shown: LevelInput, currency: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("save_retirement_level", { input, shown, currency }, options),
 	/** Deletes a retirement level. */
@@ -1246,10 +1256,41 @@ export type Income =
 /**  At the withdrawal rate. */
 "withdrawal";
 
+/**  The category form. */
+export type IncomeCategoryInput = {
+	/**  Empty for a new category. */
+	id: string,
+	name: string,
+	kind: string,
+	counts_as: string,
+	direction: string,
+};
+
+export type IncomeCategoryRow = {
+	form: IncomeCategoryInput,
+	type_label: string,
+	counts_as_label: string,
+	/**  The label of the box that reverses a line's direction. */
+	reverse_label: string,
+	first: boolean,
+	last: boolean,
+	has_lines: boolean,
+};
+
+export type IncomeChoice = {
+	value: string,
+	label: string,
+};
+
 export type IncomeColumn = {
 	year: number,
 	/**  This year, which isn't over. */
 	so_far: boolean,
+	/**
+	 *  Whether its figures are typed; else they are worked out from lines and
+	 *  only its rate can be typed.
+	 */
+	typed: boolean,
 	/**  The values for the edit form. */
 	form: IncomeYearInput,
 };
@@ -1258,6 +1299,60 @@ export type IncomeColumn = {
 export type IncomeKind = "rent" | "rate" | 
 /**  Retirement income, the sum of the lines above. */
 "total";
+
+/**
+ *  The line form. The amount is positive; the category says which way the
+ *  money goes, unless `reversed`.
+ */
+export type IncomeLineInput = {
+	/**  Empty for a new line. */
+	id: string,
+	year: string,
+	date: string,
+	category_id: string,
+	amount: string,
+	currency: string,
+	rate: string,
+	source: string,
+	note: string,
+	whole_year: boolean,
+	reversed: boolean,
+};
+
+export type IncomeLineRow = {
+	category: string,
+	type_label: string,
+	/**  In the category's usual direction, as are the converted amounts. */
+	amount: string,
+	negative: boolean,
+	currency: string,
+	/**  The rate the line was converted with, or its own. */
+	rate: string,
+	/**  The rate isn't the line's own. */
+	rate_muted: boolean,
+	/**  Empty when there is no rate. */
+	converted: string,
+	date: string,
+	source: string,
+	note: string,
+	form: IncomeLineInput,
+};
+
+export type IncomeLinesScreen = {
+	currency: string,
+	/**  The years that have lines, newest first. */
+	years: number[],
+	/**  The year shown. */
+	year?: number | null,
+	/**  By type, then category, then date. */
+	rows: IncomeLineRow[],
+	categories: IncomeCategoryRow[],
+	types: IncomeTypeChoice[],
+	/**  The form of a new line. */
+	blank: IncomeLineInput,
+	/**  One line when a line can't be converted. */
+	note?: string | null,
+};
 
 /**  What fetching the average rates did. */
 export type IncomeRates = {
@@ -1300,6 +1395,13 @@ export type IncomeTableRow = {
 };
 
 export type IncomeTableRowKind = "heading" | "plain" | "total";
+
+export type IncomeTypeChoice = {
+	value: string,
+	label: string,
+	/**  What a category of this type can count as. */
+	counts_as: IncomeChoice[],
+};
 
 /**  The typed fields of one year. An empty field is blank. */
 export type IncomeYearInput = {

@@ -42,6 +42,7 @@ pub mod ids;
 pub mod import;
 pub mod income;
 pub mod income_import;
+pub mod income_lines;
 pub mod merge;
 pub mod model;
 pub mod money;

@@ -12,6 +12,7 @@ use crate::error::{Error, Result};
 use crate::fx::FIRST_AVERAGE_YEAR;
 use crate::goals::in_range;
 use crate::ids::{IncomeRateId, IncomeYearId};
+use crate::income_lines::{CategoryType, Converter, CountsAs, Line, categories, lines};
 use crate::money::Currency;
 use crate::store::rows;
 
@@ -169,13 +170,33 @@ pub fn average_rates(db: &Db) -> Result<BTreeMap<i32, AverageRate>> {
 
 /// The years shown whose average is to be fetched: those with no typed rate
 /// and no stored average, or one asked for before the year was over. The
-/// latter is asked for at most once a day.
-pub fn years_needing_average(db: &Db, today: NaiveDate) -> Result<Vec<i32>> {
+/// latter is asked for at most once a day. In the CAD view only a year with a
+/// USD whole-year total uses its average.
+pub fn years_needing_average(db: &Db, today: NaiveDate, currency: Currency) -> Result<Vec<i32>> {
     let averages = average_rates(db)?;
-    Ok(income_years(db)?
+    let records = income_years(db)?;
+    let lines = lines(db)?;
+    let shown: BTreeSet<i32> = if currency == Currency::USD {
+        records
+            .iter()
+            .filter(|y| y.is_typed())
+            .map(|y| y.year)
+            .chain(lines.iter().map(|l| l.year))
+            .collect()
+    } else {
+        lines
+            .iter()
+            .filter(|l| l.currency == Currency::USD && l.whole_year && l.rate.is_none())
+            .map(|l| l.year)
+            .collect()
+    };
+    Ok(shown
         .into_iter()
-        .filter(|y| y.is_typed() && y.usd_rate.is_none())
-        .map(|y| y.year)
+        .filter(|year| {
+            !records
+                .iter()
+                .any(|r| r.year == *year && r.usd_rate.is_some())
+        })
         .filter(|year| (FIRST_AVERAGE_YEAR..=today.year()).contains(year))
         .filter(|year| {
             averages
@@ -240,50 +261,196 @@ fn divisors(ledger: &Ledger, year: &IncomeYear, average: Option<Decimal>) -> Div
     }
 }
 
-/// The years shown, oldest first: the typed ones.
+/// The converter for lines: each year's rate is its typed one, else its
+/// average.
+pub fn line_converter<'a>(
+    db: &Db,
+    ledger: &'a Ledger,
+    currency: Currency,
+) -> Result<Converter<'a>> {
+    let mut year_rates: BTreeMap<i32, Decimal> = average_rates(db)?
+        .into_iter()
+        .map(|(year, average)| (year, average.rate))
+        .collect();
+    year_rates.extend(
+        income_years(db)?
+            .into_iter()
+            .filter_map(|y| y.usd_rate.map(|rate| (y.year, rate))),
+    );
+    Ok(Converter {
+        ledger,
+        currency,
+        year_rates,
+    })
+}
+
+/// A sum of converted lines.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Sum {
+    /// No lines behind it.
+    Blank,
+    /// A line behind it has no rate.
+    Unconverted,
+    Of(Decimal),
+}
+
+impl Sum {
+    fn add(self, other: Sum) -> Sum {
+        match (self, other) {
+            (Sum::Unconverted, _) | (_, Sum::Unconverted) => Sum::Unconverted,
+            (Sum::Blank, x) | (x, Sum::Blank) => x,
+            (Sum::Of(a), Sum::Of(b)) => Sum::Of(a + b),
+        }
+    }
+
+    fn negated(self) -> Sum {
+        match self {
+            Sum::Of(value) => Sum::Of(-value),
+            other => other,
+        }
+    }
+}
+
+/// One line of a year, converted, with what it counts towards.
+struct Counted {
+    kind: CategoryType,
+    counts_as: CountsAs,
+    amount: Option<Decimal>,
+}
+
+/// The figures of a year worked out from its lines, leaving out net worth.
+fn worked_out(lines: &[Counted]) -> [(Figure, Sum); 12] {
+    let sum = |pick: &dyn Fn(&Counted) -> bool| {
+        lines
+            .iter()
+            .filter(|l| pick(l))
+            .fold(Sum::Blank, |total, line| {
+                total.add(line.amount.map_or(Sum::Unconverted, Sum::Of))
+            })
+    };
+    let counts = |what: CountsAs| sum(&|l| l.counts_as == what);
+    let salary = counts(CountsAs::Salary);
+    let gross_rent = counts(CountsAs::Rent);
+    let interest = counts(CountsAs::Interest);
+    let net_rental = gross_rent
+        .add(counts(CountsAs::RentalCost))
+        .add(counts(CountsAs::RentalTax));
+    let gross = salary.add(gross_rent).add(interest);
+    let net = salary.add(net_rental).add(interest);
+    let total_tax = sum(&|l| l.kind == CategoryType::Deductions).negated();
+    [
+        (Figure::Salary, salary),
+        (Figure::GrossRent, gross_rent),
+        (Figure::Interest, interest),
+        (Figure::Gross, gross),
+        (Figure::NetSalary, salary),
+        (Figure::NetRental, net_rental),
+        (Figure::NetInterest, interest),
+        (Figure::Net, net),
+        (Figure::TotalTax, total_tax),
+        (Figure::TakeHome, net.add(total_tax.negated())),
+        (Figure::CapitalGains, counts(CountsAs::CapitalGains)),
+        (
+            Figure::SavingsGrowth,
+            sum(&|l| l.kind == CategoryType::Saving).negated(),
+        ),
+    ]
+}
+
+/// The years shown, oldest first: the typed ones, and those with lines.
 pub fn year_table(db: &Db, currency: Currency) -> Result<Vec<YearFigures>> {
     let ledger = Ledger::load(db)?;
     let averages = average_rates(db)?;
-    let typed: Vec<IncomeYear> = income_years(db)?
-        .into_iter()
-        .filter(IncomeYear::is_typed)
+    let records = income_years(db)?;
+    let converter = line_converter(db, &ledger, currency)?;
+    let kinds: BTreeMap<_, _> = categories(db)?.into_iter().map(|c| (c.id, c)).collect();
+    let mut by_year: BTreeMap<i32, Vec<Line>> = BTreeMap::new();
+    for line in lines(db)? {
+        by_year.entry(line.year).or_default().push(line);
+    }
+    let listed: BTreeSet<i32> = records
+        .iter()
+        .filter(|y| y.is_typed())
+        .map(|y| y.year)
+        .chain(by_year.keys().copied())
         .collect();
-    let mut table: Vec<YearFigures> = Vec::with_capacity(typed.len());
+    let mut table: Vec<YearFigures> = Vec::with_capacity(listed.len());
     let mut running: [Option<Decimal>; 4] = [None; 4];
-    let mut broken = false;
+    let mut broken = [false; 4];
     let mut closes: BTreeMap<i32, Option<Decimal>> = BTreeMap::new();
-    let listed: BTreeSet<i32> = typed.iter().map(|y| y.year).collect();
-    for year in &typed {
-        let average = averages.get(&year.year).map(|a| a.rate);
+    for &number in &listed {
+        let record = records.iter().find(|y| y.year == number);
+        let average = averages.get(&number).map(|a| a.rate);
         let mut found = YearFigures {
-            year: year.year,
-            typed_rate: year.usd_rate,
+            year: number,
+            typed_rate: record.and_then(|y| y.usd_rate),
             average_rate: average,
             ..YearFigures::default()
         };
-        let by = divisors(&ledger, year, average);
-        for (&figure, &value) in &year.figures {
-            let shown = if currency == Currency::CAD {
-                Some(value)
-            } else {
-                let rate = if figure == Figure::AtClose {
-                    by.close
-                } else {
-                    by.flow
-                };
-                rate.and_then(|rate| value.checked_div(rate))
-                    .map(|v| v.round_dp(2))
-            };
-            match shown {
-                Some(shown) => {
-                    found.values.insert(figure, shown);
+        // The running totals this year can't be added to.
+        let mut lacking = [false; 4];
+        match record.filter(|y| y.is_typed()) {
+            Some(year) => {
+                let by = divisors(&ledger, year, average);
+                for (&figure, &value) in &year.figures {
+                    let shown = if currency == Currency::CAD {
+                        Some(value)
+                    } else {
+                        let rate = if figure == Figure::AtClose {
+                            by.close
+                        } else {
+                            by.flow
+                        };
+                        rate.and_then(|rate| value.checked_div(rate))
+                            .map(|v| v.round_dp(2))
+                    };
+                    match shown {
+                        Some(shown) => {
+                            found.values.insert(figure, shown);
+                        }
+                        None => found.unconverted = true,
+                    }
                 }
-                None => found.unconverted = true,
+                // A year that can't be shown would be silently left out of a
+                // total.
+                lacking = [found.unconverted; 4];
+            }
+            None => {
+                let counted: Vec<Counted> = by_year
+                    .get(&number)
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|line| {
+                        let category = kinds.get(&line.category_id)?;
+                        Some(Counted {
+                            kind: category.kind,
+                            counts_as: category.counts_as,
+                            amount: converter.convert(line).amount,
+                        })
+                    })
+                    .collect();
+                found.unconverted = counted.iter().any(|l| l.amount.is_none());
+                for (figure, sum) in worked_out(&counted) {
+                    match sum {
+                        Sum::Of(value) => {
+                            found.values.insert(figure, value.round_dp(2));
+                        }
+                        Sum::Unconverted => {
+                            if let Some(i) = RUNNING.iter().position(|&f| f == figure) {
+                                lacking[i] = true;
+                            }
+                        }
+                        Sum::Blank => {}
+                    }
+                }
+                if let Some(close) = snapshot_close(&ledger, number, currency)? {
+                    found.values.insert(Figure::AtClose, close);
+                }
             }
         }
         let close = found.values.get(&Figure::AtClose).copied();
-        closes.insert(year.year, close);
-        let before = match year.year - 1 {
+        closes.insert(number, close);
+        let before = match number - 1 {
             previous if listed.contains(&previous) => closes.get(&previous).copied().flatten(),
             previous => snapshot_close(&ledger, previous, currency)?,
         };
@@ -298,16 +465,15 @@ pub fn year_table(db: &Db, currency: Currency) -> Result<Vec<YearFigures>> {
                 .get(&Figure::SavingsGrowth)
                 .map(|saved| growth - saved);
         }
-        // A year that can't be shown would be silently left out of a total.
-        broken |= found.unconverted;
-        if !broken {
-            for (total, figure) in running.iter_mut().zip(RUNNING) {
-                if let Some(value) = found.values.get(&figure) {
-                    *total = Some(total.unwrap_or_default() + value);
-                }
+        for (i, figure) in RUNNING.into_iter().enumerate() {
+            broken[i] |= lacking[i];
+            if broken[i] {
+                running[i] = None;
+            } else if let Some(value) = found.values.get(&figure) {
+                running[i] = Some(running[i].unwrap_or_default() + value);
             }
-            found.running = running;
         }
+        found.running = running;
         table.push(found);
     }
     Ok(table)

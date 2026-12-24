@@ -1,4 +1,5 @@
 //! The Income screen (spec 036): the table of years and the typed figures.
+//! The lines behind worked-out years are in `income_lines`.
 
 use std::collections::BTreeMap;
 
@@ -9,11 +10,12 @@ use serde::{Deserialize, Serialize};
 use super::*;
 use crate::db::Db;
 use crate::error::Error;
-use crate::fx::{FetchError, RateSource, year_average};
+use crate::fx::{FetchError, RateSource, bank_rate_for, save_bank_rates, year_average};
 use crate::income::{
     AverageRate, Figure, IncomeYear, RUNNING, YearFigures, income_years, year_table,
     years_needing_average,
 };
+use crate::income_lines::{lines, payment_dates_without_rate};
 
 /// The typed fields of one year. An empty field is blank.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -31,6 +33,9 @@ pub struct IncomeColumn {
     pub year: i32,
     /// This year, which isn't over.
     pub so_far: bool,
+    /// Whether its figures are typed; else they are worked out from lines and
+    /// only its rate can be typed.
+    pub typed: bool,
     /// The values for the edit form.
     pub form: IncomeYearInput,
 }
@@ -85,7 +90,7 @@ pub struct IncomeRates {
 }
 
 /// A figure as shown: exactly as typed in CAD, whole dollars when converted.
-fn shown(value: Decimal, exact: bool) -> String {
+pub(super) fn shown(value: Decimal, exact: bool) -> String {
     let value = if exact {
         value
     } else {
@@ -212,6 +217,11 @@ fn form(year: &IncomeYear) -> IncomeYearInput {
     }
 }
 
+/// The form of a year with no record.
+fn blank_form(year: i32) -> IncomeYearInput {
+    form(&IncomeYear::new(year))
+}
+
 /// The Income screen as of `today`.
 pub fn income_screen(db: &Db, today: NaiveDate) -> ScreenResult<IncomeScreen> {
     let currency = dashboard_currency_code("display_currency", &dashboard_currency(db)?)?;
@@ -220,11 +230,14 @@ pub fn income_screen(db: &Db, today: NaiveDate) -> ScreenResult<IncomeScreen> {
     let years = income_years(db)?;
     let columns = table
         .iter()
-        .filter_map(|t| years.iter().find(|y| y.year == t.year))
-        .map(|y| IncomeColumn {
-            year: y.year,
-            so_far: y.year == today.year(),
-            form: form(y),
+        .map(|t| {
+            let record = years.iter().find(|y| y.year == t.year);
+            IncomeColumn {
+                year: t.year,
+                so_far: t.year == today.year(),
+                typed: record.is_some_and(IncomeYear::is_typed),
+                form: record.map_or_else(|| blank_form(t.year), form),
+            }
         })
         .collect();
     let lacking: Vec<String> = table
@@ -242,26 +255,55 @@ pub fn income_screen(db: &Db, today: NaiveDate) -> ScreenResult<IncomeScreen> {
     })
 }
 
-/// The years to fetch an average rate for. Only the USD view needs them.
-pub fn income_rates_wanted(db: &Db, today: NaiveDate) -> ScreenResult<Vec<i32>> {
-    if dashboard_currency(db)? != "USD" {
-        return Ok(Vec::new());
-    }
-    Ok(years_needing_average(db, today)?)
+/// What the Bank of Canada is to be asked for.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct IncomeRatesWanted {
+    /// Years with no average rate.
+    pub years: Vec<i32>,
+    /// Dates of USD payments with no rate.
+    pub dates: Vec<NaiveDate>,
 }
 
-/// Fetches those averages, touching no database. A year that fails is left
-/// out; without a connection the rest aren't tried.
+impl IncomeRatesWanted {
+    pub fn is_empty(&self) -> bool {
+        self.years.is_empty() && self.dates.is_empty()
+    }
+}
+
+/// The fetched rates, not yet saved.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct FetchedIncomeRates {
+    pub averages: Vec<AverageRate>,
+    /// The day each daily rate was published, and the rate.
+    pub daily: Vec<(NaiveDate, Decimal)>,
+}
+
+impl FetchedIncomeRates {
+    pub fn is_empty(&self) -> bool {
+        self.averages.is_empty() && self.daily.is_empty()
+    }
+}
+
+pub fn income_rates_wanted(db: &Db, today: NaiveDate) -> ScreenResult<IncomeRatesWanted> {
+    let currency = dashboard_currency_code("display_currency", &dashboard_currency(db)?)?;
+    Ok(IncomeRatesWanted {
+        years: years_needing_average(db, today, currency)?,
+        dates: payment_dates_without_rate(db)?.into_iter().collect(),
+    })
+}
+
+/// Fetches those rates, touching no database. One that fails is left out;
+/// without a connection the rest aren't tried.
 pub fn fetch_income_rates(
     source: &impl RateSource,
-    years: &[i32],
+    wanted: &IncomeRatesWanted,
     today: NaiveDate,
-) -> (Vec<AverageRate>, Option<String>) {
-    let mut found = Vec::new();
+) -> (FetchedIncomeRates, Option<String>) {
+    let mut found = FetchedIncomeRates::default();
     let mut failed = None;
-    for &year in years {
+    for &year in &wanted.years {
         match year_average(source, year, today) {
-            Ok((through, rate)) => found.push(AverageRate {
+            Ok((through, rate)) => found.averages.push(AverageRate {
                 year,
                 rate,
                 through,
@@ -271,6 +313,18 @@ pub fn fetch_income_rates(
             Err(e) => {
                 failed = Some("Couldn't get the year's average rate.".to_string());
                 if matches!(e, Error::Fetch(FetchError::Unreachable(_))) {
+                    return (found, failed);
+                }
+            }
+        }
+    }
+    for &date in &wanted.dates {
+        match bank_rate_for(source, date) {
+            Ok(rate) => found.daily.push(rate),
+            Err(Error::Fetch(FetchError::NotPublished { .. })) => {}
+            Err(e) => {
+                failed = Some("Couldn't get a USD to CAD rate.".to_string());
+                if matches!(e, Error::Fetch(FetchError::Unreachable(_))) {
                     break;
                 }
             }
@@ -279,9 +333,19 @@ pub fn fetch_income_rates(
     (found, failed)
 }
 
-/// Saves fetched averages in one write.
-pub fn save_income_rates(db: &mut Db, rates: &[AverageRate]) -> ScreenResult<()> {
-    db.write(|w| rates.iter().try_for_each(|r| w.save_average_rate(r)))?;
+/// Saves what was fetched.
+pub fn save_income_rates(db: &mut Db, rates: &FetchedIncomeRates) -> ScreenResult<()> {
+    if !rates.averages.is_empty() {
+        db.write(|w| {
+            rates
+                .averages
+                .iter()
+                .try_for_each(|r| w.save_average_rate(r))
+        })?;
+    }
+    if !rates.daily.is_empty() {
+        save_bank_rates(db, &rates.daily)?;
+    }
     Ok(())
 }
 
@@ -328,6 +392,7 @@ pub fn save_income_years(
     today: NaiveDate,
 ) -> ScreenResult<()> {
     let stored = income_years(db)?;
+    let lines = lines(db)?;
     let mut changed = Vec::new();
     for input in inputs {
         let before = shown.iter().find(|s| s.year == input.year);
@@ -346,20 +411,29 @@ pub fn save_income_years(
             })?;
         let old = stored.iter().find(|y| y.year == year);
         // Saved elsewhere since the form was opened.
-        if before.is_some() && old.map(form).as_ref() != before {
+        if before.is_some_and(|b| old.map_or_else(|| blank_form(year), form) != *b) {
             return Err(ScreenError::general(format!(
                 "{year} changed since you opened it: cancel and edit again"
             )));
         }
         let mut record = parsed(input, year, old)?;
-        if before.is_some() && record.figures.is_empty() {
+        let has_lines = lines.iter().any(|l| l.year == year);
+        // A year with lines and no typed figures takes only a rate.
+        let worked_out = before.is_some() && !old.is_some_and(IncomeYear::is_typed);
+        if worked_out && !record.figures.is_empty() {
+            return Err(ScreenError::field(
+                "year",
+                format!("{year} is worked out from its lines"),
+            ));
+        }
+        if before.is_some() && !worked_out && record.figures.is_empty() {
             return Err(ScreenError::field(
                 "year",
                 format!("use Delete to remove {year}'s figures"),
             ));
         }
         if before.is_none() {
-            if old.is_some_and(IncomeYear::is_typed) {
+            if old.is_some_and(IncomeYear::is_typed) || has_lines {
                 return Err(ScreenError::field(
                     "year",
                     format!("{year} is already there"),

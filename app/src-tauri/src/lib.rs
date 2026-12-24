@@ -18,14 +18,14 @@ use newt_core::screens::{
     self, AccountChart, AccountDetail, AccountInput, AccountsOverview, AllocationScreen,
     BucketInput, ClassInput, DashboardScreen, DatabaseInfo, DeleteCheck, EntryForm, EntryInput,
     FormChoices, GoalsEdit, GoalsScreen, GroupInput, GroupRow, Grouping, HistoryScreen,
-    HoldingInput, HoldingsPreview, IncomeRates, IncomeScreen, IncomeYearInput, InlineSaved,
-    ItemKind, LevelInput, ListsScreen, MarkedUnchanged, PasteApplied, PasteApply, PasteReview,
-    ProjectionInput, ProjectionScreen, RateBox, RateView, RatesInput, RestorePreview,
-    RetirementScreen, RowUndo, ScreenError, ScreenResult, SecuritiesScreen, SecurityChoice,
-    SecurityInput, SeriesInput, SettingsScreen, SnapshotCheck, SnapshotInput, SnapshotRecorded,
-    SnapshotsScreen, SortChoice, SortReading, SortScreen, SourcesEdit, StatementCheck,
-    SuggestedPaths, TargetEditor, TargetsCheck, TargetsInput, TaxTreatmentInput, TypeColour,
-    TypeInput,
+    HoldingInput, HoldingsPreview, IncomeCategoryInput, IncomeLineInput, IncomeLinesScreen,
+    IncomeRates, IncomeScreen, IncomeYearInput, InlineSaved, ItemKind, LevelInput, ListsScreen,
+    MarkedUnchanged, PasteApplied, PasteApply, PasteReview, ProjectionInput, ProjectionScreen,
+    RateBox, RateView, RatesInput, RestorePreview, RetirementScreen, RowUndo, ScreenError,
+    ScreenResult, SecuritiesScreen, SecurityChoice, SecurityInput, SeriesInput, SettingsScreen,
+    SnapshotCheck, SnapshotInput, SnapshotRecorded, SnapshotsScreen, SortChoice, SortReading,
+    SortScreen, SourcesEdit, StatementCheck, SuggestedPaths, TargetEditor, TargetsCheck,
+    TargetsInput, TaxTreatmentInput, TypeColour, TypeInput,
 };
 use specta_typescript::Typescript;
 use tauri::{Manager, State};
@@ -902,17 +902,17 @@ fn delete_income_figures(db: State<'_, Database>, year: i32) -> Result<(), Scree
     db.with(|db| screens::delete_income_figures(db, year))
 }
 
-/// Fetches the yearly average rates the Income screen lacks. As with
+/// Fetches the rates the Income screen lacks. As with
 /// [`fetch_update_rate`], the database isn't held while the requests run.
 #[tauri::command]
 async fn fetch_income_rates(db: State<'_, Database>) -> Result<IncomeRates, ScreenError> {
     let today = screens::today();
-    let years = db.with(|db| screens::income_rates_wanted(db, today))?;
-    if years.is_empty() {
+    let wanted = db.with(|db| screens::income_rates_wanted(db, today))?;
+    if wanted.is_empty() {
         return Ok(IncomeRates::default());
     }
     let (rates, error) = tauri::async_runtime::spawn_blocking(move || {
-        screens::fetch_income_rates(&BankOfCanada::new(), &years, today)
+        screens::fetch_income_rates(&BankOfCanada::new(), &wanted, today)
     })
     .await
     .map_err(|e| ScreenError::general(format!("the rate fetch stopped: {e}")))?;
@@ -923,6 +923,55 @@ async fn fetch_income_rates(db: State<'_, Database>) -> Result<IncomeRates, Scre
         saved: !rates.is_empty(),
         error,
     })
+}
+
+/// The lines of one year, for the Money flow view.
+#[tauri::command]
+fn income_lines_screen(
+    db: State<'_, Database>,
+    year: Option<i32>,
+) -> Result<IncomeLinesScreen, ScreenError> {
+    db.with(|db| screens::income_lines_screen(db, year, screens::today()))
+}
+
+/// Creates the starting income categories, if there are none.
+#[tauri::command]
+fn add_starter_categories(db: State<'_, Database>) -> Result<(), ScreenError> {
+    db.with(screens::add_starter_categories)
+}
+
+/// Saves a line and returns the year it counts in.
+#[tauri::command]
+fn save_income_line(
+    db: State<'_, Database>,
+    line: IncomeLineInput,
+    shown: Option<IncomeLineInput>,
+) -> Result<i32, ScreenError> {
+    db.with(|db| screens::save_income_line(db, &line, shown.as_ref(), screens::today()))
+}
+
+#[tauri::command]
+fn delete_income_line(db: State<'_, Database>, id: String) -> Result<(), ScreenError> {
+    db.with(|db| screens::delete_income_line(db, &id))
+}
+
+#[tauri::command]
+fn save_income_category(
+    db: State<'_, Database>,
+    category: IncomeCategoryInput,
+    shown: Option<IncomeCategoryInput>,
+) -> Result<(), ScreenError> {
+    db.with(|db| screens::save_income_category(db, &category, shown.as_ref()))
+}
+
+#[tauri::command]
+fn move_income_category(db: State<'_, Database>, id: String, up: bool) -> Result<(), ScreenError> {
+    db.with(|db| screens::move_income_category(db, &id, up))
+}
+
+#[tauri::command]
+fn delete_income_category(db: State<'_, Database>, id: String) -> Result<(), ScreenError> {
+    db.with(|db| screens::delete_income_category(db, &id))
 }
 
 /// Adds or changes a retirement level.
@@ -1324,6 +1373,13 @@ fn specta_builder() -> Builder<tauri::Wry> {
             save_income_years,
             delete_income_figures,
             fetch_income_rates,
+            income_lines_screen,
+            add_starter_categories,
+            save_income_line,
+            delete_income_line,
+            save_income_category,
+            move_income_category,
+            delete_income_category,
             save_retirement_level,
             delete_retirement_level,
             save_desired_income,
