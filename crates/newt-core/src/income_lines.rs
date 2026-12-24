@@ -1,7 +1,7 @@
 //! Yearly lines (spec 036): categories, the lines filed under them, their
 //! conversion between CAD and USD, and the categories a new list starts with.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 use chrono::NaiveDate;
 use rust_decimal::Decimal;
@@ -9,11 +9,10 @@ use rust_decimal::Decimal;
 use crate::calc::Ledger;
 use crate::db::{Columns, Db, Val, Writer};
 use crate::error::{Error, Result};
-use crate::fx::LOOKBACK_DAYS;
 use crate::goals::in_range;
 use crate::ids::{IncomeCategoryId, IncomeLineId};
 use crate::money::Currency;
-use crate::store::{Queries, rows};
+use crate::store::rows;
 
 /// What a category is filed under.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -48,12 +47,16 @@ impl CategoryType {
         Self::ALL.into_iter().find(|t| t.name() == text)
     }
 
-    /// What a category of this type can count as, `None` always among them.
+    /// What a category of this type can count as, `Nothing` always among them.
+    /// For deductions, `Nothing` is a tax.
     pub fn counts_as_choices(self) -> &'static [CountsAs] {
-        use CountsAs::{CapitalGains, Interest, Nothing, Rent, RentalCost, RentalTax, Salary};
+        use CountsAs::{
+            CapitalGains, Interest, NotTax, Nothing, Rent, RentalCost, RentalTax, Salary,
+        };
         match self {
             CategoryType::Income => &[Salary, Interest, CapitalGains, Nothing],
             CategoryType::Rental => &[Rent, RentalCost, RentalTax, Nothing],
+            CategoryType::Deductions => &[Nothing, NotTax],
             _ => &[Nothing],
         }
     }
@@ -68,17 +71,20 @@ pub enum CountsAs {
     Rent,
     RentalCost,
     RentalTax,
+    /// A deduction, such as insurance, that isn't part of total tax.
+    NotTax,
     Nothing,
 }
 
 impl CountsAs {
-    pub const ALL: [CountsAs; 7] = [
+    pub const ALL: [CountsAs; 8] = [
         CountsAs::Salary,
         CountsAs::Interest,
         CountsAs::CapitalGains,
         CountsAs::Rent,
         CountsAs::RentalCost,
         CountsAs::RentalTax,
+        CountsAs::NotTax,
         CountsAs::Nothing,
     ];
 
@@ -90,6 +96,7 @@ impl CountsAs {
             CountsAs::Rent => "rent",
             CountsAs::RentalCost => "rental_cost",
             CountsAs::RentalTax => "rental_tax",
+            CountsAs::NotTax => "not_tax",
             CountsAs::Nothing => "none",
         }
     }
@@ -150,8 +157,6 @@ pub struct Line {
     pub amount: Decimal,
     /// CAD or USD.
     pub currency: Currency,
-    /// A USD to CAD rate for this line alone.
-    pub rate: Option<Decimal>,
     pub source: Option<String>,
     pub note: Option<String>,
     /// A total for the whole year, rather than a payment on its date.
@@ -166,7 +171,8 @@ pub fn categories(db: &Db) -> Result<Vec<Category>> {
 fn read_categories(conn: &rusqlite::Connection) -> Result<Vec<Category>> {
     let mut found = rows(
         conn,
-        "SELECT id, name, type, counts_as, direction, sort_order FROM income_categories
+        "SELECT id, name, type, counts_as, direction, sort_order, not_tax
+         FROM income_categories
          WHERE deleted_at IS NULL",
         [],
     )?
@@ -177,7 +183,11 @@ fn read_categories(conn: &rusqlite::Connection) -> Result<Vec<Category>> {
             id: r.parse(0)?,
             name: r.text(1)?,
             kind: CategoryType::parse(&r.text(2)?).ok_or_else(|| bad("type"))?,
-            counts_as: CountsAs::parse(&r.text(3)?).ok_or_else(|| bad("counts_as"))?,
+            counts_as: if r.int(6)? != 0 {
+                CountsAs::NotTax
+            } else {
+                CountsAs::parse(&r.text(3)?).ok_or_else(|| bad("counts_as"))?
+            },
             direction: Direction::parse(&r.text(4)?).ok_or_else(|| bad("direction"))?,
             sort_order: r.int(5)?,
         })
@@ -195,7 +205,7 @@ pub fn lines(db: &Db) -> Result<Vec<Line>> {
 fn read_lines(conn: &rusqlite::Connection) -> Result<Vec<Line>> {
     rows(
         conn,
-        "SELECT id, year, date, category_id, amount, currency, rate, source, note, whole_year
+        "SELECT id, year, date, category_id, amount, currency, source, note, whole_year
          FROM income_lines WHERE deleted_at IS NULL ORDER BY id",
         [],
     )?
@@ -210,10 +220,9 @@ fn read_lines(conn: &rusqlite::Connection) -> Result<Vec<Line>> {
             category_id: r.parse(3)?,
             amount: r.decimal(4)?,
             currency: r.parse(5)?,
-            rate: r.opt_decimal(6)?,
-            source: r.opt_text(7)?,
-            note: r.opt_text(8)?,
-            whole_year: r.int(9)? != 0,
+            source: r.opt_text(6)?,
+            note: r.opt_text(7)?,
+            whole_year: r.int(8)? != 0,
         })
     })
     .collect()
@@ -223,7 +232,18 @@ fn category_columns(c: &Category) -> Columns {
     vec![
         ("name", Val::text(&c.name)),
         ("type", Val::text(c.kind.name())),
-        ("counts_as", Val::text(c.counts_as.name())),
+        // The column's allowed values predate `not_tax`, which has its own.
+        (
+            "counts_as",
+            Val::text(match c.counts_as {
+                CountsAs::NotTax => CountsAs::Nothing.name(),
+                other => other.name(),
+            }),
+        ),
+        (
+            "not_tax",
+            Val::Int((c.counts_as == CountsAs::NotTax).into()),
+        ),
         ("direction", Val::text(c.direction.name())),
         ("sort_order", Val::Int(c.sort_order)),
     ]
@@ -236,7 +256,6 @@ fn line_columns(l: &Line) -> Columns {
         ("category_id", Val::text(l.category_id)),
         ("amount", Val::text(l.amount.normalize())),
         ("currency", Val::text(l.currency)),
-        ("rate", Val::opt(l.rate.map(|r| r.normalize()))),
         ("source", Val::opt(l.source.as_deref())),
         ("note", Val::opt(l.note.as_deref())),
         ("whole_year", Val::Int(l.whole_year.into())),
@@ -246,7 +265,7 @@ fn line_columns(l: &Line) -> Columns {
 /// The categories a list with none is given.
 const STARTERS: &[(CategoryType, &str, CountsAs, Direction)] = {
     use CategoryType::{Deductions, Income, Rental, Saving, Spending};
-    use CountsAs::{CapitalGains, Interest, Nothing, Rent, RentalCost, RentalTax, Salary};
+    use CountsAs::{CapitalGains, Interest, NotTax, Nothing, Rent, RentalCost, RentalTax, Salary};
     use Direction::{In, Out};
     &[
         (Income, "Salary", Salary, In),
@@ -257,7 +276,7 @@ const STARTERS: &[(CategoryType, &str, CountsAs, Direction)] = {
         (Income, "Other income", Nothing, In),
         (Deductions, "Income tax", Nothing, Out),
         (Deductions, "Payroll tax", Nothing, Out),
-        (Deductions, "Benefits", Nothing, Out),
+        (Deductions, "Benefits", NotTax, Out),
         (Saving, "Investments", Nothing, Out),
         (Saving, "Retirement savings", Nothing, Out),
         (Saving, "Cash savings", Nothing, Out),
@@ -273,7 +292,7 @@ const STARTERS: &[(CategoryType, &str, CountsAs, Direction)] = {
 };
 
 impl Writer<'_> {
-    fn category(&self, id: IncomeCategoryId) -> Result<Option<Category>> {
+    pub(crate) fn category(&self, id: IncomeCategoryId) -> Result<Option<Category>> {
         Ok(read_categories(self.conn())?
             .into_iter()
             .find(|c| c.id == id))
@@ -428,12 +447,6 @@ impl Writer<'_> {
         if line.currency != Currency::CAD && line.currency != Currency::USD {
             return Err(Error::invalid("currency", "choose CAD or USD"));
         }
-        if line
-            .rate
-            .is_some_and(|r| r <= Decimal::ZERO || !in_range(r))
-        {
-            return Err(Error::invalid("rate", "a rate must be more than 0"));
-        }
         if self.category(line.category_id)?.is_none() {
             return Err(Error::invalid("category_id", "choose a category"));
         }
@@ -465,15 +478,6 @@ impl Writer<'_> {
     }
 }
 
-/// An amount in the currency asked for, and the rate that got it there.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Converted {
-    /// Signed like the line; `None` when there is no rate.
-    pub amount: Option<Decimal>,
-    /// `None` when nothing was converted, or there is no rate.
-    pub rate: Option<Decimal>,
-}
-
 /// Converts lines into one currency (spec 036, "Converting currencies").
 pub struct Converter<'a> {
     pub ledger: &'a Ledger,
@@ -483,64 +487,27 @@ pub struct Converter<'a> {
 }
 
 impl Converter<'_> {
-    /// The line's own rate; else, for a whole-year total, its year's rate;
-    /// else the latest stored on or before its date.
+    /// The line's year's rate, so every line of a year converts alike. Until
+    /// that is known, the latest stored rate on or before its date.
     fn rate(&self, line: &Line) -> Option<Decimal> {
-        line.rate
-            .or_else(|| {
-                line.whole_year
-                    .then(|| self.year_rates.get(&line.year).copied())
-                    .flatten()
-            })
-            .or_else(|| {
-                self.ledger
-                    .fx()
-                    .rate(line.date, Currency::USD, Currency::CAD)
-                    .map(|quote| quote.rate)
-            })
+        self.year_rates.get(&line.year).copied().or_else(|| {
+            self.ledger
+                .fx()
+                .rate(line.date, Currency::USD, Currency::CAD)
+                .map(|quote| quote.rate)
+        })
     }
 
-    pub fn convert(&self, line: &Line) -> Converted {
+    /// Signed like the line; `None` when there is no rate.
+    pub fn convert(&self, line: &Line) -> Option<Decimal> {
         if line.currency == self.currency {
-            return Converted {
-                amount: Some(line.amount),
-                rate: None,
-            };
+            return Some(line.amount);
         }
-        let rate = self.rate(line);
-        let amount = rate.and_then(|rate| {
-            if self.currency == Currency::CAD {
-                line.amount.checked_mul(rate)
-            } else {
-                line.amount.checked_div(rate)
-            }
-        });
-        Converted {
-            amount,
-            rate: amount.and(rate),
+        let rate = self.rate(line)?;
+        if self.currency == Currency::CAD {
+            line.amount.checked_mul(rate)
+        } else {
+            line.amount.checked_div(rate)
         }
     }
-}
-
-/// The dates of USD payments with no rate of their own and none stored from
-/// the [`LOOKBACK_DAYS`] up to them: the Bank's rate is to be fetched. A date
-/// after `today` has no rate yet.
-pub fn payment_dates_without_rate(db: &Db, today: NaiveDate) -> Result<BTreeSet<NaiveDate>> {
-    let mut missing = BTreeSet::new();
-    for line in lines(db)? {
-        if line.currency != Currency::USD
-            || line.whole_year
-            || line.rate.is_some()
-            || line.date > today
-        {
-            continue;
-        }
-        let recent = db
-            .fx_rate_in_force(line.date, Currency::USD, Currency::CAD)?
-            .is_some_and(|r| (line.date - r.date).num_days() <= LOOKBACK_DAYS as i64);
-        if !recent {
-            missing.insert(line.date);
-        }
-    }
-    Ok(missing)
 }

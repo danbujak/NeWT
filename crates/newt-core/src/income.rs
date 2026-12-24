@@ -171,7 +171,7 @@ pub fn average_rates(db: &Db) -> Result<BTreeMap<i32, AverageRate>> {
 /// The years shown whose average is to be fetched: those with no typed rate
 /// and no stored average, or one asked for before the year was over. The
 /// latter is asked for at most once a day. In the CAD view only a year with a
-/// USD whole-year total uses its average.
+/// USD line uses its average.
 pub fn years_needing_average(db: &Db, today: NaiveDate, currency: Currency) -> Result<Vec<i32>> {
     let averages = average_rates(db)?;
     let records = income_years(db)?;
@@ -186,7 +186,7 @@ pub fn years_needing_average(db: &Db, today: NaiveDate, currency: Currency) -> R
     } else {
         lines
             .iter()
-            .filter(|l| l.currency == Currency::USD && l.whole_year && l.rate.is_none())
+            .filter(|l| l.currency == Currency::USD)
             .map(|l| l.year)
             .collect()
     };
@@ -340,12 +340,15 @@ fn worked_out(lines: &[Counted]) -> [(Figure, Sum); 12] {
     let salary = counts(CountsAs::Salary);
     let gross_rent = counts(CountsAs::Rent);
     let interest = counts(CountsAs::Interest);
-    let net_rental = gross_rent
-        .add(counts(CountsAs::RentalCost))
-        .add(counts(CountsAs::RentalTax));
+    // Before tax: rental tax is part of total tax.
+    let net_rental = gross_rent.add(counts(CountsAs::RentalCost));
     let gross = salary.add(gross_rent).add(interest);
     let net = salary.add(net_rental).add(interest);
-    let total_tax = sum(&|l| l.kind == CategoryType::Deductions).negated();
+    let total_tax = sum(&|l| {
+        (l.kind == CategoryType::Deductions && l.counts_as != CountsAs::NotTax)
+            || l.counts_as == CountsAs::RentalTax
+    })
+    .negated();
     [
         (Figure::Salary, salary),
         (Figure::GrossRent, gross_rent),
@@ -433,7 +436,7 @@ pub fn year_table(db: &Db, currency: Currency) -> Result<Vec<YearFigures>> {
                         Some(Counted {
                             kind: category.kind,
                             counts_as: category.counts_as,
-                            amount: converter.convert(line).amount,
+                            amount: converter.convert(line),
                         })
                     })
                     .collect();

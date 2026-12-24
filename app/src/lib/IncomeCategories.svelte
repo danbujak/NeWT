@@ -153,7 +153,9 @@
 					<tr>
 						<td>{row.form.name}</td>
 						<td>{row.type_label}</td>
-						<td>{row.form.counts_as === 'none' ? '' : row.counts_as_label}</td>
+						<td>
+							{row.form.counts_as === 'none' && row.form.kind !== 'deductions' ? '' : row.counts_as_label}
+						</td>
 						<td>{row.form.direction === 'in' ? 'Money in' : 'Money out'}</td>
 						<td class="n">
 							<button

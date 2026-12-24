@@ -63,7 +63,6 @@
 		category_id,
 		amount: '',
 		currency,
-		rate: '',
 		source: '',
 		note: '',
 		whole_year: true
@@ -208,16 +207,6 @@
 							bind:checked={r.line.whole_year}
 							onchange={() => markWhole(r.line)}
 						/> Whole year total</label
-					>
-					<label class="f"
-						>USD to CAD rate
-						<input
-							type="text"
-							inputmode="decimal"
-							aria-invalid={bad(r, 'rate')}
-							bind:value={r.line.rate}
-							oninput={total}
-						/></label
 					>
 					<label class="f">Source <input type="text" bind:value={r.line.source} /></label>
 					<label class="f">Note <input type="text" bind:value={r.line.note} /></label>

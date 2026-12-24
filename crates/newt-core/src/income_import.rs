@@ -49,7 +49,6 @@ struct FileLine {
     category: String,
     amount: String,
     currency: String,
-    rate: Option<String>,
     source: Option<String>,
     note: Option<String>,
     #[serde(default)]
@@ -143,6 +142,10 @@ pub struct IncomePlan {
     pub matched: Vec<(CategoryType, String)>,
     /// Categories the file would create.
     pub created: Vec<(CategoryType, String)>,
+    /// Categories already there whose "counts as" the file changes.
+    pub recounted: Vec<(CategoryType, String, CountsAs)>,
+    /// The same, as they were and as they would be.
+    changed_categories: Vec<(Category, Category)>,
     /// Every line of the file, in its order.
     pub lines: Vec<PlannedLine>,
     pub line_years: Vec<LineYear>,
@@ -164,6 +167,7 @@ impl IncomePlan {
     pub fn is_empty(&self) -> bool {
         self.years.is_empty()
             && self.new_categories.is_empty()
+            && self.changed_categories.is_empty()
             && self.add.is_empty()
             && self.remove.is_empty()
     }
@@ -243,6 +247,13 @@ fn plan_categories(
         }
         if let Some(old) = found.get(&key(kind, name)) {
             plan.matched.push((kind, old.name.clone()));
+            if entry.counts_as.is_some() && old.counts_as != counts_as {
+                let mut new = old.clone();
+                new.counts_as = counts_as;
+                plan.recounted.push((kind, new.name.clone(), counts_as));
+                plan.changed_categories.push((old.clone(), new.clone()));
+                found.insert(key(kind, name), new);
+            }
             continue;
         }
         let new = Category {
@@ -305,13 +316,6 @@ fn plan_line(
         "USD" => Currency::USD,
         _ => return Err(bad(format!("{what}: currency is \"CAD\" or \"USD\""))),
     };
-    let rate = match &entry.rate {
-        None => None,
-        Some(text) => Some(number(year, "rate", text)?),
-    };
-    if rate.is_some_and(|r| r <= Decimal::ZERO) {
-        return Err(bad(format!("{what}: a rate must be more than 0")));
-    }
     let sign = match entry.sign.as_deref() {
         None => None,
         Some("as-typed") => Some(Sign::AsTyped),
@@ -356,7 +360,6 @@ fn plan_line(
         category_id: category.id,
         amount,
         currency,
-        rate,
         source: optional_text(entry.source.as_deref()),
         note,
         whole_year: entry.whole_year,
@@ -537,6 +540,12 @@ impl Writer<'_> {
             if self.income_lines_of(year)? != *were {
                 return Err(changed());
             }
+        }
+        for (was, new) in &plan.changed_categories {
+            if self.category(was.id)?.as_ref() != Some(was) {
+                return Err(changed());
+            }
+            self.save_income_category(new)?;
         }
         for category in &plan.new_categories {
             self.save_income_category(category)?;
