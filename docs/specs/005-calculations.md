@@ -106,11 +106,11 @@ For each counted asset entry with a `book_value`, a `BookLine` holds your share 
 | `change_since_previous` | net worth now minus at the previous check-in date | first row |
 | `current_monthly` | `change_since_previous` per month | first row |
 | `avg_monthly_since_start` | (net worth now minus at the start) per month over the days since the start | first row |
-| `yoy_change` | net worth now minus at the snapshot nearest the same date one year earlier (below) | that date is before the start |
+| `yoy_change` | net worth now minus at the snapshot for the same date one year earlier (below) | that date is before the start |
 | `yoy_percent` | `yoy_change` divided by net worth a year earlier (0.25 is 25%) | as above, or net worth a year earlier is less than half a cent either way |
-| `avg_monthly_2y` | (net worth now minus at the snapshot nearest the same date two years earlier) per month over the days since that snapshot | that date is before the start |
+| `avg_monthly_2y` | (net worth now minus at the snapshot for the same date two years earlier) per month over the days since that snapshot | that date is before the start |
 
-"The same date a year earlier" is the same calendar day, with 29 February becoming 28 February. Growth compares with a snapshot, not with that day itself: balances are saved one at a time, so a date between snapshots can hold one side of a money move and not the other ([spec 011](011-dashboard.md), Points). The snapshot used is the check-in date before the row's own that is nearest to that day, the older one when two are as near. With irregular check-ins the two can therefore be more or less than a year apart. The spreadsheet instead looked for a History row dated exactly a year earlier and left YoY blank when there wasn't one; NeWT always has a value once a year of history exists.
+"The same date a year earlier" is the same calendar day, with 29 February becoming 28 February. Growth compares with a snapshot, not with that day itself: balances are saved one at a time, so a date between snapshots can hold one side of a money move and not the other ([spec 011](011-dashboard.md), Points). The snapshot used is the last check-in date on or before that day, or one up to 31 days after it (and before the row's own) when that one is nearer, the older when two are as near. So check-ins that drift by a few days still compare about a year, and a gap in check-ins compares more than a year, never a few weeks. The spreadsheet instead looked for a History row dated exactly a year earlier and left YoY blank when there wasn't one; NeWT always has a value once a year of history exists.
 
 `Ledger::growth(date, currency)` is the row for the latest check-in on or before `date` (the dashboard's "now"), or `None` before the first check-in.
 
@@ -135,7 +135,7 @@ None of these changes what is stored. They fix how numbers the user sees are wor
 1. **The more recent of a pair's rate and its opposite's inverse is used**, the pair itself on a tie.
 2. **A missing rate fails the whole valuation**, listing every missing pair, rather than returning a partial total.
 3. **A month is 30 days** in every "per month" figure, matching the spreadsheet, so the numbers can be compared with it.
-4. **YoY and the 2 year average compare with the nearest snapshot** to the same date earlier, rather than requiring a check-in on exactly that date, and never with a date between snapshots, where balances may be partly entered. Nearest, not the last one on or before: check-ins that drift by a few days would otherwise compare a year with one check-in period more.
+4. **YoY and the 2 year average compare with a snapshot** near the same date earlier, rather than requiring a check-in on exactly that date, and never with a date between snapshots, where balances may be partly entered. A snapshot up to 31 days after the date counts when it is nearer, because check-ins that drift by a few days would otherwise compare a year with one check-in period more.
 5. **Several check-ins on one date make one history row.**
 6. **Line values are rounded to 10 decimal places**, so totals add up exactly whatever order they are added in; nothing else is rounded in the core, and screens round for display.
 

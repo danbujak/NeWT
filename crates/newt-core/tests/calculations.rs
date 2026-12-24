@@ -553,7 +553,7 @@ fn growth_ignores_balances_entered_between_snapshots() {
 }
 
 #[test]
-fn growth_compares_with_the_nearest_snapshot() {
+fn growth_compares_with_a_snapshot_near_a_year_back() {
     let mut b = Book::new();
     let a = b.account("Example Chequing", "Cash", CAD);
     for (date, amount) in [
@@ -570,9 +570,26 @@ fn growth_compares_with_the_nearest_snapshot() {
     let ledger = b.ledger();
     let over_year = |date| ledger.yearly_change(d(date), CAD).unwrap().unwrap().0;
     assert_eq!(over_year("2026-03-10"), money(dec!(600), CAD));
-    // 2024-06-01 has no snapshot near it: 2024-01-01 (152 days before) beats
-    // 2025-01-01 (214 days after).
+    // 2024-06-01 has no snapshot just after it, so the one before counts.
     assert_eq!(over_year("2025-06-01"), money(dec!(700), CAD));
+}
+
+#[test]
+fn growth_after_a_gap_in_check_ins_still_looks_a_year_back() {
+    let mut b = Book::new();
+    let a = b.account("Example Chequing", "Cash", CAD);
+    for (date, amount) in [
+        ("2024-01-01", dec!(100)),
+        // Nearer to 2025-01-01 than the first is, but only a month before the
+        // last.
+        ("2025-12-01", dec!(900)),
+        ("2026-01-01", dec!(1000)),
+    ] {
+        b.entry(&a, date, &[(Cash, amount, CAD)]);
+        b.checkin(date);
+    }
+    let change = b.ledger().yearly_change(d("2026-01-01"), CAD).unwrap();
+    assert_eq!(change.unwrap().0, money(dec!(900), CAD));
 }
 
 #[test]
