@@ -273,26 +273,60 @@ fn type_value(rollup: &[(RollupKey, Money)], id: AccountTypeId) -> Decimal {
         .unwrap_or(Decimal::ZERO)
 }
 
+/// The dates net worth over time is drawn on: each snapshot up to today. A
+/// date between snapshots has only the balances entered so far, so it could
+/// show a change that never happened. History from before the first snapshot
+/// (or all of it, with none) has only its entry dates to go by. Nothing is
+/// before the first entry, and today is left for the caller to add.
+pub(super) fn history_dates(
+    entry_dates: &BTreeSet<NaiveDate>,
+    checkin_dates: &[NaiveDate],
+    today: NaiveDate,
+) -> BTreeSet<NaiveDate> {
+    let Some(&first) = entry_dates.iter().next() else {
+        return BTreeSet::new();
+    };
+    let snapshots: BTreeSet<NaiveDate> = checkin_dates
+        .iter()
+        .copied()
+        .filter(|d| *d >= first && *d <= today)
+        .collect();
+    let mut dates: BTreeSet<NaiveDate> = entry_dates
+        .iter()
+        .copied()
+        .filter(|d| *d <= today && snapshots.first().is_none_or(|s| d < s))
+        .collect();
+    dates.extend(snapshots);
+    dates
+}
+
 /// The dates a chart over the last `years` (`None` is all of history) has
-/// points on: entry dates, check-in dates, today and the start of the range.
+/// points on: [`history_dates`] and today. The start of the range is one too
+/// when the range would otherwise begin later than it has to: there is no
+/// snapshot in it, or none as early as its start.
 fn chart_dates(
     entry_dates: &BTreeSet<NaiveDate>,
     checkin_dates: &[NaiveDate],
     years: Option<u32>,
     today: NaiveDate,
 ) -> BTreeSet<NaiveDate> {
-    let mut dates = BTreeSet::new();
     let Some(&first) = entry_dates.iter().next() else {
-        return dates;
+        return BTreeSet::new();
     };
-    let start = years.and_then(|n| years_before(today, n));
-    dates.extend(entry_dates.iter().copied());
-    dates.extend(checkin_dates.iter().copied());
+    if first > today {
+        return BTreeSet::new();
+    }
+    let mut dates = history_dates(entry_dates, checkin_dates, today);
     dates.insert(today);
-    dates.retain(|d| *d >= first && *d <= today);
+    let start = years.and_then(|n| years_before(today, n));
     if let Some(start) = start {
         dates.retain(|d| *d >= start);
-        if first < start {
+        let mut snapshots = checkin_dates
+            .iter()
+            .filter(|d| **d >= first && **d <= today);
+        let earliest = snapshots.clone().min();
+        let none_in_range = !snapshots.any(|d| *d >= start);
+        if first < start && (none_in_range || earliest.is_none_or(|s| *s > start)) {
             dates.insert(start);
         }
     }

@@ -194,7 +194,7 @@ fn composition_adds_up_and_only_positive_assets_are_in_the_ring() {
 }
 
 #[test]
-fn chart_points_are_entry_dates_check_ins_and_today() {
+fn chart_points_are_snapshots_and_today() {
     let db = full();
     let all = screen(&db, "all", "CAD");
     assert_eq!(
@@ -213,14 +213,77 @@ fn chart_points_are_entry_dates_check_ins_and_today() {
     }
     assert_eq!(all.chart.points[0].net_worth.text, "102,250.00");
     assert_eq!(all.chart.points[1].net_worth.text, "104,600.00");
-    // 1Y starts exactly a year before today, with the history before it
-    // carried forward.
+    // 1Y starts at its first snapshot, not on a date between snapshots.
     let one = screen(&db, "1y", "CAD");
-    assert_eq!(dates(&one), ["2025-12-20", "2026-06-01", TODAY_DATE]);
-    assert_eq!(one.chart.points[0].net_worth.text, "104,600.00");
+    assert_eq!(dates(&one), ["2026-06-01", TODAY_DATE]);
     // 3Y starts 2023-12-20, before the first entry, so nothing is inserted.
     let three = screen(&db, "3y", "CAD");
     assert_eq!(dates(&three), dates(&all)[..]);
+}
+
+/// Saves a chequing balance and, for each date asked, a snapshot.
+fn chequing_history(balances: &[&str], snapshots: &[&str]) -> Db {
+    let mut db = Db::open_in_memory().unwrap();
+    let chequing = Account::new("Chequing", type_id(&db, "Cash"), Currency::CAD);
+    db.write(|w| {
+        w.create_account(&chequing)?;
+        for date in snapshots {
+            w.create_checkin(&Checkin::new(d(date)))?;
+        }
+        for date in balances {
+            let part = EntryPart::new(PartKind::Cash, cad(dec!(1000)));
+            w.save_entry(&Entry::new(&chequing, d(date), vec![part]))?;
+        }
+        Ok(())
+    })
+    .unwrap();
+    db
+}
+
+#[test]
+fn balances_entered_between_snapshots_make_no_points() {
+    let db = chequing_history(
+        &["2025-01-01", "2026-09-05", "2026-09-07", "2026-12-18"],
+        &["2025-01-01", "2026-09-07"],
+    );
+    let s = screen(&db, "all", "CAD");
+    assert_eq!(dates(&s), ["2025-01-01", "2026-09-07", TODAY_DATE]);
+    let cash: Vec<&str> = s.trends[0].points.iter().map(|p| p.date.as_str()).collect();
+    assert_eq!(cash, dates(&s));
+}
+
+#[test]
+fn history_before_the_first_snapshot_keeps_its_entry_dates() {
+    let db = chequing_history(
+        &["2025-01-01", "2025-03-01", "2026-06-01", "2026-08-01"],
+        &["2026-07-01"],
+    );
+    assert_eq!(
+        dates(&screen(&db, "all", "CAD")),
+        [
+            "2025-01-01",
+            "2025-03-01",
+            "2026-06-01",
+            "2026-07-01",
+            TODAY_DATE
+        ]
+    );
+    // The range starts before the first snapshot, so its start is a point.
+    assert_eq!(
+        dates(&screen(&db, "1y", "CAD")),
+        ["2025-12-20", "2026-06-01", "2026-07-01", TODAY_DATE]
+    );
+    let none = chequing_history(&["2025-01-01", "2026-06-01"], &[]);
+    assert_eq!(
+        dates(&screen(&none, "all", "CAD")),
+        ["2025-01-01", "2026-06-01", TODAY_DATE]
+    );
+}
+
+#[test]
+fn a_range_without_a_snapshot_still_starts_at_its_start() {
+    let db = chequing_history(&["2024-01-01", "2026-06-01"], &["2024-01-01"]);
+    assert_eq!(dates(&screen(&db, "1y", "CAD")), ["2025-12-20", TODAY_DATE]);
 }
 
 #[test]

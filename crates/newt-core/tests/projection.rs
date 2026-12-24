@@ -71,6 +71,25 @@ fn nothing_set_shows_history_and_growth_of_six_percent() {
 }
 
 #[test]
+fn actual_skips_balances_entered_between_snapshots() {
+    let mut db = fixture();
+    db.write(|w| {
+        let account = w.accounts()?.remove(0);
+        for date in ["2025-03-01", "2026-03-01"] {
+            w.create_checkin(&Checkin::new(day(date)))?;
+        }
+        let part = EntryPart::new(PartKind::Cash, Money::new(dec("10"), Currency::CAD));
+        w.save_entry(&Entry::new(&account, day("2026-05-01"), vec![part]))?;
+        Ok(())
+    })
+    .unwrap();
+    let s = screens::projection_screen(&db, "5", None, day(TODAY)).unwrap();
+    let actual = s.chart.unwrap().actual;
+    let dates: Vec<&str> = actual.iter().map(|p| p.date.as_str()).collect();
+    assert_eq!(dates, ["2025-03-01", "2026-03-01", TODAY]);
+}
+
+#[test]
 fn typed_fields_are_previewed_without_saving_then_saved() {
     let mut db = fixture();
     let s = screens::projection_screen(&db, "5", Some(&typed()), day(TODAY)).unwrap();
