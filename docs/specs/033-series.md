@@ -23,10 +23,10 @@ Out: any figure comparing a series with net worth; carrying a typed series forwa
 
 ### Screen
 
-The sidebar has **Targets**, after Allocation (`/targets`). It holds the **Milestones** section ([spec 029](029-goals.md)) and one section per series, oldest first. Every section starts closed.
+The sidebar has **Targets**, after Allocation (`/targets`). It holds the **Milestones** section ([spec 029](029-goals.md)) and one section per series, oldest first. **Milestones** and typed series start closed.
 
 - **+ Add series**, at the top right, opens the new series form above the series sections. **+ Add series** on Charts goes to Targets with the form open.
-- A series' section has its name with its line's colour, a line saying what it is ("7 typed points", or "From 2027-01-01 with $500,000 · $40,000 a year, up 5% yearly · 6% growth"), **Edit points** (typed) or **Edit** (calculated), and **Delete**. Opening it shows a table of Date and Value, newest first. A calculated series lists its value a year, up to ten years past today.
+- A series' section has its name with its line's colour, a line saying what it is ("7 typed points", or "From 2027-01-01 with $500,000 · $40,000 a year, up 5% yearly · 6% growth"), **Edit points** (typed) or **Edit** (calculated), and **Delete**. A typed series opens to a table of its points, Date and Value, newest first. A calculated series has nothing to open: the line saying what it is gives the whole formula, and its values are only plotted on Charts, never listed.
 - The form asks for the kind first: **Typed points**, **Steady saving** or **Rising saving**, then **Name**.
   - Typed points: Date and Value rows. **+ Add point** and **Remove** change the rows.
   - Steady saving: **Start date**, **Starting amount**, **Saving per year**, **Growth per year**.
@@ -57,7 +57,7 @@ The sample database has two made-up series: "Baseline" (typed) and "Early plan" 
 ## Acceptance criteria
 
 - [x] Typed and calculated series can be made, edited and deleted on Targets
-- [x] Sections start closed; **+ Add series** on Charts opens the form on Targets
+- [x] Sections that open start closed; **+ Add series** on Charts opens the form on Targets
 - [x] An original plan carries over with the same figures, after a backup
 - [x] Core tests for saving, refused input, currency, the carried-forward values and the carry-over; UI tests for the screen
 - [x] `cargo fmt`, `cargo clippy -- -D warnings`, `cargo test`, `svelte-check` and the UI tests pass

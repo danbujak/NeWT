@@ -22,7 +22,7 @@ const typed: SeriesCard = {
 };
 const series: SeriesScreen = { display_currency: 'CAD', series: [typed], note: null };
 
-test('every section starts closed, and opens on a click', async () => {
+test('sections with a table start closed, and open on a click', async () => {
 	fakeCore({ goals_screen: goals, series_screen: series });
 	render(Targets);
 	const title = await screen.findByRole('button', { name: /Baseline/ });
@@ -32,6 +32,24 @@ test('every section starts closed, and opens on a click', async () => {
 	expect(screen.getByRole('cell', { name: '1,000.00 CAD' })).toBeInTheDocument();
 	await fireEvent.click(screen.getByRole('button', { name: /Milestones/ }));
 	expect(screen.getByRole('table', { name: 'Milestones' })).toBeInTheDocument();
+});
+
+test('a calculated series shows its formula and no list of values', async () => {
+	const plan = { start: '2027-01-01', amount: '1,000', saving: '100', growth: '6', raise: '' };
+	const summary = 'From 2027-01-01 with $1,000 · $100 a year · 6% growth';
+	const calculated: SeriesCard = {
+		...typed,
+		name: 'Plan',
+		summary,
+		rows: [],
+		form: { id: 's1', name: 'Plan', points: [], plan }
+	};
+	fakeCore({ goals_screen: goals, series_screen: { ...series, series: [calculated] } });
+	render(Targets);
+	const section = await screen.findByRole('region', { name: 'Plan' });
+	expect(within(section).getByText(summary)).toBeInTheDocument();
+	expect(within(section).queryByRole('button', { name: /Plan/ })).not.toBeInTheDocument();
+	expect(within(section).queryByRole('table')).not.toBeInTheDocument();
 });
 
 test('a typed series is edited and saved', async () => {

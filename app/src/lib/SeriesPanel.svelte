@@ -6,8 +6,8 @@
 	import { onDataChanged } from './dataChanged.svelte.ts';
 	import { holdUnsaved } from './unsaved.svelte.ts';
 
-	// The series on the Targets screen (spec 033): one section each, closed
-	// until asked for, and the form that adds or changes one.
+	// The series on the Targets screen (spec 033): one section each, typed ones
+	// closed until asked for, and the form that adds or changes one.
 
 	/** Opens with the new series form, when Charts sent us here to add one. */
 	let { adding = false }: { adding?: boolean } = $props();
@@ -136,6 +136,10 @@
 	);
 </script>
 
+{#snippet dot(color: number)}
+	<i style="background:var(--s-type-{color})" aria-hidden="true"></i>
+{/snippet}
+
 {#snippet money(label: string, value: string, set: (v: string) => void, field: string)}
 	<label>
 		{label}
@@ -255,17 +259,19 @@
 	{const isOpen = $derived(expanded.includes(s.id) || form?.id === s.id)}
 	<section class="card" aria-label={s.name}>
 		<div class="head">
-			<button
-				class="title"
-				type="button"
-				aria-expanded={isOpen}
-				disabled={form?.id === s.id}
-				onclick={() => toggle(s.id)}
-				><span aria-hidden="true">{isOpen ? '▾' : '▸'}</span><i
-					style="background:var(--s-type-{s.color})"
-					aria-hidden="true"
-				></i>{s.name}</button
-			>
+			{#if s.form.plan}
+				<!-- A calculated series is its formula: there is nothing to open. -->
+				<h2 class="title">{@render dot(s.color)}{s.name}</h2>
+			{:else}
+				<button
+					class="title"
+					type="button"
+					aria-expanded={isOpen}
+					disabled={form?.id === s.id}
+					onclick={() => toggle(s.id)}
+					><span aria-hidden="true">{isOpen ? '▾' : '▸'}</span>{@render dot(s.color)}{s.name}</button
+				>
+			{/if}
 			<span class="muted summary">{s.summary}</span>
 			{#if form?.id !== s.id}
 				<div class="actions">
@@ -285,7 +291,7 @@
 		{/if}
 		{#if form?.id === s.id}
 			{@render editor()}
-		{:else if isOpen}
+		{:else if isOpen && !s.form.plan}
 			{#if s.rows.length === 0}
 				<p class="muted">No points yet.</p>
 			{:else}
@@ -335,6 +341,10 @@
 		font-weight: 700;
 		text-align: left;
 		cursor: pointer;
+	}
+	h2.title {
+		margin: 0;
+		cursor: default;
 	}
 	.title i {
 		width: 12px;
