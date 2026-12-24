@@ -43,7 +43,7 @@ Each line's name is a button that switches the line off (struck through) and on.
 - **Trend:** what happens if saving carries on as it has: **Still saving** with the yearly saving read from history in place of the typed one, at the typed growth. The saving is the least-squares fit of `balance × g + saving × (g − 1) ÷ growth` to the history, where `g` is `(1 + growth)` to the power of the years since its start (with no growth, `balance + saving × years`). It looks back as many years as the year switch shows, and never fewer than 3. Today counts as history only when it has an entry or a snapshot of its own. With under a year of history no trend is drawn, and it is left out of the line names. Its name shows the saving (`Trend · saves 20,000 a year`, or `draws` when net worth has grown by less than the growth rate alone). It has a point a year, is drawn dashed in Actual's colour, and stays when Actual is switched off.
 - **Still saving** and **Coast** start at today's net worth. Each later point is one year on: `previous × (1 + growth) + saving`, with no saving for coast. The reach year is the calendar year of the first point at or above the target.
 - **Milestones:** each milestone's net worth target ([spec 029](029-goals.md)), at its date.
-- Arithmetic is exact decimal, done in the core. Growth compounds yearly.
+- Arithmetic is decimal, never floating point, and done in the core; powers over part years are approximate. Growth compounds yearly.
 
 ### Currency
 

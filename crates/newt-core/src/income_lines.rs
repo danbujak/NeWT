@@ -410,6 +410,13 @@ impl Writer<'_> {
         Ok(())
     }
 
+    /// The live lines that count in `year`, in the order added.
+    pub(crate) fn income_lines_of(&self, year: i32) -> Result<Vec<Line>> {
+        let mut found = read_lines(self.conn())?;
+        found.retain(|l| l.year == year);
+        Ok(found)
+    }
+
     /// Adds or changes a line.
     pub fn save_income_line(&mut self, line: &Line) -> Result<()> {
         if !(1900..=2200).contains(&line.year) {

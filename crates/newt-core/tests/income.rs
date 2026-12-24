@@ -8,7 +8,7 @@ use chrono::NaiveDate;
 use newt_core::export::write_json;
 use newt_core::fx::{FetchError, RateSource, year_average};
 use newt_core::income::{Figure, average_rates, income_years, years_needing_average};
-use newt_core::income_import::plan_income;
+use newt_core::income_import::{Against, Sign, plan_income};
 use newt_core::income_lines::{categories, lines};
 use newt_core::model::*;
 use newt_core::screens::{
@@ -696,4 +696,181 @@ fn tiles_are_for_the_last_finished_year_and_charts_run_oldest_first() {
     assert_eq!(years, [(2029, false), (2030, false), (2031, true)]);
     assert_eq!(charts.years[1].gross.as_ref().unwrap().amount, "100000");
     assert!(charts.years[0].take_home.is_none());
+}
+
+const LINES: &str = r#"
+    [[category]]
+    type = "spending"
+    name = "Food"
+
+    [[category]]
+    type = "deductions"
+    name = "Income tax"
+
+    [[category]]
+    type = "rental"
+    name = "Rental tax"
+    counts_as = "rental_tax"
+
+    [[category]]
+    type = "income"
+    name = "Salary"
+    counts_as = "salary"
+
+    [[line]]
+    year = 2029
+    date = "2029-12-31"
+    type = "rental"
+    category = "rental TAX"
+    amount = "1000"
+    currency = "CAD"
+    whole_year = true
+    sign = "opposite"
+    note = "Made up"
+
+    [[line]]
+    year = 2029
+    date = "2029-04-01"
+    type = "deductions"
+    category = "Income tax"
+    amount = "300"
+    currency = "CAD"
+
+    [[line]]
+    year = 2029
+    date = "2029-05-01"
+    type = "spending"
+    category = "Food"
+    amount = "-500"
+    currency = "CAD"
+
+    [[line]]
+    year = 2029
+    date = "2029-06-01"
+    type = "spending"
+    category = "Food"
+    amount = "-500"
+    currency = "CAD"
+
+    [[line]]
+    year = 2029
+    date = "2029-07-01"
+    type = "income"
+    category = "Salary"
+    amount = "2000"
+    currency = "USD"
+    rate = "1.25"
+    source = "Example Co"
+"#;
+
+fn amounts(db: &Db) -> Vec<rust_decimal::Decimal> {
+    lines(db).unwrap().iter().map(|l| l.amount).collect()
+}
+
+#[test]
+fn a_file_brings_in_categories_and_lines_and_changes_only_answered_signs() {
+    let mut db = Db::open_in_memory().unwrap();
+    let plan = plan_income(&db, LINES).unwrap();
+    assert!(lines(&db).unwrap().is_empty() && categories(&db).unwrap().is_empty());
+    assert_eq!(plan.created.len(), 4);
+    assert_eq!(plan.unanswered(), 0);
+    assert_eq!(
+        plan.lines[0].against,
+        Some(Against::Answered(Sign::Opposite))
+    );
+    assert_eq!(plan.lines[1].against, Some(Against::MoneyBack));
+    assert_eq!(plan.lines[2].against, None);
+    db.write(|w| w.import_income(&plan)).unwrap();
+    assert_eq!(
+        amounts(&db),
+        [dec!(-1000), dec!(300), dec!(-500), dec!(-500), dec!(2000)]
+    );
+    let stored = lines(&db).unwrap();
+    assert_eq!(
+        stored[0].note.as_deref(),
+        Some("Made up; Typed as 1000 in the spreadsheet")
+    );
+    assert_eq!(stored[4].rate, Some(dec!(1.25)));
+    assert_eq!(stored[4].source.as_deref(), Some("Example Co"));
+
+    // The same file again changes nothing.
+    let again = plan_income(&db, LINES).unwrap();
+    assert!(again.is_empty());
+    assert_eq!(again.matched.len(), 4);
+
+    // A changed line is replaced; the others, and other years, are kept.
+    let other = line(&mut db, 2030, "Food", "1");
+    add_line(&mut db, &other);
+    let ids: Vec<_> = lines(&db).unwrap().iter().map(|l| l.id).collect();
+    let changed = LINES.replace("\"300\"", "\"301\"");
+    let plan = plan_income(&db, &changed).unwrap();
+    assert_eq!(
+        (plan.line_years[0].added, plan.line_years[0].removed),
+        (1, 1)
+    );
+    assert_eq!(plan.removed[0].typed, dec!(300));
+    db.write(|w| w.import_income(&plan)).unwrap();
+    let now: Vec<_> = lines(&db).unwrap().iter().map(|l| l.id).collect();
+    assert_eq!(now.len(), ids.len());
+    assert_eq!(
+        ids.iter().filter(|id| now.contains(id)).count(),
+        ids.len() - 1
+    );
+    // A plan made before the lines changed is refused.
+    assert!(db.write(|w| w.import_income(&plan)).is_err());
+}
+
+#[test]
+fn a_line_against_the_usual_direction_needs_an_answer() {
+    let mut db = Db::open_in_memory().unwrap();
+    let file = LINES.replace("sign = \"opposite\"", "");
+    let plan = plan_income(&db, &file).unwrap();
+    assert_eq!(plan.unanswered(), 1);
+    assert_eq!(
+        plan.lines[0].against,
+        Some(Against::NeedsAnswer {
+            as_typed: dec!(1000),
+            opposite: dec!(-1000),
+        })
+    );
+    assert!(db.write(|w| w.import_income(&plan)).is_err());
+    assert!(lines(&db).unwrap().is_empty() && categories(&db).unwrap().is_empty());
+
+    let kept = LINES.replace("\"opposite\"", "\"as-typed\"");
+    let plan = plan_income(&db, &kept).unwrap();
+    db.write(|w| w.import_income(&plan)).unwrap();
+    assert_eq!(amounts(&db)[0], dec!(1000));
+    assert_eq!(lines(&db).unwrap()[0].note.as_deref(), Some("Made up"));
+}
+
+#[test]
+fn a_bad_line_or_category_refuses_the_file() {
+    let db = Db::open_in_memory().unwrap();
+    for (from, to) in [
+        ("category = \"Food\"", "category = \"Fuel\""),
+        ("type = \"spending\"", "type = \"spend\""),
+        ("counts_as = \"salary\"", "counts_as = \"rent\""),
+        ("name = \"Income tax\"", "name = \" \""),
+        (
+            "name = \"Income tax\"",
+            "name = \"Food\"\ndirection = \"up\"",
+        ),
+        ("\"2029-12-31\"", "\"2029-12-30\""),
+        ("\"2029-05-01\"", "\"May\""),
+        ("amount = \"300\"", "amount = \"0\""),
+        ("amount = \"300\"", "amount = 300"),
+        ("currency = \"USD\"", "currency = \"EUR\""),
+        ("rate = \"1.25\"", "rate = \"-1\""),
+        ("\"opposite\"", "\"flip\""),
+        // Stored as written, so there is nothing to turn round.
+        ("amount = \"300\"", "amount = \"300\"\nsign = \"opposite\""),
+        (
+            "amount = \"-500\"",
+            "amount = \"-500\"\nsign = \"opposite\"",
+        ),
+    ] {
+        let file = LINES.replacen(from, to, 1);
+        assert_ne!(file, LINES, "{from}");
+        assert!(plan_income(&db, &file).is_err(), "{to}");
+    }
 }

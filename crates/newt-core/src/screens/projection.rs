@@ -408,8 +408,11 @@ fn saving_seen(history: &[(NaiveDate, Decimal)], growth: Decimal) -> Option<Deci
         }
     }
     let [gg, gh, hh, gv, hv] = sums;
-    let across = gg.checked_mul(hv)?.checked_sub(gh.checked_mul(gv)?)?;
-    let spread = gg.checked_mul(hh)?.checked_sub(gh.checked_mul(gh)?)?;
+    // Divided through by g·g first, so that fast growth over a long history
+    // doesn't overflow.
+    let ratio = gh.checked_div(gg)?;
+    let across = hv.checked_sub(ratio.checked_mul(gv)?)?;
+    let spread = hh.checked_sub(ratio.checked_mul(gh)?)?;
     let saving = across.checked_div(spread)?;
     in_range(saving).then(|| saving.round_dp(6))
 }
@@ -792,6 +795,17 @@ mod tests {
         // Without growth, the same rise is all saving.
         let saving = saving_seen(&history, dec!(0)).unwrap();
         assert_eq!(saving.round(), dec!(232));
+    }
+
+    #[test]
+    fn fast_growth_over_a_long_history_still_reads_a_saving() {
+        let history: Vec<_> = (0..1000)
+            .map(|week| {
+                let date = day("2005-01-01") + chrono::Days::new(7 * week);
+                (date, dec!(50000000))
+            })
+            .collect();
+        assert!(saving_seen(&history, dec!(1)).is_some());
     }
 
     #[test]
