@@ -761,6 +761,10 @@ fn fill_income(db: &mut Db, today: NaiveDate) -> Result<()> {
     let categories = categories(db)?;
     let mut lines = Vec::new();
     for (year, raise) in (this - 2..=this).zip(1i64..) {
+        // A typed rate, so the sample asks the network for none.
+        let mut record = IncomeYear::new(year);
+        record.usd_rate = Some(dec("1.35"));
+        db.write(|w| w.save_income_year(&record))?;
         // This year isn't over: its figures are payments made early in it.
         let whole_year = year < this;
         let day = if whole_year { (12, 31) } else { (1, 1) };

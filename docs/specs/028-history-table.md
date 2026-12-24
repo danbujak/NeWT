@@ -3,13 +3,13 @@
 Status: Done
 Phase: 2
 Depends on: [001 data model](001-data-model.md), [004 core storage](004-core-storage.md), [007 accounts screens](007-accounts-screens.md), [010 update all and Record snapshot](010-update-all.md), [014 snapshots list](014-snapshots-list.md), [026 inline balance update](026-inline-balance-update.md)
-Last updated: 2026-12-23
+Last updated: 2026-12-24
 
 Build plan: [028-history-table-plan.md](028-history-table-plan.md).
 
 ## Goal
 
-One page that shows every balance entry of every account in a single table: a column per account, a row per date that had any entry, and the account's balance in a cell only if it was entered that day. Its main job is undo in bulk. After accepting many balances as unchanged in one day, the owner can select that day's entries and delete them in one go, instead of opening every account. Under each balance it also shows how much it moved since the account's previous entry.
+One page that shows every balance entry of every account in a single table: a column per account, a row per date that had any entry, and the account's balance in a cell only if it was entered that day. Its main job is undo in bulk. After accepting many balances as unchanged in one day, the owner can select that day's entries and delete them in one go, instead of opening every account. Under each balance it also shows how much it moved since the account's previous entry. A first column shows the net worth on each date.
 
 ## Background
 
@@ -36,7 +36,8 @@ Out (and where it goes instead):
 
 ### What the table shows
 
-- **Columns:** accounts, in the Accounts list's order (account type order, then group, then name). Open accounts first. A closed account gets a column only when it has an entry, goes after the open ones, labelled "closed", and is shown only while **Show closed** is ticked.
+- **Net worth column:** first after the date, headed "Net worth" and the display currency ([spec 032](032-display-currency.md)). It holds the net worth on the row's date as the dashboard works it out ([spec 005](005-calculations.md)): every account, ownership applied, so Show closed never changes it and it need not equal the sum of the cells. A date the net worth charts don't draw ([spec 011](011-dashboard.md), "Points") is shown lighter, with the tooltip "No snapshot on this date", because its check-in can be half entered: that is a date after the first snapshot with no snapshot of its own, other than today. A date missing an exchange rate shows "Unavailable". The column stays in view beside the date.
+- **Account columns:** accounts, in the Accounts list's order (account type order, then group, then name). Open accounts first. A closed account gets a column only when it has an entry, goes after the open ones, labelled "closed", and is shown only while **Show closed** is ticked.
 - **Show closed:** a checkbox above the table, off each time the page opens, as on the Accounts list. While it is off, closed accounts' columns are hidden, and so is a date whose only entries are theirs. Unticking it also drops their entries from the selection and closes an open delete confirmation, so a delete never takes an entry that isn't on screen. It changes only what is shown: the Snapshot tags, each change and the delete warnings are worked out from every account.
 - **Rows:** every date on which at least one account has a live entry, newest first. All of history is always shown: there is no date range. A date that has a recorded or imported snapshot shows a small "Snapshot" tag beside it.
 - **Cell:** empty when the account has no entry that date. Otherwise the account's balance on that date, in **the account's own currency** (the whole account, before ownership, as the Accounts list's Balance column shows it; liabilities as that column shows them). The column header names the currency, so no column mixes currencies and no exchange rate is ever needed. An entry that has lines in another currency than the account's (rare, old data) shows each currency's amount joined by " + ". A cell with a note shows a small mark whose tooltip is the note.
@@ -63,6 +64,7 @@ Out (and where it goes instead):
 ```rust
 pub struct HistoryScreen {
     pub today: String,
+    pub currency: String,              // display currency, of the net worth column
     pub accounts: Vec<HistoryAccount>, // columns, in display order
     pub rows: Vec<HistoryRow>,         // newest first
 }
@@ -79,6 +81,8 @@ pub struct HistoryAccount {
 pub struct HistoryRow {
     pub date: String,
     pub snapshot: bool,                // a live check-in is on this date
+    pub net_worth: Option<String>,     // None when a rate is missing
+    pub settled: bool,                 // false: shown lighter
     pub cells: Vec<Vec<HistoryCell>>,  // one list per account column; empty when none
 }
 
@@ -107,18 +111,18 @@ pub struct DeleteCheck {
 
 All read structs derive `Clone, Debug, PartialEq, Eq, Serialize`, and get `#[cfg_attr(feature = "specta", derive(specta::Type))]` as the other screens do.
 
-- `history_screen(db, today)` loads the entries once, as the Accounts list does, and builds the table from all of them. It uses the core's valuation lines for a balance, never `entry_parts` directly. Each change is worked out from the previous live entry of the same account.
+- `history_screen(db, today, display_currency)` loads the entries once, as the Accounts list does, and builds the table from all of them. It uses the core's valuation lines for a balance, never `entry_parts` directly. Each change is worked out from the previous live entry of the same account.
 - `check_delete_entries(db, ids, today)` returns the `DeleteCheck` without writing. `snapshots_changed` compares net worth on each snapshot date on or after the earliest selected entry's date, in the display currency's own terms, before and after the delete done in memory; a date for which an exchange rate is missing is compared on the pairs that are present and is reported if it differs. An ID that isn't a live entry is an error ("this entry no longer exists"), and an empty list is an error.
 - `delete_entries(db, ids, today)` deletes every listed entry (with its holdings and parts) in **one write** through the core's write path, so each carries a `changes` row, and returns the IDs deleted so the screen can offer Undo. All or nothing.
 - `restore_entries(db, ids, today)` undoes it in one write: each listed entry that is soft deleted and whose account is live is made live again with its holdings and parts, through a new `Writer::restore_entry` that clears the delete mark and logs the change (the write path already soft deletes; this is its mirror). An entry whose account was deleted in between, or that is already live, is skipped, and the count restored is returned. A restored entry's snapshot link is kept when its check-in is still live and cleared when it isn't.
 
 ### Tauri commands
 
-`history_screen()`, `check_delete_entries(ids)`, `delete_entries(ids)`, `restore_entries(ids)`, each returning `Result<T, ScreenError>` and passing `screens::today()`. Bindings are regenerated.
+`history_screen(display_currency)`, `check_delete_entries(ids, display_currency)`, `delete_entries(ids)`, `restore_entries(ids)`, each returning `Result<T, ScreenError>` and passing `screens::today()`. Bindings are regenerated.
 
 ### Decisions made in this spec
 
-1. **Cells are in the account's own currency.** A table with many accounts and two currencies has no single right currency, converting needs a rate for every date, and the owner only wants to see what was entered. Net worth belongs to the dashboard and snapshots.
+1. **Account cells are in the account's own currency.** A table with many accounts and two currencies has no single right currency, converting needs a rate for every date, and the owner only wants to see what was entered. Only the net worth column converts.
 2. **Changes are derived, not stored.** It needs no migration, works for old and imported entries, and stays right if an earlier entry is edited later.
 3. **Always all of history, with no date range.** The table is for finding and undoing entries on any date, and a range hid some of them. A range can come back if the table gets slow: 40 accounts over 540 dates loads in under 2 seconds.
 4. **Delete stays on entries.** Snapshots are not deleted here; deleting entries only changes a snapshot's net worth by falling back to earlier balances, and the confirmation says when that happens.
@@ -130,6 +134,7 @@ All read structs derive `Clone, Debug, PartialEq, Eq, Serialize`, and get `#[cfg
 ## Acceptance criteria
 
 - [ ] `history_screen` returns one column per open account in the Accounts list's order, closed accounts only when they have an entry, one row per date with an entry newest first, and cells in each account's currency, for a database with two currencies, a holdings entry, an entry with a note and two entries for one account on one date (core tests with hand-worked amounts).
+- [ ] Each row carries the net worth on its date in the display currency, or nothing when a rate is missing (core test); the column is first after the date and lighter on dates the charts don't draw (core and component tests).
 - [ ] `changes` is empty for an account's first entry and otherwise is the difference from its previous live entry, with a paid-down debt counted as up, and one change per currency when more than one is involved (core tests).
 - [ ] `check_delete_entries` counts entries, dates, accounts and linked entries, reports snapshots whose net worth would change and accounts left with no entry, writes nothing, and rejects an empty list or an unknown entry.
 - [ ] `delete_entries` deletes every listed entry with its holdings and parts in one write with a logged change each, or nothing when one is unknown; net worth on a date with another entry for each account is unchanged.

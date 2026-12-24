@@ -704,6 +704,7 @@ fn the_sample_database_has_income() {
     let found = screen(&db);
     assert_eq!(found.columns.len(), 10);
     assert!(found.note.is_none());
+    assert!(income_rates_wanted(&db, date(TODAY)).unwrap().is_empty());
     assert!(found.columns[0].so_far && !found.columns[0].typed);
 }
 
