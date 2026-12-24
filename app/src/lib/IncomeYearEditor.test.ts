@@ -106,3 +106,14 @@ test('adds a dated payment, and marks a typed year and a refused amount', async 
 	expect(await screen.findByRole('alert')).toHaveTextContent('is not a number');
 	expect(screen.getByLabelText('Food 2 2030')).toHaveAttribute('aria-invalid', 'true');
 });
+
+test('holds categories back while something typed is unsaved', async () => {
+	fakeCore({ income_year_editor: editor, income_year_totals: editor.totals });
+	render(IncomeYearEditor, { year: 2030, onclose: () => {} });
+
+	await screen.findByLabelText('Salary 2030');
+	const categories = screen.getByRole('button', { name: 'Edit categories' });
+	expect(categories).toBeEnabled();
+	await fireEvent.change(screen.getByLabelText('Salary currency'), { target: { value: 'CAD' } });
+	expect(categories).toBeDisabled();
+});

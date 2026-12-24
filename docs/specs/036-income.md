@@ -127,7 +127,7 @@ A sidebar entry **Income**, after Retirement, with a **Years / Money flow** swit
 - Chart **Income by year**: lines for Gross, Net and Take home.
 - Chart **Where net worth growth came from**: stacked bars of savings growth and investment growth, negative parts below zero.
 - The table: a column per year, newest first, scrolling sideways with the row names kept in view. Rows, under headings: *Gross income* (Salary, Rental (gross), Interest + dividends, **Gross**), *Net income* (Salary, Rental, Interest + dividends, **Net**, Total tax, **Take home**, Capital gains), *Net worth* (**At close**, Growth, % growth, Savings growth, Investment growth), *Added up over all years shown* (Salary, Gross, Net, Take home). The year's rate is the first row, muted when it is the average. The current year's heading says "so far".
-- A year with lines has **Edit <year>** in its column heading (**Edit <year> detail** for a typed year), which opens the [year editor](#the-year-editor). This year and the one before, where they have no column, have **Enter <year>** above the table.
+- A year with lines, and this year and the one before, has **Edit <year>** in its column heading (**Edit <year> detail** for a typed year), which opens the [year editor](#the-year-editor). This year and the one before, where they have no column, have **Enter <year>** above the table.
 - **Edit typed totals** turns the typed figures and rates into fields, with **Save** and **Cancel**. The fields are in CAD in either view, and the currency switch is held while editing. Only years that were changed are saved, and a year saved elsewhere since editing started is refused. Emptying every figure of a year is refused: use **Delete typed figures**, which takes effect at once. A rate can be typed for any year shown; left empty, the average is used. **Add a past year** (up to the current year) adds a typed column for a year that has no lines; it needs at least one figure. **Delete typed figures** on a typed year (asks first, and says the year will then be worked out from its lines, or disappear if it has none) keeps the rate.
 
 Charts and tiles skip blank values: a figure the year lacks has no tile, a chart with no figures at all is left out, and a line joins the years on either side of a gap. The charts run from the oldest year to the newest and include the current one, labelled "so far". In the USD view a year with no rate has no figures, so the tiles are for the latest year that can be shown. With no years and no lines the screen says "No income yet."
@@ -145,9 +145,10 @@ One page for a year's lines, titled "2030 income", with **Edit categories**, **S
 - Amounts are in the category's usual direction: a minus means money going the other way, such as a tax refund. An empty box is no line, and emptying one deletes it on Save. Zero is refused.
 - Each section's heading shows the total of what is typed, in the display currency; rental has none. A section with a line that can't be converted shows none.
 - On a typed year a note says the Years table keeps its typed totals and these entries feed Money flow only.
-- **+ Add a category** under each section, and **Edit categories**, open the category list. What is typed is kept.
+- **+ Add a category** under each section, and **Edit categories**, open the category list, but only with nothing unsaved, so that a change to a category never reinterprets what is typed. The table and Save wait until the list is closed.
+- With something unsaved, the currency switch is held and the lines stay as opened.
 - **Save** writes the changed lines in one write and returns to the table. A line left as it was is not rewritten. If the year's lines were changed elsewhere since the page was opened, the save is refused. A refused line is marked.
-- Any year up to the current one can be opened.
+- A year with no column is added with **Add a past year** first, unless it is this year or last.
 
 **Edit categories:** add, rename, change what it counts as and its usual direction, reorder within a type, and delete. A category with lines can't be deleted and its type can't change. Changing the usual direction changes how amounts are shown, not the stored amounts.
 

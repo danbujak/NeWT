@@ -578,6 +578,15 @@ fn the_year_editor_signs_amounts_saves_changes_and_deletes_emptied_lines() {
     assert_eq!(now[0].amount, dec!(200));
     assert_eq!(editor(&db, 2030).lines[0].amount, "-200");
 
+    // A line that wasn't opened here is refused.
+    let mut foreign = editor(&db, 2030).lines;
+    let opened = foreign.clone();
+    foreign.push(IncomeLineInput {
+        id: shown[1].id.clone(),
+        ..foreign[0].clone()
+    });
+    assert!(save_income_year_lines(&mut db, 2030, &foreign, &opened, date(TODAY)).is_err());
+
     // Saved elsewhere since it was opened.
     assert!(save_income_year_lines(&mut db, 2030, &edited, &shown, date(TODAY)).is_err());
 
@@ -652,6 +661,9 @@ fn the_year_editor_shows_the_year_before_and_the_screen_says_which_years_can_be_
     assert_eq!(shown.enter, [2031]);
     let editable: Vec<_> = shown.columns.iter().map(|c| (c.year, c.editable)).collect();
     assert_eq!(editable, [(2030, true), (2029, false)]);
+    // Last year keeps its editor without lines.
+    add(&mut db, input(2031, &[("gross", "1")]));
+    assert!(screen(&db).columns[0].editable);
 }
 
 #[test]

@@ -197,12 +197,21 @@ fn category_form(c: &Category) -> IncomeCategoryInput {
     }
 }
 
+/// Grouped like other figures, but never rounded.
+fn typed_amount(amount: Decimal) -> String {
+    if amount.normalize().scale() > 2 {
+        amount.normalize().to_string()
+    } else {
+        shown(amount, true)
+    }
+}
+
 fn line_form(line: &Line, category: &Category) -> IncomeLineInput {
     IncomeLineInput {
         id: line.id.to_string(),
         date: line.date.to_string(),
         category_id: line.category_id.to_string(),
-        amount: shown(category.direction.apply(line.amount), true),
+        amount: typed_amount(category.direction.apply(line.amount)),
         currency: line.currency.to_string(),
         rate: line
             .rate
@@ -559,6 +568,12 @@ pub fn save_income_year_lines(
             .collect::<std::collections::BTreeMap<_, _>>()
     };
     if by_id(&now) != by_id(shown) {
+        return Err(stale("year"));
+    }
+    if inputs
+        .iter()
+        .any(|i| !i.id.is_empty() && shown.iter().all(|s| s.id != i.id))
+    {
         return Err(stale("year"));
     }
     let mut changed = Vec::new();

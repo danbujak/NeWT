@@ -1335,7 +1335,7 @@ export type IncomeColumn = {
 	 *  only its rate can be typed.
 	 */
 	typed: boolean,
-	/**  It has lines, so its year editor is offered. */
+	/**  Its year editor is offered: it has lines, or is this year or last. */
 	editable: boolean,
 	/**  The values for the edit form. */
 	form: IncomeYearInput,

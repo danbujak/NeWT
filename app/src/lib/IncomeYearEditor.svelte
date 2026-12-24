@@ -9,6 +9,7 @@
 	import { screenError } from './api.ts';
 	import { holdUnsaved } from './unsaved.svelte.ts';
 	import { onDataChanged } from './dataChanged.svelte.ts';
+	import { holdCurrency } from './currencyHold.svelte.ts';
 	import IncomeCategories from './IncomeCategories.svelte';
 
 	// Every category of one year on one page (spec 036). The core reads,
@@ -36,21 +37,25 @@
 	let sums = 0;
 
 	const filled = (line: IncomeLineInput) => line.id !== '' || line.amount.trim() !== '';
-	const same = (a: IncomeLineInput, b: IncomeLineInput) => JSON.stringify(a) === JSON.stringify(b);
+	const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 	const sent = () => $state.snapshot(rows.map((r) => r.line).filter(filled)) as IncomeLineInput[];
 
-	const dirty = $derived.by(() => {
-		if (!editor) return false;
-		const now = rows.map((r) => r.line).filter(filled);
-		return (
-			now.length !== editor.lines.length ||
-			now.some((line) => !editor!.lines.some((saved) => same(saved, line)))
-		);
-	});
+	/** The rows as loaded: anything typed since makes the page unsaved. */
+	let loaded = $state<IncomeLineInput[]>([]);
+	const dirty = $derived(
+		!same(
+			rows.map((r) => r.line),
+			loaded
+		)
+	);
 	holdUnsaved(() => dirty);
+	// The totals are in the display currency, and a reload would lose what is typed.
+	holdCurrency(() => dirty);
 
 	onMount(() => load());
-	onDataChanged(() => load());
+	// With something typed, the lines stay as opened, so that Save still refuses
+	// a year changed elsewhere.
+	onDataChanged(() => (dirty ? total() : load()));
 
 	const blank = (category_id: string, currency: string): IncomeLineInput => ({
 		id: '',
@@ -69,25 +74,15 @@
 
 	const row = (line: IncomeLineInput): Row => ({ key: ++keys, line: { ...line }, open: false });
 
-	/** Keeps what is typed; lines left as they were take what is stored now. */
-	function merge(next: IncomeEditor) {
-		const old = editor?.lines ?? [];
-		const kept = rows.filter((r) => {
-			const known = next.categories.some((c) => c.form.id === r.line.category_id);
-			return known && filled(r.line);
-		});
-		for (const r of kept) {
-			const before = old.find((l) => l.id === r.line.id);
-			const now = next.lines.find((l) => l.id === r.line.id);
-			if (before && now && same(before, r.line)) r.line = { ...now };
-		}
-		const added = next.lines.filter((l) => !kept.some((r) => r.line.id === l.id)).map(row);
-		rows = [...kept, ...added];
+	/** Every stored line, and a blank row for each category without one. */
+	function show(next: IncomeEditor) {
+		rows = next.lines.map(row);
 		for (const { form } of next.categories) {
 			if (!rows.some((r) => r.line.category_id === form.id)) {
 				rows.push(row(blank(form.id, usualCurrency(next, form.id))));
 			}
 		}
+		loaded = $state.snapshot(rows.map((r) => r.line)) as IncomeLineInput[];
 		editor = next;
 		totals = next.totals;
 	}
@@ -101,9 +96,8 @@
 				next = await commands.incomeYearEditor(year);
 			}
 			if (mine !== loads) return;
-			merge(next);
+			show(next);
 			error = null;
-			await total();
 		} catch (e) {
 			if (mine === loads) error = screenError(e).message;
 		}
@@ -239,11 +233,16 @@
 <div class="top">
 	<h1>{year} income</h1>
 	<div class="actions">
-		<button class="btn" type="button" onclick={() => (choosing = { adding: null })}
-			>Edit categories</button
+		<button
+			class="btn"
+			type="button"
+			disabled={dirty || choosing !== null}
+			onclick={() => (choosing = { adding: null })}>Edit categories</button
 		>
-		<button class="btn pri" type="button" disabled={saving || !editor} onclick={save}>Save</button>
-		<button class="btn cancel" type="button" onclick={onclose}>Cancel</button>
+		<button class="btn pri" type="button" disabled={saving || !editor || choosing !== null} onclick={save}>Save</button>
+		<button class="btn cancel" type="button" disabled={choosing !== null} onclick={onclose}
+			>Cancel</button
+		>
 	</div>
 </div>
 
@@ -257,18 +256,21 @@
 	{/if}
 	<p class="muted">Type a minus for money back. Empty boxes are left out.</p>
 
-	{#if choosing}
-		{#key choosing}
-			<IncomeCategories
-				screen={editor}
-				adding={choosing.adding}
-				onchange={load}
-				onclose={() => (choosing = null)}
-			/>
-		{/key}
+	{#if dirty}
+		<p class="muted">Save or cancel to change categories.</p>
 	{/if}
 
-	<div class="card scroll">
+	{#if choosing}
+		<IncomeCategories
+			screen={editor}
+			adding={choosing.adding}
+			onchange={load}
+			onclose={() => (choosing = null)}
+		/>
+	{/if}
+
+	<!-- Still while categories are edited or a save is on its way. -->
+	<div class="card scroll" inert={choosing !== null || saving}>
 		<table aria-label={`${year} income`}>
 			<thead>
 				<tr>
@@ -327,6 +329,7 @@
 								class="link"
 								type="button"
 								aria-label={`Add a ${type.label} category`}
+								disabled={dirty}
 								onclick={() => (choosing = { adding: type.value })}>+ Add a category</button
 							>
 						</td>
@@ -341,6 +344,10 @@
 	td {
 		vertical-align: middle;
 		padding: 5px 10px;
+	}
+	.link:disabled {
+		opacity: 0.4;
+		cursor: default;
 	}
 	.amount {
 		text-align: right;

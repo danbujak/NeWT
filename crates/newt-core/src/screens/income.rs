@@ -36,7 +36,7 @@ pub struct IncomeColumn {
     /// Whether its figures are typed; else they are worked out from lines and
     /// only its rate can be typed.
     pub typed: bool,
-    /// It has lines, so its year editor is offered.
+    /// Its year editor is offered: it has lines, or is this year or last.
     pub editable: bool,
     /// The values for the edit form.
     pub form: IncomeYearInput,
@@ -336,7 +336,7 @@ pub fn income_screen(db: &Db, today: NaiveDate) -> ScreenResult<IncomeScreen> {
                 year: t.year,
                 so_far: t.year == today.year(),
                 typed: record.is_some_and(IncomeYear::is_typed),
-                editable: with_lines.contains(&t.year),
+                editable: with_lines.contains(&t.year) || t.year >= today.year() - 1,
                 form: record.map_or_else(|| blank_form(t.year), form),
             }
         })
