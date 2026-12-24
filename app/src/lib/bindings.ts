@@ -1788,7 +1788,10 @@ export type SeriesCard = {
 	summary: string,
 	/**  The number of its `--s-type-` colour. */
 	color: number,
-	/**  Newest first. A calculated series lists a value a year. */
+	/**
+	 *  Typed points, newest first. Empty for a calculated series, which is its
+	 *  summary and its line.
+	 */
 	rows: SeriesRow[],
 	/**  The values for the form, points oldest first. */
 	form: SeriesInput,

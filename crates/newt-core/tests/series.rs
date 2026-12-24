@@ -174,16 +174,22 @@ fn a_calculated_series_is_carried_forward_a_year_at_a_time() {
         found[1].summary,
         "From 2025-01-01 with $1,000 · $100 a year, up 50% yearly · 10% growth"
     );
-    // Newest first, up to ten years past today.
-    assert_eq!(found[0].rows.first().unwrap().date, "2036-01-01");
-    let value = |card: &SeriesCard, date: &str| {
-        let row = card.rows.iter().find(|r| r.date == date).unwrap();
-        row.value.as_ref().unwrap().amount.clone()
-    };
-    assert_eq!(value(&found[0], "2027-01-01"), "1420");
-    assert_eq!(value(&found[1], "2027-01-01"), "1470");
+    // The formula stands for the values: none are listed, only drawn.
+    assert!(found.iter().all(|card| card.rows.is_empty()));
 
     let chart = screen(&db, "5").chart.unwrap();
+    let value = |n: usize, date: &str| {
+        let points = &chart.series[n].points;
+        points
+            .iter()
+            .find(|p| p.date == date)
+            .unwrap()
+            .value
+            .amount
+            .clone()
+    };
+    assert_eq!(value(0, "2027-01-01"), "1420");
+    assert_eq!(value(1, "2027-01-01"), "1470");
     let line = &chart.series[0].points;
     assert_eq!(line[0].date, "2025-01-01");
     assert_eq!(line.last().unwrap().date, chart.to);
