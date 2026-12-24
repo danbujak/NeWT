@@ -15,14 +15,23 @@ test('shows a column per account, a row per date, empty cells, changes and the S
 	await fireEvent.click(box('Show closed'));
 	expect(screen.getByText(/2 dates · 3 accounts/)).toBeInTheDocument();
 	const head = screen.getAllByRole('columnheader').map((h) => h.textContent);
-	expect(head[1]).toContain('Chequing');
-	expect(head[1]).toContain('Example Bank (1234)');
-	expect(head[3]).toContain('closed');
+	expect(head[1]).toContain('Net worth');
+	expect(head[1]).toContain('CAD');
+	expect(head[2]).toContain('Chequing');
+	expect(head[2]).toContain('Example Bank (1234)');
+	expect(head[4]).toContain('closed');
 	const newest = screen.getByText('2026-11-01').closest('tr')!;
 	expect(within(newest).getAllByRole('checkbox')).toHaveLength(3); // row box + two cells
 	expect(screen.queryByLabelText('From')).toBeNull();
 	expect(screen.queryByRole('button', { name: 'Show all' })).toBeNull();
 	expect(newest).toHaveTextContent('1,000.00');
+	// Net worth leads the row, lighter where no snapshot settles the date.
+	const total = newest.querySelector('td.total')!;
+	expect(total).toHaveTextContent('5,000.00');
+	expect(total).toHaveClass('light');
+	const oldest = screen.getByText('2026-09-30').closest('tr')!.querySelector('td.total')!;
+	expect(oldest).toHaveTextContent('Unavailable');
+	expect(oldest).not.toHaveClass('light');
 	const changes = [...newest.querySelectorAll('.change')].map((c) => [
 		c.className.split(' ')[1],
 		c.textContent!.replace(/\s+/g, ' ').trim()

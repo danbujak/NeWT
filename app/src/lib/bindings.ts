@@ -193,7 +193,7 @@ export const commands = {
 	/** Deletes a snapshot, keeping its balances. */
 	deleteSnapshot: (id: string, displayCurrency: string, options?: InvokeOptions) => __TAURI_INVOKE<SnapshotsScreen>("delete_snapshot", { id, displayCurrency }, options),
 	/** What the History screen shows (spec 028). */
-	historyScreen: (options?: InvokeOptions) => __TAURI_INVOKE<HistoryScreen>("history_screen", undefined, options),
+	historyScreen: (displayCurrency: string, options?: InvokeOptions) => __TAURI_INVOKE<HistoryScreen>("history_screen", { displayCurrency }, options),
 	/** What deleting these entries would do, without deleting anything. */
 	checkDeleteEntries: (ids: string[], displayCurrency: string, options?: InvokeOptions) => __TAURI_INVOKE<DeleteCheck>("check_delete_entries", { ids, displayCurrency }, options),
 	/** Deletes entries in one write; returns their IDs for Undo. */
@@ -1187,6 +1187,11 @@ export type HistoryRow = {
 	date: string,
 	/**  A live check-in is on this date. */
 	snapshot: boolean,
+	/**
+	 *  Net worth on this date in the display currency, such as `12,000.00`.
+	 *  `None` when an exchange rate is missing.
+	 */
+	net_worth?: string | null,
 	/**  One list per account column; empty when the account has no entry. */
 	cells: HistoryCell[][],
 };
@@ -1194,6 +1199,8 @@ export type HistoryRow = {
 /**  The History screen. */
 export type HistoryScreen = {
 	today: string,
+	/**  The display currency, which the net worth column is in. */
+	currency: string,
 	/**  Columns, in display order. */
 	accounts: HistoryAccount[],
 	/**  Newest first. */

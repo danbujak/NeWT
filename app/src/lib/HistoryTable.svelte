@@ -17,6 +17,9 @@
 	/** The IDs just deleted, for Undo. */
 	let undo = $state<string[] | null>(null);
 	let showClosed = $state(false);
+	/** The net worth column sticks just right of the date column. */
+	let dateWidth = $state(0);
+	let dateHeader = $state<HTMLElement>();
 
 	// A change's mark and, for screen readers, what the mark says.
 	const ICONS = { up: '▲', down: '▼', same: '=' };
@@ -37,7 +40,7 @@
 	async function load() {
 		const mine = ++latest;
 		try {
-			const next = await commands.historyScreen();
+			const next = await commands.historyScreen(await commands.dashboardCurrency());
 			if (mine !== latest) return;
 			screen = next;
 			loadError = null;
@@ -58,10 +61,19 @@
 			.map((row) => ({
 				date: row.date,
 				snapshot: row.snapshot,
+				netWorth: row.net_worth,
+				// The charts draw these dates only (spec 011); the others can be
+				// a half-entered check-in, so their totals are lighter.
+				settled: row.snapshot || row.date === screen?.today,
 				cells: columns.map(({ at }) => row.cells[at])
 			}))
 			.filter((row) => row.cells.some((c) => c.length > 0)) ?? []
 	);
+
+	// The date column is as wide as its widest row, so measure it once drawn.
+	$effect(() => {
+		if (rows.length > 0 && dateHeader) dateWidth = dateHeader.offsetWidth;
+	});
 
 	// Worked out once per load or selection, not per checkbox: the table holds
 	// all of history, so it can be thousands of cells. Only entries on screen can
@@ -224,7 +236,11 @@
 				<table class="history">
 					<thead>
 						<tr>
-							<th class="date corner">Date</th>
+							<th class="date corner" bind:this={dateHeader}>Date</th>
+							<th class="total corner" style:left={`${dateWidth}px`}>
+								Net worth
+								<div class="muted small">{screen.currency}</div>
+							</th>
 							{#each columns as { account }, col (account.id)}
 								<th class="acct">
 									<label class="pick">
@@ -266,6 +282,17 @@
 									</label>
 									{#if row.snapshot}<span class="tag">Snapshot</span>{/if}
 								</th>
+								<td
+									class={['total', { light: !row.settled }]}
+									style:left={`${dateWidth}px`}
+									title={row.settled ? undefined : 'No snapshot on this date'}
+								>
+									{#if !row.netWorth}
+										<span title="Missing exchange rate">Unavailable</span>
+									{:else}
+										<b>{row.netWorth}</b>
+									{/if}
+								</td>
 								{#each row.cells as cells, col (columns[col].account.id)}
 									<td class="n">
 										{#each cells as cell (cell.entry_id)}
@@ -331,7 +358,8 @@
 		z-index: 2;
 		text-align: left;
 	}
-	table.history th.date {
+	table.history th.date,
+	table.history td.total {
 		position: sticky;
 		left: 0;
 		z-index: 1;
@@ -339,6 +367,19 @@
 	}
 	table.history th.corner {
 		z-index: 3;
+	}
+	table.history td.total {
+		text-align: right;
+		font-variant-numeric: tabular-nums;
+	}
+	table.history .total {
+		border-right: 1px solid var(--line, #ddd);
+	}
+	table.history td.total.light {
+		color: var(--ink2);
+	}
+	td.total.light b {
+		font-weight: normal;
 	}
 	.acct {
 		min-width: 120px;

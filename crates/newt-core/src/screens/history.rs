@@ -21,6 +21,8 @@ use crate::store::Queries;
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct HistoryScreen {
     pub today: String,
+    /// The display currency, which the net worth column is in.
+    pub currency: String,
     /// Columns, in display order.
     pub accounts: Vec<HistoryAccount>,
     /// Newest first.
@@ -47,6 +49,9 @@ pub struct HistoryRow {
     pub date: String,
     /// A live check-in is on this date.
     pub snapshot: bool,
+    /// Net worth on this date in the display currency, such as `12,000.00`.
+    /// `None` when an exchange rate is missing.
+    pub net_worth: Option<String>,
     /// One list per account column; empty when the account has no entry.
     pub cells: Vec<Vec<HistoryCell>>,
 }
@@ -182,8 +187,23 @@ fn parse_entry_ids(ids: &[String]) -> ScreenResult<Vec<EntryId>> {
     Ok(out)
 }
 
-/// The table: every entry of every account.
-pub fn history_screen(db: &Db, today: NaiveDate) -> ScreenResult<HistoryScreen> {
+fn parse_display(code: &str) -> ScreenResult<Currency> {
+    Currency::new(&code.trim().to_uppercase()).map_err(|_| {
+        ScreenError::field(
+            "display_currency",
+            "enter a 3-letter currency code such as CAD",
+        )
+    })
+}
+
+/// The table: every entry of every account, and net worth on each date.
+pub fn history_screen(
+    db: &Db,
+    today: NaiveDate,
+    display_currency: &str,
+) -> ScreenResult<HistoryScreen> {
+    let display = parse_display(display_currency)?;
+    let ledger = Ledger::load(db)?;
     let types: HashMap<_, _> = db.account_types()?.into_iter().map(|t| (t.id, t)).collect();
     let groups: HashMap<_, _> = db.groups()?.into_iter().map(|g| (g.id, g.name)).collect();
     let checkins: BTreeSet<NaiveDate> = db.checkins()?.into_iter().map(|c| c.date).collect();
@@ -251,8 +271,24 @@ pub fn history_screen(db: &Db, today: NaiveDate) -> ScreenResult<HistoryScreen> 
         }
     }
 
+    let mut out = Vec::with_capacity(rows.len());
+    for (date, cells) in rows.into_iter().rev() {
+        let net_worth = match ledger.net_worth(date, display) {
+            Ok(v) => Some(money_text(v.net_worth.amount)),
+            Err(Error::MissingFxRates { .. }) => None,
+            Err(other) => return Err(other.into()),
+        };
+        out.push(HistoryRow {
+            date: date.to_string(),
+            snapshot: checkins.contains(&date),
+            net_worth,
+            cells,
+        });
+    }
+
     Ok(HistoryScreen {
         today: today.to_string(),
+        currency: display.to_string(),
         accounts: columns
             .iter()
             .map(|(a, _)| HistoryAccount {
@@ -264,15 +300,7 @@ pub fn history_screen(db: &Db, today: NaiveDate) -> ScreenResult<HistoryScreen> 
                 closed: a.closed_on.is_some(),
             })
             .collect(),
-        rows: rows
-            .into_iter()
-            .rev()
-            .map(|(date, cells)| HistoryRow {
-                date: date.to_string(),
-                snapshot: checkins.contains(&date),
-                cells,
-            })
-            .collect(),
+        rows: out,
     })
 }
 
@@ -283,12 +311,7 @@ pub fn check_delete_entries(
     display_currency: &str,
 ) -> ScreenResult<DeleteCheck> {
     let ids = parse_entry_ids(ids)?;
-    let display = Currency::new(&display_currency.trim().to_uppercase()).map_err(|_| {
-        ScreenError::field(
-            "display_currency",
-            "enter a 3-letter currency code such as CAD",
-        )
-    })?;
+    let display = parse_display(display_currency)?;
     let all = db.entries()?;
     let mut picked: Vec<&Entry> = Vec::new();
     for id in &ids {
