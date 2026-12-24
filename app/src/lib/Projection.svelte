@@ -146,7 +146,10 @@
 
 {#snippet swatch(key: string, color: number | null | undefined)}
 	{const built = $derived(projectionLines.find((l) => l.key === key))}
-	<i class={{ diamond: key === 'goals' }} style="background:var({color ? `--s-type-${color}` : (built?.color ?? '--ink')})"></i>
+	<i
+		class={{ diamond: key === 'goals', dashes: key === 'trend' }}
+		style="--mark:var({color ? `--s-type-${color}` : (built?.color ?? '--ink')})"
+	></i>
 {/snippet}
 
 {#if screen && input}
@@ -188,6 +191,7 @@
 			<div class="fields">
 				{@render field('birth_year', 'Birth year', '')}
 			</div>
+			<p class="muted">Trend = Growth per year, plus the yearly saving your history shows.</p>
 			<p class="muted">Inflation is not included.</p>
 		</Details>
 	</div>
@@ -322,5 +326,9 @@
 		height: 4px;
 		margin-right: 6px;
 		vertical-align: middle;
+		background: var(--mark);
+	}
+	.legend i.dashes {
+		background: linear-gradient(90deg, var(--mark) 60%, transparent 0) 0 0 / 7px;
 	}
 </style>
