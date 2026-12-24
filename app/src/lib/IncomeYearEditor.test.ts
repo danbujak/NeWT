@@ -24,7 +24,6 @@ const line = (id: string, category_id: string, amount: string): IncomeLineInput 
 	category_id,
 	amount,
 	currency: 'CAD',
-	rate: '',
 	source: '',
 	note: '',
 	whole_year: true

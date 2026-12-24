@@ -40,24 +40,23 @@ Out:
 | --- | --- |
 | name | Unique within its type, ignoring capitals |
 | type | `income`, `deductions`, `saving`, `spending` or `rental` |
-| counts as | Which table figure it feeds: `salary`, `interest` (interest and dividends), `capital_gains`, `rent`, `rental_cost`, `rental_tax` or `none` |
+| counts as | Which table figure it feeds: `salary`, `interest` (interest and dividends), `capital_gains`, `rent`, `rental_cost`, `rental_tax`, `not_tax` (a deduction left out of total tax) or `none` |
 | usual direction | `in` or `out` |
 | sort order | Order in lists and diagrams |
 
-`salary`, `interest` and `capital_gains` are allowed only on `income`; `rent`, `rental_cost` and `rental_tax` only on `rental`. Deductions and saving need no "counts as": the whole type is total tax, or savings growth.
+`salary`, `interest` and `capital_gains` are allowed only on `income`; `rent`, `rental_cost` and `rental_tax` only on `rental`; `not_tax` only on `deductions`. A deductions category is a **Tax** unless it is **Not tax**, such as insurance: it is still listed and drawn, but is not part of total tax or take home. Saving needs no "counts as": the whole type is savings growth.
 
-A database starts with no categories. The first time a year editor is opened on an empty list, these are created, all editable: income (Salary and Bonus as `salary`, Interest and dividends as `interest`, Capital gains as `capital_gains`, Employer match and Other income as `none`), deductions (Income tax, Payroll tax, Benefits), saving (Investments, Retirement savings, Cash savings), spending (Housing, Food, Transport, Other spending), rental (Rent as `rent`, Rental expenses as `rental_cost`, Rental tax as `rental_tax`, Mortgage prepayment as `none`). Income and Rent are `in`; the rest are `out`.
+A database starts with no categories. The first time a year editor is opened on an empty list, these are created, all editable: income (Salary and Bonus as `salary`, Interest and dividends as `interest`, Capital gains as `capital_gains`, Employer match and Other income as `none`), deductions (Income tax, Payroll tax, Benefits as `not_tax`), saving (Investments, Retirement savings, Cash savings), spending (Housing, Food, Transport, Other spending), rental (Rent as `rent`, Rental expenses as `rental_cost`, Rental tax as `rental_tax`, Mortgage prepayment as `none`). Income and Rent are `in`; the rest are `out`.
 
 **Line.** One amount in one year:
 
 | Field | Meaning |
 | --- | --- |
-| year | The year it counts in. Starts as the date's year, and can differ (a tax refund counted in the year it was for) |
+| year | The year it counts in. Starts as the date's year, and can differ: a tax refund is counted in the year it is for, not the year it arrives |
 | date | A date |
 | category | As above |
 | amount | Exact decimal, **signed: money in is positive, money out is negative** |
 | currency | CAD or USD |
-| rate | Optional USD to CAD rate for this line alone |
 | whole year | Whether the amount is a total for the whole year rather than a payment on its date |
 | source | Optional short text: who paid or was paid |
 | note | Optional |
@@ -72,17 +71,9 @@ All four are written through the core's write path with `changes` rows, use UUID
 
 **The year's rate** is the typed rate if there is one, else the year's **average rate**.
 
-The average is the mean of the Bank of Canada's daily USD to CAD rates for that year, to four places ([spec 009](009-fx-fetch.md) series: `FXUSDCAD` from 2017, the noon rate `IEXE0101` before). For a finished year this is the Bank's annual average. For the current year it covers the days published so far. An average asked for before its year was over is fetched again, at most once a day, until it has been asked for after the year, when it is final. There is no average before 2008, the first whole year of daily rates. It is fetched when the Income screen is shown in USD and a year on it has neither a typed rate nor a final average, and in either view when such a year has a USD whole-year total without its own rate. It is kept, so the screen works offline afterwards. A failed fetch says so in one line and changes nothing.
+The average is the mean of the Bank of Canada's daily USD to CAD rates for that year, to four places ([spec 009](009-fx-fetch.md) series: `FXUSDCAD` from 2017, the noon rate `IEXE0101` before). For a finished year this is the Bank's annual average. For the current year it covers the days published so far. An average asked for before its year was over is fetched again, at most once a day, until it has been asked for after the year, when it is final. There is no average before 2008, the first whole year of daily rates. It is fetched when the Income screen is shown in USD and a year on it has neither a typed rate nor a final average, and in either view when such a year has a USD line. It is kept, so the screen works offline afterwards. A failed fetch says so in one line and changes nothing.
 
-A **line** is converted with:
-
-| Line | Rate, first that exists |
-| --- | --- |
-| Any with its own rate | That rate |
-| A whole-year total | The year's rate, else the latest stored rate on or before its date |
-| A payment | The latest stored rate on or before its date. Saving or importing a USD payment fetches the Bank's rate for that date if none is stored from the 14 days up to it |
-
-The "whole year" mark, not the date, tells a total from a payment, so a payment really made on 31 December keeps that day's rate. A line's year, not its date, picks the year's rate. With no rate at all, the line is shown unconverted and every total that needs it is blank, with one line naming the missing rate.
+Every line of a year is converted at **the year's rate**, so the year's figures all use one rate: amounts are entered in the currency on the document, such as a salary in USD from a tax slip. A line's date does not choose its rate; its year does. Only when the year has no rate at all (no typed rate, and no average yet) is the latest stored rate on or before the line's date used until the average is fetched. With no rate at all, the line is shown unconverted and every total that needs it is blank, with one line naming the missing rate.
 
 Figures follow the app's CAD / USD switch ([spec 032](032-display-currency.md)). In the USD view a CAD line is divided by the same rate. A typed year's amounts are divided by the year's rate, else the latest stored rate on or before 31 December. Its net worth at close is a balance rather than a total, so it uses the typed rate, else the latest stored rate on or before 31 December, else the average. With no rate, the column is blank, as are the running totals from that year on. Nothing is rewritten by switching.
 
@@ -98,9 +89,9 @@ Any other year that has lines is **worked out**. A "sum" below adds the signed, 
 | Gross rent | Sum of `rent` |
 | Interest and dividends (gross and net) | Sum of `interest` |
 | Gross | Salary + gross rent + interest and dividends |
-| Net rental | Sum of `rent`, `rental_cost` and `rental_tax` (costs and tax are negative lines, so they subtract) |
+| Net rental | Sum of `rent` and `rental_cost` (costs are negative lines, so they subtract). Before tax |
 | Net | Salary + net rental + interest and dividends |
-| Total tax | Minus the sum of all `deductions` lines, so a refund lowers it |
+| Total tax | Minus the sum of the `deductions` lines that are tax and the `rental_tax` lines, so a refund lowers it |
 | Take home | Net − total tax |
 | Capital gains | Sum of `capital_gains` |
 | Savings growth | Minus the sum of all `saving` lines |
@@ -141,7 +132,7 @@ One page for a year's lines, titled "2030 income", with **Edit categories**, **S
 - A table with a section for each type (income, deductions, saving, spending, rental), listing every category, including those with nothing in them.
 - Columns: category, date, the year's amount, currency, and the year before's amounts (one figure per currency, such as "1,000 CAD + 20 USD").
 - A category with one line, or none, is a single row. One with several lines has a row per line and **+ Add another payment**. A new row is a whole-year total in the currency the category had the year before, else CAD. **Add another payment** makes a dated line (today's date for the current year, else 31 December) in the currency of the last.
-- The date box shows only for dated lines. **More** holds the **Whole year total** tick box, the line's own rate, source, note and **Add another payment**.
+- The date box shows only for dated lines. **More** holds the **Whole year total** tick box, source, note and **Add another payment**.
 - Amounts are in the category's usual direction: a minus means money going the other way, such as a tax refund. An empty box is no line, and emptying one deletes it on Save. Zero is refused.
 - Each section's heading shows the total of what is typed, in the display currency; rental has none. A section with a line that can't be converted shows none.
 - On a typed year a note says the Years table keeps its typed totals and these entries feed Money flow only.
@@ -153,6 +144,8 @@ One page for a year's lines, titled "2030 income", with **Edit categories**, **S
 **Edit categories:** add, rename, change what it counts as and its usual direction, reorder within a type, and delete. A category with lines can't be deleted and its type can't change. Changing the usual direction changes how amounts are shown, not the stored amounts.
 
 ### The diagrams
+
+The Years table, the charts and the diagrams add up from the same lines. The diagrams also show what is not in the table's totals, such as insurance under Deductions; rental tax is drawn in the rental diagram.
 
 Each category's lines for the year are first netted into one signed, converted amount. Categories netting to zero are left out.
 
@@ -207,8 +200,8 @@ sign = "opposite"
 
 - Amounts are strings. A line's `amount` carries **the sign it has in the spreadsheet**. A year's figures are copied as typed; a dash or an empty cell is left out.
 - `whole_year` defaults to `false` and is never guessed from the date. A whole-year total is dated 31 December of its year.
-- A line may also have `rate`, `source` and `note`. Its `date`, `type`, `category`, `amount` and `currency` are required, and a zero amount is refused. Amounts have no thousands separators.
-- `counts_as` defaults to `none`; `direction` defaults to `in` for income and `out` otherwise. Categories are matched by type and name ignoring capitals; an existing one keeps its settings. A line naming a category that is neither there nor in the file refuses the import.
+- A line may also have `source` and `note`. Its `date`, `type`, `category`, `amount` and `currency` are required, and a zero amount is refused. Amounts have no thousands separators.
+- `counts_as` defaults to `none`; `direction` defaults to `in` for income and `out` otherwise. Categories are matched by type and name ignoring capitals; an existing one keeps its settings, except that a `counts_as` the file gives replaces its own (the preview says so). A line naming a category that is neither there nor in the file refuses the import.
 - Both `[[year]]` entries and lines are **replaced by year**: a year in the file's `[[year]]` list has its typed figures and rate set to the file's; a year that has `[[line]]` entries has all its lines replaced by them. Other years are untouched.
 - A safety backup is written first, then everything in one write. A file that changes nothing writes nothing.
 
@@ -217,7 +210,7 @@ sign = "opposite"
 - In deductions this is a refund: it is stored as written and listed under "Money back".
 - Anywhere else the line needs a `sign` answer: `"as-typed"` stores it as written; `"opposite"` stores it negated and adds "Typed as 1000 in the spreadsheet" to its note. Without an answer the import is refused. `"opposite"` on any other line, a deductions refund included, is refused.
 
-A stored line that already says what a file's line says is kept rather than replaced. After saving, the Bank's rate is fetched for each USD payment that lacks one; a failed fetch says so and leaves the import saved.
+A stored line that already says what a file's line says is kept rather than replaced. After saving, the average rate is fetched for each year with a USD line that lacks one; a failed fetch says so and leaves the import saved.
 
 `--dry-run` lists the categories matched and created; per year, the typed figures to be set and the totals of the lines by type; every line marked whole year, and every other line dated 31 December; every "Money back" line; and every line against the usual direction with its answer, or "needs an answer" and the year's totals both ways.
 
@@ -226,7 +219,8 @@ A stored line that already says what a file's line says is kept rather than repl
 - [x] A typed year shows exactly the typed figures; empty ones are blank
 - [x] A year without typed figures is worked out as in the table above, with blanks where there are no lines
 - [x] Growth, % growth, investment growth and the running totals follow the rules above
-- [x] A line with its own rate uses it; else a whole-year total uses the typed rate or the year's average, and a payment uses its date's rate; in both directions
+- [x] Every line of a year converts at the typed rate, else the year's average, in both directions
+- [x] Total tax is taxes on deductions plus rental tax, less refunds; net rental is before tax; insurance is listed and not counted
 - [x] The screen has the tiles, both charts, the table, both diagrams, the year editor and Edit categories
 - [x] The year editor saves only changed lines, deletes emptied ones and refuses a stale save
 - [x] Both diagrams balance: every box's inflow equals its outflow or it is an end box
@@ -236,7 +230,7 @@ A stored line that already says what a file's line says is kept rather than repl
 
 ## Open questions
 
-None. The owner approved the plan and the mockups, and said one average rate per year was a simplification and better rates are welcome, and decided that new years are worked out from yearly lines, that spending is one total per category, and that there is a new diagram every year.
+None. The owner approved the plan and the mockups, and decided that new years are worked out from yearly lines, that spending is one total per category, and that there is a new diagram every year. The owner later chose one rate per year for every line, total tax as above, and refunds counted in the year they are for, so that the table and the diagrams give one set of numbers.
 
 ## Lesson
 

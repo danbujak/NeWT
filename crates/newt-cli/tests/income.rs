@@ -99,7 +99,10 @@ fn import_income_previews_lines_and_waits_for_sign_answers() {
     assert!(out.contains("Safety backup: "), "{out}");
     assert!(out.contains("Saved."), "{out}");
     // The rows are saved even though the rate couldn't be fetched.
-    assert!(out.contains("Couldn't get a USD to CAD rate."), "{out}");
+    assert!(
+        out.contains("Couldn't get the year's average rate."),
+        "{out}"
+    );
     assert_eq!(stored().1.len(), 2);
 
     let (ok, out, err) = run(&db_path, &file, &[]);

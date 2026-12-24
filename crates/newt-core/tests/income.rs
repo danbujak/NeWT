@@ -60,7 +60,6 @@ impl RateSource for Rates {
 fn years(years: &[i32]) -> IncomeRatesWanted {
     IncomeRatesWanted {
         years: years.to_vec(),
-        dates: Vec::new(),
     }
 }
 
@@ -408,6 +407,7 @@ fn a_year_with_lines_is_worked_out() {
         ("Capital gains", "7"),
         ("Employer match", "5000"),
         ("Income tax", "200"),
+        ("Benefits", "25"),
         ("Investments", "300"),
         ("Food", "50"),
         ("Rent", "400"),
@@ -429,9 +429,10 @@ fn a_year_with_lines_is_worked_out() {
     assert_eq!(salary(1), ["1,100"]);
     assert_eq!(row(&found, "Rental (gross)", 0), ["400"]);
     assert_eq!(row(&found, "Gross", 0), ["1,510"]);
-    assert_eq!(row(&found, "Rental", 0), ["270"]);
-    assert_eq!(row(&found, "Net", 0), ["1,380"]);
-    assert_eq!(row(&found, "Total tax", 0), ["180"]);
+    // Rental is before tax; rental tax is part of total tax, insurance isn't.
+    assert_eq!(row(&found, "Rental", 0), ["310"]);
+    assert_eq!(row(&found, "Net", 0), ["1,420"]);
+    assert_eq!(row(&found, "Total tax", 0), ["220"]);
     assert_eq!(row(&found, "Take home", 0), ["1,200"]);
     assert_eq!(row(&found, "Capital gains", 0), ["7"]);
     assert_eq!(row(&found, "Savings growth", 0), ["300"]);
@@ -444,7 +445,7 @@ fn a_year_with_lines_is_worked_out() {
     let found = screen(&db);
     assert_eq!(row(&found, "Rental (gross)", 0), ["400", ""]);
     assert_eq!(row(&found, "Gross", 0), ["1,510", "500"]);
-    assert_eq!(row(&found, "Total tax", 0), ["180", ""]);
+    assert_eq!(row(&found, "Total tax", 0), ["220", ""]);
     assert_eq!(row(&found, "Gross", 1), ["2,010", "500"]);
 }
 
@@ -469,14 +470,10 @@ fn typed_figures_win_over_lines_and_only_a_rate_can_be_typed_without_them() {
 }
 
 #[test]
-fn each_line_converts_with_its_own_rate_the_years_or_its_dates() {
+fn every_line_of_a_year_converts_at_the_years_rate() {
     let mut db = Db::open_in_memory().unwrap();
     usd_rate_on(&mut db, "2030-03-10", dec!(2));
-    let mut own = line(&mut db, 2030, "Salary", "100");
-    own.currency = "USD".into();
-    own.rate = "3".into();
-    add_line(&mut db, &own);
-    let mut paid = line(&mut db, 2030, "Bonus", "100");
+    let mut paid = line(&mut db, 2030, "Salary", "100");
     paid.currency = "USD".into();
     add_line(&mut db, &paid);
     let mut total = line(&mut db, 2030, "Interest and dividends", "100");
@@ -484,19 +481,19 @@ fn each_line_converts_with_its_own_rate_the_years_or_its_dates() {
     total.whole_year = true;
     add_line(&mut db, &total);
 
-    // The whole-year total wants the year's average, even in CAD.
+    // A payment wants the year's average too, even in CAD.
     let wanted = income_rates_wanted(&db, date(TODAY)).unwrap();
     assert_eq!(wanted.years, [2030]);
-    assert!(wanted.dates.is_empty());
     // Without one, the latest rate on or before its date.
-    assert_eq!(row(&screen(&db), "Interest + dividends", 0), ["200"]);
-    let (rates, _) = fetch_income_rates(&Rates::default(), &wanted, date(TODAY));
+    assert_eq!(row(&screen(&db), "Salary", 0), ["200"]);
+    let (rates, error) = fetch_income_rates(&Rates::default(), &wanted, date(TODAY));
+    assert!(error.is_none());
     save_income_rates(&mut db, &rates).unwrap();
     let found = screen(&db);
-    assert_eq!(row(&found, "Salary", 0), ["500"]);
+    assert_eq!(row(&found, "Salary", 0), ["125"]);
     assert_eq!(row(&found, "Interest + dividends", 0), ["125"]);
 
-    // The other way: CAD divided by the same rates.
+    // The other way: CAD divided by the same rate.
     let mut cad = line(&mut db, 2030, "Food", "100");
     cad.date = "2030-03-11".into();
     add_line(&mut db, &cad);
@@ -510,17 +507,25 @@ fn each_line_converts_with_its_own_rate_the_years_or_its_dates() {
     assert_eq!(
         totals,
         [
-            ("income", "300 USD"),
+            ("income", "200 USD"),
             ("deductions", ""),
             ("saving", ""),
-            ("spending", "50 USD"),
+            ("spending", "80 USD"),
         ]
     );
     assert!(income_lines_screen(&db, None).unwrap().note.is_none());
+
+    // A typed rate overrides the average for every line.
+    let shown: Vec<_> = screen(&db).columns.into_iter().map(|c| c.form).collect();
+    let mut typed = shown.clone();
+    typed[0].usd_rate = "1.6".into();
+    save_income_years(&mut db, &typed, &shown, date(TODAY)).unwrap();
+    set_dashboard_currency(&mut db, "CAD").unwrap();
+    assert_eq!(row(&screen(&db), "Salary", 0), ["160"]);
 }
 
 #[test]
-fn a_usd_payment_with_no_rate_is_fetched() {
+fn a_year_with_no_rate_at_all_is_blank_until_fetched() {
     let mut db = Db::open_in_memory().unwrap();
     let mut paid = line(&mut db, 2030, "Salary", "100");
     paid.currency = "USD".into();
@@ -529,19 +534,6 @@ fn a_usd_payment_with_no_rate_is_fetched() {
     assert_eq!(row(&found, "Salary", 0), [""]);
     assert_eq!(row(&found, "Gross", 1), [""]);
     assert_eq!(found.note.as_deref(), Some("No USD to CAD rate for 2030."));
-
-    let wanted = income_rates_wanted(&db, date(TODAY)).unwrap();
-    assert_eq!(wanted.dates, [date("2030-03-10")]);
-    let (rates, error) = fetch_income_rates(&Rates::default(), &wanted, date(TODAY));
-    assert!(error.is_none());
-    save_income_rates(&mut db, &rates).unwrap();
-    assert_eq!(row(&screen(&db), "Salary", 0), ["130"]);
-    assert!(
-        income_rates_wanted(&db, date(TODAY))
-            .unwrap()
-            .dates
-            .is_empty()
-    );
 }
 
 #[test]
@@ -609,13 +601,6 @@ fn the_year_editor_signs_amounts_saves_changes_and_deletes_emptied_lines() {
             "currency",
             IncomeLineInput {
                 currency: "EUR".into(),
-                ..tax.clone()
-            },
-        ),
-        (
-            "rate",
-            IncomeLineInput {
-                rate: "0".into(),
                 ..tax.clone()
             },
         ),
@@ -864,7 +849,6 @@ const LINES: &str = r#"
     category = "Salary"
     amount = "2000"
     currency = "USD"
-    rate = "1.25"
     source = "Example Co"
 "#;
 
@@ -895,7 +879,6 @@ fn a_file_brings_in_categories_and_lines_and_changes_only_answered_signs() {
         stored[0].note.as_deref(),
         Some("Made up; Typed as 1000 in the spreadsheet")
     );
-    assert_eq!(stored[4].rate, Some(dec!(1.25)));
     assert_eq!(stored[4].source.as_deref(), Some("Example Co"));
 
     // The same file again changes nothing.
@@ -949,6 +932,26 @@ fn a_line_against_the_usual_direction_needs_an_answer() {
 }
 
 #[test]
+fn a_file_can_change_what_a_category_counts_as() {
+    let mut db = Db::open_in_memory().unwrap();
+    add_starter_categories(&mut db).unwrap();
+    let food = line(&mut db, 2030, "Income tax", "20");
+    add_line(&mut db, &food);
+    let file = r#"
+        [[category]]
+        type = "deductions"
+        name = "Income tax"
+        counts_as = "not_tax"
+    "#;
+    let plan = plan_income(&db, file).unwrap();
+    assert_eq!(plan.recounted.len(), 1);
+    assert!(!plan.is_empty());
+    db.write(|w| w.import_income(&plan)).unwrap();
+    assert_eq!(row(&screen(&db), "Total tax", 0), [""]);
+    assert!(plan_income(&db, file).unwrap().is_empty());
+}
+
+#[test]
 fn a_bad_line_or_category_refuses_the_file() {
     let db = Db::open_in_memory().unwrap();
     for (from, to) in [
@@ -965,7 +968,8 @@ fn a_bad_line_or_category_refuses_the_file() {
         ("amount = \"300\"", "amount = \"0\""),
         ("amount = \"300\"", "amount = 300"),
         ("currency = \"USD\"", "currency = \"EUR\""),
-        ("rate = \"1.25\"", "rate = \"-1\""),
+        // A line has no rate of its own.
+        ("currency = \"USD\"", "currency = \"USD\"\nrate = \"1.25\""),
         ("\"opposite\"", "\"flip\""),
         // Stored as written, so there is nothing to turn round.
         ("amount = \"300\"", "amount = \"300\"\nsign = \"opposite\""),

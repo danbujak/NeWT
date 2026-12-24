@@ -1384,7 +1384,6 @@ export type IncomeLineInput = {
 	 */
 	amount: string,
 	currency: string,
-	rate: string,
 	source: string,
 	note: string,
 	whole_year: boolean,

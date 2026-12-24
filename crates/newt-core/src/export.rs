@@ -53,8 +53,9 @@ pub const TABLES: [&str; 25] = [
 /// bucket and `is_home` of an account (spec 031). 7 adds `series` and
 /// `series_points` (spec 033). 8 gives a series `start_date`, `start_amount`,
 /// `saving`, `growth` and `saving_raise`. 9 adds `income_categories`,
-/// `income_years`, `income_lines` and `income_rates` (spec 036).
-const FORMAT_VERSION: u32 = 9;
+/// `income_years`, `income_lines` and `income_rates` (spec 036). 10 adds the
+/// `not_tax` of an income category.
+const FORMAT_VERSION: u32 = 10;
 
 /// A UTF-8 byte order mark, so Excel reads accented names correctly.
 const BOM: &[u8] = "\u{FEFF}".as_bytes();

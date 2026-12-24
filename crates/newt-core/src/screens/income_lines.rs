@@ -30,7 +30,6 @@ pub struct IncomeLineInput {
     /// way. Empty removes the line.
     pub amount: String,
     pub currency: String,
-    pub rate: String,
     pub source: String,
     pub note: String,
     pub whole_year: bool,
@@ -183,7 +182,16 @@ fn counts_as_label(counts_as: CountsAs) -> &'static str {
         CountsAs::Rent => "Rent",
         CountsAs::RentalCost => "Rental costs",
         CountsAs::RentalTax => "Rental tax",
+        CountsAs::NotTax => "Not tax",
         CountsAs::Nothing => "Nothing",
+    }
+}
+
+/// A deduction that counts as nothing else is a tax.
+fn choice_label(kind: CategoryType, counts_as: CountsAs) -> &'static str {
+    match (kind, counts_as) {
+        (CategoryType::Deductions, CountsAs::Nothing) => "Tax",
+        _ => counts_as_label(counts_as),
     }
 }
 
@@ -213,10 +221,6 @@ fn line_form(line: &Line, category: &Category) -> IncomeLineInput {
         category_id: line.category_id.to_string(),
         amount: typed_amount(category.direction.apply(line.amount)),
         currency: line.currency.to_string(),
-        rate: line
-            .rate
-            .map(|r| r.normalize().to_string())
-            .unwrap_or_default(),
         source: line.source.clone().unwrap_or_default(),
         note: line.note.clone().unwrap_or_default(),
         whole_year: line.whole_year,
@@ -285,10 +289,10 @@ pub fn income_lines_screen(db: &Db, year: Option<i32>) -> ScreenResult<IncomeLin
             continue;
         };
         let converted = converter.convert(line);
-        unconverted |= converted.amount.is_none();
+        unconverted |= converted.is_none();
         let part = usize::from(category.kind == CategoryType::Rental);
         exact[part] &= line.currency == currency;
-        match converted.amount {
+        match converted {
             Some(amount) => amounts.push((category.id, amount)),
             None => lacking[part] = true,
         }
@@ -320,7 +324,7 @@ fn category_rows(all_categories: &[Category], all_lines: &[Line]) -> Vec<IncomeC
             IncomeCategoryRow {
                 form: category_form(c),
                 type_label: type_label(c.kind).to_string(),
-                counts_as_label: counts_as_label(c.counts_as).to_string(),
+                counts_as_label: choice_label(c.kind, c.counts_as).to_string(),
                 first: kin().next().is_some_and(|o| o.id == c.id),
                 last: kin().next_back().is_some_and(|o| o.id == c.id),
                 has_lines: all_lines.iter().any(|l| l.category_id == c.id),
@@ -340,7 +344,7 @@ fn type_choices() -> Vec<IncomeTypeChoice> {
                 .iter()
                 .map(|&c| IncomeChoice {
                     value: c.name().to_string(),
-                    label: counts_as_label(c).to_string(),
+                    label: choice_label(kind, c).to_string(),
                 })
                 .collect(),
         })
@@ -424,7 +428,7 @@ pub fn income_year_totals(
             let mut exact = true;
             for (line, _) in read.iter().filter(|(_, c)| c.kind == kind) {
                 exact &= line.currency == currency;
-                match converter.convert(line).amount {
+                match converter.convert(line) {
                     Some(amount) => {
                         // Money in is positive; the other types are money out.
                         let amount = if kind == CategoryType::Income {
@@ -530,10 +534,6 @@ fn checked_line(
         return Err(ScreenError::field("amount", "that amount is too large"));
     }
     let currency = dashboard_currency_code("currency", &input.currency)?;
-    let rate = optional_amount("rate", &input.rate)?;
-    if rate.is_some_and(|r| r <= Decimal::ZERO || !crate::goals::in_range(r)) {
-        return Err(ScreenError::field("rate", "a rate must be more than 0"));
-    }
     Ok(Some(Line {
         id: id.unwrap_or_default(),
         year,
@@ -541,7 +541,6 @@ fn checked_line(
         category_id,
         amount: category.direction.apply(amount),
         currency,
-        rate,
         source: optional_text(&input.source),
         note: optional_text(&input.note),
         whole_year: input.whole_year,

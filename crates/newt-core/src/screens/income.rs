@@ -10,12 +10,12 @@ use serde::{Deserialize, Serialize};
 use super::*;
 use crate::db::Db;
 use crate::error::Error;
-use crate::fx::{FetchError, RateSource, bank_rate_for, save_bank_rates, year_average};
+use crate::fx::{FetchError, RateSource, year_average};
 use crate::income::{
     AverageRate, Figure, IncomeYear, RUNNING, YearFigures, income_years, year_table,
     years_needing_average,
 };
-use crate::income_lines::{lines, payment_dates_without_rate};
+use crate::income_lines::lines;
 
 /// The typed fields of one year. An empty field is blank.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -363,13 +363,11 @@ pub fn income_screen(db: &Db, today: NaiveDate) -> ScreenResult<IncomeScreen> {
 pub struct IncomeRatesWanted {
     /// Years with no average rate.
     pub years: Vec<i32>,
-    /// Dates of USD payments with no rate.
-    pub dates: Vec<NaiveDate>,
 }
 
 impl IncomeRatesWanted {
     pub fn is_empty(&self) -> bool {
-        self.years.is_empty() && self.dates.is_empty()
+        self.years.is_empty()
     }
 }
 
@@ -377,13 +375,11 @@ impl IncomeRatesWanted {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct FetchedIncomeRates {
     pub averages: Vec<AverageRate>,
-    /// The day each daily rate was published, and the rate.
-    pub daily: Vec<(NaiveDate, Decimal)>,
 }
 
 impl FetchedIncomeRates {
     pub fn is_empty(&self) -> bool {
-        self.averages.is_empty() && self.daily.is_empty()
+        self.averages.is_empty()
     }
 }
 
@@ -391,7 +387,6 @@ pub fn income_rates_wanted(db: &Db, today: NaiveDate) -> ScreenResult<IncomeRate
     let currency = dashboard_currency_code("display_currency", &dashboard_currency(db)?)?;
     Ok(IncomeRatesWanted {
         years: years_needing_average(db, today, currency)?,
-        dates: payment_dates_without_rate(db, today)?.into_iter().collect(),
     })
 }
 
@@ -416,18 +411,6 @@ pub fn fetch_income_rates(
             Err(e) => {
                 failed = Some("Couldn't get the year's average rate.".to_string());
                 if matches!(e, Error::Fetch(FetchError::Unreachable(_))) {
-                    return (found, failed);
-                }
-            }
-        }
-    }
-    for &date in &wanted.dates {
-        match bank_rate_for(source, date) {
-            Ok(rate) => found.daily.push(rate),
-            Err(Error::Fetch(FetchError::NotPublished { .. })) => {}
-            Err(e) => {
-                failed = Some("Couldn't get a USD to CAD rate.".to_string());
-                if matches!(e, Error::Fetch(FetchError::Unreachable(_))) {
                     break;
                 }
             }
@@ -445,9 +428,6 @@ pub fn save_income_rates(db: &mut Db, rates: &FetchedIncomeRates) -> ScreenResul
                 .iter()
                 .try_for_each(|r| w.save_average_rate(r))
         })?;
-    }
-    if !rates.daily.is_empty() {
-        save_bank_rates(db, &rates.daily)?;
     }
     Ok(())
 }

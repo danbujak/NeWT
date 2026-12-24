@@ -1112,7 +1112,7 @@ fn import_income(
     db.write(|w| w.import_income(&plan))
         .map_err(|e| e.to_string())?;
     println!("Saved.");
-    fetch_payment_rates(&mut db, valet_url);
+    fetch_year_rates(&mut db, valet_url);
     Ok(())
 }
 
@@ -1130,6 +1130,13 @@ fn print_income_lines(plan: &newt_core::income_import::IncomePlan) {
     }
     if !plan.created.is_empty() {
         println!("Categories to create: {}.", names(&plan.created));
+    }
+    for (kind, name, counts_as) in &plan.recounted {
+        println!(
+            "Category {} \"{name}\" now counts as {}.",
+            kind.name(),
+            counts_as.name()
+        );
     }
     for year in &plan.line_years {
         println!(
@@ -1202,19 +1209,15 @@ fn print_income_lines(plan: &newt_core::income_import::IncomePlan) {
     }
 }
 
-/// Fetches the Bank's rate for each USD payment that has none near its date. A
+/// Fetches the average rate of each year with a USD line that lacks one. A
 /// failure is said in a line: the Income screen asks again.
-fn fetch_payment_rates(db: &mut Db, valet_url: Option<String>) {
+fn fetch_year_rates(db: &mut Db, valet_url: Option<String>) {
     let source = valet_url.map_or_else(BankOfCanada::new, |url| BankOfCanada::with_base_url(&url));
-    let dates = match newt_core::income_lines::payment_dates_without_rate(db, today()) {
-        Ok(dates) => dates.into_iter().collect(),
+    let years = match newt_core::income::years_needing_average(db, today(), Currency::CAD) {
+        Ok(years) => years,
         Err(e) => return println!("{e}"),
     };
-    let wanted = IncomeRatesWanted {
-        years: Vec::new(),
-        dates,
-    };
-    // A date the Bank has no rate for is left out without stopping the rest.
+    let wanted = IncomeRatesWanted { years };
     let (rates, failed) = fetch_income_rates(&source, &wanted, today());
     if let Err(e) = save_income_rates(db, &rates) {
         println!("Couldn't save the rates: {}", e.message);

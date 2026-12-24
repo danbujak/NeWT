@@ -33,6 +33,7 @@ const MIGRATIONS: &[(i64, &str)] = &[
     (9, include_str!("../migrations/0009_series.sql")),
     (10, include_str!("../migrations/0010_calculated_series.sql")),
     (11, include_str!("../migrations/0011_income.sql")),
+    (12, include_str!("../migrations/0012_income_not_tax.sql")),
 ];
 
 /// The newest schema version this code knows.
