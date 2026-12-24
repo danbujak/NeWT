@@ -18,6 +18,7 @@ use newt_core::import::{
 };
 use newt_core::model::{FxRate, FxSource, PartKind};
 use newt_core::restate::{Selection, dates_to_restate, preview_restate, restate};
+use newt_core::screens::{IncomeRatesWanted, fetch_income_rates, save_income_rates};
 use newt_core::{Currency, Db, Decimal, Ledger, Money, Queries};
 
 /// The app's bundle identifier, which names its data folder on every platform.
@@ -1165,6 +1166,12 @@ fn print_income_lines(plan: &newt_core::income_import::IncomePlan) {
             }
         }
     };
+    if !plan.removed.is_empty() {
+        println!("Stored lines to remove:");
+        for line in &plan.removed {
+            println!("{}", describe(line));
+        }
+    }
     list("Whole-year totals", &|l| l.whole_year);
     list("Dated 31 December but not marked whole year", &|l| {
         !l.whole_year && l.date.format("%m-%d").to_string() == "12-31"
@@ -1199,21 +1206,21 @@ fn print_income_lines(plan: &newt_core::income_import::IncomePlan) {
 /// failure is said in a line: the Income screen asks again.
 fn fetch_payment_rates(db: &mut Db, valet_url: Option<String>) {
     let source = valet_url.map_or_else(BankOfCanada::new, |url| BankOfCanada::with_base_url(&url));
-    let fetched =
-        newt_core::income_lines::payment_dates_without_rate(db, today()).and_then(|dates| {
-            let rates = dates
-                .into_iter()
-                .map(|date| bank_rate_for(&source, date))
-                .collect::<newt_core::Result<Vec<_>>>()?;
-            if rates.is_empty() {
-                return Ok(0);
-            }
-            save_bank_rates(db, &rates)
-        });
-    match fetched {
-        Ok(0) => {}
-        Ok(saved) => println!("Saved {saved} USD to CAD rate(s)."),
-        Err(e) => println!("Couldn't get a USD to CAD rate: {e}"),
+    let dates = match newt_core::income_lines::payment_dates_without_rate(db, today()) {
+        Ok(dates) => dates.into_iter().collect(),
+        Err(e) => return println!("{e}"),
+    };
+    let wanted = IncomeRatesWanted {
+        years: Vec::new(),
+        dates,
+    };
+    // A date the Bank has no rate for is left out without stopping the rest.
+    let (rates, failed) = fetch_income_rates(&source, &wanted, today());
+    if let Err(e) = save_income_rates(db, &rates) {
+        println!("Couldn't save the rates: {}", e.message);
+    }
+    if let Some(failed) = failed {
+        println!("{failed}");
     }
 }
 

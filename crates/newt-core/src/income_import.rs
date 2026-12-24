@@ -146,6 +146,8 @@ pub struct IncomePlan {
     /// Every line of the file, in its order.
     pub lines: Vec<PlannedLine>,
     pub line_years: Vec<LineYear>,
+    /// The stored lines that would be removed, amounts as stored.
+    pub removed: Vec<PlannedLine>,
     new_categories: Vec<Category>,
     add: Vec<Line>,
     remove: Vec<IncomeLineId>,
@@ -432,6 +434,20 @@ fn plan_lines(db: &Db, file: &File, plan: &mut IncomePlan) -> Result<()> {
             added: plan.add.len() - before,
         });
         plan.remove.extend(unmatched.iter().map(|l| l.id));
+        for old in unmatched {
+            if let Some(c) = known.values().find(|c| c.id == old.category_id) {
+                plan.removed.push(PlannedLine {
+                    year,
+                    date: old.date,
+                    kind: c.kind,
+                    category: c.name.clone(),
+                    typed: old.amount,
+                    currency: old.currency,
+                    whole_year: old.whole_year,
+                    against: None,
+                });
+            }
+        }
         plan.lines_were.insert(year, were);
     }
     Ok(())

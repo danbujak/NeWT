@@ -808,6 +808,7 @@ fn a_file_brings_in_categories_and_lines_and_changes_only_answered_signs() {
         (plan.line_years[0].added, plan.line_years[0].removed),
         (1, 1)
     );
+    assert_eq!(plan.removed[0].typed, dec!(300));
     db.write(|w| w.import_income(&plan)).unwrap();
     let now: Vec<_> = lines(&db).unwrap().iter().map(|l| l.id).collect();
     assert_eq!(now.len(), ids.len());
