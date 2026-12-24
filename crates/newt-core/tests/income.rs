@@ -12,11 +12,11 @@ use newt_core::income_import::{Against, Sign, plan_income};
 use newt_core::income_lines::{categories, lines};
 use newt_core::model::*;
 use newt_core::screens::{
-    IncomeCategoryInput, IncomeLineInput, IncomeRatesWanted, IncomeScreen, IncomeYearInput,
-    add_starter_categories, delete_income_category, delete_income_figures, delete_income_line,
+    IncomeCategoryInput, IncomeEditor, IncomeLineInput, IncomeRatesWanted, IncomeScreen,
+    IncomeYearInput, add_starter_categories, delete_income_category, delete_income_figures,
     fetch_income_rates, income_lines_screen, income_rates_wanted, income_screen,
-    move_income_category, save_income_category, save_income_line, save_income_rates,
-    save_income_years, set_dashboard_currency,
+    income_year_editor, move_income_category, save_income_category, save_income_rates,
+    save_income_year_lines, save_income_years, set_dashboard_currency,
 };
 use newt_core::{Currency, Db, Queries};
 use rust_decimal::dec;
@@ -373,7 +373,6 @@ fn line(db: &mut Db, year: i32, name: &str, amount: &str) -> IncomeLineInput {
         .find(|c| c.name == name)
         .unwrap();
     IncomeLineInput {
-        year: year.to_string(),
         date: format!("{year}-03-10"),
         category_id: category.id.to_string(),
         amount: amount.into(),
@@ -382,8 +381,21 @@ fn line(db: &mut Db, year: i32, name: &str, amount: &str) -> IncomeLineInput {
     }
 }
 
+fn editor(db: &Db, year: i32) -> IncomeEditor {
+    income_year_editor(db, year, date(TODAY)).unwrap()
+}
+
+fn save(db: &mut Db, year: i32, lines: &[IncomeLineInput], shown: &[IncomeLineInput]) {
+    save_income_year_lines(db, year, lines, shown, date(TODAY)).unwrap();
+}
+
+/// Adds a line to the year of its date.
 fn add_line(db: &mut Db, line: &IncomeLineInput) {
-    save_income_line(db, line, None, date(TODAY)).unwrap();
+    let year = line.date[..4].parse().unwrap();
+    let shown = editor(db, year).lines;
+    let mut all = shown.clone();
+    all.push(line.clone());
+    save(db, year, &all, &shown);
 }
 
 #[test]
@@ -408,7 +420,7 @@ fn a_year_with_lines_is_worked_out() {
     }
     // A refund of tax lowers the total.
     let mut refund = line(&mut db, 2030, "Income tax", "20");
-    refund.reversed = true;
+    refund.amount = format!("-{}", refund.amount);
     add_line(&mut db, &refund);
 
     let found = screen(&db);
@@ -489,22 +501,22 @@ fn each_line_converts_with_its_own_rate_the_years_or_its_dates() {
     cad.date = "2030-03-11".into();
     add_line(&mut db, &cad);
     set_dashboard_currency(&mut db, "USD").unwrap();
-    let flow = income_lines_screen(&db, None, date(TODAY)).unwrap();
-    let converted: Vec<_> = flow
-        .rows
+    let found = editor(&db, 2030);
+    let totals: Vec<_> = found
+        .totals
         .iter()
-        .map(|r| (r.category.as_str(), r.converted.as_str()))
+        .map(|t| (t.kind.as_str(), t.text.as_str()))
         .collect();
     assert_eq!(
-        converted,
+        totals,
         [
-            ("Salary", "100"),
-            ("Bonus", "100"),
-            ("Interest and dividends", "100"),
-            ("Food", "50"),
+            ("income", "300 USD"),
+            ("deductions", ""),
+            ("saving", ""),
+            ("spending", "50 USD"),
         ]
     );
-    assert!(flow.note.is_none());
+    assert!(income_lines_screen(&db, None).unwrap().note.is_none());
 }
 
 #[test]
@@ -533,7 +545,7 @@ fn a_usd_payment_with_no_rate_is_fetched() {
 }
 
 #[test]
-fn the_line_form_signs_amounts_and_refuses_stale_edits() {
+fn the_year_editor_signs_amounts_saves_changes_and_deletes_emptied_lines() {
     let mut db = Db::open_in_memory().unwrap();
     let mut tax = line(&mut db, 2030, "Income tax", "1,000");
     tax.whole_year = true;
@@ -542,32 +554,45 @@ fn the_line_form_signs_amounts_and_refuses_stale_edits() {
     assert_eq!(stored.amount, dec!(-1000));
     assert_eq!(stored.date, date("2030-12-31"));
 
-    let flow = income_lines_screen(&db, None, date(TODAY)).unwrap();
-    assert_eq!(flow.rows[0].amount, "1,000");
-    // A new line starts where the last one was.
-    assert_eq!(
-        (flow.blank.year.as_str(), flow.blank.date.as_str()),
-        ("2030", "2030-12-31")
-    );
-    let shown = flow.rows[0].form.clone();
+    let mut food = line(&mut db, 2030, "Food", "50");
+    food.currency = "USD".into();
+    food.note = "Made up".into();
+    add_line(&mut db, &food);
+    let found = editor(&db, 2030);
+    assert!(!found.typed && !found.so_far);
+    assert_eq!(found.lines[0].amount, "1,000");
+    let written = db.changes().unwrap().len();
+
+    // Nothing changed, nothing written.
+    let shown = found.lines.clone();
+    save(&mut db, 2030, &shown, &shown);
+    assert_eq!(db.changes().unwrap().len(), written);
+
+    // A minus is money back; an emptied line goes.
     let mut edited = shown.clone();
-    edited.reversed = true;
-    save_income_line(&mut db, &edited, Some(&shown), date(TODAY)).unwrap();
-    assert_eq!(lines(&db).unwrap()[0].amount, dec!(1000));
-    assert!(save_income_line(&mut db, &edited, Some(&shown), date(TODAY)).is_err());
+    edited[0].amount = "-200".into();
+    edited[1].amount = String::new();
+    save(&mut db, 2030, &edited, &shown);
+    let now = lines(&db).unwrap();
+    assert_eq!(now.len(), 1);
+    assert_eq!(now[0].amount, dec!(200));
+    assert_eq!(editor(&db, 2030).lines[0].amount, "-200");
+
+    // Saved elsewhere since it was opened.
+    assert!(save_income_year_lines(&mut db, 2030, &edited, &shown, date(TODAY)).is_err());
 
     for (field, bad) in [
         (
             "amount",
             IncomeLineInput {
-                amount: "-1".into(),
+                amount: "0".into(),
                 ..tax.clone()
             },
         ),
         (
-            "year",
+            "amount",
             IncomeLineInput {
-                year: "2032".into(),
+                amount: "x".into(),
                 ..tax.clone()
             },
         ),
@@ -593,12 +618,40 @@ fn the_line_form_signs_amounts_and_refuses_stale_edits() {
             },
         ),
     ] {
-        let refused = save_income_line(&mut db, &bad, None, date(TODAY)).unwrap_err();
-        assert_eq!(refused.field.as_deref(), Some(field));
+        let shown = editor(&db, 2030).lines;
+        let all = [shown[0].clone(), bad];
+        let refused = save_income_year_lines(&mut db, 2030, &all, &shown, date(TODAY)).unwrap_err();
+        assert_eq!(refused.field, Some(format!("1.{field}")));
+        assert_eq!(lines(&db).unwrap().len(), 1);
     }
+    let later = save_income_year_lines(&mut db, 2032, &[], &[], date(TODAY));
+    assert!(later.is_err());
+}
 
-    delete_income_line(&mut db, &shown.id).unwrap();
-    assert!(lines(&db).unwrap().is_empty());
+#[test]
+fn the_year_editor_shows_the_year_before_and_the_screen_says_which_years_can_be_entered() {
+    let mut db = Db::open_in_memory().unwrap();
+    assert_eq!(screen(&db).enter, [2031, 2030]);
+    for amount in ["100", "20"] {
+        let salary = line(&mut db, 2030, "Salary", amount);
+        add_line(&mut db, &salary);
+    }
+    let mut other = line(&mut db, 2030, "Salary", "5");
+    other.currency = "USD".into();
+    add_line(&mut db, &other);
+    add(&mut db, input(2029, &[("gross", "1")]));
+
+    let found = editor(&db, 2031);
+    assert!(found.so_far && found.lines.is_empty());
+    assert_eq!(found.previous_year, 2030);
+    assert_eq!(found.previous.len(), 1);
+    assert_eq!(found.previous[0].text, "120 CAD + 5 USD");
+    assert_eq!(found.previous[0].currency, "CAD");
+
+    let shown = screen(&db);
+    assert_eq!(shown.enter, [2031]);
+    let editable: Vec<_> = shown.columns.iter().map(|c| (c.year, c.editable)).collect();
+    assert_eq!(editable, [(2030, true), (2029, false)]);
 }
 
 #[test]
@@ -611,7 +664,7 @@ fn categories_are_named_once_keep_their_type_with_lines_and_reorder() {
     add_starter_categories(&mut db).unwrap();
     assert_eq!(categories(&db).unwrap().len(), count);
 
-    let flow = income_lines_screen(&db, None, date(TODAY)).unwrap();
+    let flow = editor(&db, 2030);
     let form = |name: &str| {
         flow.categories
             .iter()
@@ -710,7 +763,7 @@ fn the_money_flow_has_the_years_diagrams_in_the_currency_shown() {
     add_line(&mut db, &rent);
 
     // The rent has no rate: only its diagram waits.
-    let found = income_lines_screen(&db, None, date(TODAY)).unwrap();
+    let found = income_lines_screen(&db, None).unwrap();
     assert_eq!(found.rental, None);
     let flow = found.flow.unwrap();
     let boxes: Vec<(&str, &str)> = flow
@@ -731,7 +784,7 @@ fn the_money_flow_has_the_years_diagrams_in_the_currency_shown() {
     assert_eq!(flow.bands.len(), 4);
 
     usd_rate_on(&mut db, "2030-01-01", dec!(2));
-    let found = income_lines_screen(&db, None, date(TODAY)).unwrap();
+    let found = income_lines_screen(&db, None).unwrap();
     let rental = found.rental.unwrap();
     assert_eq!(rental.boxes[0].name, "Rent");
     assert_eq!(rental.boxes[0].text, "200");

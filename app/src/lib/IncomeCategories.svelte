@@ -3,22 +3,23 @@
 		commands,
 		type IncomeCategoryInput,
 		type IncomeCategoryRow,
-		type IncomeLinesScreen
+		type IncomeEditor
 	} from './bindings.ts';
 	import { screenError } from './api.ts';
+	import { onMount } from 'svelte';
 	import { holdUnsaved } from './unsaved.svelte.ts';
 
 	// The categories lines are filed under (spec 036).
 
 	let {
 		screen,
-		open = $bindable(false),
+		adding = null,
 		onchange,
 		onclose
 	}: {
-		screen: IncomeLinesScreen;
-		/** Whether a category form is open. */
-		open?: boolean;
+		screen: Pick<IncomeEditor, 'categories' | 'types'>;
+		/** A type to open the new-category form for. */
+		adding?: string | null;
 		onchange: () => Promise<void>;
 		onclose: () => void;
 	} = $props();
@@ -31,8 +32,8 @@
 	let saving = $state(false);
 
 	holdUnsaved(() => editing !== null);
-	$effect(() => {
-		open = editing !== null;
+	onMount(() => {
+		if (adding) add(adding);
 	});
 
 	const choices = $derived(
@@ -42,13 +43,11 @@
 		screen.categories.some((c) => c.form.id === editing?.form.id && c.has_lines)
 	);
 
-	function add() {
+	function add(kind = 'spending') {
 		error = null;
 		deleting = null;
-		editing = {
-			form: { id: '', name: '', kind: 'spending', counts_as: 'none', direction: 'out' },
-			shown: null
-		};
+		const direction = kind === 'income' ? 'in' : 'out';
+		editing = { form: { id: '', name: '', kind, counts_as: 'none', direction }, shown: null };
 	}
 
 	function typePicked() {
@@ -87,7 +86,7 @@
 	<div class="top">
 		<h2>Categories</h2>
 		<div class="actions">
-			<button class="btn" type="button" disabled={editing !== null} onclick={add}
+			<button class="btn" type="button" disabled={editing !== null} onclick={() => add()}
 				>Add a category</button
 			>
 			<button class="btn" type="button" disabled={editing !== null} onclick={onclose}>Done</button>

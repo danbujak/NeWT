@@ -61,7 +61,7 @@ Phase numbers refer to the plan in the [README](../README.md).
 - **Should (phase 2):** The spreadsheet's other Summary charts (year-over-year growth over time, assets with appreciation, breakdown by asset class), allocation charts, and choosing which charts the dashboard shows.
 - **Should (phase 3):** Goals by bucket and date, projections with a coast curve (built, [spec 030](specs/030-projections.md)), and retirement levels with typed rates of return (built, [spec 031](specs/031-retirement-levels.md)).
 - **Should (phase 3):** Create any number of named series, typed as dated values (for example a benchmark or a friend's net worth) or worked out from a starting amount, yearly saving and growth (for example an old plan), and see them plotted beside net worth. They are only ever stored in your own database. Dated goals and series are kept together on **Targets**; the projection and other charts are on **Charts** (built, [spec 033](specs/033-series.md)).
-- **Could (phase 4):** Tracking of income, tax and savings rate: past years as typed, and new years worked out from one total per category ([spec 036](specs/036-income.md)).
+- **Could (phase 4):** Tracking of income, tax and savings rate: past years as typed, and new years worked out from one total per category, all of a year typed on one page ([spec 036](specs/036-income.md)).
 - **Could (phase 4):** A Sankey diagram for each year (how amounts flow from sources to uses), drawn from the same yearly totals.
 - **Could (phase 5):** A built-in LLM that answers questions about trends, using read-only queries over the user's data. Each user supplies their own API key.
 

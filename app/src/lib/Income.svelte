@@ -6,15 +6,16 @@
 	import { holdUnsaved } from './unsaved.svelte.ts';
 	import { onDataChanged } from './dataChanged.svelte.ts';
 	import IncomeCharts from './IncomeCharts.svelte';
-	import IncomeLines from './IncomeLines.svelte';
 	import IncomeTable, { type Draft } from './IncomeTable.svelte';
+	import IncomeYearEditor from './IncomeYearEditor.svelte';
+	import MoneyFlow from './MoneyFlow.svelte';
 
 	// The Income screen (spec 036). The core works out every figure; this
 	// screen sends what is typed to it and shows what comes back.
 
 	let view = $state<'years' | 'flow'>('years');
-	/** A form is open in the Money flow view. */
-	let flowBusy = $state(false);
+	/** The year whose editor is open. */
+	let entering = $state<number | null>(null);
 	let screen = $state<IncomeScreen | null>(null);
 	let error = $state<string | null>(null);
 	let rateError = $state<string | null>(null);
@@ -53,8 +54,13 @@
 	function show(next: 'years' | 'flow') {
 		if (view === next) return;
 		view = next;
-		// Lines saved in the other view change the worked-out years.
 		if (next === 'years') load();
+	}
+
+	/** Back from the year editor, whose lines change the worked-out years. */
+	function closeEditor() {
+		entering = null;
+		load();
 	}
 
 	/** The rates lacking come from the Bank of Canada, once. */
@@ -147,14 +153,15 @@
 	<p class="alert" role="alert">{error}</p>
 {/if}
 
-{#if screen}
+{#if entering !== null}
+	<IncomeYearEditor year={entering} onclose={closeEditor} />
+{:else if screen}
 	<div class="top">
 		<h1>Income</h1>
 		<div class="seg" role="group" aria-label="View">
 			<button
 				type="button"
 				aria-pressed={view === 'years'}
-				disabled={flowBusy}
 				onclick={() => show('years')}>Years</button
 			>
 			<button
@@ -185,17 +192,24 @@
 					}}>Add a past year</button
 				>
 			{/if}
+			{#if !draft && adding === null}
+				{#each screen.enter as year, i (year)}
+					<button class={['btn', { pri: i === 0 }]} type="button" onclick={() => (entering = year)}
+						>Enter {year}</button
+					>
+				{/each}
+			{/if}
 			{#if draft}
 				<button class="btn pri" type="button" disabled={saving} onclick={save}>Save</button>
 				<button class="btn cancel" type="button" onclick={cancel}>Cancel</button>
 			{:else if screen.columns.length > 0}
-				<button class="btn" type="button" onclick={edit}>Edit</button>
+				<button class="btn" type="button" onclick={edit}>Edit typed totals</button>
 			{/if}
 		</div>
 	</div>
 
 	{#if view === 'flow'}
-		<IncomeLines bind:busy={flowBusy} />
+		<MoneyFlow />
 	{:else}
 		{#if screen.note}<p class="note" role="status">{screen.note}</p>{/if}
 		{#if rateError}<p class="note" role="status">{rateError}</p>{/if}
@@ -223,6 +237,7 @@
 				{draft}
 				invalid={saveError?.field ?? ''}
 				ondelete={(year) => (deleting = year)}
+				onenter={adding === null ? (year) => (entering = year) : undefined}
 			/>
 		{/if}
 	{/if}

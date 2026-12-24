@@ -1,7 +1,7 @@
 //! The Income screen (spec 036): the table of years and the typed figures.
 //! The lines behind worked-out years are in `income_lines`.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::{Datelike, NaiveDate};
 use rust_decimal::{Decimal, RoundingStrategy};
@@ -36,6 +36,8 @@ pub struct IncomeColumn {
     /// Whether its figures are typed; else they are worked out from lines and
     /// only its rate can be typed.
     pub typed: bool,
+    /// It has lines, so its year editor is offered.
+    pub editable: bool,
     /// The values for the edit form.
     pub form: IncomeYearInput,
 }
@@ -109,6 +111,8 @@ pub struct IncomeScreen {
     /// Newest first.
     pub columns: Vec<IncomeColumn>,
     pub rows: Vec<IncomeTableRow>,
+    /// This year and the one before, where they have no column yet.
+    pub enter: Vec<i32>,
     pub charts: IncomeCharts,
     /// One line naming the years that lack a rate.
     pub note: Option<String>,
@@ -319,6 +323,11 @@ pub fn income_screen(db: &Db, today: NaiveDate) -> ScreenResult<IncomeScreen> {
     let mut table = year_table(db, currency)?;
     table.reverse();
     let years = income_years(db)?;
+    let with_lines: BTreeSet<i32> = lines(db)?.iter().map(|l| l.year).collect();
+    let enter = [today.year(), today.year() - 1]
+        .into_iter()
+        .filter(|y| table.iter().all(|t| t.year != *y))
+        .collect();
     let columns = table
         .iter()
         .map(|t| {
@@ -327,6 +336,7 @@ pub fn income_screen(db: &Db, today: NaiveDate) -> ScreenResult<IncomeScreen> {
                 year: t.year,
                 so_far: t.year == today.year(),
                 typed: record.is_some_and(IncomeYear::is_typed),
+                editable: with_lines.contains(&t.year),
                 form: record.map_or_else(|| blank_form(t.year), form),
             }
         })
@@ -340,6 +350,7 @@ pub fn income_screen(db: &Db, today: NaiveDate) -> ScreenResult<IncomeScreen> {
     Ok(IncomeScreen {
         currency: currency.to_string(),
         rows: table_rows(&table, currency == Currency::CAD),
+        enter,
         charts: charts(&table, currency, today),
         columns,
         note: (!lacking.is_empty())

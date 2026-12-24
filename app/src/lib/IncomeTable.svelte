@@ -14,13 +14,16 @@
 		screen,
 		draft,
 		invalid,
-		ondelete
+		ondelete,
+		onenter
 	}: {
 		screen: IncomeScreen;
 		draft: Draft | null;
 		/** The field a save was refused for, such as `2030.salary`. */
 		invalid: string;
 		ondelete: (year: number) => void;
+		/** Opens a year's editor. */
+		onenter?: (year: number) => void;
 	} = $props();
 
 	interface Column {
@@ -68,6 +71,14 @@
 				{#each columns as column (column.year)}
 					<th class="n">
 						{column.year}{#if column.saved?.so_far}&nbsp;so far{/if}
+						{#if !draft && onenter && column.saved?.editable}
+							<button
+								class={['btn', 'enter', { pri: column.saved.so_far }]}
+								type="button"
+								onclick={() => onenter(column.saved!.year)}
+								>Edit {column.year}{#if column.saved.typed}&nbsp;detail{/if}</button
+							>
+						{/if}
 						{#if draft && column.saved?.typed}
 							<button
 								class="link"
@@ -140,6 +151,14 @@
 		color: var(--ink);
 		font-size: 16px;
 		font-weight: 700;
+	}
+	thead th .enter {
+		display: flex;
+		margin: 6px 0 0 auto;
+		min-height: 34px;
+		padding: 4px 12px;
+		font-size: 14px;
+		white-space: nowrap;
 	}
 	thead th .link {
 		display: block;
