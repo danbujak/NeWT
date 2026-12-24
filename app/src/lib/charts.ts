@@ -512,7 +512,12 @@ function yearly(
 	return {
 		animation: false,
 		...axes(4),
-		xAxis: { type: 'category', data: years.map(label) },
+		xAxis: {
+			type: 'category',
+			data: years.map(label),
+			// The last year is always named: "so far" must show.
+			axisLabel: { showMaxLabel: true, hideOverlap: true }
+		},
 		tooltip: {
 			trigger: 'axis',
 			formatter: (params: unknown) => {

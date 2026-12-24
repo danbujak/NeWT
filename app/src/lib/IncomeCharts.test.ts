@@ -36,11 +36,12 @@ test('shows the tiles and only the charts that have figures', () => {
 
 test('passes the exact amounts to the chart, with gaps for blank ones', () => {
 	type Option = {
-		xAxis: { data: string[] };
+		xAxis: { data: string[]; axisLabel: { showMaxLabel: boolean } };
 		series: { data: (string | null)[]; stack?: string }[];
 	};
 	const lines = incomeByYearOption(years, () => 'red') as unknown as Option;
 	expect(lines.xAxis.data).toEqual(['2030', '2031 so far']);
+	expect(lines.xAxis.axisLabel.showMaxLabel).toBe(true);
 	expect(lines.series[0].data).toEqual(['100000', null]);
 
 	const bars = growthSourceOption(years, () => 'red') as unknown as Option;
