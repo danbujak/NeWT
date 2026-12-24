@@ -1,0 +1,192 @@
+<script lang="ts">
+	import { onMount } from 'svelte';
+	import { commands, type IncomeScreen, type IncomeYearInput } from './bindings.ts';
+	import { screenError } from './api.ts';
+	import { holdCurrency } from './currencyHold.svelte.ts';
+	import { holdUnsaved } from './unsaved.svelte.ts';
+	import { onDataChanged } from './dataChanged.svelte.ts';
+	import IncomeTable, { type Draft } from './IncomeTable.svelte';
+
+	// The Income screen (spec 036). The core works out every figure; this
+	// screen sends what is typed to it and shows what comes back.
+
+	let screen = $state<IncomeScreen | null>(null);
+	let error = $state<string | null>(null);
+	let rateError = $state<string | null>(null);
+	/** The boxes by year while editing. */
+	let draft = $state<Draft | null>(null);
+	/** The forms as they were when editing started. */
+	let shown: IncomeYearInput[] = [];
+	let saveError = $state<{ field: string; message: string } | null>(null);
+	let adding = $state<string | null>(null);
+	let addError = $state<string | null>(null);
+	let deleting = $state<number | null>(null);
+	let saving = $state(false);
+	/** Counts the loads sent, so an answer to an older request is ignored. */
+	let sent = 0;
+
+	holdCurrency(() => draft !== null);
+	holdUnsaved(() => draft !== null);
+
+	onMount(() => load());
+	onDataChanged(() => load());
+
+	async function load(fetch = true) {
+		const mine = ++sent;
+		try {
+			const next = await commands.incomeScreen();
+			if (mine !== sent) return;
+			screen = next;
+			error = null;
+			if (next.currency !== 'USD') rateError = null;
+			else if (fetch) await fetchRates();
+		} catch (e) {
+			if (mine === sent) error = screenError(e).message;
+		}
+	}
+
+	/** The yearly average rates come from the Bank of Canada, once. */
+	async function fetchRates() {
+		const result = await commands.fetchIncomeRates();
+		rateError = result.error ?? null;
+		if (result.saved) await load(false);
+	}
+
+	const copy = (form: IncomeYearInput): IncomeYearInput => ({
+		...form,
+		figures: { ...form.figures }
+	});
+
+	function edit() {
+		shown = screen!.columns.map((c) => copy(c.form));
+		draft = Object.fromEntries(shown.map((f) => [f.year, copy(f)]));
+		saveError = null;
+	}
+
+	function cancel() {
+		draft = null;
+		adding = null;
+		deleting = null;
+		saveError = null;
+	}
+
+	function addYear(event: Event) {
+		event.preventDefault();
+		const year = (adding ?? '').trim();
+		if (!/^\d{4}$/.test(year)) {
+			addError = 'Enter a year';
+			return;
+		}
+		if (screen!.columns.some((c) => String(c.year) === year) || draft?.[year]) {
+			addError = `${year} is already there`;
+			return;
+		}
+		if (!draft) edit();
+		draft![year] = { year, usd_rate: '', figures: {} };
+		adding = null;
+	}
+
+	async function save() {
+		if (saving) return;
+		saving = true;
+		try {
+			await commands.saveIncomeYears(
+				Object.values($state.snapshot(draft!)) as IncomeYearInput[],
+				shown
+			);
+			cancel();
+			await load();
+		} catch (e) {
+			const { field, message } = screenError(e);
+			saveError = { field: field ?? '', message };
+		} finally {
+			saving = false;
+		}
+	}
+
+	async function remove(year: number) {
+		try {
+			await commands.deleteIncomeFigures(year);
+			deleting = null;
+			// The year's boxes go too; the rest of what is typed stays.
+			delete draft![String(year)];
+			shown = shown.filter((f) => f.year !== String(year));
+			await load();
+			if (screen!.columns.length === 0 && Object.keys(draft!).length === 0) cancel();
+		} catch (e) {
+			saveError = { field: '', message: screenError(e).message };
+		}
+	}
+</script>
+
+{#if error}
+	<p class="alert" role="alert">{error}</p>
+{/if}
+
+{#if screen}
+	<div class="top">
+		<h1>Income</h1>
+		<div class="actions">
+			{#if adding !== null}
+				<form class="actions" aria-label="Add a past year" onsubmit={addYear}>
+					<label
+						>Year
+						<input type="text" inputmode="numeric" size="6" bind:value={adding} />
+					</label>
+					<button class="btn pri" type="submit">Add</button>
+					<button class="btn cancel" type="button" onclick={() => (adding = null)}>Cancel</button>
+					{#if addError}<span class="err" role="alert">{addError}</span>{/if}
+				</form>
+			{:else}
+				<button
+					class="btn"
+					type="button"
+					onclick={() => {
+						adding = '';
+						addError = null;
+					}}>Add a past year</button
+				>
+			{/if}
+			{#if draft}
+				<button class="btn pri" type="button" disabled={saving} onclick={save}>Save</button>
+				<button class="btn cancel" type="button" onclick={cancel}>Cancel</button>
+			{:else if screen.columns.length > 0}
+				<button class="btn" type="button" onclick={edit}>Edit</button>
+			{/if}
+		</div>
+	</div>
+
+	{#if screen.note}<p class="note" role="status">{screen.note}</p>{/if}
+	{#if rateError}<p class="note" role="status">{rateError}</p>{/if}
+	{#if draft && screen.currency !== 'CAD'}
+		<p class="note" role="status">Boxes are in CAD; other rows are in {screen.currency}.</p>
+	{/if}
+	{#if saveError}<p class="alert" role="alert">{saveError.message}</p>{/if}
+	{#if deleting !== null}
+		<div class="actions confirm" role="group" aria-label="Delete typed figures">
+			<span
+				>Delete the typed figures for {deleting}? It is then worked out from its lines, or
+				disappears if it has none. This happens now, not on Save.</span
+			>
+			<button class="btn danger" type="button" onclick={() => remove(deleting!)}>Delete</button>
+			<button class="btn cancel" type="button" onclick={() => (deleting = null)}>Cancel</button>
+		</div>
+	{/if}
+
+	{#if screen.columns.length === 0 && !draft}
+		<p class="muted">No income yet.</p>
+	{:else}
+		<IncomeTable
+			{screen}
+			{draft}
+			invalid={saveError?.field ?? ''}
+			ondelete={(year) => (deleting = year)}
+		/>
+	{/if}
+{/if}
+
+<style>
+	.confirm {
+		margin-bottom: 14px;
+	}
+</style>

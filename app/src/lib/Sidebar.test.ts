@@ -30,7 +30,8 @@ test('has an Allocation link right after Accounts, highlighted on its screen', (
 	expect(links.indexOf('Targets')).toBe(links.indexOf('Allocation') + 1);
 	expect(links.indexOf('Charts')).toBe(links.indexOf('Targets') + 1);
 	expect(links.indexOf('Retirement')).toBe(links.indexOf('Charts') + 1);
-	expect(links.indexOf('Snapshots')).toBe(links.indexOf('Retirement') + 1);
+	expect(links.indexOf('Income')).toBe(links.indexOf('Retirement') + 1);
+	expect(links.indexOf('Snapshots')).toBe(links.indexOf('Income') + 1);
 	expect(screen.getByRole('link', { name: 'Allocation' })).toHaveAttribute('href', '/allocation');
 	expect(screen.getByRole('link', { name: 'Allocation' })).toHaveAttribute('aria-current', 'page');
 	expect(screen.getByRole('link', { name: 'Accounts' })).not.toHaveAttribute('aria-current');

@@ -208,6 +208,17 @@ enum Command {
         #[command(flatten)]
         db: DbArg,
     },
+    /// Bring in typed yearly income figures from a file (after a safety
+    /// backup). The listed years' figures are replaced.
+    ImportIncome {
+        /// The income file (TOML). Keep it outside the repository.
+        file: PathBuf,
+        /// Show what would change without saving anything.
+        #[arg(long)]
+        dry_run: bool,
+        #[command(flatten)]
+        db: DbArg,
+    },
     /// Show the projection chart's fields, or save the ones given.
     Projection {
         #[command(flatten)]
@@ -474,6 +485,7 @@ fn main() -> ExitCode {
             dry_run,
             db,
         }) => import_goals(&file, create_buckets, dry_run, &db),
+        Some(Command::ImportIncome { file, dry_run, db }) => import_income(&file, dry_run, &db),
         Some(Command::Projection { fields, db }) => projection(fields, &db),
         Some(Command::Retirement { db }) => retirement(&db),
         Some(Command::ImportRetirement { file, dry_run, db }) => {
@@ -1035,6 +1047,46 @@ fn import_retirement(file: &Path, dry_run: bool, db: &DbArg) -> Result<(), Strin
     .map_err(|e| e.to_string())?;
     println!("Safety backup: {}", copy.display());
     db.write(|w| w.replace_retirement(&read))
+        .map_err(|e| e.to_string())?;
+    println!("Saved.");
+    Ok(())
+}
+
+fn import_income(file: &Path, dry_run: bool, db: &DbArg) -> Result<(), String> {
+    let text =
+        std::fs::read_to_string(file).map_err(|e| format!("can't read {}: {e}", file.display()))?;
+    let mut db = db.open()?;
+    let plan = newt_core::income_import::plan_income(&db, &text).map_err(|e| e.to_string())?;
+    if dry_run {
+        println!("Dry run.");
+    }
+    let figure = |amount: Option<Decimal>| amount.map_or("nothing".to_string(), |a| a.to_string());
+    for c in &plan.changes {
+        println!(
+            "  {}  {}: {} -> {}",
+            c.year,
+            c.what,
+            figure(c.old),
+            figure(c.new)
+        );
+    }
+    println!("{} figures to change.", plan.changes.len());
+    if dry_run {
+        println!("Nothing was saved.");
+        return Ok(());
+    }
+    if plan.is_empty() {
+        println!("Nothing to change.");
+        return Ok(());
+    }
+    let copy = newt_core::backup::write_safety_copy(
+        &db,
+        "before-income-import",
+        newt_core::screens::now_local(),
+    )
+    .map_err(|e| e.to_string())?;
+    println!("Safety backup: {}", copy.display());
+    db.write(|w| w.import_income(&plan))
         .map_err(|e| e.to_string())?;
     println!("Saved.");
     Ok(())

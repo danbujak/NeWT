@@ -106,6 +106,17 @@ export const commands = {
 	seriesScreen: (options?: InvokeOptions) => __TAURI_INVOKE<SeriesScreen>("series_screen", undefined, options),
 	/** The Retirement screen as of today. */
 	retirementScreen: (options?: InvokeOptions) => __TAURI_INVOKE<RetirementScreen>("retirement_screen", undefined, options),
+	/** The Income screen as of today (spec 036). */
+	incomeScreen: (options?: InvokeOptions) => __TAURI_INVOKE<IncomeScreen>("income_screen", undefined, options),
+	/** Saves the typed income figures that changed. */
+	saveIncomeYears: (years: IncomeYearInput[], shown: IncomeYearInput[], options?: InvokeOptions) => __TAURI_INVOKE<null>("save_income_years", { years, shown }, options),
+	/** Deletes a year's typed income figures. */
+	deleteIncomeFigures: (year: number, options?: InvokeOptions) => __TAURI_INVOKE<null>("delete_income_figures", { year }, options),
+	/**
+	 * Fetches the yearly average rates the Income screen lacks. As with
+	 * [`fetch_update_rate`], the database isn't held while the requests run.
+	 */
+	fetchIncomeRates: (options?: InvokeOptions) => __TAURI_INVOKE<IncomeRates>("fetch_income_rates", undefined, options),
 	/** Adds or changes a retirement level. */
 	saveRetirementLevel: (input: LevelInput, shown: LevelInput, currency: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("save_retirement_level", { input, shown, currency }, options),
 	/** Deletes a retirement level. */
@@ -1235,10 +1246,25 @@ export type Income =
 /**  At the withdrawal rate. */
 "withdrawal";
 
+export type IncomeColumn = {
+	year: number,
+	/**  This year, which isn't over. */
+	so_far: boolean,
+	/**  The values for the edit form. */
+	form: IncomeYearInput,
+};
+
 /**  What a yearly income line is. */
 export type IncomeKind = "rent" | "rate" | 
 /**  Retirement income, the sum of the lines above. */
 "total";
+
+/**  What fetching the average rates did. */
+export type IncomeRates = {
+	/**  The screen should load again. */
+	saved: boolean,
+	error?: string | null,
+};
 
 /**  One line of yearly income. */
 export type IncomeRow = {
@@ -1246,6 +1272,41 @@ export type IncomeRow = {
 	label: string,
 	/**  One per column. */
 	cells: GoalCell[],
+};
+
+export type IncomeScreen = {
+	currency: string,
+	/**  Newest first. */
+	columns: IncomeColumn[],
+	rows: IncomeTableRow[],
+	/**  One line naming the years that lack a rate. */
+	note?: string | null,
+};
+
+export type IncomeTableCell = {
+	text: string,
+	negative: boolean,
+	/**  Worked out rather than typed, for the rate row. */
+	muted: boolean,
+};
+
+export type IncomeTableRow = {
+	kind: IncomeTableRowKind,
+	label: string,
+	/**  The form field that edits this row; `None` for worked-out rows. */
+	field?: string | null,
+	/**  One per column; empty for a heading. */
+	cells: IncomeTableCell[],
+};
+
+export type IncomeTableRowKind = "heading" | "plain" | "total";
+
+/**  The typed fields of one year. An empty field is blank. */
+export type IncomeYearInput = {
+	year: string,
+	usd_rate: string,
+	/**  By field name, such as `salary`; in CAD. */
+	figures: { [key in string]: string },
 };
 
 /**  What a save from the list did. */

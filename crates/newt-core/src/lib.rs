@@ -40,6 +40,8 @@ pub mod goals_import;
 mod holdings;
 pub mod ids;
 pub mod import;
+pub mod income;
+pub mod income_import;
 pub mod merge;
 pub mod model;
 pub mod money;

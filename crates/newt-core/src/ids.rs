@@ -101,6 +101,10 @@ id_type!(
     SeriesId,
     /// Identifies a row in `series_points`.
     SeriesPointId,
+    /// Identifies a row in `income_years`.
+    IncomeYearId,
+    /// Identifies a row in `income_rates`.
+    IncomeRateId,
 );
 
 #[cfg(test)]

@@ -10,7 +10,7 @@
 use std::collections::BTreeSet;
 use std::time::Duration;
 
-use chrono::{Days, NaiveDate};
+use chrono::{Datelike, Days, NaiveDate};
 use rust_decimal::Decimal;
 
 use crate::db::Db;
@@ -227,6 +227,41 @@ pub fn bank_rate_for(source: &impl RateSource, date: NaiveDate) -> Result<(Naive
         .into_iter()
         .rfind(|(published, _)| *published <= date && *published >= start)
         .ok_or_else(|| FetchError::NotPublished { date }.into())
+}
+
+/// The first year with a daily rate for every month, so an average of it can
+/// be taken ([`LEGACY_SERIES`] starts in May 2007).
+pub const FIRST_AVERAGE_YEAR: i32 = 2008;
+
+/// The average USD to CAD rate of `year` up to `today`, to four places, and
+/// the last day it covers: the mean of the Bank's daily rates, which for a
+/// finished year is its published annual average.
+pub fn year_average(
+    source: &impl RateSource,
+    year: i32,
+    today: NaiveDate,
+) -> Result<(NaiveDate, Decimal)> {
+    let none = || Error::from(FetchError::NotPublished { date: today });
+    let start = NaiveDate::from_ymd_opt(year, 1, 1).ok_or_else(none)?;
+    let end = NaiveDate::from_ymd_opt(year, 12, 31)
+        .ok_or_else(none)?
+        .min(today);
+    if year < FIRST_AVERAGE_YEAR || end < start {
+        return Err(none());
+    }
+    let series = if start.year() < FIRST_PUBLISHED.year() {
+        LEGACY_SERIES
+    } else {
+        USD_CAD_SERIES
+    };
+    let body = source.observations(series, start, end)?;
+    let rates: Vec<(NaiveDate, Decimal)> = parse_observations(&body, series)?
+        .into_iter()
+        .filter(|(date, _)| (start..=end).contains(date))
+        .collect();
+    let through = rates.last().ok_or_else(none)?.0;
+    let sum: Decimal = rates.iter().map(|(_, rate)| rate).sum();
+    Ok((through, (sum / Decimal::from(rates.len())).round_dp(4)))
 }
 
 /// The check-in and entry dates with no USD to CAD rate from the

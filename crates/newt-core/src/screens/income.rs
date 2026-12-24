@@ -1,0 +1,388 @@
+//! The Income screen (spec 036): the table of years and the typed figures.
+
+use std::collections::BTreeMap;
+
+use chrono::{Datelike, NaiveDate};
+use rust_decimal::{Decimal, RoundingStrategy};
+use serde::{Deserialize, Serialize};
+
+use super::*;
+use crate::db::Db;
+use crate::error::Error;
+use crate::fx::{FetchError, RateSource, year_average};
+use crate::income::{
+    AverageRate, Figure, IncomeYear, RUNNING, YearFigures, income_years, year_table,
+    years_needing_average,
+};
+
+/// The typed fields of one year. An empty field is blank.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct IncomeYearInput {
+    pub year: String,
+    pub usd_rate: String,
+    /// By field name, such as `salary`; in CAD.
+    pub figures: BTreeMap<String, String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct IncomeColumn {
+    pub year: i32,
+    /// This year, which isn't over.
+    pub so_far: bool,
+    /// The values for the edit form.
+    pub form: IncomeYearInput,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct IncomeTableCell {
+    pub text: String,
+    pub negative: bool,
+    /// Worked out rather than typed, for the rate row.
+    pub muted: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(rename_all = "lowercase")]
+pub enum IncomeTableRowKind {
+    Heading,
+    Plain,
+    Total,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct IncomeTableRow {
+    pub kind: IncomeTableRowKind,
+    pub label: String,
+    /// The form field that edits this row; `None` for worked-out rows.
+    pub field: Option<String>,
+    /// One per column; empty for a heading.
+    pub cells: Vec<IncomeTableCell>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct IncomeScreen {
+    pub currency: String,
+    /// Newest first.
+    pub columns: Vec<IncomeColumn>,
+    pub rows: Vec<IncomeTableRow>,
+    /// One line naming the years that lack a rate.
+    pub note: Option<String>,
+}
+
+/// What fetching the average rates did.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct IncomeRates {
+    /// The screen should load again.
+    pub saved: bool,
+    pub error: Option<String>,
+}
+
+/// A figure as shown: exactly as typed in CAD, whole dollars when converted.
+fn shown(value: Decimal, exact: bool) -> String {
+    let value = if exact {
+        value
+    } else {
+        value.round_dp_with_strategy(0, RoundingStrategy::MidpointAwayFromZero)
+    };
+    let text = money_text(value);
+    match text.strip_suffix(".00") {
+        Some(whole) => whole.to_string(),
+        None => text,
+    }
+}
+
+fn cell(value: Option<Decimal>, exact: bool) -> IncomeTableCell {
+    IncomeTableCell {
+        text: value.map(|v| shown(v, exact)).unwrap_or_default(),
+        negative: value.is_some_and(|v| v < Decimal::ZERO && !shown(v, exact).eq("0")),
+        muted: false,
+    }
+}
+
+fn row(
+    table: &[YearFigures],
+    kind: IncomeTableRowKind,
+    label: &str,
+    field: Option<&str>,
+    value: impl Fn(&YearFigures) -> IncomeTableCell,
+) -> IncomeTableRow {
+    IncomeTableRow {
+        kind,
+        label: label.to_string(),
+        field: field.map(str::to_string),
+        cells: table.iter().map(value).collect(),
+    }
+}
+
+fn heading(label: &str) -> IncomeTableRow {
+    IncomeTableRow {
+        kind: IncomeTableRowKind::Heading,
+        label: label.to_string(),
+        field: None,
+        cells: Vec::new(),
+    }
+}
+
+/// `table` is newest first here.
+fn table_rows(table: &[YearFigures], exact: bool) -> Vec<IncomeTableRow> {
+    use IncomeTableRowKind::{Plain, Total};
+    let typed = |kind, label, figure: Figure| {
+        row(table, kind, label, Some(figure.name()), |y| {
+            cell(y.values.get(&figure).copied(), exact)
+        })
+    };
+    let worked = |label, value: fn(&YearFigures) -> Option<Decimal>| {
+        row(table, Plain, label, None, |y| cell(value(y), false))
+    };
+    let mut rows = vec![
+        row(table, Plain, "USD to CAD rate", Some("usd_rate"), |y| {
+            IncomeTableCell {
+                text: y
+                    .typed_rate
+                    .or(y.average_rate)
+                    .map(|r| r.normalize().to_string())
+                    .unwrap_or_default(),
+                negative: false,
+                muted: y.typed_rate.is_none(),
+            }
+        }),
+        heading("Gross income"),
+        typed(Plain, "Salary", Figure::Salary),
+        typed(Plain, "Rental (gross)", Figure::GrossRent),
+        typed(Plain, "Interest + dividends", Figure::Interest),
+        typed(Total, "Gross", Figure::Gross),
+        heading("Net income"),
+        typed(Plain, "Salary", Figure::NetSalary),
+        typed(Plain, "Rental", Figure::NetRental),
+        typed(Plain, "Interest + dividends", Figure::NetInterest),
+        typed(Total, "Net", Figure::Net),
+        typed(Plain, "Total tax", Figure::TotalTax),
+        typed(Total, "Take home", Figure::TakeHome),
+        typed(Plain, "Capital gains", Figure::CapitalGains),
+        heading("Net worth"),
+        typed(Total, "At close", Figure::AtClose),
+        worked("Growth", |y| y.growth),
+        row(table, Plain, "% growth", None, |y| IncomeTableCell {
+            text: y.growth_fraction.map(whole_percent).unwrap_or_default(),
+            negative: y
+                .growth_fraction
+                .is_some_and(|f| whole_percent(f).starts_with('-')),
+            muted: false,
+        }),
+        typed(Plain, "Savings growth", Figure::SavingsGrowth),
+        worked("Investment growth", |y| y.investment_growth),
+        heading("Added up over all years shown"),
+    ];
+    for (i, figure) in RUNNING.into_iter().enumerate() {
+        let label = match figure {
+            Figure::Salary => "Salary",
+            Figure::Gross => "Gross",
+            Figure::Net => "Net",
+            _ => "Take home",
+        };
+        rows.push(row(table, Plain, label, None, |y| {
+            cell(y.running[i], exact)
+        }));
+    }
+    rows
+}
+
+fn form(year: &IncomeYear) -> IncomeYearInput {
+    IncomeYearInput {
+        year: year.year.to_string(),
+        usd_rate: year
+            .usd_rate
+            .map(|r| r.normalize().to_string())
+            .unwrap_or_default(),
+        figures: Figure::ALL
+            .into_iter()
+            .map(|f| {
+                let value = year.figures.get(&f);
+                let text = value.map(|v| v.normalize().to_string());
+                (f.name().to_string(), text.unwrap_or_default())
+            })
+            .collect(),
+    }
+}
+
+/// The Income screen as of `today`.
+pub fn income_screen(db: &Db, today: NaiveDate) -> ScreenResult<IncomeScreen> {
+    let currency = dashboard_currency_code("display_currency", &dashboard_currency(db)?)?;
+    let mut table = year_table(db, currency)?;
+    table.reverse();
+    let years = income_years(db)?;
+    let columns = table
+        .iter()
+        .filter_map(|t| years.iter().find(|y| y.year == t.year))
+        .map(|y| IncomeColumn {
+            year: y.year,
+            so_far: y.year == today.year(),
+            form: form(y),
+        })
+        .collect();
+    let lacking: Vec<String> = table
+        .iter()
+        .rev()
+        .filter(|y| y.unconverted)
+        .map(|y| y.year.to_string())
+        .collect();
+    Ok(IncomeScreen {
+        currency: currency.to_string(),
+        rows: table_rows(&table, currency == Currency::CAD),
+        columns,
+        note: (!lacking.is_empty())
+            .then(|| format!("No USD to CAD rate for {}.", lacking.join(", "))),
+    })
+}
+
+/// The years to fetch an average rate for. Only the USD view needs them.
+pub fn income_rates_wanted(db: &Db, today: NaiveDate) -> ScreenResult<Vec<i32>> {
+    if dashboard_currency(db)? != "USD" {
+        return Ok(Vec::new());
+    }
+    Ok(years_needing_average(db, today)?)
+}
+
+/// Fetches those averages, touching no database. A year that fails is left
+/// out; without a connection the rest aren't tried.
+pub fn fetch_income_rates(
+    source: &impl RateSource,
+    years: &[i32],
+    today: NaiveDate,
+) -> (Vec<AverageRate>, Option<String>) {
+    let mut found = Vec::new();
+    let mut failed = None;
+    for &year in years {
+        match year_average(source, year, today) {
+            Ok((through, rate)) => found.push(AverageRate {
+                year,
+                rate,
+                through,
+                fetched_on: today,
+            }),
+            Err(Error::Fetch(FetchError::NotPublished { .. })) => {}
+            Err(e) => {
+                failed = Some("Couldn't get the year's average rate.".to_string());
+                if matches!(e, Error::Fetch(FetchError::Unreachable(_))) {
+                    break;
+                }
+            }
+        }
+    }
+    (found, failed)
+}
+
+/// Saves fetched averages in one write.
+pub fn save_income_rates(db: &mut Db, rates: &[AverageRate]) -> ScreenResult<()> {
+    db.write(|w| rates.iter().try_for_each(|r| w.save_average_rate(r)))?;
+    Ok(())
+}
+
+/// One year's form as a record, over the one stored.
+fn parsed(
+    input: &IncomeYearInput,
+    year: i32,
+    stored: Option<&IncomeYear>,
+) -> ScreenResult<IncomeYear> {
+    let mut record = stored.cloned().unwrap_or_else(|| IncomeYear::new(year));
+    let at = |field: &str| format!("{year}.{field}");
+    let too_large = |field: &str, value: Decimal| {
+        if crate::goals::in_range(value) {
+            Ok(value)
+        } else {
+            Err(ScreenError::field(at(field), "that amount is too large"))
+        }
+    };
+    record.usd_rate = optional_amount(&at("usd_rate"), &input.usd_rate)?;
+    if record.usd_rate.is_some_and(|r| r <= Decimal::ZERO) {
+        return Err(ScreenError::field(
+            at("usd_rate"),
+            "a rate must be more than 0",
+        ));
+    }
+    record.figures.clear();
+    for figure in Figure::ALL {
+        let text = input.figures.get(figure.name()).map_or("", String::as_str);
+        if let Some(value) = optional_amount(&at(figure.name()), text)? {
+            record
+                .figures
+                .insert(figure, too_large(figure.name(), value)?);
+        }
+    }
+    Ok(record)
+}
+
+/// Saves the years whose form differs from how it was `shown`. A year not
+/// shown before is added.
+pub fn save_income_years(
+    db: &mut Db,
+    inputs: &[IncomeYearInput],
+    shown: &[IncomeYearInput],
+    today: NaiveDate,
+) -> ScreenResult<()> {
+    let stored = income_years(db)?;
+    let mut changed = Vec::new();
+    for input in inputs {
+        let before = shown.iter().find(|s| s.year == input.year);
+        if before == Some(input) {
+            continue;
+        }
+        let year: i32 = input
+            .year
+            .trim()
+            .parse()
+            .ok()
+            .filter(|y| (1900..=today.year()).contains(y))
+            .ok_or_else(|| {
+                let message = format!("{} is not a past year", input.year.trim());
+                ScreenError::field("year", message)
+            })?;
+        let old = stored.iter().find(|y| y.year == year);
+        // Saved elsewhere since the form was opened.
+        if before.is_some() && old.map(form).as_ref() != before {
+            return Err(ScreenError::general(format!(
+                "{year} changed since you opened it: cancel and edit again"
+            )));
+        }
+        let mut record = parsed(input, year, old)?;
+        if before.is_some() && record.figures.is_empty() {
+            return Err(ScreenError::field(
+                "year",
+                format!("use Delete to remove {year}'s figures"),
+            ));
+        }
+        if before.is_none() {
+            if old.is_some_and(IncomeYear::is_typed) {
+                return Err(ScreenError::field(
+                    "year",
+                    format!("{year} is already there"),
+                ));
+            }
+            if record.figures.is_empty() {
+                return Err(ScreenError::field("year", format!("{year} has no figures")));
+            }
+            // A rate kept from figures deleted earlier.
+            record.usd_rate = record.usd_rate.or_else(|| old.and_then(|y| y.usd_rate));
+        }
+        changed.push(record);
+    }
+    db.write(|w| changed.iter().try_for_each(|y| w.save_income_year(y)))?;
+    Ok(())
+}
+
+/// Deletes a year's typed figures, keeping its rate.
+pub fn delete_income_figures(db: &mut Db, year: i32) -> ScreenResult<()> {
+    let Some(mut record) = income_years(db)?.into_iter().find(|y| y.year == year) else {
+        return Ok(());
+    };
+    record.figures.clear();
+    db.write(|w| w.save_income_year(&record))?;
+    Ok(())
+}
