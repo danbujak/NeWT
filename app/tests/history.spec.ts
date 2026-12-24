@@ -15,8 +15,8 @@ const screenNow = () => ({
     { id: 'a2', name: 'Savings', institution: null, number_hint: null, currency: 'CAD', closed: false }
   ],
   rows: [
-    ...(state.deleted ? [] : [{ date: '2026-12-01', snapshot: false, net_worth: '1,500.00', cells: [[cell('e3', '1,000.00', { changes: [{ text: '0.00', direction: 'same' }] })], [cell('e4', '500.00', { changes: [{ text: '+25.00', direction: 'up' }] })]] }]),
-    { date: '2026-11-01', snapshot: true, net_worth: '1,475.00', cells: [[cell('e1', '1,000.00')], [cell('e2', '500.00')]] }
+    ...(state.deleted ? [] : [{ date: '2026-12-01', snapshot: false, net_worth: '1,500.00', settled: false, cells: [[cell('e3', '1,000.00', { changes: [{ text: '0.00', direction: 'same' }] })], [cell('e4', '500.00', { changes: [{ text: '+25.00', direction: 'up' }] })]] }]),
+    { date: '2026-11-01', snapshot: true, net_worth: '1,475.00', settled: true, cells: [[cell('e1', '1,000.00')], [cell('e2', '500.00')]] }
   ]
 });
 handlers.history_screen = screenNow;

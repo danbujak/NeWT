@@ -908,6 +908,7 @@ export const historyScreen: HistoryScreen = {
 			date: '2026-11-01',
 			snapshot: false,
 			net_worth: '5,000.00',
+			settled: false,
 			cells: [
 				[cellOf('e3', '1,000.00', { changes: [{ text: '0.00', direction: 'same' }] })],
 				[cellOf('e4', '2,000.00', { notes: 'statement', changes: [{ text: '+500.00', direction: 'up' }, { text: '-20.00 CAD', direction: 'down' }] })],
@@ -918,6 +919,7 @@ export const historyScreen: HistoryScreen = {
 			date: '2026-09-30',
 			snapshot: true,
 			net_worth: null,
+			settled: true,
 			cells: [[cellOf('e1', '1,000.00', { linked_to_snapshot: true })], [], [cellOf('e2', '50.00')]]
 		}
 	]

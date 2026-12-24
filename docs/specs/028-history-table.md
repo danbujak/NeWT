@@ -36,7 +36,7 @@ Out (and where it goes instead):
 
 ### What the table shows
 
-- **Net worth column:** first after the date, headed "Net worth" and the display currency ([spec 032](032-display-currency.md)). It holds the net worth on the row's date as the dashboard works it out ([spec 005](005-calculations.md)): every account, ownership applied, so Show closed never changes it and it need not equal the sum of the cells. A date with no snapshot that isn't today is shown lighter, with the tooltip "No snapshot on this date", because its check-in can be half entered ([spec 011](011-dashboard.md), "Points"). A date missing an exchange rate shows "Unavailable". The column stays in view beside the date.
+- **Net worth column:** first after the date, headed "Net worth" and the display currency ([spec 032](032-display-currency.md)). It holds the net worth on the row's date as the dashboard works it out ([spec 005](005-calculations.md)): every account, ownership applied, so Show closed never changes it and it need not equal the sum of the cells. A date the net worth charts don't draw ([spec 011](011-dashboard.md), "Points") is shown lighter, with the tooltip "No snapshot on this date", because its check-in can be half entered: that is a date after the first snapshot with no snapshot of its own, other than today. A date missing an exchange rate shows "Unavailable". The column stays in view beside the date.
 - **Account columns:** accounts, in the Accounts list's order (account type order, then group, then name). Open accounts first. A closed account gets a column only when it has an entry, goes after the open ones, labelled "closed", and is shown only while **Show closed** is ticked.
 - **Show closed:** a checkbox above the table, off each time the page opens, as on the Accounts list. While it is off, closed accounts' columns are hidden, and so is a date whose only entries are theirs. Unticking it also drops their entries from the selection and closes an open delete confirmation, so a delete never takes an entry that isn't on screen. It changes only what is shown: the Snapshot tags, each change and the delete warnings are worked out from every account.
 - **Rows:** every date on which at least one account has a live entry, newest first. All of history is always shown: there is no date range. A date that has a recorded or imported snapshot shows a small "Snapshot" tag beside it.
@@ -82,6 +82,7 @@ pub struct HistoryRow {
     pub date: String,
     pub snapshot: bool,                // a live check-in is on this date
     pub net_worth: Option<String>,     // None when a rate is missing
+    pub settled: bool,                 // false: shown lighter
     pub cells: Vec<Vec<HistoryCell>>,  // one list per account column; empty when none
 }
 
@@ -133,7 +134,7 @@ All read structs derive `Clone, Debug, PartialEq, Eq, Serialize`, and get `#[cfg
 ## Acceptance criteria
 
 - [ ] `history_screen` returns one column per open account in the Accounts list's order, closed accounts only when they have an entry, one row per date with an entry newest first, and cells in each account's currency, for a database with two currencies, a holdings entry, an entry with a note and two entries for one account on one date (core tests with hand-worked amounts).
-- [ ] Each row carries the net worth on its date in the display currency, or nothing when a rate is missing (core test); the column is first after the date and lighter on dates with no snapshot (component test).
+- [ ] Each row carries the net worth on its date in the display currency, or nothing when a rate is missing (core test); the column is first after the date and lighter on dates the charts don't draw (core and component tests).
 - [ ] `changes` is empty for an account's first entry and otherwise is the difference from its previous live entry, with a paid-down debt counted as up, and one change per currency when more than one is involved (core tests).
 - [ ] `check_delete_entries` counts entries, dates, accounts and linked entries, reports snapshots whose net worth would change and accounts left with no entry, writes nothing, and rejects an empty list or an unknown entry.
 - [ ] `delete_entries` deletes every listed entry with its holdings and parts in one write with a logged change each, or nothing when one is unknown; net worth on a date with another entry for each account is unchanged.

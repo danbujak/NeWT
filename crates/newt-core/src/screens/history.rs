@@ -8,6 +8,7 @@ use rust_decimal::Decimal;
 use serde::Serialize;
 
 use super::accounts::signed;
+use super::dashboard::history_dates;
 use super::*;
 use crate::calc::Ledger;
 use crate::db::Db;
@@ -52,6 +53,9 @@ pub struct HistoryRow {
     /// Net worth on this date in the display currency, such as `12,000.00`.
     /// `None` when an exchange rate is missing.
     pub net_worth: Option<String>,
+    /// The net worth charts draw this date (spec 011), or it has a snapshot or
+    /// is today. Otherwise its check-in can be half entered.
+    pub settled: bool,
     /// One list per account column; empty when the account has no entry.
     pub cells: Vec<Vec<HistoryCell>>,
 }
@@ -203,14 +207,15 @@ pub fn history_screen(
     display_currency: &str,
 ) -> ScreenResult<HistoryScreen> {
     let display = parse_display(display_currency)?;
-    let ledger = Ledger::load(db)?;
+    let entries = db.entries()?;
+    let ledger = Ledger::with_entries(db, entries.clone())?;
     let types: HashMap<_, _> = db.account_types()?.into_iter().map(|t| (t.id, t)).collect();
     let groups: HashMap<_, _> = db.groups()?.into_iter().map(|g| (g.id, g.name)).collect();
     let checkins: BTreeSet<NaiveDate> = db.checkins()?.into_iter().map(|c| c.date).collect();
 
     // Each account's entries, oldest first, judged against the whole history.
     let mut by_account: HashMap<AccountId, Vec<Entry>> = HashMap::new();
-    for entry in db.entries()? {
+    for entry in entries {
         by_account.entry(entry.account_id).or_default().push(entry);
     }
 
@@ -271,6 +276,8 @@ pub fn history_screen(
         }
     }
 
+    let checkin_list: Vec<NaiveDate> = checkins.iter().copied().collect();
+    let drawn = history_dates(&ledger.entry_dates(), &checkin_list, today);
     let mut out = Vec::with_capacity(rows.len());
     for (date, cells) in rows.into_iter().rev() {
         let net_worth = match ledger.net_worth(date, display) {
@@ -282,6 +289,7 @@ pub fn history_screen(
             date: date.to_string(),
             snapshot: checkins.contains(&date),
             net_worth,
+            settled: date == today || checkins.contains(&date) || drawn.contains(&date),
             cells,
         });
     }

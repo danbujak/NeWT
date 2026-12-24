@@ -1192,6 +1192,11 @@ export type HistoryRow = {
 	 *  `None` when an exchange rate is missing.
 	 */
 	net_worth?: string | null,
+	/**
+	 *  The net worth charts draw this date (spec 011), or it has a snapshot or
+	 *  is today. Otherwise its check-in can be half entered.
+	 */
+	settled: boolean,
 	/**  One list per account column; empty when the account has no entry. */
 	cells: HistoryCell[][],
 };

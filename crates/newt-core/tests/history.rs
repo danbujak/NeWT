@@ -370,6 +370,15 @@ fn each_date_has_the_net_worth_in_the_display_currency() {
     // Only Chequing moved between these two dates.
     assert_eq!(worth("2026-11-01") - worth("2026-10-15"), dec!(250));
 
+    // The fixture's snapshot is 2026-09-30: later dates without one are not
+    // settled.
+    let settled = |date: &str| s.rows.iter().find(|r| r.date == date).unwrap().settled;
+    assert!(settled("2026-09-30"));
+    assert!(!settled("2026-10-15"));
+    // A date before the first snapshot is one the charts draw.
+    chequing_entry(&mut f, "2025-01-15", dec!(10));
+    assert!(screen(&f).rows.last().unwrap().settled);
+
     // With no rate into the display currency the total is left out.
     let other = history_screen(&f.db, today_date(), "eur").unwrap();
     assert_eq!(other.currency, "EUR");

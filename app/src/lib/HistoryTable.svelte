@@ -62,9 +62,7 @@
 				date: row.date,
 				snapshot: row.snapshot,
 				netWorth: row.net_worth,
-				// The charts draw these dates only (spec 011); the others can be
-				// a half-entered check-in, so their totals are lighter.
-				settled: row.snapshot || row.date === screen?.today,
+				settled: row.settled,
 				cells: columns.map(({ at }) => row.cells[at])
 			}))
 			.filter((row) => row.cells.some((c) => c.length > 0)) ?? []

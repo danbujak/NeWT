@@ -32,7 +32,7 @@ While a milestone is being edited, a Retirement level or a series on Targets is 
 | --- | --- |
 | Dashboard, Allocation, Charts | Yes (specs 011, 022, 030) |
 | Accounts list and account screen ("your share", net worth) | Yes |
-| Record snapshot panel, Snapshots, History delete check | Yes |
+| Record snapshot panel, Snapshots, History net worth column and delete check | Yes |
 | Targets and Sort holdings | Yes |
 | Retirement | Yes |
 
