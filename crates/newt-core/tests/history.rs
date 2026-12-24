@@ -32,7 +32,7 @@ fn col(s: &HistoryScreen, name: &str) -> usize {
 }
 
 fn screen(f: &Fixture) -> HistoryScreen {
-    history_screen(&f.db, today_date()).unwrap()
+    history_screen(&f.db, today_date(), "CAD").unwrap()
 }
 
 fn cell<'a>(s: &'a HistoryScreen, date: &str, name: &str) -> &'a [HistoryCell] {
@@ -342,4 +342,46 @@ fn every_date_is_shown_however_old() {
     assert_eq!(s.rows.last().unwrap().date, "2012-06-01");
     // A closed account with any entry has a column.
     assert_eq!(s.accounts.last().unwrap().name, "Old savings");
+}
+
+#[test]
+fn each_date_has_the_net_worth_in_the_display_currency() {
+    let mut f = fixture();
+    chequing_entry(&mut f, "2026-10-15", dec!(1000));
+    chequing_entry(&mut f, "2026-11-01", dec!(1250));
+
+    let s = screen(&f);
+    assert_eq!(s.currency, "CAD");
+    let ledger = Ledger::load(&f.db).unwrap();
+    let cad_code = Currency::new("CAD").unwrap();
+    let worth = |date: &str| {
+        ledger
+            .net_worth(d(date), cad_code)
+            .unwrap()
+            .net_worth
+            .amount
+    };
+    for row in &s.rows {
+        assert_eq!(
+            row.net_worth.as_deref().unwrap().replace(',', ""),
+            format!("{:.2}", worth(&row.date))
+        );
+    }
+    // Only Chequing moved between these two dates.
+    assert_eq!(worth("2026-11-01") - worth("2026-10-15"), dec!(250));
+
+    // The fixture's snapshot is 2026-09-30: later dates without one are not
+    // settled.
+    let settled = |date: &str| s.rows.iter().find(|r| r.date == date).unwrap().settled;
+    assert!(settled("2026-09-30"));
+    assert!(!settled("2026-10-15"));
+    // A date before the first snapshot is one the charts draw.
+    chequing_entry(&mut f, "2025-01-15", dec!(10));
+    assert!(screen(&f).rows.last().unwrap().settled);
+
+    // With no rate into the display currency the total is left out.
+    let other = history_screen(&f.db, today_date(), "eur").unwrap();
+    assert_eq!(other.currency, "EUR");
+    assert!(other.rows.iter().all(|r| r.net_worth.is_none()));
+    assert!(history_screen(&f.db, today_date(), "nope").is_err());
 }

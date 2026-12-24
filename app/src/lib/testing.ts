@@ -897,6 +897,7 @@ const cellOf = (id: string, balance: string, extra: object = {}) => ({
 /** Two accounts and two dates; Chequing's second entry repeats the first. */
 export const historyScreen: HistoryScreen = {
 	today: '2026-12-20',
+	currency: 'CAD',
 	accounts: [
 		{ id: 'a1', name: 'Chequing', institution: 'Example Bank', number_hint: '1234', currency: 'CAD', closed: false },
 		{ id: 'a2', name: 'Brokerage', institution: null, number_hint: null, currency: 'USD', closed: false },
@@ -906,6 +907,8 @@ export const historyScreen: HistoryScreen = {
 		{
 			date: '2026-11-01',
 			snapshot: false,
+			net_worth: '5,000.00',
+			settled: false,
 			cells: [
 				[cellOf('e3', '1,000.00', { changes: [{ text: '0.00', direction: 'same' }] })],
 				[cellOf('e4', '2,000.00', { notes: 'statement', changes: [{ text: '+500.00', direction: 'up' }, { text: '-20.00 CAD', direction: 'down' }] })],
@@ -915,6 +918,8 @@ export const historyScreen: HistoryScreen = {
 		{
 			date: '2026-09-30',
 			snapshot: true,
+			net_worth: null,
+			settled: true,
 			cells: [[cellOf('e1', '1,000.00', { linked_to_snapshot: true })], [], [cellOf('e2', '50.00')]]
 		}
 	]

@@ -9,13 +9,14 @@ const cell = (id, balance, extra) => ({ entry_id: id, balance, changes: [], note
 state.deleted = false;
 const screenNow = () => ({
   today: '2026-12-20',
+  currency: 'CAD',
   accounts: [
     { id: 'a1', name: 'Chequing', institution: 'Example Bank', number_hint: null, currency: 'CAD', closed: false },
     { id: 'a2', name: 'Savings', institution: null, number_hint: null, currency: 'CAD', closed: false }
   ],
   rows: [
-    ...(state.deleted ? [] : [{ date: '2026-12-01', snapshot: false, cells: [[cell('e3', '1,000.00', { changes: [{ text: '0.00', direction: 'same' }] })], [cell('e4', '500.00', { changes: [{ text: '+25.00', direction: 'up' }] })]] }]),
-    { date: '2026-11-01', snapshot: false, cells: [[cell('e1', '1,000.00')], [cell('e2', '500.00')]] }
+    ...(state.deleted ? [] : [{ date: '2026-12-01', snapshot: false, net_worth: '1,500.00', settled: false, cells: [[cell('e3', '1,000.00', { changes: [{ text: '0.00', direction: 'same' }] })], [cell('e4', '500.00', { changes: [{ text: '+25.00', direction: 'up' }] })]] }]),
+    { date: '2026-11-01', snapshot: true, net_worth: '1,475.00', settled: true, cells: [[cell('e1', '1,000.00')], [cell('e2', '500.00')]] }
   ]
 });
 handlers.history_screen = screenNow;
@@ -36,6 +37,8 @@ test('open History, delete a day of entries, undo', async ({ page }) => {
 		page.locator(selector).first().evaluate((el) => getComputedStyle(el).position);
 	expect(await sticky('table.history thead th')).toBe('sticky');
 	expect(await sticky('table.history tbody th.date')).toBe('sticky');
+	expect(await sticky('table.history tbody td.total')).toBe('sticky');
+	await expect(page.getByRole('cell', { name: '1,500.00' })).toBeVisible();
 
 	await expect(page.getByText('+25.00')).toBeVisible();
 	await page.getByRole('checkbox', { name: 'Select all entries on 2026-12-01' }).check();

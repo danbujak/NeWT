@@ -1156,8 +1156,11 @@ fn delete_snapshot(
 
 /// What the History screen shows (spec 028).
 #[tauri::command]
-fn history_screen(db: State<'_, Database>) -> Result<HistoryScreen, ScreenError> {
-    db.with(|db| screens::history_screen(db, screens::today()))
+fn history_screen(
+    db: State<'_, Database>,
+    display_currency: String,
+) -> Result<HistoryScreen, ScreenError> {
+    db.with(|db| screens::history_screen(db, screens::today(), &display_currency))
 }
 
 /// What deleting these entries would do, without deleting anything.
