@@ -52,6 +52,6 @@
 	}
 	/* Narrower than this, the names run into each other. */
 	.wide {
-		min-width: 720px;
+		min-width: 800px;
 	}
 </style>

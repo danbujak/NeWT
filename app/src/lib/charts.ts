@@ -564,12 +564,19 @@ const flowColors: Record<string, string> = {
 	balance: '--ink2'
 };
 
+/** Pixels wide enough for the longest name and amount, at 12px. */
+function gutter(boxes: IncomeDiagram['boxes']): number {
+	const longest = Math.max(0, ...boxes.map((b) => b.name.length + b.text.length + 2));
+	return Math.max(120, longest * 7 + 16);
+}
+
 /** A money-flow diagram: the core's boxes and bands, in its order. */
 export function moneyFlowOption(diagram: IncomeDiagram, resolve: Resolve): EChartsOption {
 	const color = (tone: string) => resolve(flowColors[tone] ?? '--ink2');
 	// The core's ids name the boxes: two can share a name.
 	const boxes = new Map(diagram.boxes.map((b) => [b.id, b]));
 	const name = (id: string) => boxes.get(id)?.name ?? id;
+	const last = Math.max(...diagram.boxes.map((b) => b.column));
 	return {
 		animation: false,
 		tooltip: {
@@ -589,8 +596,8 @@ export function moneyFlowOption(diagram: IncomeDiagram, resolve: Resolve): EChar
 		series: {
 			type: 'sankey',
 			// Room for the names: the first column's are on its left.
-			left: 190,
-			right: 200,
+			left: gutter(diagram.boxes.filter((b) => b.column === 0)),
+			right: gutter(diagram.boxes.filter((b) => b.column === last)),
 			top: 8,
 			bottom: 8,
 			nodeGap: 14,
