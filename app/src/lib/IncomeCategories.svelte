@@ -28,6 +28,7 @@
 	);
 	let deleting = $state<IncomeCategoryRow | null>(null);
 	let error = $state<string | null>(null);
+	let saving = $state(false);
 
 	holdUnsaved(() => editing !== null);
 	$effect(() => {
@@ -43,6 +44,7 @@
 
 	function add() {
 		error = null;
+		deleting = null;
 		editing = {
 			form: { id: '', name: '', kind: 'spending', counts_as: 'none', direction: 'out' },
 			shown: null
@@ -69,8 +71,11 @@
 
 	async function save(event: Event) {
 		event.preventDefault();
+		if (saving) return;
+		saving = true;
 		const { form, shown } = $state.snapshot(editing!);
 		if (await run(() => commands.saveIncomeCategory(form, shown))) editing = null;
+		saving = false;
 	}
 
 	async function remove() {
@@ -119,7 +124,7 @@
 				</label>
 			</div>
 			<div class="actions">
-				<button class="btn pri" type="submit">Save category</button>
+				<button class="btn pri" type="submit" disabled={saving}>Save category</button>
 				<button class="btn cancel" type="button" onclick={() => (editing = null)}>Cancel</button>
 			</div>
 		</form>
@@ -173,6 +178,7 @@
 								disabled={editing !== null}
 								onclick={() => {
 									error = null;
+									deleting = null;
 									editing = { form: { ...row.form }, shown: { ...row.form } };
 								}}>Edit</button
 							>

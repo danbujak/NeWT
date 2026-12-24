@@ -43,7 +43,8 @@
 			if (mine !== sent) return;
 			screen = next;
 			error = null;
-			if (fetch) await fetchRates();
+			// Not waited for, so no button waits on the network.
+			if (fetch) void fetchRates();
 		} catch (e) {
 			if (mine === sent) error = screenError(e).message;
 		}
@@ -58,9 +59,13 @@
 
 	/** The rates lacking come from the Bank of Canada, once. */
 	async function fetchRates() {
-		const result = await commands.fetchIncomeRates();
-		rateError = result.error ?? null;
-		if (result.saved) await load(false);
+		try {
+			const result = await commands.fetchIncomeRates();
+			rateError = result.error ?? null;
+			if (result.saved) await load(false);
+		} catch (e) {
+			rateError = screenError(e).message;
+		}
 	}
 
 	const copy = (form: IncomeYearInput): IncomeYearInput => ({
@@ -124,12 +129,14 @@
 			shown = shown.filter((f) => f.year !== String(year));
 			await load();
 			// A year with lines stays, worked out, and its rate can be typed.
+			// Editing may have been cancelled meanwhile.
+			if (!draft) return;
 			const left = screen!.columns.find((c) => c.year === year);
 			if (left) {
-				draft![String(year)] = copy(left.form);
+				draft[String(year)] = copy(left.form);
 				shown.push(copy(left.form));
 			}
-			if (screen!.columns.length === 0 && Object.keys(draft!).length === 0) cancel();
+			if (screen!.columns.length === 0 && Object.keys(draft).length === 0) cancel();
 		} catch (e) {
 			saveError = { field: '', message: screenError(e).message };
 		}

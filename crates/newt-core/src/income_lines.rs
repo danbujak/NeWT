@@ -516,11 +516,16 @@ impl Converter<'_> {
 }
 
 /// The dates of USD payments with no rate of their own and none stored from
-/// the [`LOOKBACK_DAYS`] up to them: the Bank's rate is to be fetched.
-pub fn payment_dates_without_rate(db: &Db) -> Result<BTreeSet<NaiveDate>> {
+/// the [`LOOKBACK_DAYS`] up to them: the Bank's rate is to be fetched. A date
+/// after `today` has no rate yet.
+pub fn payment_dates_without_rate(db: &Db, today: NaiveDate) -> Result<BTreeSet<NaiveDate>> {
     let mut missing = BTreeSet::new();
     for line in lines(db)? {
-        if line.currency != Currency::USD || line.whole_year || line.rate.is_some() {
+        if line.currency != Currency::USD
+            || line.whole_year
+            || line.rate.is_some()
+            || line.date > today
+        {
             continue;
         }
         let recent = db

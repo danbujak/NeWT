@@ -380,7 +380,7 @@ pub fn income_rates_wanted(db: &Db, today: NaiveDate) -> ScreenResult<IncomeRate
     let currency = dashboard_currency_code("display_currency", &dashboard_currency(db)?)?;
     Ok(IncomeRatesWanted {
         years: years_needing_average(db, today, currency)?,
-        dates: payment_dates_without_rate(db)?.into_iter().collect(),
+        dates: payment_dates_without_rate(db, today)?.into_iter().collect(),
     })
 }
 

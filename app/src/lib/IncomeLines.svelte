@@ -51,8 +51,12 @@
 			if (mine === sent) error = screenError(e).message;
 			return;
 		}
-		if (!fetch) return;
-		// A USD line may need a rate from the Bank of Canada.
+		// Not waited for, so no button waits on the network.
+		if (fetch) void fetchRates();
+	}
+
+	/** A USD line may need a rate from the Bank of Canada. */
+	async function fetchRates() {
 		try {
 			const result = await commands.fetchIncomeRates();
 			rateError = result.error ?? null;
@@ -75,6 +79,7 @@
 				await load(false);
 			}
 			formError = null;
+			deleting = null;
 			editing = { form: { ...screen!.blank }, shown: null };
 		} catch (e) {
 			error = screenError(e).message;
@@ -83,6 +88,7 @@
 
 	function edit(row: IncomeLineRow) {
 		formError = null;
+		deleting = null;
 		editing = { form: { ...row.form }, shown: { ...row.form } };
 	}
 

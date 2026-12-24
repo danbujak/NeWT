@@ -226,9 +226,14 @@ pub struct YearFigures {
     pub unconverted: bool,
 }
 
-/// Net worth at the last snapshot of `year`; `None` without one, or without a
-/// rate to convert it.
-fn snapshot_close(ledger: &Ledger, year: i32, currency: Currency) -> Result<Option<Decimal>> {
+/// Net worth at the last snapshot of `year`; `None` without one. `unconverted`
+/// is set when there is one but no rate to convert it.
+fn snapshot_close(
+    ledger: &Ledger,
+    year: i32,
+    currency: Currency,
+    unconverted: &mut bool,
+) -> Result<Option<Decimal>> {
     let Some(&date) = ledger
         .checkin_dates()
         .iter()
@@ -238,7 +243,10 @@ fn snapshot_close(ledger: &Ledger, year: i32, currency: Currency) -> Result<Opti
     };
     match ledger.net_worth(date, currency) {
         Ok(found) => Ok(Some(found.net_worth.amount)),
-        Err(Error::MissingFxRates { .. }) => Ok(None),
+        Err(Error::MissingFxRates { .. }) => {
+            *unconverted = true;
+            Ok(None)
+        }
         Err(error) => Err(error),
     }
 }
@@ -443,7 +451,8 @@ pub fn year_table(db: &Db, currency: Currency) -> Result<Vec<YearFigures>> {
                         Sum::Blank => {}
                     }
                 }
-                if let Some(close) = snapshot_close(&ledger, number, currency)? {
+                let missing = &mut found.unconverted;
+                if let Some(close) = snapshot_close(&ledger, number, currency, missing)? {
                     found.values.insert(Figure::AtClose, close);
                 }
             }
@@ -452,7 +461,7 @@ pub fn year_table(db: &Db, currency: Currency) -> Result<Vec<YearFigures>> {
         closes.insert(number, close);
         let before = match number - 1 {
             previous if listed.contains(&previous) => closes.get(&previous).copied().flatten(),
-            previous => snapshot_close(&ledger, previous, currency)?,
+            previous => snapshot_close(&ledger, previous, currency, &mut found.unconverted)?,
         };
         if let (Some(now), Some(before)) = (close, before)
             && !(now.is_zero() && before.is_zero())
