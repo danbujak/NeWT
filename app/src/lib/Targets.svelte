@@ -3,7 +3,7 @@
 	import SeriesPanel from './SeriesPanel.svelte';
 
 	// The Targets screen: the milestones (spec 029) and the series (spec 033),
-	// each a section that starts closed.
+	// each a section. Those with a table start closed.
 
 	let {
 		adding = false,

@@ -22,7 +22,7 @@ const typed: SeriesCard = {
 };
 const series: SeriesScreen = { display_currency: 'CAD', series: [typed], note: null };
 
-test('every section starts closed, and opens on a click', async () => {
+test('sections with a table start closed, and open on a click', async () => {
 	fakeCore({ goals_screen: goals, series_screen: series });
 	render(Targets);
 	const title = await screen.findByRole('button', { name: /Baseline/ });

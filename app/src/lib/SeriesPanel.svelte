@@ -6,8 +6,8 @@
 	import { onDataChanged } from './dataChanged.svelte.ts';
 	import { holdUnsaved } from './unsaved.svelte.ts';
 
-	// The series on the Targets screen (spec 033): one section each, closed
-	// until asked for, and the form that adds or changes one.
+	// The series on the Targets screen (spec 033): one section each, typed ones
+	// closed until asked for, and the form that adds or changes one.
 
 	/** Opens with the new series form, when Charts sent us here to add one. */
 	let { adding = false }: { adding?: boolean } = $props();
