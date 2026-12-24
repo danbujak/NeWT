@@ -698,6 +698,46 @@ fn tiles_are_for_the_last_finished_year_and_charts_run_oldest_first() {
     assert!(charts.years[0].take_home.is_none());
 }
 
+#[test]
+fn the_money_flow_has_the_years_diagrams_in_the_currency_shown() {
+    let mut db = Db::open_in_memory().unwrap();
+    let salary = line(&mut db, 2030, "Salary", "100.50");
+    add_line(&mut db, &salary);
+    let food = line(&mut db, 2030, "Food", "40");
+    add_line(&mut db, &food);
+    let mut rent = line(&mut db, 2030, "Rent", "100");
+    rent.currency = "USD".into();
+    add_line(&mut db, &rent);
+
+    // The rent has no rate: only its diagram waits.
+    let found = income_lines_screen(&db, None, date(TODAY)).unwrap();
+    assert_eq!(found.rental, None);
+    let flow = found.flow.unwrap();
+    let boxes: Vec<(&str, &str)> = flow
+        .boxes
+        .iter()
+        .map(|b| (b.name.as_str(), b.text.as_str()))
+        .collect();
+    assert_eq!(
+        boxes,
+        [
+            ("Salary", "100.50"),
+            ("Income", "100.50"),
+            ("Spending", "40"),
+            ("Food", "40"),
+            ("Left over", "60.50"),
+        ]
+    );
+    assert_eq!(flow.bands.len(), 4);
+
+    usd_rate_on(&mut db, "2030-01-01", dec!(2));
+    let found = income_lines_screen(&db, None, date(TODAY)).unwrap();
+    let rental = found.rental.unwrap();
+    assert_eq!(rental.boxes[0].name, "Rent");
+    assert_eq!(rental.boxes[0].text, "200");
+    assert_eq!(rental.boxes.last().unwrap().name, "Cash");
+}
+
 const LINES: &str = r#"
     [[category]]
     type = "spending"

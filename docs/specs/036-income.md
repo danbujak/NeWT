@@ -1,6 +1,6 @@
 # 036: Income and the yearly money flow
 
-Status: In progress (past years, tiles, charts and yearly lines built; see the [build plan](036-income-plan.md))
+Status: Done (the owner's figures are still to be loaded; see the [build plan](036-income-plan.md))
 Phase: 4
 Depends on: [005 calculations](005-calculations.md), [032 display currency](032-display-currency.md), [009 FX rates](009-fx-fetch.md)
 Last updated: 2026-12-23
@@ -153,7 +153,9 @@ Each category's lines for the year are first netted into one signed, converted a
 - An income category that nets negative (a purchase bigger than a sale) hangs straight off Income.
 - If more came in than went out, **Left over** takes the difference. If less, a source **From savings** supplies it.
 
-*Rental diagram*: rental categories that net positive → **Rental income** → those that net negative, with **Cash** taking what is left, or a source **Shortfall** supplying what is missing.
+*Rental diagram*: rental categories that net positive → **Rental income** → those that net negative, with **Cash** taking what is left, or a source **Shortfall** supplying what is missing. A usually `out` category that nets positive is marked "(money back)" here too.
+
+If a line can't be converted, the diagram it belongs in is left out.
 
 The diagrams are drawn with ECharts' Sankey chart. Each box shows its name and amount. The core returns the boxes and bands; the UI only draws them.
 
@@ -215,11 +217,11 @@ A stored line that already says what a file's line says is kept rather than repl
 - [x] A year without typed figures is worked out as in the table above, with blanks where there are no lines
 - [x] Growth, % growth, investment growth and the running totals follow the rules above
 - [x] A line with its own rate uses it; else a whole-year total uses the typed rate or the year's average, and a payment uses its date's rate; in both directions
-- [ ] The screen has the tiles, both charts, the table, both diagrams, the lines table, the line form and Edit categories
-- [ ] Both diagrams balance: every box's inflow equals its outflow or it is an end box
+- [x] The screen has the tiles, both charts, the table, both diagrams, the lines table, the line form and Edit categories
+- [x] Both diagrams balance: every box's inflow equals its outflow or it is an end box
 - [x] `import-income` never changes a sign without a `sign = "opposite"` answer, and `--dry-run` writes nothing
-- [ ] `cargo fmt`, `cargo clippy -- -D warnings`, `cargo test` and the UI checks and tests pass
-- [ ] Docs updated (DECISIONS, REQUIREMENTS, ARCHITECTURE, NEXT_STEPS, BACKLOG, AGENTS command row)
+- [x] `cargo fmt`, `cargo clippy -- -D warnings`, `cargo test` and the UI checks and tests pass
+- [x] Docs updated (DECISIONS, REQUIREMENTS, ARCHITECTURE, NEXT_STEPS, BACKLOG, AGENTS command row)
 
 ## Open questions
 

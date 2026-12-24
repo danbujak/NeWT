@@ -13,6 +13,7 @@ use crate::calc::Ledger;
 use crate::db::Db;
 use crate::ids::{IncomeCategoryId, IncomeLineId};
 use crate::income::line_converter;
+use crate::income_flow::{Flow, FlowTone, main_flow, rental_flow};
 use crate::income_lines::{Category, CategoryType, CountsAs, Direction, Line, categories, lines};
 
 /// The line form. The amount is positive; the category says which way the
@@ -96,6 +97,39 @@ pub struct IncomeTypeChoice {
     pub counts_as: Vec<IncomeChoice>,
 }
 
+/// One box of a money-flow diagram.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct IncomeBox {
+    /// Unique within its diagram.
+    pub id: String,
+    pub name: String,
+    /// From the left, starting at 0.
+    pub column: u32,
+    /// `source`, `deductions`, `saving`, `spending` or `balance`.
+    pub tone: String,
+    pub value: String,
+    pub text: String,
+}
+
+/// A band between two boxes, as wide as its value.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct IncomeBand {
+    pub from: String,
+    pub to: String,
+    pub tone: String,
+    pub value: String,
+    pub text: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct IncomeDiagram {
+    pub boxes: Vec<IncomeBox>,
+    pub bands: Vec<IncomeBand>,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct IncomeLinesScreen {
@@ -108,6 +142,11 @@ pub struct IncomeLinesScreen {
     pub rows: Vec<IncomeLineRow>,
     pub categories: Vec<IncomeCategoryRow>,
     pub types: Vec<IncomeTypeChoice>,
+    /// The year's money flow without rental; `None` when there is nothing to
+    /// draw or a line of it can't be converted.
+    pub flow: Option<IncomeDiagram>,
+    /// The same for rental alone.
+    pub rental: Option<IncomeDiagram>,
     /// The form of a new line.
     pub blank: IncomeLineInput,
     /// One line when a line can't be converted.
@@ -166,6 +205,45 @@ fn line_form(line: &Line, category: &Category) -> IncomeLineInput {
     }
 }
 
+/// `exact` says nothing in it was converted, so cents are shown.
+fn diagram(flow: Flow, exact: bool) -> IncomeDiagram {
+    let tone = |tone: FlowTone| {
+        match tone {
+            FlowTone::Source => "source",
+            FlowTone::Deductions => "deductions",
+            FlowTone::Saving => "saving",
+            FlowTone::Spending => "spending",
+            FlowTone::Balance => "balance",
+        }
+        .to_string()
+    };
+    IncomeDiagram {
+        boxes: flow
+            .boxes
+            .into_iter()
+            .map(|b| IncomeBox {
+                id: b.id,
+                name: b.name,
+                column: b.column,
+                tone: tone(b.tone),
+                value: b.value.normalize().to_string(),
+                text: shown(b.value, exact),
+            })
+            .collect(),
+        bands: flow
+            .bands
+            .into_iter()
+            .map(|b| IncomeBand {
+                from: b.from,
+                to: b.to,
+                tone: tone(b.tone),
+                value: b.value.normalize().to_string(),
+                text: shown(b.value, exact),
+            })
+            .collect(),
+    }
+}
+
 /// The Money flow view: the lines of `year`, else of the newest year.
 pub fn income_lines_screen(
     db: &Db,
@@ -194,12 +272,23 @@ pub fn income_lines_screen(
         .collect();
     found.sort_by_key(|(at, line, _)| (*at, line.date, line.id));
     let mut unconverted = false;
+    // The diagrams' amounts, without rental and rental alone: whether each can
+    // be drawn, and whether any of it was converted.
+    let mut amounts = Vec::new();
+    let mut lacking = [false; 2];
+    let mut exact = [true; 2];
     let rows = found
         .into_iter()
         .map(|(_, line, category)| {
             let usual = category.direction.apply(line.amount);
             let converted = converter.convert(line);
             unconverted |= converted.amount.is_none();
+            let part = usize::from(category.kind == CategoryType::Rental);
+            exact[part] &= line.currency == currency;
+            match converted.amount {
+                Some(amount) => amounts.push((category.id, amount)),
+                None => lacking[part] = true,
+            }
             IncomeLineRow {
                 category: category.name.clone(),
                 type_label: type_label(category.kind).to_string(),
@@ -223,6 +312,12 @@ pub fn income_lines_screen(
             }
         })
         .collect();
+    let flow = main_flow(&all_categories, &amounts)
+        .filter(|_| !lacking[0])
+        .map(|f| diagram(f, exact[0]));
+    let rental = rental_flow(&all_categories, &amounts)
+        .filter(|_| !lacking[1])
+        .map(|f| diagram(f, exact[1]));
 
     let category_rows = all_categories
         .iter()
@@ -274,6 +369,8 @@ pub fn income_lines_screen(
         rows,
         categories: category_rows,
         types,
+        flow,
+        rental,
         blank,
         note: year
             .filter(|_| unconverted)

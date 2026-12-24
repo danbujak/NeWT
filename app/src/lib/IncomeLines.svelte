@@ -10,6 +10,7 @@
 	import { holdUnsaved } from './unsaved.svelte.ts';
 	import { onDataChanged } from './dataChanged.svelte.ts';
 	import IncomeCategories from './IncomeCategories.svelte';
+	import IncomeFlow from './IncomeFlow.svelte';
 	import IncomeLineForm from './IncomeLineForm.svelte';
 
 	// The Money flow view (spec 036): one year's lines. The core converts,
@@ -176,9 +177,10 @@
 		</div>
 	{/if}
 
-	{#if screen.year === null}
+	{#if screen.year == null}
 		<p class="muted">No lines yet.</p>
 	{:else}
+		<IncomeFlow year={screen.year} flow={screen.flow ?? null} rental={screen.rental ?? null} />
 		<div class="card scroll">
 			<h2>Lines for {screen.year}</h2>
 			<table aria-label={`Lines for ${screen.year}`}>

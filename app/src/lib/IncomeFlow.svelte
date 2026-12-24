@@ -1,0 +1,57 @@
+<script lang="ts">
+	import type { IncomeDiagram } from './bindings.ts';
+	import { moneyFlowOption } from './charts.ts';
+	import Chart from './Chart.svelte';
+
+	// The money-flow diagrams of one year (spec 036). The core returns the
+	// boxes and bands; ECharts draws them.
+
+	let {
+		year,
+		flow,
+		rental
+	}: { year: number; flow: IncomeDiagram | null; rental: IncomeDiagram | null } = $props();
+
+	const cards = $derived(
+		[
+			{ title: `Where ${year}'s money came from and went`, diagram: flow },
+			{ title: 'Rental', diagram: rental }
+		].filter((card): card is { title: string; diagram: IncomeDiagram } => card.diagram !== null)
+	);
+
+	/** Tall enough for the column with the most boxes. */
+	function height(diagram: IncomeDiagram): number {
+		const columns: Record<number, number> = {};
+		for (const box of diagram.boxes) columns[box.column] = (columns[box.column] ?? 0) + 1;
+		return Math.max(220, Math.max(...Object.values(columns)) * 40);
+	}
+</script>
+
+{#each cards as card (card.title)}
+	<section class="card" aria-label={card.title}>
+		<h2>{card.title}</h2>
+		<div class="scroll">
+			<div class="wide">
+				<Chart
+					label={card.title}
+					height={height(card.diagram)}
+					option={(resolve) => moneyFlowOption(card.diagram, resolve)}
+				/>
+			</div>
+		</div>
+	</section>
+{/each}
+
+<style>
+	h2 {
+		margin: 0 0 8px;
+		font-size: 17px;
+	}
+	.scroll {
+		overflow-x: auto;
+	}
+	/* Narrower than this, the names run into each other. */
+	.wide {
+		min-width: 800px;
+	}
+</style>

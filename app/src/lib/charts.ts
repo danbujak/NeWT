@@ -10,6 +10,7 @@ import type {
 	ClassPie,
 	Composition,
 	IncomeChartYear,
+	IncomeDiagram,
 	NetWorthChart,
 	ProjectionChart,
 	Trend,
@@ -553,4 +554,85 @@ export function incomeByYearOption(years: IncomeChartYear[], resolve: Resolve): 
 /** Stacked, with negative parts below zero. */
 export function growthSourceOption(years: IncomeChartYear[], resolve: Resolve): EChartsOption {
 	return yearly('bar', growthBars, years, resolve);
+}
+
+const flowColors: Record<string, string> = {
+	source: '--s-type-2',
+	deductions: '--down',
+	saving: '--accent',
+	spending: '--s-type-3',
+	balance: '--ink2'
+};
+
+/** Pixels wide enough for the longest name and amount, at 12px. */
+function gutter(boxes: IncomeDiagram['boxes']): number {
+	const longest = Math.max(0, ...boxes.map((b) => b.name.length + b.text.length + 2));
+	return Math.max(120, longest * 7 + 16);
+}
+
+/** A money-flow diagram: the core's boxes and bands, in its order. */
+export function moneyFlowOption(diagram: IncomeDiagram, resolve: Resolve): EChartsOption {
+	const color = (tone: string) => resolve(flowColors[tone] ?? '--ink2');
+	// The core's ids name the boxes: two can share a name.
+	const boxes = new Map(diagram.boxes.map((b) => [b.id, b]));
+	const name = (id: string) => boxes.get(id)?.name ?? id;
+	const last = Math.max(...diagram.boxes.map((b) => b.column));
+	return {
+		animation: false,
+		tooltip: {
+			trigger: 'item',
+			formatter: (params: unknown) => {
+				const p = params as {
+					dataType: string;
+					data: { name?: string; source?: string; target?: string; text: string };
+				};
+				const what =
+					p.dataType === 'edge'
+						? `${name(p.data.source!)} to ${name(p.data.target!)}`
+						: name(p.data.name!);
+				return `${esc(what)} $${esc(p.data.text)}`;
+			}
+		},
+		series: {
+			type: 'sankey',
+			// Room for the names: the first column's are on its left.
+			left: gutter(diagram.boxes.filter((b) => b.column === 0)),
+			right: gutter(diagram.boxes.filter((b) => b.column === last)),
+			top: 8,
+			bottom: 8,
+			nodeGap: 14,
+			nodeWidth: 14,
+			// Keeps the core's order down each column.
+			layoutIterations: 0,
+			nodeAlign: 'left',
+			draggable: false,
+			label: {
+				color: resolve('--ink'),
+				fontSize: 12,
+				// The bands pass behind the middle columns' names.
+				textBorderColor: resolve('--bg'),
+				textBorderWidth: 3,
+				rich: { v: { color: resolve('--ink2'), fontSize: 12 } },
+				formatter: (params: unknown) => {
+					const box = boxes.get((params as { name: string }).name);
+					// Braces would be read as styling.
+					return box ? `${box.name.replace(/[{}|]/g, ' ')} {v|$${box.text}}` : '';
+				}
+			},
+			data: diagram.boxes.map((b) => ({
+				name: b.id,
+				depth: b.column,
+				text: b.text,
+				itemStyle: { color: color(b.tone), borderWidth: 0 },
+				label: { position: b.column === 0 ? 'left' : 'right' }
+			})),
+			links: diagram.bands.map((b) => ({
+				source: b.from,
+				target: b.to,
+				value: b.value,
+				text: b.text,
+				lineStyle: { color: color(b.tone), opacity: 0.3, curveness: 0.5 }
+			}))
+		}
+	};
 }

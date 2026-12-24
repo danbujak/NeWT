@@ -1256,6 +1256,28 @@ export type Income =
 /**  At the withdrawal rate. */
 "withdrawal";
 
+/**  A band between two boxes, as wide as its value. */
+export type IncomeBand = {
+	from: string,
+	to: string,
+	tone: string,
+	value: string,
+	text: string,
+};
+
+/**  One box of a money-flow diagram. */
+export type IncomeBox = {
+	/**  Unique within its diagram. */
+	id: string,
+	name: string,
+	/**  From the left, starting at 0. */
+	column: number,
+	/**  `source`, `deductions`, `saving`, `spending` or `balance`. */
+	tone: string,
+	value: string,
+	text: string,
+};
+
 /**  The category form. */
 export type IncomeCategoryInput = {
 	/**  Empty for a new category. */
@@ -1316,6 +1338,11 @@ export type IncomeColumn = {
 	form: IncomeYearInput,
 };
 
+export type IncomeDiagram = {
+	boxes: IncomeBox[],
+	bands: IncomeBand[],
+};
+
 /**  What a yearly income line is. */
 export type IncomeKind = "rent" | "rate" | 
 /**  Retirement income, the sum of the lines above. */
@@ -1369,6 +1396,13 @@ export type IncomeLinesScreen = {
 	rows: IncomeLineRow[],
 	categories: IncomeCategoryRow[],
 	types: IncomeTypeChoice[],
+	/**
+	 *  The year's money flow without rental; `None` when there is nothing to
+	 *  draw or a line of it can't be converted.
+	 */
+	flow?: IncomeDiagram | null,
+	/**  The same for rental alone. */
+	rental?: IncomeDiagram | null,
 	/**  The form of a new line. */
 	blank: IncomeLineInput,
 	/**  One line when a line can't be converted. */
