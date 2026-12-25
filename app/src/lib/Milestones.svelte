@@ -180,6 +180,14 @@
 		return `Next: ${screen.columns[at].date}${worth ? `, net worth ${worth}` : ''}`;
 	});
 
+	/** Opens with the next milestone beside the row names, so it and what has
+	 * passed are in view. Later ones are to the left. */
+	function showNext(node: HTMLElement) {
+		const column = node.querySelector<HTMLElement>('th.set.next');
+		const names = node.querySelector<HTMLElement>('th.name');
+		if (column && names) node.scrollLeft = column.offsetLeft - names.offsetWidth - 16;
+	}
+
 	const negative = (text: string) => text.startsWith('-');
 	const invalid = (field: string) => (errors[field] ? 'true' : undefined);
 </script>
@@ -258,7 +266,7 @@
 			{#if columns.length === 0}
 				<p class="muted">No milestones yet.</p>
 			{:else}
-				<div class="scroll">
+				<div class="scroll" {@attach (node: HTMLElement) => untrack(() => showNext(node))}>
 					<table aria-label="Net worth milestones">
 						<thead>
 							<tr>
@@ -357,7 +365,11 @@
 											{#if cell.gauge}
 												<span class="gauge"><Gauge gauge={cell.gauge} /></span>
 											{/if}
-											{cell.gap}
+											{#if cell.gauge}
+												<span class="amount">{cell.gap}</span>
+											{:else}
+												{cell.gap}
+											{/if}
 										</td>
 									{/each}
 								</tr>
@@ -593,10 +605,18 @@
 	td.quiet {
 		color: var(--ink2);
 	}
+	/* The bar's full run: half as much again past the target. */
 	.gauge {
 		display: inline-block;
-		margin-right: 20px;
+		width: 135px;
+		margin-right: 12px;
+		text-align: left;
 		vertical-align: middle;
+	}
+	/* One width, so the bars line up. */
+	.amount {
+		display: inline-block;
+		min-width: 6em;
 	}
 	.name {
 		position: sticky;
@@ -605,6 +625,8 @@
 		background: var(--bg);
 		text-align: left;
 		white-space: nowrap;
+		color: var(--ink);
+		font-size: 14px;
 		font-weight: 600;
 	}
 	.name.part {

@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 
 use super::allocation::{class_name, gauge};
 use super::*;
-use crate::calc::{Allocation, AllocationClass, Ledger};
+use crate::calc::{Allocation, AllocationClass, Ledger, compare_with_targets};
 use crate::db::Db;
 use crate::error::Error;
 use crate::goals::{GoalSet, Slot, buckets, figure_in, goal_sets, in_range, rent_now};
@@ -175,13 +175,13 @@ fn typed(amount: Option<Decimal>) -> String {
     amount.map_or_else(String::new, |a| a.normalize().to_string())
 }
 
-/// Splits `total`, in whole dollars, by `shares` that add up to 1. Each is
-/// rounded down, and the dollars left over go to the largest shares.
-fn whole_split(total: Decimal, shares: &[Decimal]) -> Vec<Decimal> {
-    let mut parts: Vec<Decimal> = shares.iter().map(|s| (*s * total).floor()).collect();
+/// Rounds `exact` amounts to whole dollars that add up to `total`. Each is
+/// rounded down, and the dollars left over go to the largest amounts.
+fn whole_split(total: Decimal, exact: &[Decimal]) -> Vec<Decimal> {
+    let mut parts: Vec<Decimal> = exact.iter().map(Decimal::floor).collect();
     let mut left = total - parts.iter().copied().sum::<Decimal>();
-    let mut order: Vec<usize> = (0..shares.len()).collect();
-    order.sort_by(|a, b| shares[*b].cmp(&shares[*a]));
+    let mut order: Vec<usize> = (0..exact.len()).collect();
+    order.sort_by(|a, b| exact[*b].cmp(&exact[*a]));
     for i in order {
         if left < Decimal::ONE {
             break;
@@ -199,30 +199,47 @@ fn share_in(set: &TargetSet, id: AssetClassId) -> Option<Decimal> {
         .map(|l| l.share.value())
 }
 
-/// What each class with a share should hold of `net_worth`: a top-level class
-/// its share of it, a second-level class its share of its parent's amount.
+/// What each class with a share should hold of `net_worth`, by Allocation's
+/// calculation ([`compare_with_targets`]), in whole dollars that add up to the
+/// parent's amount and to net worth.
 fn class_targets(
-    classes: &[AssetClass],
+    current: &Allocation,
     set: &TargetSet,
     net_worth: Decimal,
 ) -> HashMap<AssetClassId, Decimal> {
     let mut found = HashMap::new();
+    let total = net_worth.round_dp_with_strategy(0, RoundingStrategy::MidpointAwayFromZero);
+    // As on Allocation, there is nothing to split unless it is above zero.
+    if total <= Decimal::ZERO {
+        return found;
+    }
+    // An allocation of the milestone's net worth with nothing placed yet.
+    let wanted = Allocation {
+        date: current.date,
+        currency: current.currency,
+        net_worth: Money::new(total, current.currency),
+        rows: Vec::new(),
+        classes: current.classes.clone(),
+        sources: Vec::new(),
+    };
+    let exact: HashMap<AssetClassId, Decimal> = compare_with_targets(&wanted, Some(set))
+        .lines
+        .iter()
+        .filter_map(|l| Some((l.class, l.target_amount?.amount)))
+        .collect();
     let mut split = |parent: Option<AssetClassId>, total: Decimal| {
-        let (ids, shares): (Vec<AssetClassId>, Vec<Decimal>) = classes
+        let (ids, amounts): (Vec<AssetClassId>, Vec<Decimal>) = wanted
+            .classes
             .iter()
             .filter(|c| c.parent_id == parent)
-            .filter_map(|c| Some((c.id, share_in(set, c.id)?)))
+            .filter_map(|c| Some((c.id, *exact.get(&c.id)?)))
             .unzip();
-        let parts = whole_split(total, &shares);
+        let parts = whole_split(total, &amounts);
         found.extend(ids.iter().copied().zip(parts.iter().copied()));
         ids.into_iter().zip(parts).collect::<Vec<_>>()
     };
-    let total = net_worth.round_dp_with_strategy(0, RoundingStrategy::MidpointAwayFromZero);
-    // As on Allocation, there is nothing to split unless it is above zero.
-    if total > Decimal::ZERO {
-        for (top, amount) in split(None, total) {
-            split(Some(top), amount);
-        }
+    for (top, amount) in split(None, total) {
+        split(Some(top), amount);
     }
     found
 }
@@ -258,6 +275,14 @@ impl Actuals {
     fn holds(&self, class: AllocationClass) -> bool {
         self.class(class).is_some_and(|v| !v.is_zero())
     }
+}
+
+/// The figures behind one column.
+struct Figures {
+    kind: MilestoneKind,
+    actuals: Actuals,
+    targets: HashMap<AssetClassId, Decimal>,
+    goal: Option<Decimal>,
 }
 
 /// A passed milestone's classes come from the last snapshot in the twelve
@@ -385,12 +410,7 @@ fn screen_of(db: &Db, today: NaiveDate, stored: Vec<GoalSet>) -> ScreenResult<Mi
     let next = sets.iter().map(|g| g.date).filter(|d| *d >= today).min();
 
     // Newest first.
-    let mut figures: Vec<(
-        MilestoneKind,
-        Actuals,
-        HashMap<AssetClassId, Decimal>,
-        Option<Decimal>,
-    )> = Vec::new();
+    let mut figures: Vec<Figures> = Vec::new();
     for set in sets.iter().rev() {
         let kind = if set.date < today {
             MilestoneKind::Past
@@ -431,7 +451,7 @@ fn screen_of(db: &Db, today: NaiveDate, stored: Vec<GoalSet>) -> ScreenResult<Mi
         };
         let targets = goal
             .zip(then)
-            .map(|(g, t)| class_targets(classes, &t, g))
+            .map(|(g, t)| class_targets(&current, &t, g))
             .unwrap_or_default();
         screen.columns.push(MilestoneColumn {
             date: set.date.to_string(),
@@ -449,13 +469,18 @@ fn screen_of(db: &Db, today: NaiveDate, stored: Vec<GoalSet>) -> ScreenResult<Mi
                 || set.rent_target.is_some()
                 || set.rent_actual.is_some(),
         });
-        figures.push((kind, actuals, targets, goal));
+        figures.push(Figures {
+            kind,
+            actuals,
+            targets,
+            goal,
+        });
     }
 
     let shown = |id: Option<AssetClassId>, class: AllocationClass| {
         figures
             .iter()
-            .any(|(_, a, t, _)| a.holds(class) || id.is_some_and(|id| t.contains_key(&id)))
+            .any(|f| f.actuals.holds(class) || id.is_some_and(|id| f.targets.contains_key(&id)))
     };
     let row = |kind, class: AllocationClass, id: Option<AssetClassId>, share: Option<String>| {
         MilestoneRow {
@@ -464,9 +489,9 @@ fn screen_of(db: &Db, today: NaiveDate, stored: Vec<GoalSet>) -> ScreenResult<Mi
             share,
             cells: figures
                 .iter()
-                .map(|(column, actuals, targets, _)| {
-                    let target = id.and_then(|id| targets.get(&id).copied());
-                    let actual = actuals.class(class);
+                .map(|f| {
+                    let target = id.and_then(|id| f.targets.get(&id).copied());
+                    let actual = f.actuals.class(class);
                     MilestoneCell {
                         target: target.map(whole).unwrap_or_default(),
                         actual: actual.map(whole).unwrap_or_default(),
@@ -476,7 +501,7 @@ fn screen_of(db: &Db, today: NaiveDate, stored: Vec<GoalSet>) -> ScreenResult<Mi
                             .unwrap_or_default(),
                         gauge: actual
                             .zip(target)
-                            .filter(|_| *column == MilestoneKind::Next)
+                            .filter(|_| f.kind == MilestoneKind::Next)
                             .map(|(a, t)| gauge(a, t)),
                     }
                 })
@@ -536,12 +561,13 @@ fn screen_of(db: &Db, today: NaiveDate, stored: Vec<GoalSet>) -> ScreenResult<Mi
         share: None,
         cells: figures
             .iter()
-            .map(|(_, actuals, _, goal)| MilestoneCell {
-                target: goal.map(whole).unwrap_or_default(),
-                actual: actuals.net_worth.map(whole).unwrap_or_default(),
-                gap: actuals
+            .map(|f| MilestoneCell {
+                target: f.goal.map(whole).unwrap_or_default(),
+                actual: f.actuals.net_worth.map(whole).unwrap_or_default(),
+                gap: f
+                    .actuals
                     .net_worth
-                    .zip(*goal)
+                    .zip(f.goal)
                     .map(|(a, g)| signed_whole(a - g))
                     .unwrap_or_default(),
                 gauge: None,

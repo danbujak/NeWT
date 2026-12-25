@@ -12,8 +12,7 @@ import type {
 	EntryForm,
 	DeleteCheck,
 	FormChoices,
-	GoalsScreen,
-	SortScreen,
+	MilestonesScreen,
 	HistoryScreen,
 	GroupRow,
 	HoldingsPreview,
@@ -934,55 +933,34 @@ export const historyCheck: DeleteCheck = {
 	accounts_emptied: ['Old savings']
 };
 
-export const goals: GoalsScreen = {
+const gauge = (fill: string, status: 'far' | 'near' | 'on' | 'over') => ({
+	fill,
+	status,
+	text: `${Math.round(Number(fill) * 100)}% of target`
+});
+const cell = (target: string, actual: string, gap: string) => ({ target, actual, gap, gauge: null });
+
+/** A later, the next and a passed milestone, newest first. */
+export const milestones: MilestonesScreen = {
 	currency: 'CAD',
-	today: '2026-12-23',
 	missing_rate: null,
+	has_targets: true,
 	columns: [
-		{ date: '2027-12-31', kind: 'future', source: '' },
-		{ date: '2026-12-23', kind: 'today', source: '' },
-		{ date: '2025-12-31', kind: 'past', source: 'Your figures' }
+		{ date: '2030-12-31', kind: 'later', headline: '50% there · 4 years left', progress: '0.5', source: '', net_worth: '4000', bucket_sum: '', notes: '', has_typed_targets: false },
+		{ date: '2027-12-31', kind: 'next', headline: '80% there · 12 months left', progress: '0.8', source: '', net_worth: '2500', bucket_sum: '', notes: 'Pay off the car', has_typed_targets: false },
+		{ date: '2025-12-31', kind: 'past', headline: 'Reached: 90%', progress: null, source: 'Snapshot of 2025-12-01', net_worth: '', bucket_sum: '1000', notes: '', has_typed_targets: true }
 	],
 	rows: [
-		{ kind: 'group', label: 'Investments', indented: false, bucket_id: '', share: '67%', cells: [{ target: '1,500', amount: '', gap: '-200', target_share: '75%' }, { target: '', amount: '1,300', gap: '' }, { target: '1,000', amount: '900', gap: '-100' }] },
-		{ kind: 'bucket', label: 'Bonds', indented: true, bucket_id: 'bkt-bonds', share: null, cells: [{ target: '1,500', amount: '', gap: '-200' }, { target: '', amount: '1,300', gap: '' }, { target: '1,000', amount: '900', gap: '-100' }] },
-		{ kind: 'group', label: 'Property', indented: false, bucket_id: '', share: '0%', cells: [{ target: '500', amount: '', gap: '-500', target_share: '25%' }, { target: '', amount: '0', gap: '' }, { target: '', amount: '', gap: '' }] },
-		{ kind: 'bucket', label: 'Home', indented: true, bucket_id: 'bkt-home', share: null, cells: [{ target: '500', amount: '', gap: '-500' }, { target: '', amount: '0', gap: '' }, { target: '', amount: '', gap: '' }] },
-		{ kind: 'unsorted', label: 'Not in a bucket yet', indented: false, bucket_id: '', share: null, cells: [{ target: '', amount: '', gap: '' }, { target: '', amount: '650', gap: '' }, { target: '', amount: '', gap: '' }] },
-		{ kind: 'net_worth', label: 'Net worth', indented: false, bucket_id: '', share: null, cells: [{ target: '2,000', amount: '', gap: '-50' }, { target: '', amount: '1,950', gap: '' }, { target: '1,000', amount: '900', gap: '-100' }] }
+		{ kind: 'class', label: 'Equities', share: '60%', cells: [cell('2,400', '1,300', '-1,100'), { ...cell('1,500', '1,300', '-200'), gauge: gauge('0.87', 'near') }, cell('600', '500', '-100')] },
+		{ kind: 'part', label: 'US equity', share: '50% of Equities', cells: [cell('1,200', '900', '-300'), { ...cell('750', '900', '+150'), gauge: gauge('1.2', 'over') }, cell('300', '250', '-50')] },
+		{ kind: 'net_worth', label: 'Net worth', share: null, cells: [cell('4,000', '2,000', '-2,000'), cell('2,500', '2,000', '-500'), cell('1,000', '900', '-100')] }
 	],
-	income: [
-		{ kind: 'rent', label: 'Net rental income', cells: [{ target: '6,000', amount: '', gap: '-1,000' }, { target: '', amount: '5,000', gap: '' }, { target: '', amount: '', gap: '' }] },
-		{ kind: 'rate', label: 'Income from Bonds (4% a year)', cells: [{ target: '60', amount: '', gap: '-8' }, { target: '', amount: '52', gap: '' }, { target: '40', amount: '36', gap: '-4' }] },
-		{ kind: 'total', label: 'Retirement income', cells: [{ target: '6,060', amount: '', gap: '-1,008' }, { target: '', amount: '5,052', gap: '' }, { target: '40', amount: '36', gap: '-4' }] }
-	],
-	sets: [
-		{ was: '2025-12-31', date: '2025-12-31', net_worth_target: '', rent_target: '', rent_actual: '', buckets: [{ bucket_id: 'bkt-bonds', target: '1000', actual: '900' }] },
-		{ was: '2027-12-31', date: '2027-12-31', net_worth_target: '', rent_target: '6000', rent_actual: '', buckets: [{ bucket_id: 'bkt-bonds', target: '1500', actual: '' }, { bucket_id: 'bkt-home', target: '500', actual: '' }] }
-	],
-	rent_now: '5000',
-	has_income_buckets: true,
-	rates: { income: '6', withdrawal: '4' },
-	unsorted: { count: 1, total: '650' },
-	buckets: [
-		{ id: 'bkt-bonds', name: 'Bonds', group: 'Investments', description: '', income: 'withdrawal', first: true, last: false },
-		{ id: 'bkt-home', name: 'Home', group: 'Property', description: '', income: 'none', first: false, last: true }
-	],
-	groups: ['Investments', 'Property'],
-	items: [
-		{ kind: 'account', id: 'acc-1', label: 'Chequing', detail: 'Example Bank', accounts: 'Chequing', amount: '650', bucket_id: '' },
-		{ kind: 'security', id: 'sec-1', label: 'Example Fund', detail: 'EXF', accounts: 'TFSA', amount: '1,300', bucket_id: 'bkt-bonds' }
-	]
-};
-
-export const sorting: SortScreen = {
-	missing_rate: null,
-	buckets: goals.buckets,
-	groups: goals.groups,
-	rates: goals.rates,
-	items: [
-		{ number: 1, kind: 'account', id: 'acc-1', label: 'Chequing', detail: 'Example Bank', accounts: 'Chequing' },
-		{ number: 2, kind: 'security', id: 'sec-1', label: 'Example Fund', detail: 'EXF', accounts: 'TFSA' }
-	],
-	prompt: 'Sort the items below into my buckets.'
+	earlier: {
+		dates: ['2025-12-31'],
+		rows: [
+			{ label: 'Investments', heading: true, cells: [] },
+			{ label: 'Bonds', heading: false, cells: [{ target: '1,000', actual: '900' }] }
+		],
+		rent_now: '5,000'
+	}
 };

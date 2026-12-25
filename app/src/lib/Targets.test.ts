@@ -3,7 +3,7 @@ import { clearMocks } from '@tauri-apps/api/mocks';
 import { afterEach, expect, test, vi } from 'vitest';
 import Targets from './Targets.svelte';
 import type { SeriesCard, SeriesScreen } from './bindings.ts';
-import { amount, fakeCore, goals } from './testing.ts';
+import { amount, fakeCore, milestones } from './testing.ts';
 
 afterEach(() => clearMocks());
 
@@ -23,15 +23,15 @@ const typed: SeriesCard = {
 const series: SeriesScreen = { display_currency: 'CAD', series: [typed], note: null };
 
 test('sections with a table start closed, and open on a click', async () => {
-	fakeCore({ goals_screen: goals, series_screen: series });
+	fakeCore({ milestones_screen: milestones, series_screen: series });
 	render(Targets);
 	const title = await screen.findByRole('button', { name: /Baseline/ });
 	expect(title).toHaveAttribute('aria-expanded', 'false');
 	expect(screen.queryByRole('table')).not.toBeInTheDocument();
 	await fireEvent.click(title);
 	expect(screen.getByRole('cell', { name: '1,000.00 CAD' })).toBeInTheDocument();
-	await fireEvent.click(screen.getByRole('button', { name: /Milestones/ }));
-	expect(screen.getByRole('table', { name: 'Milestones' })).toBeInTheDocument();
+	await fireEvent.click(screen.getByRole('button', { name: /Net worth milestones/ }));
+	expect(screen.getByRole('table', { name: 'Net worth milestones' })).toBeInTheDocument();
 });
 
 test('a calculated series shows its formula and no list of values', async () => {
@@ -44,7 +44,7 @@ test('a calculated series shows its formula and no list of values', async () => 
 		rows: [],
 		form: { id: 's1', name: 'Plan', points: [], plan }
 	};
-	fakeCore({ goals_screen: goals, series_screen: { ...series, series: [calculated] } });
+	fakeCore({ milestones_screen: milestones, series_screen: { ...series, series: [calculated] } });
 	render(Targets);
 	const section = await screen.findByRole('region', { name: 'Plan' });
 	expect(within(section).getByText(summary)).toBeInTheDocument();
@@ -53,7 +53,7 @@ test('a calculated series shows its formula and no list of values', async () => 
 });
 
 test('a typed series is edited and saved', async () => {
-	const calls = fakeCore({ goals_screen: goals, series_screen: series, save_series: null });
+	const calls = fakeCore({ milestones_screen: milestones, series_screen: series, save_series: null });
 	render(Targets);
 	await fireEvent.click(await screen.findByRole('button', { name: 'Edit points' }));
 	await fireEvent.input(screen.getByLabelText('Value (CAD)'), { target: { value: '2,000' } });
@@ -71,7 +71,7 @@ test('a typed series is edited and saved', async () => {
 });
 
 test('arriving from Charts opens the form, and a rising series is saved', async () => {
-	const calls = fakeCore({ goals_screen: goals, series_screen: series, save_series: null });
+	const calls = fakeCore({ milestones_screen: milestones, series_screen: series, save_series: null });
 	render(Targets, { adding: true });
 	const form = await screen.findByRole('form', { name: 'New series' });
 	await fireEvent.click(within(form).getByRole('radio', { name: /Rising saving/ }));
