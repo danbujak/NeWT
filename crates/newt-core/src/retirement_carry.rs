@@ -3,6 +3,8 @@
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 
+use rust_decimal::Decimal;
+
 use crate::calc::Ledger;
 use crate::db::Db;
 use crate::error::Result;
@@ -18,12 +20,21 @@ const CARRY_FLAG: &str = "carry_bucket_sources";
 
 /// Today's money piece by piece: its class (`None` is Unclassified) and what
 /// its bucket said (see [`todays_moves`]).
-type Moves = Vec<(Option<AssetClassId>, Option<Option<RetirementSourceId>>)>;
+type Moves = Vec<(
+    Option<AssetClassId>,
+    Option<Option<RetirementSourceId>>,
+    Decimal,
+)>;
+
+/// At least 99% of `total`.
+fn all_but_a_little(part: Decimal, total: Decimal) -> bool {
+    part * Decimal::ONE_HUNDRED >= total * Decimal::from(99)
+}
 
 /// Carries the placing of buckets in sources over to asset classes, once,
-/// after migration 0013 (spec 037). A class gets a source only when all of its
-/// money that was in a bucket was in that one source. Classes whose money
-/// counts differently afterwards are noted for the Retirement screen.
+/// after migration 0013 (spec 037). A class gets a source when at least 99% of
+/// its money that was in a bucket was in that one source. Classes with more
+/// than 1% counting differently afterwards are noted for the Retirement screen.
 pub(crate) fn carry_bucket_sources(db: &mut Db) -> Result<()> {
     if db.local_setting(CARRY_FLAG)?.is_none() {
         return Ok(());
@@ -45,13 +56,14 @@ pub(crate) fn carry_bucket_sources(db: &mut Db) -> Result<()> {
 
     // What was in a bucket, by the class it is in now: today's money, else,
     // for a class with none, its securities.
-    let mut found: HashMap<AssetClassId, HashSet<Option<RetirementSourceId>>> = HashMap::new();
+    let mut found: HashMap<AssetClassId, HashMap<Option<RetirementSourceId>, Decimal>> =
+        HashMap::new();
     let mut money: HashSet<AssetClassId> = HashSet::new();
-    for (class, was) in &moves {
+    for (class, was, amount) in &moves {
         if let Some(class) = class {
             money.insert(*class);
             if let Some(was) = was {
-                found.entry(*class).or_default().insert(*was);
+                *found.entry(*class).or_default().entry(*was).or_default() += amount.abs();
             }
         }
     }
@@ -61,16 +73,14 @@ pub(crate) fn carry_bucket_sources(db: &mut Db) -> Result<()> {
             .and_then(|b| buckets.get(b));
         let class = security.asset_class_id;
         if let (Some(was), false) = (was, money.contains(&class)) {
-            found.entry(class).or_default().insert(*was);
+            found.entry(class).or_default().entry(*was).or_default();
         }
     }
     let only = |id: AssetClassId| -> Option<RetirementSourceId> {
-        let set = found.get(&id)?;
-        set.iter()
-            .next()
-            .copied()
-            .flatten()
-            .filter(|_| set.len() == 1)
+        let held = found.get(&id)?;
+        let total: Decimal = held.values().copied().sum();
+        let (source, most) = held.iter().max_by_key(|(_, amount)| **amount)?;
+        source.filter(|_| held.len() == 1 || all_but_a_little(*most, total))
     };
     let mut placed: HashMap<AssetClassId, RetirementSourceId> = HashMap::new();
     for class in &classes {
@@ -90,10 +100,19 @@ pub(crate) fn carry_bucket_sources(db: &mut Db) -> Result<()> {
         id.and_then(|id| classes.iter().find(|c| c.id == id))
             .map_or_else(|| "Unclassified".to_string(), |c| c.name.clone())
     };
-    let moved: BTreeSet<String> = moves
-        .iter()
+    // Each class's money, and how much of it counts as it did before.
+    let mut kept: HashMap<Option<AssetClassId>, (Decimal, Decimal)> = HashMap::new();
+    for (class, was, amount) in &moves {
+        let entry = kept.entry(*class).or_default();
+        entry.1 += amount.abs();
         // Money in no bucket was in no source.
-        .filter(|(class, was)| was.flatten() != class.and_then(|c| source_of(&classes, &placed, c)))
+        if was.flatten() == class.and_then(|c| source_of(&classes, &placed, c)) {
+            entry.0 += amount.abs();
+        }
+    }
+    let moved: BTreeSet<String> = kept
+        .iter()
+        .filter(|(_, (same, total))| !all_but_a_little(*same, *total))
         .map(|(class, _)| name(*class))
         .collect();
     db.write(|w| {
@@ -143,7 +162,7 @@ fn todays_moves(
             [(class, None, _)] => {
                 for (item, amount) in ledger.split_line(line, date) {
                     if !amount.is_zero() {
-                        moves.push((*class, was(item)));
+                        moves.push((*class, was(item), amount));
                     }
                 }
             }
@@ -159,7 +178,7 @@ fn todays_moves(
                                 .is_some_and(|s| s.kind != SecurityKind::Currency)
                         })
                         .map_or(account, Item::Security);
-                    moves.push((class, was(item)));
+                    moves.push((class, was(item), amount));
                 }
             }
         }

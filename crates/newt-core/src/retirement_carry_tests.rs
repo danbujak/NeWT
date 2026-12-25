@@ -436,3 +436,23 @@ fn a_missing_exchange_rate_does_not_stop_it() {
     assert_eq!(s.in_source("Cash").as_deref(), Some("Savings"));
     assert!(s.moved().is_empty(), "{:?}", s.moved());
 }
+
+#[test]
+fn a_few_dollars_do_not_leave_a_class_without_a_source() {
+    let mut s = set_up();
+    let fund = s.security("EXF", "US equity");
+    let broker = s.brokerage("Broker", &[(&fund, 300_000)], 5);
+    let bank = s.account("Bank", "Cash", PartKind::Cash, 100_000);
+    s.bucket(
+        "Growth",
+        "Stocks",
+        &[Item::Security(fund.id), Item::Account(broker)],
+    );
+    s.bucket("Cash", "Savings", &[Item::Account(bank)]);
+
+    s.carry();
+
+    assert_eq!(s.in_source("Cash").as_deref(), Some("Savings"));
+    assert_eq!(s.after()["Savings"], Decimal::from(100_005));
+    assert!(s.moved().is_empty(), "{:?}", s.moved());
+}
