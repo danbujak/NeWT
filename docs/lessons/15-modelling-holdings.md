@@ -97,7 +97,7 @@ Net worth takes each valuation line (a part, times ownership, converted at the d
 
 The spec avoids dividing at all. A part made from several holdings is split by valuing each *holding* the same way as the line, and the tiny rounding difference, if any, goes to the last piece so the pieces equal the line exactly. This is the same idea as [lesson 5](05-net-worth-math.md): round at the end, once, and make the totals the arithmetic's own result rather than something compared afterwards. It also handles holdings that cancel out, such as a negative cash balance beside a fund, which a percentage-based split would get wrong.
 
-Target comparison is arithmetic on the result: target amount = target share × net worth (or × the parent's amount at the second level), and the amount to move = target amount − actual amount. The spec shows a full made-up example. When net worth or a parent's amount is zero or negative, shares aren't shown at all, since a share of nothing has no meaning.
+Target comparison is arithmetic on the result: target amount = target share × net worth (at the second level, × the parent's target amount), and the amount to move = target amount − actual amount. The spec shows a full made-up example. When net worth or a parent's amount is zero or negative, shares aren't shown at all, since a share of nothing has no meaning.
 
 ## 8. Targets are dated sets
 

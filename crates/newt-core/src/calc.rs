@@ -476,8 +476,11 @@ pub struct TargetRow {
     pub target_share: Share,
     pub actual_amount: Money,
     pub actual_share: Option<Decimal>,
-    /// Target share times net worth (or times the parent's amount at the
-    /// second level). `None` when that base is zero or negative.
+    /// Target share times net worth. At the second level, target share times
+    /// the parent's target amount, so the children's targets add up to the
+    /// parent's; times the parent's actual amount if the parent has no
+    /// target. `None` when net worth (or, without a parent target, the
+    /// parent's amount) is zero or negative.
     pub target_amount: Option<Money>,
     /// Target amount minus actual amount: positive means buy.
     pub to_move: Option<Money>,
@@ -520,14 +523,16 @@ pub fn compare_with_targets(allocation: &Allocation, set: Option<&TargetSet>) ->
     let positive = |base: Decimal| (base > Decimal::ZERO).then_some(base);
     for top in allocation.classes.iter().filter(|c| c.parent_id.is_none()) {
         let top_amount = amount_of(top.id);
-        if let Some(share) = share_of(top.id) {
+        let net_worth = positive(allocation.net_worth.amount);
+        let top_share = share_of(top.id);
+        // What a child's target is a share of.
+        let child_target_base = match top_share {
+            Some(share) => net_worth.map(|n| share.value() * n),
+            None => positive(top_amount),
+        };
+        if let Some(share) = top_share {
             lines.push(target_row(
-                top.id,
-                1,
-                share,
-                top_amount,
-                positive(allocation.net_worth.amount),
-                currency,
+                top.id, 1, share, top_amount, net_worth, net_worth, currency,
             ));
         }
         for child in allocation
@@ -542,6 +547,7 @@ pub fn compare_with_targets(allocation: &Allocation, set: Option<&TargetSet>) ->
                     share,
                     amount_of(child.id),
                     positive(top_amount),
+                    child_target_base,
                     currency,
                 ));
             }
@@ -555,16 +561,17 @@ fn target_row(
     level: u8,
     share: Share,
     actual: Decimal,
-    base: Option<Decimal>,
+    share_base: Option<Decimal>,
+    target_base: Option<Decimal>,
     currency: Currency,
 ) -> TargetRow {
-    let target_amount = base.map(|b| share.value() * b);
+    let target_amount = target_base.map(|b| share.value() * b);
     TargetRow {
         class,
         level,
         target_share: share,
         actual_amount: Money::new(actual, currency),
-        actual_share: base.and_then(|b| actual.checked_div(b)),
+        actual_share: share_base.and_then(|b| actual.checked_div(b)),
         target_amount: target_amount.map(|t| Money::new(t, currency)),
         to_move: target_amount.map(|t| Money::new(t - actual, currency)),
     }
