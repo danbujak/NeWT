@@ -84,6 +84,8 @@ pub struct MilestoneCell {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct MilestoneRow {
+    /// Stays the same while the row does, so a field in it keeps its focus.
+    pub id: String,
     pub kind: MilestoneRowKind,
     pub label: String,
     /// "50%", or "60% of Equities", from the targets in force today.
@@ -484,6 +486,7 @@ fn screen_of(db: &Db, today: NaiveDate, stored: Vec<GoalSet>) -> ScreenResult<Mi
     };
     let row = |kind, class: AllocationClass, id: Option<AssetClassId>, share: Option<String>| {
         MilestoneRow {
+            id: format!("{class:?}"),
             kind,
             label: class_name(classes, class),
             share,
@@ -556,6 +559,7 @@ fn screen_of(db: &Db, today: NaiveDate, stored: Vec<GoalSet>) -> ScreenResult<Mi
         ));
     }
     screen.rows.push(MilestoneRow {
+        id: "net_worth".to_string(),
         kind: MilestoneRowKind::NetWorth,
         label: "Net worth".to_string(),
         share: None,

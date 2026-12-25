@@ -51,6 +51,17 @@ test('a milestone is added with a date and a net worth', async () => {
 	);
 });
 
+test('the net worth field keeps its focus when rows come and go', async () => {
+	const fewer = { ...milestones, rows: milestones.rows.slice(1) };
+	await opened({ preview_milestone: fewer });
+	await fireEvent.click(screen.getByRole('button', { name: 'Edit the 2027-12-31 milestone' }));
+	const field = screen.getByLabelText('Net worth target, 2027-12-31');
+	field.focus();
+	await fireEvent.input(field, { target: { value: '' } });
+	await vi.waitFor(() => expect(screen.queryByRole('row', { name: /Equities 60%/ })).toBeNull());
+	expect(document.activeElement).toBe(field);
+});
+
 test('editing previews what is typed, and deleting warns about typed targets', async () => {
 	const { calls } = await opened({ preview_milestone: milestones, delete_milestone: null });
 	await fireEvent.click(screen.getByRole('button', { name: 'Edit the 2025-12-31 milestone' }));

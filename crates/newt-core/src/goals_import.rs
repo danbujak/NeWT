@@ -285,6 +285,15 @@ pub fn plan_goals(db: &Db, text: &str, today: NaiveDate) -> Result<GoalsPlan> {
             )));
         }
 
+        // A total typed on a milestone can't be written beside bucket
+        // targets, so leaving it out keeps it.
+        if new.net_worth_target.is_none() && new.buckets.values().any(|f| f.target.is_some()) {
+            new.net_worth_target = old.net_worth_target;
+            if old.usd.contains(&Slot::NetWorth) {
+                new.usd.insert(Slot::NetWorth);
+            }
+        }
+
         let before = changes.len();
         // The file's figures are in CAD, so one typed in USD differs even at
         // the same number.

@@ -344,7 +344,7 @@
 							</tr>
 						</thead>
 						<tbody>
-							{#each live?.rows ?? [] as row, i (i)}
+							{#each live?.rows ?? [] as row (row.id)}
 								<tr class={{ tot: row.kind === 'net_worth' }}>
 									<th class={['name', row.kind]} scope="row"
 										>{row.label}

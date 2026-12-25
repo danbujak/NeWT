@@ -951,9 +951,9 @@ export const milestones: MilestonesScreen = {
 		{ date: '2025-12-31', kind: 'past', headline: 'Reached: 90%', progress: null, source: 'Snapshot of 2025-12-01', net_worth: '', bucket_sum: '1000', notes: '', has_typed_targets: true }
 	],
 	rows: [
-		{ kind: 'class', label: 'Equities', share: '60%', cells: [cell('2,400', '1,300', '-1,100'), { ...cell('1,500', '1,300', '-200'), gauge: gauge('0.87', 'near') }, cell('600', '500', '-100')] },
-		{ kind: 'part', label: 'US equity', share: '50% of Equities', cells: [cell('1,200', '900', '-300'), { ...cell('750', '900', '+150'), gauge: gauge('1.2', 'over') }, cell('300', '250', '-50')] },
-		{ kind: 'net_worth', label: 'Net worth', share: null, cells: [cell('4,000', '2,000', '-2,000'), cell('2,500', '2,000', '-500'), cell('1,000', '900', '-100')] }
+		{ id: 'eq', kind: 'class', label: 'Equities', share: '60%', cells: [cell('2,400', '1,300', '-1,100'), { ...cell('1,500', '1,300', '-200'), gauge: gauge('0.87', 'near') }, cell('600', '500', '-100')] },
+		{ id: 'us', kind: 'part', label: 'US equity', share: '50% of Equities', cells: [cell('1,200', '900', '-300'), { ...cell('750', '900', '+150'), gauge: gauge('1.2', 'over') }, cell('300', '250', '-50')] },
+		{ id: 'net_worth', kind: 'net_worth', label: 'Net worth', share: null, cells: [cell('4,000', '2,000', '-2,000'), cell('2,500', '2,000', '-500'), cell('1,000', '900', '-100')] }
 	],
 	earlier: {
 		dates: ['2025-12-31'],

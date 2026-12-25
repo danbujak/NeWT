@@ -1565,6 +1565,8 @@ export type MilestoneKind =
 "later";
 
 export type MilestoneRow = {
+	/**  Stays the same while the row does, so a field in it keeps its focus. */
+	id: string,
 	kind: MilestoneRowKind,
 	label: string,
 	/**  "50%", or "60% of Equities", from the targets in force today. */

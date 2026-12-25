@@ -257,6 +257,15 @@ fn import_replaces_only_the_listed_sets() {
     assert_eq!(sets[1].rent_actual, some("2"));
     assert_eq!(sets[2].rent_target, some("1"));
 
+    // A total typed on a milestone beside bucket targets is kept.
+    let mut typed = goal_sets(&db).unwrap()[2].clone();
+    typed.net_worth_target = some("500");
+    db.write(|w| w.save_goal_set(&typed)).unwrap();
+    let file = "[[year]]\nyear = 2027\n[year.buckets]\nBonds = { target = \"30\" }\n";
+    let plan = plan_goals(&db, file, today).unwrap();
+    db.write(|w| w.import_goals(&plan, false)).unwrap();
+    assert_eq!(goal_sets(&db).unwrap()[2].net_worth_target, some("500"));
+
     // An actual for a date still to come is refused.
     let file = "[[year]]\nyear = 2026\n[year.buckets]\nBonds = { actual = \"9\" }\n";
     assert!(plan_goals(&db, file, today).is_err());
