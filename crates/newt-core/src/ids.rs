@@ -95,6 +95,8 @@ id_type!(
     GoalYearId,
     /// Identifies a row in `goal_amounts`.
     GoalAmountId,
+    /// Identifies a row in `goal_classes`.
+    GoalClassId,
     /// Identifies a row in `retirement_levels`.
     RetirementLevelId,
     /// Identifies a row in `retirement_sources`.

@@ -453,6 +453,7 @@ impl Writer<'_> {
             &key,
             "asset class",
         )?;
+        self.not_in_use("goal_classes", "asset_class_id", &key, "asset class")?;
         self.soft_delete_row("asset_classes", &key)
     }
 

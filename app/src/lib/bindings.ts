@@ -1514,6 +1514,8 @@ export type MilestoneCell = {
 	gap: string,
 	/**  Allocation's bar, for a class of the next milestone. */
 	gauge?: TargetGauge | null,
+	/**  A recorded figure that was estimated. */
+	estimated: boolean,
 };
 
 /**  One milestone's heading and typed fields. */

@@ -4,7 +4,7 @@
 //! The arithmetic is [`Ledger::allocation`]'s for what there is, and the target
 //! set's shares for what there should be, so this screen and Allocation agree.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 use chrono::{Datelike, Months, NaiveDate};
 use rust_decimal::{Decimal, RoundingStrategy};
@@ -15,7 +15,9 @@ use super::*;
 use crate::calc::{Allocation, AllocationClass, Ledger, compare_with_targets};
 use crate::db::Db;
 use crate::error::Error;
-use crate::goals::{GoalSet, Slot, buckets, figure_in, goal_sets, in_range, rent_now};
+use crate::goals::{
+    ClassFigures, GoalSet, Slot, buckets, figure_in, goal_sets, in_range, rent_now, sum_of,
+};
 use crate::ids::AssetClassId;
 use crate::model::{AssetClass, TargetSet};
 use crate::store::Queries;
@@ -85,6 +87,8 @@ pub struct MilestoneCell {
     pub gap: String,
     /// Allocation's bar, for a class of the next milestone.
     pub gauge: Option<TargetGauge>,
+    /// A recorded figure that was estimated.
+    pub estimated: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -315,6 +319,25 @@ struct Figures {
     actuals: Actuals,
     targets: HashMap<AssetClassId, Decimal>,
     goal: Option<Decimal>,
+    /// What a passed one recorded by class, shown in place of working it out.
+    recorded: Option<BTreeMap<AssetClassId, ClassFigures>>,
+}
+
+/// One cell from a target and an actual.
+fn cell(
+    target: Option<Decimal>,
+    actual: Option<Decimal>,
+    bar: bool,
+    estimated: bool,
+) -> MilestoneCell {
+    let both = actual.zip(target);
+    MilestoneCell {
+        target: target.map(whole).unwrap_or_default(),
+        actual: actual.map(whole).unwrap_or_default(),
+        gap: both.map(|(a, t)| signed_whole(a - t)).unwrap_or_default(),
+        gauge: both.filter(|_| bar).map(|(a, t)| gauge(a, t)),
+        estimated,
+    }
 }
 
 /// A passed milestone's classes come from the last snapshot in the twelve
@@ -452,7 +475,23 @@ fn screen_of(db: &Db, today: NaiveDate, stored: Vec<GoalSet>) -> ScreenResult<Mi
             MilestoneKind::Later
         };
         let goal = set.net_worth_goal();
-        let (actuals, source, then) = if kind == MilestoneKind::Past {
+        let recorded =
+            (kind == MilestoneKind::Past && !set.classes.is_empty()).then(|| set.classes.clone());
+        let (actuals, source, then) = if let Some(recorded) = &recorded {
+            let top = |c: &AssetClass| c.parent_id.is_none();
+            let actuals = Actuals {
+                classes: None,
+                net_worth: sum_of(set.buckets.values().filter_map(|f| f.actual)).or_else(|| {
+                    sum_of(
+                        classes
+                            .iter()
+                            .filter(|c| top(c))
+                            .filter_map(|c| recorded.get(&c.id)?.actual),
+                    )
+                }),
+            };
+            (actuals, String::new(), None)
+        } else if kind == MilestoneKind::Past {
             let (actuals, source) = past_actuals(&ledger, set, &snapshots, currency)?;
             (actuals, source, db.target_set_in_force(set.date)?)
         } else {
@@ -489,10 +528,11 @@ fn screen_of(db: &Db, today: NaiveDate, stored: Vec<GoalSet>) -> ScreenResult<Mi
             net_worth: typed(set.net_worth_target),
             bucket_sum: typed(set.bucket_target_sum()),
             notes: set.notes.clone().unwrap_or_default(),
-            has_typed_targets: set
-                .buckets
-                .values()
-                .any(|f| f.target.is_some() || f.actual.is_some())
+            has_typed_targets: !set.classes.is_empty()
+                || set
+                    .buckets
+                    .values()
+                    .any(|f| f.target.is_some() || f.actual.is_some())
                 || set.rent_target.is_some()
                 || set.rent_actual.is_some(),
         });
@@ -501,13 +541,18 @@ fn screen_of(db: &Db, today: NaiveDate, stored: Vec<GoalSet>) -> ScreenResult<Mi
             actuals,
             targets,
             goal,
+            recorded,
         });
     }
 
     let shown = |id: Option<AssetClassId>, class: AllocationClass| {
-        figures
-            .iter()
-            .any(|f| f.actuals.holds(class) || id.is_some_and(|id| f.targets.contains_key(&id)))
+        figures.iter().any(|f| {
+            f.actuals.holds(class)
+                || id.is_some_and(|id| {
+                    f.targets.contains_key(&id)
+                        || f.recorded.as_ref().is_some_and(|r| r.contains_key(&id))
+                })
+        })
     };
     let row = |kind, class: AllocationClass, id: Option<AssetClassId>, share: Option<String>| {
         MilestoneRow {
@@ -517,21 +562,17 @@ fn screen_of(db: &Db, today: NaiveDate, stored: Vec<GoalSet>) -> ScreenResult<Mi
             share,
             cells: figures
                 .iter()
-                .map(|f| {
-                    let target = id.and_then(|id| f.targets.get(&id).copied());
-                    let actual = f.actuals.class(class);
-                    MilestoneCell {
-                        target: target.map(whole).unwrap_or_default(),
-                        actual: actual.map(whole).unwrap_or_default(),
-                        gap: actual
-                            .zip(target)
-                            .map(|(a, t)| signed_whole(a - t))
-                            .unwrap_or_default(),
-                        gauge: actual
-                            .zip(target)
-                            .filter(|_| f.kind == MilestoneKind::Next)
-                            .map(|(a, t)| gauge(a, t)),
+                .map(|f| match &f.recorded {
+                    Some(r) => {
+                        let found = id.and_then(|id| r.get(&id).copied()).unwrap_or_default();
+                        cell(found.target, found.actual, false, found.estimated)
                     }
+                    None => cell(
+                        id.and_then(|id| f.targets.get(&id).copied()),
+                        f.actuals.class(class),
+                        f.kind == MilestoneKind::Next,
+                        false,
+                    ),
                 })
                 .collect(),
         }
@@ -600,6 +641,7 @@ fn screen_of(db: &Db, today: NaiveDate, stored: Vec<GoalSet>) -> ScreenResult<Mi
                     .map(|(a, g)| signed_whole(a - g))
                     .unwrap_or_default(),
                 gauge: None,
+                estimated: false,
             })
             .collect(),
     });

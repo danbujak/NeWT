@@ -15,7 +15,9 @@ use serde::{Deserialize, Serialize};
 use crate::calc::{Ledger, Line, Valuation};
 use crate::db::{Columns, Db, Val, Writer};
 use crate::error::{Error, Result};
-use crate::ids::{AccountId, BucketId, GoalAmountId, GoalYearId, SecurityId};
+use crate::ids::{
+    AccountId, AssetClassId, BucketId, GoalAmountId, GoalClassId, GoalYearId, SecurityId,
+};
 use crate::model::SecurityKind;
 use crate::money::{Currency, Money, parse_decimal};
 use crate::store::{Queries, rows};
@@ -135,6 +137,23 @@ pub enum Slot {
     RentActual,
     Target(BucketId),
     Actual(BucketId),
+    ClassTarget(AssetClassId),
+    ClassActual(AssetClassId),
+}
+
+/// What a passed milestone recorded for one asset class.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ClassFigures {
+    pub target: Option<Decimal>,
+    pub actual: Option<Decimal>,
+    /// Worked out from figures that didn't have this class on its own.
+    pub estimated: bool,
+}
+
+impl ClassFigures {
+    fn is_empty(&self) -> bool {
+        self.target.is_none() && self.actual.is_none()
+    }
 }
 
 /// One bucket's figures in a goal set.
@@ -155,6 +174,9 @@ pub struct GoalSet {
     pub rent_target: Option<Decimal>,
     pub rent_actual: Option<Decimal>,
     pub buckets: BTreeMap<BucketId, BucketFigures>,
+    /// Figures by asset class. A passed milestone that has any shows them
+    /// instead of working them out.
+    pub classes: BTreeMap<AssetClassId, ClassFigures>,
     /// The figures typed in USD.
     pub usd: BTreeSet<Slot>,
     pub notes: Option<String>,
@@ -168,6 +190,7 @@ impl GoalSet {
             rent_target: None,
             rent_actual: None,
             buckets: BTreeMap::new(),
+            classes: BTreeMap::new(),
             usd: BTreeSet::new(),
             notes: None,
         }
@@ -180,6 +203,8 @@ impl GoalSet {
             Slot::RentActual => self.rent_actual,
             Slot::Target(id) => self.buckets.get(&id)?.target,
             Slot::Actual(id) => self.buckets.get(&id)?.actual,
+            Slot::ClassTarget(id) => self.classes.get(&id)?.target,
+            Slot::ClassActual(id) => self.classes.get(&id)?.actual,
         }
     }
 
@@ -191,6 +216,8 @@ impl GoalSet {
             Slot::RentActual => self.rent_actual = value,
             Slot::Target(id) => self.buckets.entry(id).or_default().target = value,
             Slot::Actual(id) => self.buckets.entry(id).or_default().actual = value,
+            Slot::ClassTarget(id) => self.classes.entry(id).or_default().target = value,
+            Slot::ClassActual(id) => self.classes.entry(id).or_default().actual = value,
         }
         if usd && value.is_some() {
             self.usd.insert(slot);
@@ -216,6 +243,9 @@ impl GoalSet {
         for id in self.buckets.keys() {
             slots.extend([Slot::Target(*id), Slot::Actual(*id)]);
         }
+        for id in self.classes.keys() {
+            slots.extend([Slot::ClassTarget(*id), Slot::ClassActual(*id)]);
+        }
         let mut shown = self.clone();
         for slot in slots {
             let Some(amount) = self.get(slot) else {
@@ -227,7 +257,7 @@ impl GoalSet {
                 Currency::CAD
             };
             let date = match slot {
-                Slot::RentActual | Slot::Actual(_) => self.date.min(today),
+                Slot::RentActual | Slot::Actual(_) | Slot::ClassActual(_) => self.date.min(today),
                 _ => today,
             };
             let value = figure_in(ledger, Money::new(amount, from), to, date, today)?;
@@ -246,6 +276,7 @@ impl GoalSet {
                 .buckets
                 .values()
                 .all(|f| *f == BucketFigures::default())
+            && self.classes.values().all(ClassFigures::is_empty)
     }
 
     /// The net worth target: the typed one, or else the sum of its bucket
@@ -400,6 +431,20 @@ pub(crate) fn read_goal_sets(conn: &Connection) -> Result<Vec<GoalSet>> {
         read_slot(set, Slot::Target(id), r.opt_text(2)?)?;
         read_slot(set, Slot::Actual(id), r.opt_text(3)?)?;
     }
+    for r in rows(
+        conn,
+        "SELECT g.date, g.asset_class_id, g.target, g.actual, g.estimated FROM goal_classes g
+         JOIN asset_classes c ON c.id = g.asset_class_id AND c.deleted_at IS NULL
+         WHERE g.deleted_at IS NULL",
+        [],
+    )? {
+        let date = date_of(r.text(0)?)?;
+        let id: AssetClassId = r.parse(1)?;
+        let set = sets.entry(date).or_insert_with(|| GoalSet::new(date));
+        set.classes.entry(id).or_default().estimated = r.int(4)? != 0;
+        read_slot(set, Slot::ClassTarget(id), r.opt_text(2)?)?;
+        read_slot(set, Slot::ClassActual(id), r.opt_text(3)?)?;
+    }
     Ok(sets.into_values().collect())
 }
 
@@ -494,15 +539,18 @@ impl Writer<'_> {
         check_date(goal.date)?;
         let year_figures = [goal.net_worth_target, goal.rent_target, goal.rent_actual];
         let bucket_figures = goal.buckets.values().flat_map(|b| [b.target, b.actual]);
+        let class_figures = goal.classes.values().flat_map(|c| [c.target, c.actual]);
         if !year_figures
             .into_iter()
             .chain(bucket_figures)
+            .chain(class_figures)
             .flatten()
             .all(in_range)
         {
             return Err(Error::invalid("amount", "that amount is too large"));
         }
         self.save_set_row(goal)?;
+        self.save_set_classes(goal)?;
         // Each bucket's row ID, target and actual, as stored.
         type Old = (GoalAmountId, [Option<String>; 2]);
         let old: HashMap<BucketId, Old> = rows(
@@ -564,6 +612,65 @@ impl Writer<'_> {
         Ok(())
     }
 
+    /// Replaces one goal set's figures by asset class.
+    fn save_set_classes(&mut self, goal: &GoalSet) -> Result<()> {
+        // Each class's row ID, target, actual and estimate mark, as stored.
+        type Old = (GoalClassId, Option<String>, Option<String>, i64);
+        let old: BTreeMap<AssetClassId, Old> = rows(
+            self.conn(),
+            "SELECT asset_class_id, id, target, actual, estimated FROM goal_classes
+             WHERE date = ?1 AND deleted_at IS NULL",
+            [goal.date.to_string()],
+        )?
+        .iter()
+        .map(|r| {
+            Ok((
+                r.parse(0)?,
+                (r.parse(1)?, r.opt_text(2)?, r.opt_text(3)?, r.int(4)?),
+            ))
+        })
+        .collect::<Result<_>>()?;
+        let stored = |target: Option<String>, actual: Option<String>, estimated: i64| -> Columns {
+            vec![
+                ("target", Val::opt(target)),
+                ("actual", Val::opt(actual)),
+                ("estimated", Val::Int(estimated)),
+            ]
+        };
+        for (class, figures) in &goal.classes {
+            if figures.is_empty() {
+                continue;
+            }
+            self.asset_class(*class)?;
+            let new = stored(
+                goal.text(Slot::ClassTarget(*class)),
+                goal.text(Slot::ClassActual(*class)),
+                i64::from(figures.estimated),
+            );
+            match old.get(class) {
+                Some((id, target, actual, estimated)) => {
+                    let was = stored(target.clone(), actual.clone(), *estimated);
+                    self.update_row("goal_classes", "id", &id.to_string(), &was, &new)?;
+                }
+                None => {
+                    let mut all = vec![
+                        ("date", Val::text(goal.date)),
+                        ("asset_class_id", Val::text(class)),
+                    ];
+                    all.extend(new);
+                    let id = GoalClassId::new().to_string();
+                    self.insert_row("goal_classes", "id", &id, all)?;
+                }
+            }
+        }
+        for (class, (id, ..)) in &old {
+            if goal.classes.get(class).is_none_or(ClassFigures::is_empty) {
+                self.soft_delete_row("goal_classes", &id.to_string())?;
+            }
+        }
+        Ok(())
+    }
+
     fn save_set_row(&mut self, goal: &GoalSet) -> Result<()> {
         const COLUMNS: [&str; 4] = ["net_worth_target", "rent_target", "rent_actual", "notes"];
         let columns = |values: [Option<String>; 4]| -> Columns {
@@ -600,7 +707,7 @@ impl Writer<'_> {
     }
 
     /// The rows of the goal set on `date`: its own and its bucket figures.
-    fn goal_set_rows(&self, date: NaiveDate) -> Result<[(&'static str, Vec<String>); 2]> {
+    fn goal_set_rows(&self, date: NaiveDate) -> Result<[(&'static str, Vec<String>); 3]> {
         let ids = |table: &str| -> Result<Vec<String>> {
             rows(
                 self.conn(),
@@ -616,6 +723,7 @@ impl Writer<'_> {
         Ok([
             ("goal_years", ids("goal_years")?),
             ("goal_amounts", ids("goal_amounts")?),
+            ("goal_classes", ids("goal_classes")?),
         ])
     }
 
