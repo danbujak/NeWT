@@ -38,10 +38,12 @@ The columns of [spec 022](022-allocation-tab.md) stay (Class, Amount, Share) and
 | Column | Content |
 | --- | --- |
 | Target | The class's target share with one decimal ("75.0%"), blank when the class has no target line. At the second level it is a share of the parent, as with Share. |
-| Target amount | The target in money, in the display currency: the target share of net worth, or of the parent's amount at the second level. Blank in the same cases as To move. |
-| To move | Target amount minus actual amount, in the display currency, signed: **+** means the class is under target (buy more), **−** means over (sell). Blank when the class has no target, or when its base (net worth, or the parent's amount) is zero or negative. **+** is green with ▲ and **−** is red with ▼, to show the direction at a glance; zero is plain. The header says "To move (+ buy, − sell)". |
+| Target amount | The target in money, in the display currency: the target share of net worth, or at the second level of the parent's **target** amount, so the second-level targets add up to the parent's. If the parent has no target, of the parent's amount. Blank in the same cases as To move. |
+| To move | Target amount minus actual amount, in the display currency, signed: **+** means the class is under target (buy more), **−** means over (sell). Blank when the class has no target, when net worth is zero or negative, or, under a parent with no target, when the parent's amount is. **+** is green with ▲ and **−** is red with ▼, to show the direction at a glance; zero is plain. The header says "To move (+ buy, − sell)". |
 
 **The bar.** While a set is in force the share bar shows how close the class is to its target instead: the amount over the target amount. A mark shows where 100% of target is, and the bar's length is in proportion to the amount. Below 75% of the target amount it is red, from 75% up to 95% yellow, and from 95% up to 102% green. Above 102% it is striped red and runs past the mark, up to 150%. A class with no target amount has no bar. A zero target is full green when nothing is held and red when something is. With no set in force the bar is the share, as in spec 022. The bar's colour shows closeness to the target; To move's shows only the direction.
+
+A second-level class's Share and Target are percentages of different amounts (what the parent holds, and the parent's target). So when a parent is over its target, a class below it can show a smaller share than its target and still be over in money; Target amount, To move and the bar all go by money. A parent's "(not split)" value counts in the parent's To move but in none below it, so the second-level moves add up to the parent's only without it.
 
 The set used is the latest live set whose effective date is on or before the chosen date ([spec 017](017-holdings-model.md), "Against targets"), so Today uses the newest set and a past snapshot the one of its time. Rules for what appears:
 

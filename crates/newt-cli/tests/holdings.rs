@@ -196,8 +196,8 @@ fn securities_holdings_allocation_and_targets_print_what_is_stored() {
     assert!(ok, "{err}");
     assert!(out.contains("+50,000.00"), "{out}");
     assert!(out.contains("-50,000.00"), "{out}");
-    assert!(out.contains("+35,000.00"), "{out}");
-    assert!(out.contains("-35,000.00"), "{out}");
+    assert!(out.contains("+67,500.00"), "{out}");
+    assert!(out.contains("-30,000.00"), "{out}");
 
     let (ok, out, _) = run(&db, &["targets"]);
     assert!(ok);

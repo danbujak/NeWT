@@ -125,8 +125,8 @@ fn the_worked_example_shows_targets_and_moves() {
     );
     let target = |label: &str| row(&s, label).target_amount.as_ref().unwrap().text.clone();
     assert_eq!(target("Equities"), "750,000.00");
-    // A second-level target is a share of the parent's amount (700,000).
-    assert_eq!(target("US equity"), "455,000.00");
+    // A second-level target is a share of the parent's target (750,000).
+    assert_eq!(target("US equity"), "487,500.00");
     let gauge = |label: &str| {
         let g = row(&s, label).gauge.clone().unwrap();
         (
@@ -144,9 +144,9 @@ fn the_worked_example_shows_targets_and_moves() {
     assert_eq!(moved(&s, "Equities"), Some(dec!(50000)));
     assert_eq!(moved(&s, "Real estate"), Some(dec!(-50000)));
     assert_eq!(moved(&s, "Cash"), Some(Decimal::ZERO));
-    assert_eq!(moved(&s, "US equity"), Some(dec!(35000)));
-    assert_eq!(moved(&s, "Canadian equity"), Some(Decimal::ZERO));
-    assert_eq!(moved(&s, "International equity"), Some(dec!(-35000)));
+    assert_eq!(moved(&s, "US equity"), Some(dec!(67500)));
+    assert_eq!(moved(&s, "Canadian equity"), Some(dec!(12500)));
+    assert_eq!(moved(&s, "International equity"), Some(dec!(-30000)));
     assert_eq!(
         row(&s, "US equity").target_share_text.as_deref(),
         Some("65.0%")

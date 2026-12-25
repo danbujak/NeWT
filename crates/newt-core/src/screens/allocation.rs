@@ -94,14 +94,14 @@ pub struct AllocationLine {
     /// level; `None` without a target or without a set in force.
     pub target_share_text: Option<String>,
     /// The target in money: the target share of net worth, or of the parent's
-    /// amount at the second level. `None` without a target, or when that base
-    /// is zero or negative.
+    /// target amount at the second level. `None` without a target, or when net
+    /// worth is zero or negative.
     pub target_amount: Option<Amount>,
     /// How close the amount is to the target, for the bar; `None` without a
     /// target amount.
     pub gauge: Option<TargetGauge>,
     /// Target amount minus amount: positive means buy, negative sell. `None`
-    /// without a target, or when the base is zero or negative.
+    /// without a target amount.
     pub to_move: Option<Amount>,
     /// The accounts and holdings that make up `amount`, by account name and
     /// then largest first. A top-level class counts those of the classes below it.
