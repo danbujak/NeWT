@@ -138,7 +138,7 @@ pub struct GroupTotal { pub label: String, pub total_text: String, pub ok: bool 
 
 ## Acceptance criteria
 
-- [x] With the worked example in [spec 017](017-holdings-model.md) ("Against targets"), `allocation_screen` returns the stated target shares, target amounts and moves (Equities +50,000.00, Real estate −50,000.00, US equity +35,000.00, International equity −35,000.00).
+- [x] With the worked example in [spec 017](017-holdings-model.md) ("Against targets"), `allocation_screen` returns the stated target shares, target amounts and moves (Equities +50,000.00, Real estate −50,000.00, US equity +67,500.00, International equity −30,000.00).
 - [x] The bar is red below 75% of the target amount, yellow below 95%, green up to 102% and striped red above, with a mark at 100%, capped at 150%, and absent without a target amount.
 - [x] A past snapshot is compared with the set in force on its own date; a date before the first set has no targets and the columns are hidden.
 - [x] A class with a target and no value on the date still shows, with amount 0.00 and its move.

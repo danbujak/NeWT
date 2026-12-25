@@ -94,8 +94,9 @@ pub struct AllocationLine {
     /// level; `None` without a target or without a set in force.
     pub target_share_text: Option<String>,
     /// The target in money: the target share of net worth, or of the parent's
-    /// target amount at the second level. `None` without a target, or when net
-    /// worth is zero or negative.
+    /// target amount at the second level (its actual amount if the parent has
+    /// no target). `None` without a target, or when that base can't be used
+    /// (net worth, or such a parent's amount, zero or negative).
     pub target_amount: Option<Amount>,
     /// How close the amount is to the target, for the bar; `None` without a
     /// target amount.

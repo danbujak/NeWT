@@ -183,7 +183,7 @@ Total 15,000.00 (parts: invested 4,000.00 CAD, invested 10,000.00 USD, cash 1,00
 $ newt-cli allocation --as-of 2027-03-31 --currency CAD [--targets]
 Class                   Amount        Share   Target  Move
 Equities              700,000.00      70%     75%    +50,000.00
-  US equity           420,000.00      60%     65%    +35,000.00
+  US equity           420,000.00      60%     65%    +67,500.00
   ...
 Unclassified                0.00
 Net worth           1,000,000.00

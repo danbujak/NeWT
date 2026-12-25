@@ -628,3 +628,31 @@ fn a_child_of_an_over_target_parent_can_be_over_target_too() {
     assert_eq!(us.target_amount, Some(cad(dec!(350000))));
     assert_eq!(us.to_move, Some(cad(dec!(-70000))));
 }
+
+#[test]
+fn a_child_has_a_target_under_a_parent_that_holds_nothing() {
+    let mut db = Db::open_in_memory().unwrap();
+    let bank = account(&mut db, "Chequing", "Cash", Currency::CAD);
+    plain(
+        &mut db,
+        &bank,
+        "2027-03-31",
+        vec![(PartKind::Cash, cad(dec!(1000)))],
+    );
+    let l = |name: &str, share: Decimal| {
+        TargetLine::new(class(&db, name).id, Share::new(share).unwrap())
+    };
+    let set = TargetSet::new(
+        d("2027-01-01"),
+        vec![
+            l("Equities", dec!(0.5)),
+            l("Cash", dec!(0.5)),
+            l("US equity", dec!(1)),
+        ],
+    );
+    let cmp = compare_with_targets(&allocation(&db, "2027-03-31"), Some(&set));
+    let id = class(&db, "US equity").id;
+    let us = cmp.lines.iter().find(|r| r.class == id).unwrap();
+    assert_eq!(us.actual_share, None);
+    assert_eq!(us.to_move, Some(cad(dec!(500))));
+}

@@ -508,8 +508,9 @@ export type AllocationLine = {
 	target_share_text?: string | null,
 	/**
 	 *  The target in money: the target share of net worth, or of the parent's
-	 *  target amount at the second level. `None` without a target, or when net
-	 *  worth is zero or negative.
+	 *  target amount at the second level (its actual amount if the parent has
+	 *  no target). `None` without a target, or when that base can't be used
+	 *  (net worth, or such a parent's amount, zero or negative).
 	 */
 	target_amount?: Amount | null,
 	/**
