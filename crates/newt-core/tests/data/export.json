@@ -1,7 +1,7 @@
 {
   "format": "newt-export",
-  "format_version": 12,
-  "schema_version": 14,
+  "format_version": 13,
+  "schema_version": 15,
   "exported_at": "2026-12-20T14:30:00Z",
   "account_types": [
     {

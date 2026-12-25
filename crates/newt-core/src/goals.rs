@@ -1,22 +1,22 @@
-//! Goal buckets (spec 029): the groups the owner sets targets for, which
-//! securities and accounts are in them, what each holds on a date, and each
-//! goal set's targets.
+//! Net worth milestones (spec 037), stored as goal sets, and the goal buckets
+//! they replaced (spec 029). Nothing about buckets is shown to be edited any
+//! more; their figures are kept, read and exported.
 //!
 //! A bucket is set with [`Writer::set_bucket`], never through the account or
 //! security writes, so saving those forms can't clear it.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use chrono::{Datelike, NaiveDate};
 use rusqlite::{Connection, OptionalExtension};
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 
-use crate::calc::{Ledger, Line, Valuation, is_cash_type};
+use crate::calc::{Ledger, Line, Valuation};
 use crate::db::{Columns, Db, Val, Writer};
 use crate::error::{Error, Result};
-use crate::ids::{AccountId, AccountTypeId, BucketId, GoalAmountId, GoalYearId, SecurityId};
-use crate::model::{AccountType, Category, SecurityKind};
+use crate::ids::{AccountId, BucketId, GoalAmountId, GoalYearId, SecurityId};
+use crate::model::SecurityKind;
 use crate::money::{Currency, Money, parse_decimal};
 use crate::store::{Queries, rows};
 
@@ -53,25 +53,6 @@ impl Income {
     }
 }
 
-/// The yearly rates, as fractions.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Rates {
-    pub income: Decimal,
-    pub withdrawal: Decimal,
-}
-
-impl Default for Rates {
-    /// 6% and 4%.
-    fn default() -> Self {
-        Rates {
-            income: Decimal::new(6, 2),
-            withdrawal: Decimal::new(4, 2),
-        }
-    }
-}
-
-const INCOME_RATE: &str = "goals_income_rate";
-const WITHDRAWAL_RATE: &str = "goals_withdrawal_rate";
 const RENT_NOW: &str = "goals_rent_now";
 
 /// Marks a stored figure that was typed in USD (spec 032). One without it is
@@ -120,19 +101,6 @@ pub fn rent_now(db: &Db) -> Result<Option<Money>> {
         .transpose()
 }
 
-/// The rates in use: the stored ones, else the starting ones.
-pub fn rates(db: &Db) -> Result<Rates> {
-    let stored = |key: &str, or: Decimal| -> Result<Decimal> {
-        db.setting(key)?
-            .map_or(Ok(or), |text| parse_decimal("rate", &text))
-    };
-    let start = Rates::default();
-    Ok(Rates {
-        income: stored(INCOME_RATE, start.income)?,
-        withdrawal: stored(WITHDRAWAL_RATE, start.withdrawal)?,
-    })
-}
-
 /// A bucket, such as "Bonds".
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Bucket {
@@ -177,18 +145,19 @@ pub struct BucketFigures {
     pub actual: Option<Decimal>,
 }
 
-/// A goal set: everything typed for one date. Each figure is in CAD unless
+/// A milestone: everything typed for one date. Each figure is in CAD unless
 /// `usd` names it, so convert with [`GoalSet::in_currency`] before adding up.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct GoalSet {
     pub date: NaiveDate,
-    /// Counts only while no bucket has a target.
+    /// Wins over the sum of any bucket targets.
     pub net_worth_target: Option<Decimal>,
     pub rent_target: Option<Decimal>,
     pub rent_actual: Option<Decimal>,
     pub buckets: BTreeMap<BucketId, BucketFigures>,
     /// The figures typed in USD.
     pub usd: BTreeSet<Slot>,
+    pub notes: Option<String>,
 }
 
 impl GoalSet {
@@ -200,6 +169,7 @@ impl GoalSet {
             rent_actual: None,
             buckets: BTreeMap::new(),
             usd: BTreeSet::new(),
+            notes: None,
         }
     }
 
@@ -266,9 +236,10 @@ impl GoalSet {
         Some(shown)
     }
 
-    /// Whether it holds no figure.
+    /// Whether it holds no figure and no note.
     pub fn is_blank(&self) -> bool {
         self.net_worth_target.is_none()
+            && self.notes.is_none()
             && self.rent_target.is_none()
             && self.rent_actual.is_none()
             && self
@@ -277,10 +248,15 @@ impl GoalSet {
                 .all(|f| *f == BucketFigures::default())
     }
 
-    /// The net worth target: the sum of its bucket targets, or the
-    /// typed total when there are none.
+    /// The net worth target: the typed one, or else the sum of its bucket
+    /// targets.
     pub fn net_worth_goal(&self) -> Option<Decimal> {
-        sum_of(self.buckets.values().filter_map(|b| b.target)).or(self.net_worth_target)
+        self.net_worth_target.or_else(|| self.bucket_target_sum())
+    }
+
+    /// The sum of its bucket targets, when it has any.
+    pub fn bucket_target_sum(&self) -> Option<Decimal> {
+        sum_of(self.buckets.values().filter_map(|b| b.target))
     }
 }
 
@@ -399,7 +375,7 @@ pub(crate) fn read_goal_sets(conn: &Connection) -> Result<Vec<GoalSet>> {
     let mut sets: BTreeMap<NaiveDate, GoalSet> = BTreeMap::new();
     for r in rows(
         conn,
-        "SELECT date, net_worth_target, rent_target, rent_actual FROM goal_years
+        "SELECT date, net_worth_target, rent_target, rent_actual, notes FROM goal_years
          WHERE deleted_at IS NULL",
         [],
     )? {
@@ -408,6 +384,7 @@ pub(crate) fn read_goal_sets(conn: &Connection) -> Result<Vec<GoalSet>> {
         read_slot(entry, Slot::NetWorth, r.opt_text(1)?)?;
         read_slot(entry, Slot::RentTarget, r.opt_text(2)?)?;
         read_slot(entry, Slot::RentActual, r.opt_text(3)?)?;
+        entry.notes = r.opt_text(4)?;
     }
     for r in rows(
         conn,
@@ -588,30 +565,29 @@ impl Writer<'_> {
     }
 
     fn save_set_row(&mut self, goal: &GoalSet) -> Result<()> {
-        let columns = |figures: [Option<String>; 3]| -> Columns {
-            ["net_worth_target", "rent_target", "rent_actual"]
-                .into_iter()
-                .zip(figures.map(Val::opt))
-                .collect()
+        const COLUMNS: [&str; 4] = ["net_worth_target", "rent_target", "rent_actual", "notes"];
+        let columns = |values: [Option<String>; 4]| -> Columns {
+            COLUMNS.into_iter().zip(values.map(Val::opt)).collect()
         };
         let new = columns([
             goal.text(Slot::NetWorth),
             goal.text(Slot::RentTarget),
             goal.text(Slot::RentActual),
+            goal.notes.clone(),
         ]);
-        // The row's ID and its three figures, as stored.
-        let old: Option<(String, [Option<String>; 3])> = self
+        // The row's ID and its four values, as stored.
+        let old: Option<(String, [Option<String>; 4])> = self
             .conn()
             .query_row(
-                "SELECT id, net_worth_target, rent_target, rent_actual FROM goal_years
+                "SELECT id, net_worth_target, rent_target, rent_actual, notes FROM goal_years
                  WHERE date = ?1 AND deleted_at IS NULL",
                 [goal.date.to_string()],
-                |r| Ok((r.get(0)?, [r.get(1)?, r.get(2)?, r.get(3)?])),
+                |r| Ok((r.get(0)?, [r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?])),
             )
             .optional()?;
         match old {
-            Some((id, figures)) => {
-                self.update_row("goal_years", "id", &id, &columns(figures), &new)?;
+            Some((id, values)) => {
+                self.update_row("goal_years", "id", &id, &columns(values), &new)?;
                 Ok(())
             }
             None => {
@@ -697,23 +673,6 @@ impl Writer<'_> {
         Ok(())
     }
 
-    pub fn set_rates(&mut self, rates: Rates) -> Result<()> {
-        let all = [
-            (INCOME_RATE, rates.income),
-            (WITHDRAWAL_RATE, rates.withdrawal),
-        ];
-        if !all
-            .iter()
-            .all(|(_, r)| (Decimal::ZERO..=Decimal::ONE).contains(r))
-        {
-            return Err(Error::invalid("rate", "a rate is from 0% to 100%"));
-        }
-        for (key, rate) in all {
-            self.set_setting(key, &rate.normalize().to_string())?;
-        }
-        Ok(())
-    }
-
     /// Puts an item in a bucket, or in none.
     pub fn set_bucket(&mut self, item: Item, bucket: Option<BucketId>) -> Result<()> {
         match item {
@@ -792,64 +751,6 @@ impl Writer<'_> {
             None => Ok(()),
         }
     }
-}
-
-/// A credit card: a liability whose type's name says so.
-pub(crate) fn is_credit_card(t: &AccountType) -> bool {
-    t.category == Category::Liability && t.name.to_lowercase().contains("credit card")
-}
-
-/// The bucket that holds the most cash on `date`, counting the accounts of the
-/// asset types that hold cash (spec 029). With no rate to compare them by, or
-/// nothing in them, the first such bucket in order. `None` when no open cash
-/// account is in a bucket.
-pub(crate) fn cash_bucket(db: &Db, date: NaiveDate) -> Result<Option<BucketId>> {
-    let cash_types: HashSet<AccountTypeId> = db
-        .account_types()?
-        .iter()
-        .filter(|t| is_cash_type(t))
-        .map(|t| t.id)
-        .collect();
-    let cash_accounts: HashSet<AccountId> = db
-        .accounts()?
-        .into_iter()
-        .filter(|a| cash_types.contains(&a.type_id))
-        .filter(|a| a.closed_on.is_none_or(|closed| closed > date))
-        .map(|a| a.id)
-        .collect();
-    let sorted = assignments(db)?;
-    let mut totals: HashMap<BucketId, Decimal> = cash_accounts
-        .iter()
-        .filter_map(|id| sorted.get(&Item::Account(*id)))
-        .map(|bucket| (*bucket, Decimal::ZERO))
-        .collect();
-    let ledger = Ledger::load(db)?;
-    match ledger.net_worth(date, Currency::CAD) {
-        Ok(valuation) => {
-            for line in &valuation.lines {
-                if !cash_accounts.contains(&line.account_id) {
-                    continue;
-                }
-                for (item, value) in ledger.split_line(line, date) {
-                    // Only the buckets a cash account is in can be chosen.
-                    if let Some(total) = sorted.get(&item).and_then(|b| totals.get_mut(b)) {
-                        *total += value;
-                    }
-                }
-            }
-        }
-        Err(Error::MissingFxRates { .. }) => {}
-        Err(e) => return Err(e),
-    }
-    let mut best: Option<(BucketId, Decimal)> = None;
-    for bucket in buckets(db)? {
-        if let Some(total) = totals.get(&bucket.id)
-            && best.is_none_or(|(_, most)| *total > most)
-        {
-            best = Some((bucket.id, *total));
-        }
-    }
-    Ok(best.map(|(id, _)| id))
 }
 
 /// Net worth on a date, split by item. Items are in the order first met.

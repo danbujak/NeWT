@@ -148,7 +148,7 @@ pub struct TargetGauge {
     pub text: String,
 }
 
-fn gauge(actual: Decimal, target: Decimal) -> TargetGauge {
+pub(super) fn gauge(actual: Decimal, target: Decimal) -> TargetGauge {
     let longest = Decimal::new(15, 1);
     let status = if actual > target * Decimal::new(102, 2) {
         TargetStatus::Over

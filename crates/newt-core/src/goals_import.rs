@@ -257,6 +257,8 @@ pub fn plan_goals(db: &Db, text: &str, today: NaiveDate) -> Result<GoalsPlan> {
             .cloned()
             .unwrap_or_else(|| GoalSet::new(date));
         let mut new = GoalSet::new(date);
+        // The file has no notes, so a milestone's stays.
+        new.notes = old.notes.clone();
         new.net_worth_target = amount(&year, "net_worth_target", y.net_worth_target.as_ref())?;
         new.rent_target = amount(&year, "rent_target", y.rent_target.as_ref())?;
         new.rent_actual = if finished {
@@ -281,6 +283,15 @@ pub fn plan_goals(db: &Db, text: &str, today: NaiveDate) -> Result<GoalsPlan> {
             return Err(bad(format!(
                 "{year} has bucket targets, so leave out its net_worth_target"
             )));
+        }
+
+        // A total typed on a milestone can't be written beside bucket
+        // targets, so leaving it out keeps it.
+        if new.net_worth_target.is_none() && new.buckets.values().any(|f| f.target.is_some()) {
+            new.net_worth_target = old.net_worth_target;
+            if old.usd.contains(&Slot::NetWorth) {
+                new.usd.insert(Slot::NetWorth);
+            }
         }
 
         let before = changes.len();

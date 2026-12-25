@@ -31,7 +31,7 @@ handlers.projection_screen = ({ typed }) => {
 handlers.series_screen = () => ({ display_currency: 'CAD', note: null,
   series: state.series.map((s) => ({ id: s.id, name: s.name, summary: '1 typed point', color: 4, form: s,
     rows: s.points.map((p) => ({ date: p.date, value: amount(p.value) })) })) });
-handlers.goals_screen = () => ({ currency: 'CAD', buckets: [], groups: [], rates: { income: '', growth: '' }, columns: [], rows: [], income: [], sets: [], items: [], unsorted: null, missing_rate: null, today: '2026-12-23', rent_now: '', has_income_buckets: false });
+handlers.milestones_screen = () => ({ currency: 'CAD', missing_rate: null, has_targets: false, columns: [], rows: [], earlier: null });
 handlers.dashboard_screen = () => ({ has_entries: false, chart: null, hover_values: true, notes: [] });
 handlers.show_line = ({ key, shown }) => { state.off = shown ? state.off.filter((k) => k !== key) : [...state.off, key]; return null; };
 handlers.save_series = ({ input }) => {

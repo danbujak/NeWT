@@ -49,7 +49,7 @@ A spec describes one piece of work well enough that someone (a person or an AI a
 | 026 | [Update a balance from the Accounts page](026-inline-balance-update.md) (one Update button that gives every account a text box with accept, cancel and pencil; Updated column shaded green for the last week; the entry form starts from the last values and has the Statement total check; the Update all page is removed); [build plan](026-inline-balance-update-plan.md) | 2 | Done (manual check pending) |
 | 027 | [Holdings as the only balance record](027-holdings-only-balances.md) (parts become general holdings, converted and proved equal; entry form has holdings (manual or JSON input) or one balance; liabilities stay one balance); [build plan](027-holdings-only-plan.md) | 2 | Done |
 | 028 | [The history table](028-history-table.md) (one page with net worth on each date, a column per account and a row per date with an entry, balances in each account's own currency, each balance's change from the one before, select entries and delete them in one go with a confirmation and Undo; [build plan](028-history-table-plan.md)) | 2 | Done |
-| 029 | [Goals](029-goals.md) (buckets, dated goal sets against the actual in one table, sorting by a copied prompt and pasted answer, yearly income, past years; [build plan](029-goals-plan.md)) | 3 | Done |
+| 029 | [Goals](029-goals.md) (the stored figures of the earlier goal buckets and their import; screens replaced by 037; [build plan](029-goals-plan.md)) | 3 | Superseded by 037 |
 | 030 | [Projections](030-projections.md) (the Charts screen: net worth carried forward with and without saving, a typed target, milestones and series on one chart, and net worth over time) | 3 | Done |
 | 031 | [Retirement levels](031-retirement-levels.md) (income levels and how far each is covered, what money pays a year four ways, the sources behind it, net worth needed for a desired income) | 3 | Done |
 | 032 | [One display currency](032-display-currency.md) (the CAD / USD switch applies to the whole app) | 3 | Done |
@@ -57,7 +57,7 @@ A spec describes one piece of work well enough that someone (a person or an AI a
 | 034 | [Restate old balances as USD](034-restate-usd.md) (a command that turns old CAD figures of USD accounts into USD, with the rate of each date) | 3 | Done |
 | 035 | [Freeze recorder](035-freeze-recorder.md) (a local log that shows afterwards which part of a frozen app stopped) | 3 | Done |
 | 036 | [Income and the yearly money flow](036-income.md) (past years as typed, yearly lines, charts, a Sankey diagram for each year, import from a private file; [build plan](036-income-plan.md)) | 4 | Done |
-| 037 | [Net worth milestones filled from target allocation](037-milestones-from-allocation.md) (a milestone is a date and a net worth; class amounts follow the target allocation; replaces goal buckets) | 3 | Ready |
+| 037 | [Net worth milestones filled from target allocation](037-milestones-from-allocation.md) (a milestone is a date and a net worth; class amounts follow the target allocation; replaces goal buckets) | 3 | Done |
 | 038 | [Assessed values of property](038-assessed-values.md) (on each property's account screen, beside the value on the books) | 4 | Done |
 
 Specs 003 to 016 are the phase 1 build. What each adds, the order they are built in and how each is tested are in [PHASE_1_PLAN.md](../PHASE_1_PLAN.md). Spec 017 starts phase 2; the steps and the specs that build it are in [PHASE_2_PLAN.md](../PHASE_2_PLAN.md).

@@ -4,6 +4,7 @@
 	import { onMount } from 'svelte';
 	import { commands, type AllocationScreen, type DateChoice } from './bindings.ts';
 	import { screenError } from './api.ts';
+	import Gauge from './Gauge.svelte';
 	import TargetsEditor from './TargetsEditor.svelte';
 
 	// The allocation tab (spec 022): net worth split by asset class, today or
@@ -66,8 +67,6 @@
 		editingOn = null;
 		load();
 	}
-
-	const STATUS = { far: 'far under', near: 'a little under', on: 'on target', over: 'over' };
 
 	/** The core's signed amount with an explicit plus for buying. */
 	function moveText(text: string): string {
@@ -202,15 +201,7 @@
 								{/if}
 								{#if screen.targets}
 									<span class="gauge">
-										{#if row.gauge}
-											<span
-												class={['bar', row.gauge.status]}
-												role="img"
-												aria-label={`${row.gauge.text}, ${STATUS[row.gauge.status]}`}
-												title={`${row.gauge.text}, ${STATUS[row.gauge.status]}`}
-												><i style="--s:{row.gauge.fill}"></i></span
-											>
-										{/if}
+										{#if row.gauge}<Gauge gauge={row.gauge} />{/if}
 									</span>
 								{/if}
 							</td>
@@ -385,36 +376,5 @@
 		width: 135px;
 		text-align: left;
 		vertical-align: middle;
-	}
-	.gauge .bar {
-		display: block;
-		overflow: visible;
-		position: relative;
-	}
-	/* The mark at 100% of target, over the fill so an excess shows past it. */
-	.gauge .bar::after {
-		content: '';
-		position: absolute;
-		left: calc(100% - 1px);
-		top: -5px;
-		width: 2px;
-		height: 16px;
-		background: var(--ink);
-	}
-	.gauge .bar i {
-		width: calc(var(--s) * 100%);
-		border-radius: 3px;
-		background: var(--down);
-	}
-	.gauge .bar.near i {
-		background: var(--warn);
-	}
-	.gauge .bar.on i {
-		background: var(--up);
-	}
-	/* Striped as well as past the mark, so it isn't taken for far under. */
-	.gauge .bar.over i {
-		background: repeating-linear-gradient(-45deg, var(--down) 0 4px, transparent 4px 6px)
-			var(--down-soft);
 	}
 </style>

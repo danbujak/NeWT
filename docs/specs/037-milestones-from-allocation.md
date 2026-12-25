@@ -1,13 +1,13 @@
 # 037: Net worth milestones filled from target allocation
 
-Status: Ready
+Status: Done
 Phase: 3
 Depends on: [023 set targets](023-set-targets.md), [029 goals](029-goals.md), [031 retirement levels](031-retirement-levels.md)
-Last updated: 2026-12-24
+Last updated: 2026-12-25
 
 ## Goal
 
-The target allocation is the one mix the owner maintains. A milestone is a date and a net worth, and NeWT works out what each asset class should then hold, so Targets and Allocation can't disagree. This replaces goal buckets.
+The target allocation is the one mix the owner maintains. A milestone is a date, a net worth and an optional note, and NeWT works out what each asset class should then hold, so Targets and Allocation can't disagree. This replaces goal buckets.
 
 ## Background
 
@@ -24,21 +24,31 @@ Out: any change to the Allocation screen, which keeps Set targets, target amount
 
 ### Milestones table
 
-The section of Targets is **Net worth milestones**. Its rows are the asset classes, as Allocation lists them, then Unclassified when it has value, then Net worth.
+The sidebar has **Targets**, after Allocation. Its first section is **Net worth milestones**. It starts closed, showing the next milestone's date and net worth.
 
-Every column is one milestone with **Target**, **Actual** and **Gap** (actual minus target), newest on the left. There is no separate Today column. A milestone's editable figures are its date and net worth.
+Open, it holds **Add milestone**, then one table that scrolls sideways with the row names kept in view. The rows are the asset classes, as Allocation lists them (second-level classes and "(not split)" indented under their parent), then Unclassified when it has value, then Net worth, then **Note** when any milestone has one. A class is listed when it has a target or a value in any column. Each row name shows its share in the targets in force today ("50%", or "60% of Equities").
 
-- **Class target:** the class's share times the milestone's net worth. A second-level class is its share of its parent's target. Amounts are whole dollars, and the rounding remainder goes to the largest shares so that rows add up to the total above them. A class with no share has a blank target. Debts are netted inside their class, as on Allocation.
-- **Which shares:** a milestone dated today or later uses the target set in force today, so changing the targets updates every coming milestone. A passed one uses the set in force on its date, and is blank when there is none.
-- **Coming milestones:** actual is today's allocation. The header shows a progress bar (today's net worth over the target) and the time left.
-- **The next milestone** (the earliest dated today or later) is highlighted. Its gaps are coloured and carry Allocation's bar, with the same thresholds. Gaps of later milestones are grey.
-- **Passed milestones:** class actuals come from the last snapshot in the twelve months up to the date. Net worth actual is that snapshot's, or else the sum of the stored bucket actuals. Only the net worth gap is coloured. The header shows the share of the target reached.
+Every column group is one milestone with **Target**, **Actual** and **Gap** (actual minus target, always signed), newest on the left. There is no separate Today column. It opens with the next milestone beside the row names. Amounts are whole dollars in the dashboard's currency ([spec 032](032-display-currency.md)).
 
-A milestone's typed net worth wins over the sum of any old bucket targets. A milestone that has only bucket targets uses their sum until a total is typed.
+- **Heading:** the date with the net worth target highlighted beside it, and under it how much that target adds to the milestone dated before it ("+$50,000 from Dec 2026"). The earliest has no such line, nor does one where either has no target.
+- **Class target:** Allocation's calculation ([spec 023](023-set-targets.md)) on the milestone's net worth: a class's share of it, and a second-level class's share of its parent's target. Each amount is rounded down and the dollars left over go to the largest, so rows add up to the row above them. A class with no share has a blank target, and there are none unless the net worth target is above zero.
+- **Which shares:** a milestone dated today or later uses the target set in force today, so changing the targets updates every coming milestone. A passed one uses the set in force on its date, and is blank when there is none. With no set in force today the screen says "No targets set on Allocation."
+- **Coming milestones:** actual is today's allocation. The header shows a progress bar (today's net worth over the target), the percentage reached and the time left (days under 60, whole months under 24, then whole years). A figure short of the target never reads 100%.
+- **The next milestone** (the earliest dated today or later) is highlighted. Its class gaps are coloured and carry Allocation's bar, with the same thresholds. Gaps of later milestones are grey.
+- **Passed milestones:** class actuals come from the last snapshot in the twelve months up to the date, and the header says which ("Snapshot of …", or "No snapshot", which leaves them blank). Net worth actual is that snapshot's, or else the sum of the stored bucket actuals. Only the net worth gap is coloured. The header shows the share of the target reached.
+
+**Editing** is one milestone at a time:
+
+- **Add milestone** asks for a date, a net worth and a note. A net worth is required, and a date that already has a milestone is refused.
+- **Edit** in a heading turns that milestone's date, net worth and note into fields. The targets follow what is typed. **Save** writes it, **Cancel** drops what was typed, and **Delete** asks first ("Delete this milestone?", adding "and its typed targets" when the date has old typed figures, which go with it).
+- A typed net worth wins over the sum of old bucket targets. A milestone that has only bucket targets uses their sum, shown as the empty field's hint; clearing a typed net worth goes back to it.
+- A net worth keeps the currency it was typed in; one left as shown is not rewritten.
 
 ### Old typed figures
 
-Nothing is deleted. Bucket targets and actuals, rental income figures and the two income rates typed earlier stay in the database and the export, and the bucket and rental figures show in a closed, read-only section, **Earlier typed targets**, under the table. The section is left out when there are none.
+Nothing is deleted by the change. Bucket targets and actuals, rental income figures and the two income rates typed earlier stay in the database and the export, and the bucket and rental figures show in a closed, read-only section, **Earlier typed targets**, under the table. The section is left out when there are none. It has a Target and an Actual column per date, newest first, with the buckets under their group names, net rental income, and today's typed net rental income.
+
+The figures stay where [spec 029](029-goals.md) put them (`goal_years`, one row per milestone date, and `goal_amounts`). Migration 0015 adds `goal_years.notes`, the milestone's note, which is in the JSON and CSV exports (format 13). `newt-cli import-goals` keeps a milestone's note.
 
 ### Retirement sources by class
 
@@ -66,17 +76,17 @@ Edit buckets, Sort holdings, What is in each bucket, the unsorted banner, the ru
 Two PRs, in order, each leaving the app working.
 
 1. **Retirement sources by class.** The migration, the Retirement screen and `import-retirement`. A core test shows that made-up data placed by bucket gives the same source values, pay and level statuses once placed by the matching classes.
-2. **Milestones by class.** The table above, Earlier typed targets, and removing the bucket screens. The sample database gets Bonds and Income stocks classes, a target set and milestones. Specs 029 and 031 are updated to match.
+2. **Milestones by class.** The table above, Earlier typed targets, and removing the bucket screens. The sample database gets a Bonds class, Income stocks under Equities, target sets and milestones. Specs 029 and 031 are updated to match.
 
 ## Acceptance criteria
 
-- [ ] Changing the target set changes the class targets of every coming milestone, and no passed one that has an earlier set.
-- [ ] Class targets add up to their parent and to net worth exactly, with shares that don't divide evenly.
-- [ ] Actuals add up to net worth, matching Allocation on the same date.
-- [ ] Figures typed before this change are still shown and exported.
+- [x] Changing the target set changes the class targets of every coming milestone, and no passed one that has an earlier set.
+- [x] Class targets add up to their parent and to net worth exactly, with shares that don't divide evenly.
+- [x] Actuals add up to net worth, matching Allocation on the same date.
+- [x] Figures typed before this change are still shown and exported.
 - [x] Retirement results match before and after for equivalent placing.
 
-Manual check by the owner: make Bonds and Income stocks classes, set targets, then compare the next milestone with Allocation and check the Retirement screen.
+Manual check by the owner: make Bonds and Income stocks classes (Income stocks may sit under the stocks class), set targets, then compare the next milestone with Allocation and check the Retirement screen.
 
 ## Open questions
 
