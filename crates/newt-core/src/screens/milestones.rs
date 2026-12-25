@@ -507,7 +507,13 @@ fn screen_of(db: &Db, today: NaiveDate, stored: Vec<GoalSet>) -> ScreenResult<Mi
             .and_then(|(a, g)| a.checked_div(g));
         let share_reached = ratio.map(|r| format!("{} of target", reached(r)));
         let headline = if kind == MilestoneKind::Past {
-            share_reached.unwrap_or_else(|| source.clone())
+            share_reached.unwrap_or_else(|| {
+                if source.is_empty() {
+                    "Nothing to compare".to_string()
+                } else {
+                    source.clone()
+                }
+            })
         } else {
             let left = time_left(today, set.date);
             share_reached.map_or_else(|| left.clone(), |r| format!("{r} · {left}"))
