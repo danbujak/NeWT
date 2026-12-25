@@ -1,7 +1,7 @@
 {
   "format": "newt-export",
-  "format_version": 10,
-  "schema_version": 12,
+  "format_version": 11,
+  "schema_version": 13,
   "exported_at": "2026-12-20T14:30:00Z",
   "account_types": [
     {
@@ -294,6 +294,7 @@
       "notes": null
     }
   ],
+  "assessments": [],
   "asset_classes": [
     {
       "id": "id30",

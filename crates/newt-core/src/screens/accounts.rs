@@ -673,6 +673,8 @@ pub struct AccountDetail {
     pub holdings_classed: bool,
     /// Newest first.
     pub entries: Vec<EntryRow>,
+    /// Only for a property (spec 038).
+    pub assessed: Option<super::AssessedCard>,
 }
 
 /// One entry on the account screen.
@@ -896,6 +898,7 @@ pub fn account_detail(
         },
         holdings_classed,
         entries: rows,
+        assessed: super::assessed::assessed_card(db, &account, currency, today)?,
     })
 }
 

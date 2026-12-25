@@ -122,7 +122,7 @@ fn a_phase_one_database_is_migrated_and_gets_starting_rows_once() {
     };
     let db = Db::open(&path).unwrap();
     assert_eq!(db.schema_version().unwrap(), newt_core::db::SCHEMA_VERSION);
-    assert_eq!(db.schema_version().unwrap(), 12);
+    assert_eq!(db.schema_version().unwrap(), 13);
     assert_eq!(db.accounts().unwrap().len(), 2);
     assert_eq!(db.entries().unwrap().len(), 2);
     assert_eq!(before, vec!["accounts=2", "entries=2", "entry_parts=3"]);
