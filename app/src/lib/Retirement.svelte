@@ -4,6 +4,7 @@
 	import { screenError } from './api.ts';
 	import { holdCurrency } from './currencyHold.svelte.ts';
 	import { onDataChanged } from './dataChanged.svelte.ts';
+	import Details from './Details.svelte';
 	import RetirementSources from './RetirementSources.svelte';
 
 	// The Retirement screen (spec 031). The core works out every figure; this
@@ -280,6 +281,18 @@
 				<button class="btn" type="button" onclick={() => (editingSources = true)}>Edit</button>
 			{/if}
 		</div>
+		{#if screen.moved.length > 0}
+			<div class="moved">
+				<p class="note">Check the sources of: {screen.moved.join(', ')}.</p>
+				<Details>
+					Sources are now made of asset classes, so this money counts differently than it did by
+					bucket. Choose Edit, pick each class's source, then Save.
+					{#if screen.moved.includes('Unclassified')}
+						Unclassified money needs an asset class first: give its account one on Accounts.
+					{/if}
+				</Details>
+			</div>
+		{/if}
 		{#if editingSources}
 			<RetirementSources {screen} done={sourcesDone} />
 		{:else if screen.sources.length === 0}

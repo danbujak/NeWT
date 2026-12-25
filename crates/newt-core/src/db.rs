@@ -35,6 +35,7 @@ const MIGRATIONS: &[(i64, &str)] = &[
     (11, include_str!("../migrations/0011_income.sql")),
     (12, include_str!("../migrations/0012_income_not_tax.sql")),
     (13, include_str!("../migrations/0013_assessments.sql")),
+    (14, include_str!("../migrations/0014_class_sources.sql")),
 ];
 
 /// The newest schema version this code knows.
@@ -134,6 +135,7 @@ impl Db {
             db.write(crate::seed::seed_holdings)?;
         }
         crate::series::carry_old_plan(&mut db)?;
+        crate::retirement_carry::carry_bucket_sources(&mut db)?;
         Ok(db)
     }
 
@@ -693,6 +695,29 @@ mod tests {
             text("SELECT value FROM settings WHERE key = 'goals_rent_now'"),
             "4"
         );
+    }
+
+    #[test]
+    fn placed_buckets_ask_to_be_carried_to_classes() {
+        let flag = |placing: &str| {
+            let mut conn = Connection::open_in_memory().unwrap();
+            migrate(&mut conn, 13).unwrap();
+            conn.execute_batch(&format!(
+                "INSERT INTO retirement_sources (id, name, kind, total_rate, cash_rate)
+                 VALUES ('s', 'Stocks', 'investment', '0.04', '0.02');
+                 INSERT INTO goal_buckets (id, name, source_id) VALUES ('b', 'Bonds', {placing});"
+            ))
+            .unwrap();
+            migrate(&mut conn, SCHEMA_VERSION).unwrap();
+            conn.query_row(
+                "SELECT COUNT(*) FROM local_settings WHERE key = 'carry_bucket_sources'",
+                [],
+                |r| r.get::<_, i64>(0),
+            )
+            .unwrap()
+        };
+        assert_eq!(flag("'s'"), 1);
+        assert_eq!(flag("NULL"), 0);
     }
 
     #[test]

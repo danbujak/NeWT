@@ -243,7 +243,7 @@ impl Month {
 
     /// Net worth in CAD.
     fn total(&self) -> Decimal {
-        // The two things in no bucket: the world fund and the card.
+        // The two things in no bucket: the property fund and the card.
         let sorted: Decimal = self.buckets().iter().map(|(_, v)| *v).sum();
         sorted + self.rrsp * dec(RRSP_SPLIT[1]) - self.card
     }
@@ -367,10 +367,10 @@ pub fn fill(db: &mut Db, today: NaiveDate) -> Result<()> {
         class(&classes, "Fixed income"),
     );
     let world = security(
-        "Example World ex-North America Fund",
-        "EXWD",
+        "Example Property Fund",
+        "EXPF",
         cad,
-        class(&classes, "International equity"),
+        class(&classes, "Real estate"),
     );
 
     let coin = security("Example Coin", "EXC", cad, class(&classes, "Other"));
@@ -496,7 +496,7 @@ pub fn fill(db: &mut Db, today: NaiveDate) -> Result<()> {
         Ok(())
     })?;
 
-    // Goal buckets (spec 029). The world fund and the card are left unsorted.
+    // Goal buckets (spec 029). The property fund and the card are left unsorted.
     let sorted: [(&str, &str, Vec<Item>); 8] = [
         ("Investments", "Bonds", vec![Item::Security(bonds.id)]),
         (
@@ -572,7 +572,7 @@ pub fn fill(db: &mut Db, today: NaiveDate) -> Result<()> {
         goal
     };
     let mut goals = vec![
-        // Above what the world fund and card, in no bucket, already add.
+        // Above what the property fund and card, in no bucket, already add.
         targets(end_of(year), &now, &|_| dec("1.12")),
         targets(end_of(year + 1), &now, &|_| dec("1.25")),
     ];
@@ -641,21 +641,22 @@ pub fn fill(db: &mut Db, today: NaiveDate) -> Result<()> {
 
     // Retirement levels and sources (spec 031).
     let placed = [
-        (
-            "Stocks",
-            "investment",
-            "4",
-            "2",
-            vec!["Income stocks", "Growth stocks", "Crypto"],
-        ),
+        ("Stocks", "investment", "4", "2", vec!["Equities"]),
         (
             "Savings",
             "investment",
             "4",
             "3",
-            vec!["Bonds", "Emergency fund"],
+            vec!["Fixed income", "Cash"],
         ),
-        ("Property fund", "real_estate", "5", "3", vec!["House fund"]),
+        // The house is the home, so this is the property fund.
+        (
+            "Property fund",
+            "real_estate",
+            "5",
+            "3",
+            vec!["Real estate"],
+        ),
         ("Home", "residence", "4", "0", vec![]),
     ];
     let mut file = String::from(
@@ -671,9 +672,9 @@ pub fn fill(db: &mut Db, today: NaiveDate) -> Result<()> {
             "[[level]]\nname = \"{name}\"\nincome = \"{income}\"\nmonthly = \"{monthly}\"\n"
         ));
     }
-    for (name, kind, total, cash, buckets) in placed {
+    for (name, kind, total, cash, classes) in placed {
         file.push_str(&format!(
-            "[[source]]\nname = \"{name}\"\nkind = \"{kind}\"\ntotal_rate = \"{total}\"\ncash_rate = \"{cash}\"\nbuckets = {buckets:?}\n"
+            "[[source]]\nname = \"{name}\"\nkind = \"{kind}\"\ntotal_rate = \"{total}\"\ncash_rate = \"{cash}\"\nclasses = {classes:?}\n"
         ));
     }
     let retirement = crate::retirement::read_file(db, &file)?;

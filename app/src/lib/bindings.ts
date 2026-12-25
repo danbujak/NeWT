@@ -663,12 +663,6 @@ export type BucketInput = {
 	income: Income,
 };
 
-export type BucketPlace = {
-	bucket_id: string,
-	/**  A source's key; empty for none. */
-	source: string,
-};
-
 /**  One bucket, for editing and for the dropdowns. */
 export type BucketRow = {
 	id: string,
@@ -768,6 +762,12 @@ export type ClassPie = {
 	excluded?: string | null,
 	/**  A rate is missing today: the note instead of the pie. */
 	missing_rate?: string | null,
+};
+
+export type ClassPlace = {
+	class_id: string,
+	/**  A source's key; empty for none. */
+	source: string,
 };
 
 /**  One asset class on the screen. */
@@ -1779,10 +1779,15 @@ export type PayStep = {
 	used?: string | null,
 };
 
-export type PlacedBucket = {
+export type PlacedClass = {
 	id: string,
 	name: string,
-	/**  Empty for no source. */
+	/**
+	 *  The class it is under, for a second-level class. One in no source of
+	 *  its own counts with it.
+	 */
+	parent?: string | null,
+	/**  Empty for no source of its own. */
 	source_id: string,
 };
 
@@ -1941,7 +1946,13 @@ export type RetirementScreen = {
 	sources: SourceRow[],
 	/**  Net worth in no source, when there is some. */
 	unplaced?: string | null,
-	buckets: PlacedBucket[],
+	/**  The asset classes, each top one followed by those under it. */
+	classes: PlacedClass[],
+	/**
+	 *  Classes whose money counts differently since sources are made of
+	 *  classes (spec 037), until the sources are saved.
+	 */
+	moved: string[],
 	/**  Accounts that can be the home: those with a balance of their own. */
 	accounts: HomeChoice[],
 };
@@ -2237,7 +2248,7 @@ export type SortScreen = {
 export type SourceForm = {
 	/**  Empty for a new source. */
 	id: string,
-	/**  What `BucketPlace` calls it: the ID, or any text unique in the form. */
+	/**  What `ClassPlace` calls it: the ID, or any text unique in the form. */
 	key: string,
 	name: string,
 	note: string,
@@ -2269,7 +2280,7 @@ export type SourceRow = {
 /**  The whole Sources form, saved in one write. Sources left out are deleted. */
 export type SourcesEdit = {
 	sources: SourceForm[],
-	buckets: BucketPlace[],
+	classes: ClassPlace[],
 	/**  The accounts that are the home. */
 	home: string[],
 };

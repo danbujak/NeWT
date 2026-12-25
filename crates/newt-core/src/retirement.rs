@@ -11,12 +11,16 @@ use serde::{Deserialize, Serialize};
 use crate::calc::{Ledger, Valuation};
 use crate::db::{Columns, Db, Val, Writer};
 use crate::error::{Error, Result};
-use crate::goals::{assignments, figure_text, in_range, parse_figure};
-use crate::ids::{AccountId, BucketId, RetirementLevelId, RetirementSourceId};
+use crate::goals::{figure_text, in_range, parse_figure};
+use crate::ids::{AccountId, AssetClassId, RetirementLevelId, RetirementSourceId};
+use crate::model::AssetClass;
 use crate::money::{Currency, Money, parse_decimal};
 use crate::store::{Queries, rows};
 
 const DESIRED_INCOME: &str = "retirement_desired_income";
+/// The classes whose money counts differently since sources are made of
+/// classes, one to a line, until the sources are saved.
+pub(crate) const MOVED_CLASSES: &str = "retirement_moved_classes";
 
 /// What a source is made of, and which ways of counting include it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -156,18 +160,42 @@ pub fn sources(db: &Db) -> Result<Vec<Source>> {
     .collect()
 }
 
-/// The source of every bucket that is in one.
-pub fn bucket_sources(db: &Db) -> Result<HashMap<BucketId, RetirementSourceId>> {
+/// The source of every class that is put in one. A second-level class that
+/// isn't counts with its parent: see [`source_of`].
+pub fn class_sources(db: &Db) -> Result<HashMap<AssetClassId, RetirementSourceId>> {
     rows(
         db.conn(),
-        "SELECT b.id, b.source_id FROM goal_buckets b
-         JOIN retirement_sources s ON s.id = b.source_id AND s.deleted_at IS NULL
-         WHERE b.deleted_at IS NULL",
+        "SELECT c.id, c.source_id FROM asset_classes c
+         JOIN retirement_sources s ON s.id = c.source_id AND s.deleted_at IS NULL
+         WHERE c.deleted_at IS NULL",
         [],
     )?
     .iter()
     .map(|r| Ok((r.parse(0)?, r.parse(1)?)))
     .collect()
+}
+
+/// The source `class` counts in: its own, else its parent's.
+pub fn source_of(
+    classes: &[AssetClass],
+    placed: &HashMap<AssetClassId, RetirementSourceId>,
+    class: AssetClassId,
+) -> Option<RetirementSourceId> {
+    let class = classes.iter().find(|c| c.id == class)?;
+    placed
+        .get(&class.id)
+        .or_else(|| placed.get(&class.parent_id?))
+        .copied()
+}
+
+/// The classes to check since sources are made of classes (spec 037).
+pub fn moved_classes(db: &Db) -> Result<Vec<String>> {
+    Ok(db
+        .setting(MOVED_CLASSES)?
+        .unwrap_or_default()
+        .lines()
+        .map(str::to_string)
+        .collect())
 }
 
 /// The accounts that make up the home.
@@ -211,14 +239,14 @@ pub fn standing(
     currency: Currency,
 ) -> Result<Standing> {
     let valuation = ledger.net_worth(date, currency)?;
-    let sorted = assignments(db)?;
-    let placed = bucket_sources(db)?;
+    let classes = db.asset_classes()?;
+    let placed = class_sources(db)?;
     let residence: Option<RetirementSourceId> = sources
         .iter()
         .find(|s| s.kind == SourceKind::Residence)
         .map(|s| s.id);
     // Without a residence source the marks are kept but take nothing out of
-    // the buckets.
+    // their classes.
     let at_home = match residence {
         Some(_) => home_accounts(db)?,
         None => Default::default(),
@@ -231,13 +259,13 @@ pub fn standing(
             home += line.net.amount;
             continue;
         }
-        for (item, amount) in ledger.split_line(line, date) {
-            let source = sorted
-                .get(&item)
-                .and_then(|bucket: &BucketId| placed.get(bucket))
-                .filter(|id| Some(**id) != residence);
+        // Placed as Allocation places it (spec 017).
+        for (class, _, amount) in ledger.place_line(line, date)? {
+            let source = class
+                .and_then(|c| source_of(&classes, &placed, c))
+                .filter(|id| Some(*id) != residence);
             match source {
-                Some(id) => *values.entry(*id).or_default() += amount,
+                Some(id) => *values.entry(id).or_default() += amount,
                 None => unplaced += amount,
             }
         }
@@ -433,46 +461,54 @@ impl Writer<'_> {
         }
     }
 
-    /// Deletes a source. Its buckets are in no source afterwards.
+    /// Deletes a source. Its classes are in no source afterwards.
     pub fn delete_source(&mut self, id: RetirementSourceId) -> Result<()> {
-        let buckets: Vec<BucketId> = rows(
+        let classes: Vec<AssetClassId> = rows(
             self.conn(),
-            "SELECT id FROM goal_buckets WHERE source_id = ?1 ORDER BY id",
+            "SELECT id FROM asset_classes WHERE source_id = ?1 ORDER BY id",
             [id.to_string()],
         )?
         .iter()
         .map(|r| r.parse(0))
         .collect::<Result<_>>()?;
-        for bucket in buckets {
-            self.set_bucket_source(bucket, None)?;
+        for class in classes {
+            self.set_class_source(class, None)?;
         }
         self.soft_delete_row("retirement_sources", &id.to_string())
     }
 
-    /// Puts a bucket in a source, or in none.
-    pub fn set_bucket_source(
+    /// Puts an asset class in a source, or in none.
+    pub fn set_class_source(
         &mut self,
-        bucket: BucketId,
+        class: AssetClassId,
         source: Option<RetirementSourceId>,
     ) -> Result<()> {
-        let row = bucket.to_string();
+        let row = class.to_string();
         let old: Option<String> = self
             .conn()
             .query_row(
-                "SELECT source_id FROM goal_buckets WHERE id = ?1",
+                "SELECT source_id FROM asset_classes WHERE id = ?1",
                 [&row],
                 |r| r.get(0),
             )
             .optional()?
-            .ok_or_else(|| Error::not_found("goal_buckets", bucket))?;
+            .ok_or_else(|| Error::not_found("asset_classes", class))?;
         if old != source.map(|s| s.to_string()) {
             self.update_row(
-                "goal_buckets",
+                "asset_classes",
                 "id",
                 &row,
                 &vec![("source_id", Val::opt(old))],
                 &vec![("source_id", Val::opt(source))],
             )?;
+        }
+        Ok(())
+    }
+
+    /// The sources have been looked at: the note about moved money goes.
+    pub(crate) fn clear_moved_classes(&mut self) -> Result<()> {
+        if !self.setting(MOVED_CLASSES)?.unwrap_or_default().is_empty() {
+            self.set_setting(MOVED_CLASSES, "")?;
         }
         Ok(())
     }
@@ -547,7 +583,7 @@ struct FileSource {
     total_rate: String,
     cash_rate: String,
     #[serde(default)]
-    buckets: Vec<String>,
+    classes: Vec<String>,
 }
 
 /// Everything a retirement file sets, checked against the database.
@@ -556,11 +592,11 @@ pub struct RetirementFile {
     pub desired_income: Option<Money>,
     pub levels: Vec<Level>,
     pub sources: Vec<Source>,
-    pub buckets: Vec<(BucketId, RetirementSourceId)>,
+    pub classes: Vec<(AssetClassId, RetirementSourceId)>,
     pub home: HashSet<AccountId>,
 }
 
-/// Reads a retirement file (spec 031, "Command line"). Buckets and accounts
+/// Reads a retirement file (spec 031, "Command line"). Classes and accounts
 /// are matched by name, ignoring case; one that isn't there refuses the file.
 pub fn read_file(db: &Db, text: &str) -> Result<RetirementFile> {
     let file: File = toml::from_str(text).map_err(|e| Error::invalid("file", e.to_string()))?;
@@ -568,13 +604,13 @@ pub fn read_file(db: &Db, text: &str) -> Result<RetirementFile> {
     // The file's amounts are CAD.
     let cad = |text: &str| number(text).map(|n| Money::new(n, Currency::CAD));
     let rate = |text: &str| -> Result<Decimal> { Ok(number(text)? / Decimal::ONE_HUNDRED) };
-    let bucket_list = crate::goals::buckets(db)?;
+    let class_list = db.asset_classes()?;
     let account_list = db.accounts()?;
     let mut read = RetirementFile {
         desired_income: file.desired_income.as_deref().map(cad).transpose()?,
         levels: Vec::new(),
         sources: Vec::new(),
-        buckets: Vec::new(),
+        classes: Vec::new(),
         home: HashSet::new(),
     };
     for l in file.levels {
@@ -595,24 +631,26 @@ pub fn read_file(db: &Db, text: &str) -> Result<RetirementFile> {
             cash_rate: rate(&s.cash_rate)?,
             sort_order: order,
         };
-        if source.kind == SourceKind::Residence && !s.buckets.is_empty() {
+        if source.kind == SourceKind::Residence && !s.classes.is_empty() {
             return Err(Error::invalid(
-                "bucket",
-                "the home takes accounts, not buckets",
+                "class",
+                "the home takes accounts, not asset classes",
             ));
         }
-        for name in s.buckets {
-            let bucket = bucket_list
+        for name in s.classes {
+            let class = class_list
                 .iter()
-                .find(|b| b.name.to_lowercase() == name.to_lowercase())
-                .ok_or_else(|| Error::invalid("bucket", format!("no bucket called \"{name}\"")))?;
-            if read.buckets.iter().any(|(b, _)| *b == bucket.id) {
+                .find(|c| c.name.to_lowercase() == name.to_lowercase())
+                .ok_or_else(|| {
+                    Error::invalid("class", format!("no asset class called \"{name}\""))
+                })?;
+            if read.classes.iter().any(|(c, _)| *c == class.id) {
                 return Err(Error::invalid(
-                    "bucket",
+                    "class",
                     format!("\"{name}\" is in two sources"),
                 ));
             }
-            read.buckets.push((bucket.id, source.id));
+            read.classes.push((class.id, source.id));
         }
         read.sources.push(source);
     }
@@ -633,7 +671,7 @@ pub fn read_file(db: &Db, text: &str) -> Result<RetirementFile> {
 }
 
 impl Writer<'_> {
-    /// Replaces the levels, sources, bucket placing, home and desired income
+    /// Replaces the levels, sources, class placing, home and desired income
     /// with a file's.
     pub fn replace_retirement(&mut self, file: &RetirementFile) -> Result<()> {
         let ids = |w: &Writer, table: &str| -> Result<Vec<String>> {
@@ -657,9 +695,10 @@ impl Writer<'_> {
         }
         file.levels.iter().try_for_each(|l| self.save_level(l))?;
         file.sources.iter().try_for_each(|s| self.save_source(s))?;
-        for (bucket, source) in &file.buckets {
-            self.set_bucket_source(*bucket, Some(*source))?;
+        for (class, source) in &file.classes {
+            self.set_class_source(*class, Some(*source))?;
         }
+        self.clear_moved_classes()?;
         self.set_home(&file.home)?;
         self.set_desired_income(file.desired_income)
     }

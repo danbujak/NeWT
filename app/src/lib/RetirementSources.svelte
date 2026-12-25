@@ -3,8 +3,8 @@
 	import { commands, type RetirementScreen, type SourceKind, type SourcesEdit } from './bindings.ts';
 	import { screenError } from './api.ts';
 
-	// The Sources form (spec 031): the sources, which source each bucket is in
-	// and which accounts are the home, saved together.
+	// The Sources form (spec 031): the sources, which source each asset class is
+	// in and which accounts are the home, saved together.
 
 	let {
 		screen,
@@ -29,7 +29,7 @@
 			total_rate: s.total_rate,
 			cash_rate: s.cash_rate
 		})),
-		buckets: screen.buckets.map((b) => ({ bucket_id: b.id, source: b.source_id })),
+		classes: screen.classes.map((c) => ({ class_id: c.id, source: c.source_id })),
 		home: screen.accounts.filter((a) => a.is_home).map((a) => a.id)
 	});
 	let error = $state<{ field: string; message: string } | null>(null);
@@ -39,7 +39,7 @@
 
 	const holders = $derived(form.sources.filter((s) => s.kind !== 'residence'));
 	const hasHome = $derived(form.sources.some((s) => s.kind === 'residence'));
-	const bucketName = (id: string) => screen.buckets.find((b) => b.id === id)?.name ?? '';
+	const classes = $derived(new Map(screen.classes.map((c) => [c.id, c])));
 
 	function add() {
 		added += 1;
@@ -56,17 +56,17 @@
 
 	function remove(i: number) {
 		const [gone] = form.sources.splice(i, 1);
-		for (const b of form.buckets) if (b.source === gone.key) b.source = '';
+		for (const c of form.classes) if (c.source === gone.key) c.source = '';
 		error = null;
 	}
 
 	async function save(event: Event) {
 		event.preventDefault();
 		saving = true;
-		// A bucket left on a source that is now the home belongs to none.
+		// A class left on a source that is now the home belongs to none.
 		const keys = new Set(holders.map((s) => s.key));
 		const edit = $state.snapshot(form) as SourcesEdit;
-		for (const b of edit.buckets) if (!keys.has(b.source)) b.source = '';
+		for (const c of edit.classes) if (!keys.has(c.source)) c.source = '';
 		if (!hasHome) edit.home = screen.accounts.filter((a) => a.is_home).map((a) => a.id);
 		try {
 			await commands.saveRetirementSources(edit);
@@ -139,19 +139,21 @@
 
 	<div class="places">
 		<fieldset>
-			<legend>Which source each bucket is in</legend>
-			{#each form.buckets as place (place.bucket_id)}
-				<label class="place">
-					<span>{bucketName(place.bucket_id)}</span>
+			<legend>Which source each asset class is in</legend>
+			{#each form.classes as place (place.class_id)}
+				<label class={['place', { below: classes.get(place.class_id)?.parent }]}>
+					<span>{classes.get(place.class_id)?.name}</span>
 					<select bind:value={place.source}>
-						<option value="">None</option>
+						<option value=""
+							>{classes.get(place.class_id)?.parent
+								? `Same as ${classes.get(place.class_id)?.parent}`
+								: 'None'}</option
+						>
 						{#each holders as s (s.key)}
 							<option value={s.key}>{s.name || 'New source'}</option>
 						{/each}
 					</select>
 				</label>
-			{:else}
-				<p class="muted">No buckets yet. <a href="/targets?open=milestones">Add them in Targets</a>.</p>
 			{/each}
 		</fieldset>
 		{#if hasHome}
@@ -203,6 +205,9 @@
 		align-items: center;
 		gap: 16px;
 		margin: 6px 0;
+	}
+	.place.below span {
+		padding-left: 16px;
 	}
 	.place select {
 		min-width: 180px;

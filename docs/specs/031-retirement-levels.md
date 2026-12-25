@@ -3,7 +3,7 @@
 Status: Done
 Phase: 3
 Depends on: [029 goals](029-goals.md) (built), [PHASE_3_PLAN.md](../PHASE_3_PLAN.md) (step 3)
-Last updated: 2026-12-23
+Last updated: 2026-12-24
 
 ## Goal
 
@@ -12,7 +12,7 @@ The owner sees which yearly incomes today's money covers, and what net worth a d
 ## Background
 
 - The spreadsheet lists income levels, groups money into sources with a total rate and a cash rate, counts them four ways, and marks by hand how far each level is covered. See [SPREADSHEET.md](../SPREADSHEET.md).
-- What there is today, split into buckets, comes from [spec 029](029-goals.md).
+- What there is today, split into asset classes, comes from [spec 017](017-holdings-model.md). Sources were made of goal buckets until [spec 037](037-milestones-from-allocation.md), which also says how the placing was carried over.
 
 ## Scope
 
@@ -26,10 +26,10 @@ Out: tax (after-tax figures are typed), inflation, past dates, showing amounts i
 
 A **source** has a name, an optional note, a kind, a **total rate** and a **cash rate**. Kinds:
 
-- **Investment** and **Real estate:** made of goal buckets. A bucket is in one source or none.
-- **Residence** (at most one): made of the accounts picked as the home, such as the property and its mortgage. Those accounts are left out of their buckets. Without a residence source the picks are remembered but take nothing out.
+- **Investment** and **Real estate:** made of asset classes. A class is in one source or none; a second-level class in none follows its parent.
+- **Residence** (at most one): made of the accounts picked as the home, such as the property and its mortgage. Those accounts are left out of their classes. Without a residence source the picks are remembered but take nothing out.
 
-A source's value is what its buckets (or home accounts) are worth today, in the dashboard's currency ([spec 032](032-display-currency.md)). It pays `value × rate` a year; a value of zero or less pays nothing. Money in no source pays nothing but counts in net worth.
+A source's value is what its classes (or home accounts) are worth today, placed as Allocation places it, in the dashboard's currency ([spec 032](032-display-currency.md)). It pays `value × rate` a year; a value of zero or less pays nothing. Money in no source pays nothing but counts in net worth.
 
 ### Four ways of counting
 
@@ -65,7 +65,7 @@ The sidebar gains **Retirement**, after Charts (`/retirement`). Top to bottom:
 1. **Level cards:** name, income, after tax a month, status. A **+** at the top right adds one. Pointing at a card (or focusing it) shows edit and delete icons. Delete asks first.
 2. **What your money pays a year:** one bar per way, each showing what the step before paid and what it adds, with a small line saying which rates and sources make it up, and a dashed line at each level's income.
 3. **Required NW for a desired income** (typed, saved), and **Next Milestones** with how far net worth is toward each.
-4. **Sources:** value, total rate, cash rate and which ways count it. **Edit** turns this into a form: sources (name, note, kind, rates, delete, add), which source each bucket is in, and which accounts are the home. One **Save**.
+4. **Sources:** value, total rate, cash rate and which ways count it. **Edit** turns this into a form: sources (name, note, kind, rates, delete, add), which source each asset class is in, and which accounts are the home. One **Save**. Above the table, **Check the sources of: …** names classes to look at after [spec 037](037-milestones-from-allocation.md)'s change, until a save.
 
 With a missing exchange rate the screen says which and shows the levels without status.
 
@@ -75,15 +75,15 @@ With a missing exchange rate the screen says which and shows the levels without 
 | --- | --- |
 | `retirement_levels` | `name`, `income`, `monthly` (optional), `deleted_at` |
 | `retirement_sources` | `name`, `note`, `kind`, `total_rate`, `cash_rate` (fractions as exact text), `sort_order`, `deleted_at` |
-| `goal_buckets.source_id` | The bucket's source, nullable |
+| `asset_classes.source_id` | The class's source, nullable (migration 0014; `goal_buckets.source_id` is kept, unused) |
 | `accounts.is_home` | 0 or 1 |
 | `settings` row `retirement_desired_income` | CAD, or marked `USD` (spec 032); level incomes likewise |
 
-A rate is a percent from 0 to 100 with at most two decimals. The home takes accounts, not buckets. The JSON export gains the two tables and columns (format 6).
+A rate is a percent from 0 to 100 with at most two decimals. The home takes accounts, not classes. The JSON export gains the two tables and columns (format 6; the class column, format 12).
 
 ### Command line
 
-`newt-cli retirement --db <path>` prints the levels, sources and what each way pays. `newt-cli import-retirement <file.toml> --db <path> [--dry-run]` replaces the levels, sources, bucket placing and home accounts with the file's, after a safety backup:
+`newt-cli retirement --db <path>` prints the levels, sources and what each way pays. `newt-cli import-retirement <file.toml> --db <path> [--dry-run]` replaces the levels, sources, class placing and home accounts with the file's, after a safety backup:
 
 ```toml
 desired_income = "100000"
@@ -99,10 +99,10 @@ name = "Growth stocks"
 kind = "investment"      # investment, real_estate or residence
 total_rate = "4"
 cash_rate = "1.25"
-buckets = ["Growth stocks"]
+classes = ["Equities"]
 ```
 
-An unknown bucket or account refuses the whole file. `--dry-run` refuses whatever a real run would.
+An unknown class or account refuses the whole file. `--dry-run` refuses whatever a real run would.
 
 The sample database has made-up levels, sources and a home.
 
