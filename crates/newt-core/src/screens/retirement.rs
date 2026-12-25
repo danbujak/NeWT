@@ -11,11 +11,11 @@ use super::*;
 use crate::calc::Ledger;
 use crate::db::Db;
 use crate::error::Error;
-use crate::goals::{buckets, figure_in};
-use crate::ids::{AccountId, BucketId, RetirementLevelId, RetirementSourceId};
+use crate::goals::figure_in;
+use crate::ids::{AccountId, AssetClassId, RetirementLevelId, RetirementSourceId};
 use crate::retirement::{
-    Level, Source, SourceKind, Standing, Way, bucket_sources, desired_income, home_accounts,
-    levels, sources, standing,
+    Level, Source, SourceKind, Standing, Way, class_sources, desired_income, home_accounts, levels,
+    moved_classes, sources, standing,
 };
 use crate::store::Queries;
 
@@ -118,10 +118,13 @@ pub struct SourceRow {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
-pub struct PlacedBucket {
+pub struct PlacedClass {
     pub id: String,
     pub name: String,
-    /// Empty for no source.
+    /// The class it is under, for a second-level class. One in no source of
+    /// its own counts with it.
+    pub parent: Option<String>,
+    /// Empty for no source of its own.
     pub source_id: String,
 }
 
@@ -153,7 +156,11 @@ pub struct RetirementScreen {
     pub sources: Vec<SourceRow>,
     /// Net worth in no source, when there is some.
     pub unplaced: Option<String>,
-    pub buckets: Vec<PlacedBucket>,
+    /// The asset classes, each top one followed by those under it.
+    pub classes: Vec<PlacedClass>,
+    /// Classes whose money counts differently since sources are made of
+    /// classes (spec 037), until the sources are saved.
+    pub moved: Vec<String>,
     /// Accounts that can be the home: those with a balance of their own.
     pub accounts: Vec<HomeChoice>,
 }
@@ -164,7 +171,7 @@ pub struct RetirementScreen {
 pub struct SourceForm {
     /// Empty for a new source.
     pub id: String,
-    /// What `BucketPlace` calls it: the ID, or any text unique in the form.
+    /// What `ClassPlace` calls it: the ID, or any text unique in the form.
     pub key: String,
     pub name: String,
     pub note: String,
@@ -175,8 +182,8 @@ pub struct SourceForm {
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
-pub struct BucketPlace {
-    pub bucket_id: String,
+pub struct ClassPlace {
+    pub class_id: String,
     /// A source's key; empty for none.
     pub source: String,
 }
@@ -186,7 +193,7 @@ pub struct BucketPlace {
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct SourcesEdit {
     pub sources: Vec<SourceForm>,
-    pub buckets: Vec<BucketPlace>,
+    pub classes: Vec<ClassPlace>,
     /// The accounts that are the home.
     pub home: Vec<String>,
 }
@@ -360,11 +367,37 @@ fn level_card(l: &Level, rank: Option<usize>) -> LevelCard {
     }
 }
 
+fn placed_classes(
+    db: &Db,
+    placed: &HashMap<AssetClassId, RetirementSourceId>,
+) -> ScreenResult<Vec<PlacedClass>> {
+    let all = db.asset_classes()?;
+    let row = |c: &crate::model::AssetClass, parent: Option<&str>| PlacedClass {
+        id: c.id.to_string(),
+        name: c.name.clone(),
+        parent: parent.map(str::to_string),
+        source_id: placed
+            .get(&c.id)
+            .map(ToString::to_string)
+            .unwrap_or_default(),
+    };
+    let mut list = Vec::new();
+    for top in all.iter().filter(|c| c.parent_id.is_none()) {
+        list.push(row(top, None));
+        list.extend(
+            all.iter()
+                .filter(|c| c.parent_id == Some(top.id))
+                .map(|c| row(c, Some(&top.name))),
+        );
+    }
+    Ok(list)
+}
+
 /// The Retirement screen as of `today`.
 pub fn retirement_screen(db: &Db, today: NaiveDate) -> ScreenResult<RetirementScreen> {
     let list = sources(db)?;
     let currency = dashboard_currency_code("display_currency", &dashboard_currency(db)?)?;
-    let placed = bucket_sources(db)?;
+    let placed = class_sources(db)?;
     let at_home = home_accounts(db)?;
     let ledger = Ledger::load(db)?;
     let mut unconverted = false;
@@ -395,17 +428,8 @@ pub fn retirement_screen(db: &Db, today: NaiveDate) -> ScreenResult<RetirementSc
         net_worth: None,
         sources: Vec::new(),
         unplaced: None,
-        buckets: buckets(db)?
-            .into_iter()
-            .map(|b| PlacedBucket {
-                id: b.id.to_string(),
-                name: b.name,
-                source_id: placed
-                    .get(&b.id)
-                    .map(ToString::to_string)
-                    .unwrap_or_default(),
-            })
-            .collect(),
+        classes: placed_classes(db, &placed)?,
+        moved: moved_classes(db)?,
         accounts: db
             .accounts()?
             .into_iter()
@@ -649,7 +673,7 @@ pub fn save_desired_income(
     Ok(())
 }
 
-/// Saves the Sources form: the sources, where each bucket goes and the home.
+/// Saves the Sources form: the sources, where each asset class goes and the home.
 pub fn save_retirement_sources(db: &mut Db, edit: &SourcesEdit) -> ScreenResult<()> {
     let mut keys: HashMap<&str, RetirementSourceId> = HashMap::new();
     let mut new_sources = Vec::new();
@@ -675,15 +699,15 @@ pub fn save_retirement_sources(db: &mut Db, edit: &SourcesEdit) -> ScreenResult<
         .map(|s| s.id)
         .filter(|id| !kept.contains(id))
         .collect();
-    let mut places: Vec<(BucketId, Option<RetirementSourceId>)> = Vec::new();
-    for place in &edit.buckets {
-        let bucket = parse_id("bucket_id", &place.bucket_id)?;
+    let mut places: Vec<(AssetClassId, Option<RetirementSourceId>)> = Vec::new();
+    for place in &edit.classes {
+        let class = parse_id("class_id", &place.class_id)?;
         let source = match place.source.as_str() {
             "" => None,
-            // A source removed from the form takes its buckets with it.
+            // A source removed from the form takes its classes with it.
             key => keys.get(key).copied(),
         };
-        places.push((bucket, source));
+        places.push((class, source));
     }
     let home: HashSet<AccountId> = edit
         .home
@@ -708,7 +732,8 @@ pub fn save_retirement_sources(db: &mut Db, edit: &SourcesEdit) -> ScreenResult<
         }
         places
             .iter()
-            .try_for_each(|(b, s)| w.set_bucket_source(*b, *s))?;
+            .try_for_each(|(c, s)| w.set_class_source(*c, *s))?;
+        w.clear_moved_classes()?;
         w.set_home(&home)
     })?;
     Ok(())

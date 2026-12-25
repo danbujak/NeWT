@@ -57,6 +57,8 @@ macro_rules! id_type {
 }
 
 id_type!(
+    /// Identifies a row in `assessments`.
+    AssessmentId,
     /// Identifies a row in `account_types`.
     AccountTypeId,
     /// Identifies a row in `tax_treatments`.

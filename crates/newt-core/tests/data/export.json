@@ -1,7 +1,7 @@
 {
   "format": "newt-export",
-  "format_version": 10,
-  "schema_version": 12,
+  "format_version": 12,
+  "schema_version": 14,
   "exported_at": "2026-12-20T14:30:00Z",
   "account_types": [
     {
@@ -294,54 +294,63 @@
       "notes": null
     }
   ],
+  "assessments": [],
   "asset_classes": [
     {
       "id": "id30",
       "name": "Equities",
       "parent_id": null,
-      "sort_order": 1
+      "sort_order": 1,
+      "source_id": null
     },
     {
       "id": "id31",
       "name": "Canadian equity",
       "parent_id": "id30",
-      "sort_order": 1
+      "sort_order": 1,
+      "source_id": null
     },
     {
       "id": "id32",
       "name": "US equity",
       "parent_id": "id30",
-      "sort_order": 2
+      "sort_order": 2,
+      "source_id": null
     },
     {
       "id": "id33",
       "name": "International equity",
       "parent_id": "id30",
-      "sort_order": 3
+      "sort_order": 3,
+      "source_id": null
     },
     {
       "id": "id34",
       "name": "Fixed income",
       "parent_id": null,
-      "sort_order": 2
+      "sort_order": 2,
+      "source_id": null
     },
     {
       "id": "id5",
       "name": "Real estate",
       "parent_id": null,
-      "sort_order": 3
+      "sort_order": 3,
+      "source_id": null
     },
     {
       "id": "id2",
       "name": "Cash",
       "parent_id": null,
-      "sort_order": 4
+      "sort_order": 4,
+      "source_id": null
     },
     {
       "id": "id7",
       "name": "Other",
       "parent_id": null,
-      "sort_order": 5
+      "sort_order": 5,
+      "source_id": null
     }
   ],
   "securities": [

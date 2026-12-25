@@ -6,6 +6,7 @@
 	import { kindLabel, screenError } from './api.ts';
 	import Amount from './Amount.svelte';
 	import EntryForm from './EntryForm.svelte';
+	import AssessedCard from './AssessedCard.svelte';
 	import Chart from './Chart.svelte';
 	import { accountOption } from './charts.ts';
 
@@ -235,6 +236,18 @@
 				be worked out. NeWT never guesses a rate.
 			</Details>
 		</div>
+	{/if}
+
+	{#if detail.assessed}
+		{#key id}
+			<AssessedCard
+				accountId={id}
+				card={detail.assessed}
+				currency={detail.currency}
+				today={detail.today}
+				onChanged={() => load(id)}
+			/>
+		{/key}
 	{/if}
 
 	{#if chart && chart.points.length > 0}

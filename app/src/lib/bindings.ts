@@ -12,6 +12,11 @@ export const commands = {
 	accountsOverview: (displayCurrency: string, grouping: Grouping, showClosed: boolean, typeName: string | null, lessLoans: boolean, options?: InvokeOptions) => __TAURI_INVOKE<AccountsOverview>("accounts_overview", { displayCurrency, grouping, showClosed, typeName, lessLoans }, options),
 	/** One account and its entries, newest first. */
 	accountDetail: (id: string, displayCurrency: string, options?: InvokeOptions) => __TAURI_INVOKE<AccountDetail>("account_detail", { id, displayCurrency }, options),
+	/** Records a property's assessed value. */
+	saveAssessment: (accountId: string, date: string, value: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("save_assessment", { accountId, date, value }, options),
+	deleteAssessment: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("delete_assessment", { id }, options),
+	/** Sets the target for the value on the books as a percent of assessed. */
+	setAssessedTarget: (percent: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_assessed_target", { percent }, options),
 	/** The lists the account and entry forms choose from. */
 	formChoices: (options?: InvokeOptions) => __TAURI_INVOKE<FormChoices>("form_choices", undefined, options),
 	/** The account form for account `id`, or for a new account. */
@@ -342,6 +347,8 @@ export type AccountDetail = {
 	holdings_classed: boolean,
 	/**  Newest first. */
 	entries: EntryRow[],
+	/**  Only for a property (spec 038). */
+	assessed?: AssessedCard | null,
 };
 
 /**
@@ -580,6 +587,49 @@ export type AppreciationPoint = {
 	total: Amount,
 };
 
+/**
+ *  What the card shows. `books`, `loan`, `equity` and `assessed` are for the
+ *  whole property, in the account's currency.
+ */
+export type AssessedCard = {
+	/**  The latest entry's value. `None` with no entry or a missing rate. */
+	books?: Amount | null,
+	/**
+	 *  What is owed by the open liabilities in the account's group. `None`
+	 *  when there are none, or one can't be converted.
+	 */
+	loan?: Amount | null,
+	/**  `books` less `loan`. */
+	equity?: Amount | null,
+	assessed?: Amount | null,
+	assessed_on?: string | null,
+	compared?: Comparison | null,
+	/**  The target percent as typed, empty when none is set. */
+	target: string,
+	/**  Every assessed value, newest first. */
+	history: AssessedRow[],
+	/**
+	 *  All assessed properties together at your share, when there are two or
+	 *  more.
+	 */
+	all?: AssessedTotals | null,
+};
+
+export type AssessedRow = {
+	id: string,
+	date: string,
+	value: Amount,
+};
+
+/**  In the display currency, at today's rate. */
+export type AssessedTotals = {
+	books: Amount,
+	loan: Amount,
+	equity: Amount,
+	assessed: Amount,
+	compared: Comparison,
+};
+
 /**  What a database holds, for the restore preview. */
 export type BackupSummaryView = {
 	/**  The date of the newest change, `2026-12-20`. */
@@ -612,12 +662,6 @@ export type BucketInput = {
 	group: string,
 	description: string,
 	income: Income,
-};
-
-export type BucketPlace = {
-	bucket_id: string,
-	/**  A source's key; empty for none. */
-	source: string,
 };
 
 /**  One bucket, for editing and for the dropdowns. */
@@ -721,6 +765,12 @@ export type ClassPie = {
 	missing_rate?: string | null,
 };
 
+export type ClassPlace = {
+	class_id: string,
+	/**  A source's key; empty for none. */
+	source: string,
+};
+
 /**  One asset class on the screen. */
 export type ClassRow = {
 	id: string,
@@ -746,6 +796,14 @@ export type ClassSlice = {
 	share_text: string,
 	/**  Position among the top-level classes; `None` is Unclassified (grey). */
 	color_index?: number | null,
+};
+
+/**  The value on the books as a share of the assessed value. */
+export type Comparison = {
+	/**  One decimal place: "90" or "83.8". */
+	percent: string,
+	/**  "On target" or "10 points under target"; `None` with no target. */
+	against_target?: string | null,
 };
 
 /**  What today's net worth is made of. */
@@ -1722,10 +1780,15 @@ export type PayStep = {
 	used?: string | null,
 };
 
-export type PlacedBucket = {
+export type PlacedClass = {
 	id: string,
 	name: string,
-	/**  Empty for no source. */
+	/**
+	 *  The class it is under, for a second-level class. One in no source of
+	 *  its own counts with it.
+	 */
+	parent?: string | null,
+	/**  Empty for no source of its own. */
 	source_id: string,
 };
 
@@ -1884,7 +1947,13 @@ export type RetirementScreen = {
 	sources: SourceRow[],
 	/**  Net worth in no source, when there is some. */
 	unplaced?: string | null,
-	buckets: PlacedBucket[],
+	/**  The asset classes, each top one followed by those under it. */
+	classes: PlacedClass[],
+	/**
+	 *  Classes whose money counts differently since sources are made of
+	 *  classes (spec 037), until the sources are saved.
+	 */
+	moved: string[],
 	/**  Accounts that can be the home: those with a balance of their own. */
 	accounts: HomeChoice[],
 };
@@ -2180,7 +2249,7 @@ export type SortScreen = {
 export type SourceForm = {
 	/**  Empty for a new source. */
 	id: string,
-	/**  What `BucketPlace` calls it: the ID, or any text unique in the form. */
+	/**  What `ClassPlace` calls it: the ID, or any text unique in the form. */
 	key: string,
 	name: string,
 	note: string,
@@ -2212,7 +2281,7 @@ export type SourceRow = {
 /**  The whole Sources form, saved in one write. Sources left out are deleted. */
 export type SourcesEdit = {
 	sources: SourceForm[],
-	buckets: BucketPlace[],
+	classes: ClassPlace[],
 	/**  The accounts that are the home. */
 	home: string[],
 };

@@ -46,7 +46,8 @@ const shown: RetirementScreen = {
 		}
 	],
 	unplaced: null,
-	buckets: [{ id: 'b1', name: 'Emergency fund', source_id: 's1' }],
+	classes: [{ id: 'c1', name: 'Cash', parent: null, source_id: 's1' }],
+	moved: [],
 	accounts: []
 };
 
@@ -82,7 +83,7 @@ test('adds, changes and deletes a level', async () => {
 	);
 });
 
-test('saves the sources, their buckets and the desired income', async () => {
+test('saves the sources, their classes and the desired income', async () => {
 	const calls = core({ save_retirement_sources: null, save_desired_income: null });
 	render(Retirement);
 
@@ -113,10 +114,16 @@ test('saves the sources, their buckets and the desired income', async () => {
 							cash_rate: '3'
 						}
 					],
-					buckets: [{ bucket_id: 'b1', source: 's1' }],
+					classes: [{ class_id: 'c1', source: 's1' }],
 					home: []
 				}
 			}
 		})
 	);
+});
+
+test('names the classes to check', async () => {
+	core({ retirement_screen: { ...shown, moved: ['Cash', 'US equity'] } });
+	render(Retirement);
+	expect(await screen.findByText('Check the sources of: Cash, US equity.')).toBeInTheDocument();
 });
