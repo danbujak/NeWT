@@ -16,17 +16,16 @@ use newt_core::fx::BankOfCanada;
 use newt_core::recent::RecentEntry;
 use newt_core::screens::{
     self, AccountChart, AccountDetail, AccountInput, AccountsOverview, AllocationScreen,
-    BucketInput, ClassInput, DashboardScreen, DatabaseInfo, DeleteCheck, EntryForm, EntryInput,
-    FormChoices, GoalsEdit, GoalsScreen, GroupInput, GroupRow, Grouping, HistoryScreen,
-    HoldingInput, HoldingsPreview, IncomeCategoryInput, IncomeEditor, IncomeLineInput,
-    IncomeLinesScreen, IncomeRates, IncomeScreen, IncomeSectionTotal, IncomeYearInput, InlineSaved,
-    ItemKind, LevelInput, ListsScreen, MarkedUnchanged, PasteApplied, PasteApply, PasteReview,
-    ProjectionInput, ProjectionScreen, RateBox, RateView, RatesInput, RestorePreview,
-    RetirementScreen, RowUndo, ScreenError, ScreenResult, SecuritiesScreen, SecurityChoice,
-    SecurityInput, SeriesInput, SettingsScreen, SnapshotCheck, SnapshotInput, SnapshotRecorded,
-    SnapshotsScreen, SortChoice, SortReading, SortScreen, SourcesEdit, StatementCheck,
-    SuggestedPaths, TargetEditor, TargetsCheck, TargetsInput, TaxTreatmentInput, TypeColour,
-    TypeInput,
+    ClassInput, DashboardScreen, DatabaseInfo, DeleteCheck, EntryForm, EntryInput, FormChoices,
+    GroupInput, GroupRow, Grouping, HistoryScreen, HoldingInput, HoldingsPreview,
+    IncomeCategoryInput, IncomeEditor, IncomeLineInput, IncomeLinesScreen, IncomeRates,
+    IncomeScreen, IncomeSectionTotal, IncomeYearInput, InlineSaved, LevelInput, ListsScreen,
+    MarkedUnchanged, MilestoneEdit, MilestonesScreen, PasteApplied, PasteApply, PasteReview,
+    ProjectionInput, ProjectionScreen, RateBox, RateView, RestorePreview, RetirementScreen,
+    RowUndo, ScreenError, ScreenResult, SecuritiesScreen, SecurityChoice, SecurityInput,
+    SeriesInput, SettingsScreen, SnapshotCheck, SnapshotInput, SnapshotRecorded, SnapshotsScreen,
+    SourcesEdit, StatementCheck, SuggestedPaths, TargetEditor, TargetsCheck, TargetsInput,
+    TaxTreatmentInput, TypeColour, TypeInput,
 };
 use specta_typescript::Typescript;
 use tauri::{Manager, State};
@@ -771,64 +770,31 @@ fn delete_targets(db: State<'_, Database>, id: String) -> Result<(), ScreenError
     db.with(|db| screens::delete_targets(db, &id))
 }
 
-/// The Goals screen as of today.
+/// The net worth milestones as of today.
 #[tauri::command]
-fn goals_screen(db: State<'_, Database>) -> Result<GoalsScreen, ScreenError> {
-    db.with(|db| screens::goals_screen(db, screens::today()))
+fn milestones_screen(db: State<'_, Database>) -> Result<MilestonesScreen, ScreenError> {
+    db.with(|db| screens::milestones_screen(db, screens::today()))
 }
 
-/// The Goals screen as it would be after saving `edit`; writes nothing.
+/// The milestones as they would be after saving `edit`; writes nothing.
 #[tauri::command]
-fn preview_goals(db: State<'_, Database>, edit: GoalsEdit) -> Result<GoalsScreen, ScreenError> {
-    db.with(|db| screens::preview_goals(db, &edit, screens::today()))
+fn preview_milestone(
+    db: State<'_, Database>,
+    edit: MilestoneEdit,
+) -> Result<MilestonesScreen, ScreenError> {
+    db.with(|db| screens::preview_milestone(db, &edit, screens::today()))
 }
 
-/// The Sort holdings page as of today.
+/// Adds or changes one milestone.
 #[tauri::command]
-fn sort_screen(db: State<'_, Database>) -> Result<SortScreen, ScreenError> {
-    db.with(|db| screens::sort_screen(db, screens::today()))
+fn save_milestone(db: State<'_, Database>, edit: MilestoneEdit) -> Result<(), ScreenError> {
+    db.with(|db| screens::save_milestone(db, &edit))
 }
 
-/// Reads an AI chat's sorting answer. Writes nothing.
+/// Deletes a milestone.
 #[tauri::command]
-fn read_sort_answer(db: State<'_, Database>, text: String) -> Result<SortReading, ScreenError> {
-    db.with(|db| screens::read_sort_answer(db, screens::today(), &text))
-}
-
-/// Saves the chosen buckets in one write.
-#[tauri::command]
-fn save_sorting(db: State<'_, Database>, choices: Vec<SortChoice>) -> Result<u32, ScreenError> {
-    db.with(|db| screens::save_sorting(db, &choices))
-}
-
-/// Adds or changes a goal bucket; returns its ID.
-#[tauri::command]
-fn save_bucket(db: State<'_, Database>, input: BucketInput) -> Result<String, ScreenError> {
-    db.with(|db| screens::save_bucket(db, &input))
-}
-
-/// Deletes a goal bucket.
-#[tauri::command]
-fn delete_bucket(db: State<'_, Database>, id: String) -> Result<(), ScreenError> {
-    db.with(|db| screens::delete_bucket(db, &id))
-}
-
-/// Moves a goal bucket `up` or `down`.
-#[tauri::command]
-fn move_bucket(db: State<'_, Database>, id: String, direction: String) -> Result<(), ScreenError> {
-    db.with(|db| screens::move_bucket(db, &id, &direction))
-}
-
-/// Saves everything edited in the goals table.
-#[tauri::command]
-fn save_goals(db: State<'_, Database>, edit: GoalsEdit) -> Result<(), ScreenError> {
-    db.with(|db| screens::save_goals(db, &edit, screens::today()))
-}
-
-/// Saves the two yearly rates of Goals.
-#[tauri::command]
-fn save_goal_rates(db: State<'_, Database>, input: RatesInput) -> Result<(), ScreenError> {
-    db.with(|db| screens::save_goal_rates(db, &input))
+fn delete_milestone(db: State<'_, Database>, date: String) -> Result<(), ScreenError> {
+    db.with(|db| screens::delete_milestone(db, &date))
 }
 
 /// The Projection screen as of today. `typed` previews fields unsaved.
@@ -1047,17 +1013,6 @@ fn save_desired_income(
 #[tauri::command]
 fn save_retirement_sources(db: State<'_, Database>, edit: SourcesEdit) -> Result<(), ScreenError> {
     db.with(|db| screens::save_retirement_sources(db, &edit))
-}
-
-/// Puts a security or account in a goal bucket (empty for none).
-#[tauri::command]
-fn set_item_bucket(
-    db: State<'_, Database>,
-    kind: ItemKind,
-    id: String,
-    bucket_id: String,
-) -> Result<(), ScreenError> {
-    db.with(|db| screens::set_item_bucket(db, kind, &id, &bucket_id))
 }
 
 /// The value-over-time chart of one account.
@@ -1408,7 +1363,10 @@ fn specta_builder() -> Builder<tauri::Wry> {
             statement_check,
             fetch_update_rate,
             dashboard_screen,
-            goals_screen,
+            milestones_screen,
+            preview_milestone,
+            save_milestone,
+            delete_milestone,
             projection_screen,
             save_projection,
             save_series,
@@ -1432,16 +1390,6 @@ fn specta_builder() -> Builder<tauri::Wry> {
             delete_retirement_level,
             save_desired_income,
             save_retirement_sources,
-            preview_goals,
-            save_goals,
-            save_goal_rates,
-            save_bucket,
-            delete_bucket,
-            move_bucket,
-            set_item_bucket,
-            sort_screen,
-            read_sort_answer,
-            save_sorting,
             allocation_screen,
             target_editor,
             check_targets,

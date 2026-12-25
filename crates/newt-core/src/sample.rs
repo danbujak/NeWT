@@ -266,11 +266,39 @@ fn security(name: &str, symbol: &str, currency: Currency, class: AssetClassId) -
     Security::new(SecurityKind::Invested, Some(symbol), name, currency, class)
 }
 
+/// The seeded classes, with "Fixed income" called Bonds and income stocks as
+/// a part of Equities (spec 037).
+fn sample_classes(db: &mut Db) -> Result<Vec<AssetClass>> {
+    let classes = db.asset_classes()?;
+    let named = |name: &str| classes.iter().find(|c| c.name == name).cloned();
+    db.write(|w| {
+        if let Some(mut bonds) = named("Fixed income") {
+            bonds.name = "Bonds".to_string();
+            w.update_asset_class(&bonds)?;
+        }
+        if let Some(equities) = named("Equities") {
+            let last = classes
+                .iter()
+                .filter(|c| c.parent_id == Some(equities.id))
+                .map(|c| c.sort_order)
+                .max()
+                .unwrap_or(0);
+            w.create_asset_class(&AssetClass::new(
+                "Income stocks",
+                Some(equities.id),
+                last + 1,
+            ))?;
+        }
+        Ok(())
+    })?;
+    db.asset_classes()
+}
+
 /// Fills an empty database with the made-up data. Dates are relative to
 /// `today`, so the dashboard always shows recent months. The amounts depend
 /// only on how far into the ten years a month is.
 pub fn fill(db: &mut Db, today: NaiveDate) -> Result<()> {
-    let classes = db.asset_classes()?;
+    let classes = sample_classes(db)?;
     let type_id = |db: &Db, name: &str| {
         db.account_types()
             .map(|types| types.into_iter().find(|t| t.name == name).map(|t| t.id))
@@ -348,6 +376,12 @@ pub fn fill(db: &mut Db, today: NaiveDate) -> Result<()> {
         cad,
         class(&classes, "Canadian equity"),
     );
+    let dividend = security(
+        "Example Dividend Fund",
+        "EXDV",
+        cad,
+        class(&classes, "Income stocks"),
+    );
     let us_fund = security(
         "Example US Equity Fund",
         "EXUS",
@@ -360,12 +394,7 @@ pub fn fill(db: &mut Db, today: NaiveDate) -> Result<()> {
         usd,
         class(&classes, "US equity"),
     );
-    let bonds = security(
-        "Example Bond Fund",
-        "EXBD",
-        cad,
-        class(&classes, "Fixed income"),
-    );
+    let bonds = security("Example Bond Fund", "EXBD", cad, class(&classes, "Bonds"));
     let world = security(
         "Example Property Fund",
         "EXPF",
@@ -394,7 +423,9 @@ pub fn fill(db: &mut Db, today: NaiveDate) -> Result<()> {
         ] {
             w.create_account(a)?;
         }
-        for s in [&canadian, &us_fund, &us_stock, &bonds, &world, &coin] {
+        for s in [
+            &canadian, &dividend, &us_fund, &us_stock, &bonds, &world, &coin,
+        ] {
             w.create_security(s)?;
         }
         cash_ids = Some((
@@ -435,7 +466,7 @@ pub fn fill(db: &mut Db, today: NaiveDate) -> Result<()> {
                 split(
                     &tfsa_account,
                     m.tfsa,
-                    &[canadian.id, us_fund.id, bonds.id, cad_cash],
+                    &[dividend.id, us_fund.id, bonds.id, cad_cash],
                     &TFSA_SPLIT,
                 ),
                 split(
@@ -502,7 +533,7 @@ pub fn fill(db: &mut Db, today: NaiveDate) -> Result<()> {
         (
             "Investments",
             "Income stocks",
-            vec![Item::Security(canadian.id)],
+            vec![Item::Security(dividend.id), Item::Security(canadian.id)],
         ),
         (
             "Investments",
@@ -604,6 +635,12 @@ pub fn fill(db: &mut Db, today: NaiveDate) -> Result<()> {
             }));
         }
     }
+    if let Some(first) = goals.first_mut() {
+        first.notes = Some("Sample note: emergency fund first".to_string());
+    }
+    if let Some(third) = goals.get_mut(2) {
+        third.notes = Some("Sample note: the mortgage renews this year".to_string());
+    }
     db.write(|w| {
         goals.iter().try_for_each(|g| w.save_goal_set(g))?;
         w.set_rent_now(Some(Money::new(dec("6000"), Currency::CAD)))
@@ -642,13 +679,7 @@ pub fn fill(db: &mut Db, today: NaiveDate) -> Result<()> {
     // Retirement levels and sources (spec 031).
     let placed = [
         ("Stocks", "investment", "4", "2", vec!["Equities"]),
-        (
-            "Savings",
-            "investment",
-            "4",
-            "3",
-            vec!["Fixed income", "Cash"],
-        ),
+        ("Savings", "investment", "4", "3", vec!["Bonds", "Cash"]),
         // The house is the home, so this is the property fund.
         (
             "Property fund",
@@ -716,22 +747,24 @@ pub fn fill(db: &mut Db, today: NaiveDate) -> Result<()> {
     // Targets set near the start, then changed half way.
     let early = [
         ("Equities", "0.50"),
-        ("Fixed income", "0.20"),
+        ("Bonds", "0.20"),
         ("Real estate", "0.10"),
         ("Cash", "0.20"),
-        ("Canadian equity", "0.50"),
+        ("Canadian equity", "0.40"),
         ("US equity", "0.30"),
         ("International equity", "0.20"),
+        ("Income stocks", "0.10"),
     ];
     let later = [
         ("Equities", "0.55"),
-        ("Fixed income", "0.10"),
+        ("Bonds", "0.10"),
         ("Real estate", "0.25"),
         ("Cash", "0.07"),
         ("Other", "0.03"),
-        ("Canadian equity", "0.40"),
-        ("US equity", "0.40"),
+        ("Canadian equity", "0.20"),
+        ("US equity", "0.50"),
         ("International equity", "0.20"),
+        ("Income stocks", "0.10"),
     ];
     for (date, shares) in [(dates[0], &early[..]), (dates[60], &later[..])] {
         let lines = shares

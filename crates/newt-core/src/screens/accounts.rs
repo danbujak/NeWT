@@ -10,7 +10,6 @@ use super::*;
 use crate::calc::{AccountValue, Ledger};
 use crate::db::Db;
 use crate::error::Error;
-use crate::goals::{Item, cash_bucket, is_credit_card};
 use crate::ids::{AccountId, AccountTypeId, EntryId};
 use crate::model::{Account, AccountGroup, AccountType, Category, Entry, PartKind, TaxTreatment};
 use crate::store::Queries;
@@ -1216,18 +1215,9 @@ pub fn save_account(db: &mut Db, input: &AccountInput) -> ScreenResult<String> {
         }
     }
     let is_new = existing.is_none();
-    // A new credit card goes in the bucket that holds the cash (spec 029).
-    let bucket = if is_new && is_credit_card(&db.account_type(type_id)?) {
-        cash_bucket(db, today())?
-    } else {
-        None
-    };
     db.write(|w| {
         if is_new {
             w.create_account(&account)?;
-            if bucket.is_some() {
-                w.set_bucket(Item::Account(account.id), bucket)?;
-            }
         } else {
             w.update_account(&account)?;
         }

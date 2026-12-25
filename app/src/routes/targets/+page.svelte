@@ -5,7 +5,6 @@
 	import Targets from '#lib/Targets.svelte';
 
 	const adding = page.url.searchParams.has('add');
-	const openMilestones = page.url.searchParams.get('open') === 'milestones';
 
 	// Used once: going back here or reloading doesn't open a blank form again.
 	onMount(() => {
@@ -13,4 +12,4 @@
 	});
 </script>
 
-<Targets {adding} {openMilestones} />
+<Targets {adding} />

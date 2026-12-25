@@ -56,8 +56,9 @@ pub const TABLES: [&str; 26] = [
 /// `saving`, `growth` and `saving_raise`. 9 adds `income_categories`,
 /// `income_years`, `income_lines` and `income_rates` (spec 036). 10 adds the
 /// `not_tax` of an income category. 11 adds `assessments` (spec 038). 12 adds the
-/// `source_id` of an asset class (spec 037).
-const FORMAT_VERSION: u32 = 12;
+/// `source_id` of an asset class (spec 037). 13 adds the `notes` of a row of
+/// `goal_years` (spec 037).
+const FORMAT_VERSION: u32 = 13;
 
 /// A UTF-8 byte order mark, so Excel reads accented names correctly.
 const BOM: &[u8] = "\u{FEFF}".as_bytes();

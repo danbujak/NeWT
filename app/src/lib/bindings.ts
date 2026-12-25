@@ -95,8 +95,14 @@ export const commands = {
 	 * `range` and the Trends cards over `trends_range`.
 	 */
 	dashboardScreen: (range: string, trendsRange: string, displayCurrency: string, options?: InvokeOptions) => __TAURI_INVOKE<DashboardScreen>("dashboard_screen", { range, trendsRange, displayCurrency }, options),
-	/** The Goals screen as of today. */
-	goalsScreen: (options?: InvokeOptions) => __TAURI_INVOKE<GoalsScreen>("goals_screen", undefined, options),
+	/** The net worth milestones as of today. */
+	milestonesScreen: (options?: InvokeOptions) => __TAURI_INVOKE<MilestonesScreen>("milestones_screen", undefined, options),
+	/** The milestones as they would be after saving `edit`; writes nothing. */
+	previewMilestone: (edit: MilestoneEdit, options?: InvokeOptions) => __TAURI_INVOKE<MilestonesScreen>("preview_milestone", { edit }, options),
+	/** Adds or changes one milestone. */
+	saveMilestone: (edit: MilestoneEdit, options?: InvokeOptions) => __TAURI_INVOKE<null>("save_milestone", { edit }, options),
+	/** Deletes a milestone. */
+	deleteMilestone: (date: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("delete_milestone", { date }, options),
 	/** The Projection screen as of today. `typed` previews fields unsaved. */
 	projectionScreen: (range: string, typed: ProjectionInput | null, options?: InvokeOptions) => __TAURI_INVOKE<ProjectionScreen>("projection_screen", { range, typed }, options),
 	/** Saves the Projection screen's fields. */
@@ -143,26 +149,6 @@ export const commands = {
 	saveDesiredIncome: (income: string, shown: string, currency: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("save_desired_income", { income, shown, currency }, options),
 	/** Saves the retirement sources, which buckets they hold and the home. */
 	saveRetirementSources: (edit: SourcesEdit, options?: InvokeOptions) => __TAURI_INVOKE<null>("save_retirement_sources", { edit }, options),
-	/** The Goals screen as it would be after saving `edit`; writes nothing. */
-	previewGoals: (edit: GoalsEdit, options?: InvokeOptions) => __TAURI_INVOKE<GoalsScreen>("preview_goals", { edit }, options),
-	/** Saves everything edited in the goals table. */
-	saveGoals: (edit: GoalsEdit, options?: InvokeOptions) => __TAURI_INVOKE<null>("save_goals", { edit }, options),
-	/** Saves the two yearly rates of Goals. */
-	saveGoalRates: (input: RatesInput, options?: InvokeOptions) => __TAURI_INVOKE<null>("save_goal_rates", { input }, options),
-	/** Adds or changes a goal bucket; returns its ID. */
-	saveBucket: (input: BucketInput, options?: InvokeOptions) => __TAURI_INVOKE<string>("save_bucket", { input }, options),
-	/** Deletes a goal bucket. */
-	deleteBucket: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("delete_bucket", { id }, options),
-	/** Moves a goal bucket `up` or `down`. */
-	moveBucket: (id: string, direction: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("move_bucket", { id, direction }, options),
-	/** Puts a security or account in a goal bucket (empty for none). */
-	setItemBucket: (kind: ItemKind, id: string, bucketId: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_item_bucket", { kind, id, bucketId }, options),
-	/** The Sort holdings page as of today. */
-	sortScreen: (options?: InvokeOptions) => __TAURI_INVOKE<SortScreen>("sort_screen", undefined, options),
-	/** Reads an AI chat's sorting answer. Writes nothing. */
-	readSortAnswer: (text: string, options?: InvokeOptions) => __TAURI_INVOKE<SortReading>("read_sort_answer", { text }, options),
-	/** Saves the chosen buckets in one write. */
-	saveSorting: (choices: SortChoice[], options?: InvokeOptions) => __TAURI_INVOKE<number>("save_sorting", { choices }, options),
 	/**
 	 * The allocation tab: net worth by asset class on `date` (`None` is today)
 	 * in `display_currency` (CAD or USD).
@@ -653,36 +639,6 @@ export type BalanceRow = {
 	amount: Amount,
 };
 
-/**  The bucket form's fields, as typed. */
-export type BucketInput = {
-	/**  Empty for a new bucket. */
-	id: string,
-	name: string,
-	group: string,
-	description: string,
-	income: Income,
-};
-
-/**  One bucket, for editing and for the dropdowns. */
-export type BucketRow = {
-	id: string,
-	name: string,
-	group: string,
-	description: string,
-	income: Income,
-	/**  Can't move further up or down. */
-	first: boolean,
-	last: boolean,
-};
-
-/**  A bucket's typed figures, as plain digits for a form field. */
-export type BucketTarget = {
-	bucket_id: string,
-	target: string,
-	/**  The stored actual. Read and saved for past sets only. */
-	actual: string,
-};
-
 /**
  *  Which way a balance moved. A debt is a negative balance, so paying it down
  *  is `Up`.
@@ -911,6 +867,29 @@ export type DeleteCheck = {
 	accounts_emptied: string[],
 };
 
+/**  A figure typed before milestones followed the target allocation. */
+export type EarlierCell = {
+	target: string,
+	actual: string,
+};
+
+export type EarlierRow = {
+	label: string,
+	/**  A group's name on a line of its own, without figures. */
+	heading: boolean,
+	/**  One per date. */
+	cells: EarlierCell[],
+};
+
+/**  The bucket and rental figures, read only. */
+export type EarlierTargets = {
+	/**  Newest first. */
+	dates: string[],
+	rows: EarlierRow[],
+	/**  Today's net rental income as typed, or empty. */
+	rent_now: string,
+};
+
 /**  The entry form, filled in, and what it should show. */
 export type EntryForm = {
 	input: EntryInput,
@@ -1021,124 +1000,6 @@ export type FormChoices = {
 	part_kinds: string[],
 	/**  Every live asset class, labelled "Equities / US equity" (spec 019). */
 	classes: ListChoice[],
-};
-
-/**
- *  One row's figures in one column, in whole dollars. A figure that isn't
- *  there is empty.
- */
-export type GoalCell = {
-	target: string,
-	/**
-	 *  The actual: stored or from a snapshot for a past set, today's for the
-	 *  Today column, empty for a future set.
-	 */
-	amount: string,
-	/**  Actual minus target, always signed; against today for a future set. */
-	gap: string,
-	/**  The share of net worth this set's targets give a group. */
-	target_share?: string | null,
-};
-
-/**  One column of the table: a goal set, or today. */
-export type GoalColumn = {
-	/**  The goal set's date; today's for the Today column. */
-	date: string,
-	kind: GoalColumnKind,
-	/**  For a past set, where its actuals come from, or why there are none. */
-	source: string,
-};
-
-/**  Where a column of the table stands against today. */
-export type GoalColumnKind = 
-/**  A goal set whose date has passed: target, actual and gap. */
-"past" | 
-/**  What there is today. */
-"today" | 
-/**  A goal set from today on: target and gap against today. */
-"future";
-
-/**  Something with a value today that can be in a bucket. */
-export type GoalItem = {
-	kind: ItemKind,
-	id: string,
-	label: string,
-	/**
-	 *  A security's symbol, or an account's institution and whether this is
-	 *  only its cash.
-	 */
-	detail: string,
-	/**  The accounts it is in: "TFSA, RRSP". */
-	accounts: string,
-	/**  Whole dollars. */
-	amount: string,
-	/**  Empty for no bucket. */
-	bucket_id: string,
-};
-
-/**  One row of the bucket table. */
-export type GoalRow = {
-	kind: GoalRowKind,
-	label: string,
-	/**  A bucket under a group heading. */
-	indented: boolean,
-	/**  Set for a bucket row. */
-	bucket_id: string,
-	/**  A group's share of net worth today: `58%`. */
-	share?: string | null,
-	/**  One per column. */
-	cells: GoalCell[],
-};
-
-/**  What a row of the bucket table is. */
-export type GoalRowKind = 
-/**  A group's total. */
-"group" | "bucket" | "unsorted" | "net_worth";
-
-/**  Everything edited in the table, saved in one write. */
-export type GoalsEdit = {
-	/**  The sets that stay or are new. */
-	sets: SetForm[],
-	/**  Dates of the sets to remove. */
-	deleted: string[],
-	/**  Today's net rental income for a year. */
-	rent_now: string,
-	/**  The currency the figures were shown in: `CAD` or `USD`. */
-	currency: string,
-	/**
-	 *  The sets as the table first showed them. A figure sent back unchanged
-	 *  from these keeps what is stored.
-	 */
-	shown: SetForm[],
-	shown_rent: string,
-};
-
-export type GoalsScreen = {
-	/**  The currency of every amount here (spec 032). */
-	currency: string,
-	/**  Today's date; a set dated before it has passed. */
-	today: string,
-	/**  Why there are no amounts, when a rate is missing. */
-	missing_rate?: string | null,
-	/**  The table's columns, newest first. Empty when `rows` is. */
-	columns: GoalColumn[],
-	/**  Empty without buckets, or when a rate is missing. */
-	rows: GoalRow[],
-	/**  Empty when `rows` is. */
-	income: IncomeRow[],
-	/**  The goal sets as typed, oldest first. */
-	sets: SetForm[],
-	/**  Today's net rental income, as typed. */
-	rent_now: string,
-	/**  Whether any bucket counts toward retirement income. */
-	has_income_buckets: boolean,
-	rates: RatesInput,
-	unsorted?: Unsorted | null,
-	buckets: BucketRow[],
-	/**  Group names in use, offered when editing a bucket. */
-	groups: string[],
-	/**  What has a value today: unsorted first, then by bucket. */
-	items: GoalItem[],
 };
 
 /**  The group form's fields, as typed. */
@@ -1322,15 +1183,6 @@ export type HomeChoice = {
 	is_home: boolean,
 };
 
-/**  How a bucket counts toward retirement income. */
-export type Income = 
-/**  Not at all. */
-"none" | 
-/**  At the income rate. */
-"income" | 
-/**  At the withdrawal rate. */
-"withdrawal";
-
 /**  A band between two boxes, as wide as its value. */
 export type IncomeBand = {
 	from: string,
@@ -1435,11 +1287,6 @@ export type IncomeEditor = {
 	payment_date: string,
 };
 
-/**  What a yearly income line is. */
-export type IncomeKind = "rent" | "rate" | 
-/**  Retirement income, the sum of the lines above. */
-"total";
-
 /**  One line as the year editor shows and sends it. */
 export type IncomeLineInput = {
 	/**  Empty for a new line. */
@@ -1493,14 +1340,6 @@ export type IncomeRates = {
 	/**  The screen should load again. */
 	saved: boolean,
 	error?: string | null,
-};
-
-/**  One line of yearly income. */
-export type IncomeRow = {
-	kind: IncomeKind,
-	label: string,
-	/**  One per column. */
-	cells: GoalCell[],
 };
 
 export type IncomeScreen = {
@@ -1572,8 +1411,6 @@ export type InlineSaved = {
 	/**  Present when `saved` is true. */
 	undo?: RowUndo | null,
 };
-
-export type ItemKind = "security" | "account";
 
 /**  A line's name in the chart's legend, which switches it on and off. */
 export type LegendEntry = {
@@ -1663,6 +1500,97 @@ export type Milestone = {
 	required: string,
 	/**  How far net worth is toward it, as a percent, at most 100. */
 	pct: string,
+};
+
+/**
+ *  One row's figures in one column, in whole dollars. A figure that isn't
+ *  there is empty.
+ */
+export type MilestoneCell = {
+	target: string,
+	actual: string,
+	/**  Actual minus target, always signed. */
+	gap: string,
+	/**  Allocation's bar, for a class of the next milestone. */
+	gauge?: TargetGauge | null,
+};
+
+/**  One milestone's heading and typed fields. */
+export type MilestoneColumn = {
+	date: string,
+	kind: MilestoneKind,
+	/**  "53% there · 4 years left", or "Reached: 103%". */
+	headline: string,
+	/**  The share of the target reached, 0 to 1, for a bar; only to come. */
+	progress?: string | null,
+	/**  For a passed one, where its actuals come from. */
+	source: string,
+	/**  The typed net worth, as plain digits for a form field. */
+	net_worth: string,
+	/**
+	 *  The sum of earlier typed bucket targets, which counts while no net
+	 *  worth is typed.
+	 */
+	bucket_sum: string,
+	notes: string,
+	/**  Whether deleting it would delete earlier typed targets too. */
+	has_typed_targets: boolean,
+};
+
+/**  The one milestone being edited. */
+export type MilestoneEdit = {
+	/**  The date it is stored under; empty for a new one. */
+	was: string,
+	/**  `2027-12-31`. */
+	date: string,
+	net_worth: string,
+	notes: string,
+	/**  The currency the figures were shown in: `CAD` or `USD`. */
+	currency: string,
+	/**
+	 *  The net worth field as first shown. Sent back unchanged, the stored
+	 *  figure and its currency stay.
+	 */
+	shown_net_worth: string,
+};
+
+/**  Where a milestone stands against today. */
+export type MilestoneKind = 
+/**  Its date has passed. */
+"past" | 
+/**  The earliest dated today or later. */
+"next" | 
+/**  Any other still to come. */
+"later";
+
+export type MilestoneRow = {
+	kind: MilestoneRowKind,
+	label: string,
+	/**  "50%", or "60% of Equities", from the targets in force today. */
+	share?: string | null,
+	/**  One per column. */
+	cells: MilestoneCell[],
+};
+
+/**  What a row of the table is. */
+export type MilestoneRowKind = 
+/**  A top-level asset class. */
+"class" | 
+/**  A second-level class, or "(not split)". */
+"part" | "unclassified" | "net_worth";
+
+export type MilestonesScreen = {
+	/**  The currency of every amount here (spec 032). */
+	currency: string,
+	/**  Why there are no amounts, when a rate is missing. */
+	missing_rate?: string | null,
+	/**  Whether the allocation tab has a target set in force today. */
+	has_targets: boolean,
+	/**  Newest first. */
+	columns: MilestoneColumn[],
+	/**  The classes, then net worth. Empty without milestones. */
+	rows: MilestoneRow[],
+	earlier?: EarlierTargets | null,
 };
 
 export type NetWorthChart = {
@@ -1898,12 +1826,6 @@ export type RateView = {
 	error?: ScreenError | null,
 };
 
-/**  The two rates as percents: "6", "4.5". */
-export type RatesInput = {
-	income: string,
-	withdrawal: string,
-};
-
 /**  One remembered database, as the start screen shows it. */
 export type RecentEntry = {
 	/**  The full path of the file. */
@@ -2100,21 +2022,6 @@ export type SeriesScreen = {
 	note?: string | null,
 };
 
-/**  One goal set as typed. */
-export type SetForm = {
-	/**  The date it is stored under; empty for a new set. */
-	was: string,
-	/**  `2027-12-31`. */
-	date: string,
-	/**  Used only while no bucket has a target. */
-	net_worth_target: string,
-	/**  Net rental income in the year up to the date. */
-	rent_target: string,
-	/**  Read and saved for past sets only. */
-	rent_actual: string,
-	buckets: BucketTarget[],
-};
-
 /**  What the Settings screen shows. */
 export type SettingsScreen = {
 	/**  The folder daily backups and safety copies go to. */
@@ -2187,61 +2094,6 @@ export type SnapshotsScreen = {
 	rows: SnapshotRow[],
 	/**  Pairs missing for any row, each once. */
 	missing_rates: string[],
-};
-
-/**  What the answer says about one item. */
-export type SortAnswer = {
-	kind: ItemKind,
-	id: string,
-	/**  Empty when the item couldn't be filled. */
-	bucket_id: string,
-	/**  Why it wasn't filled, else empty. */
-	note: string,
-};
-
-/**  One dropdown as saved. An empty `bucket_id` leaves the item unsorted. */
-export type SortChoice = {
-	kind: ItemKind,
-	id: string,
-	bucket_id: string,
-};
-
-/**  An item with a value today that is in no bucket. */
-export type SortItem = {
-	/**  Its number in the prompt, from 1. */
-	number: number,
-	kind: ItemKind,
-	id: string,
-	label: string,
-	/**
-	 *  A security's symbol, or an account's institution and whether this is
-	 *  only its cash.
-	 */
-	detail: string,
-	/**  The accounts it is in: "TFSA, RRSP". */
-	accounts: string,
-};
-
-export type SortReading = {
-	/**  Why nothing could be read, else `None`. */
-	error?: string | null,
-	/**  Lines of the answer that belong to no item. */
-	problems: string[],
-	/**  The items the answer mentions. */
-	answers: SortAnswer[],
-};
-
-export type SortScreen = {
-	/**  Why nothing can be listed, when a rate is missing. */
-	missing_rate?: string | null,
-	buckets: BucketRow[],
-	/**  Group names in use, offered when editing a bucket. */
-	groups: string[],
-	/**  For the bucket editor. */
-	rates: RatesInput,
-	items: SortItem[],
-	/**  The text to copy. Empty without buckets or items. */
-	prompt: string,
 };
 
 /**  A source's fields, as typed. */
@@ -2502,13 +2354,6 @@ export type TypeRow = {
 	account_count: number,
 	first: boolean,
 	last: boolean,
-};
-
-/**  Items with a value today that are in no bucket. */
-export type Unsorted = {
-	count: number,
-	/**  Whole dollars. */
-	total: string,
 };
 
 export type YoyBar = {

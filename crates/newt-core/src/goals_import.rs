@@ -257,6 +257,8 @@ pub fn plan_goals(db: &Db, text: &str, today: NaiveDate) -> Result<GoalsPlan> {
             .cloned()
             .unwrap_or_else(|| GoalSet::new(date));
         let mut new = GoalSet::new(date);
+        // The file has no notes, so a milestone's stays.
+        new.notes = old.notes.clone();
         new.net_worth_target = amount(&year, "net_worth_target", y.net_worth_target.as_ref())?;
         new.rent_target = amount(&year, "rent_target", y.rent_target.as_ref())?;
         new.rent_actual = if finished {

@@ -1,0 +1,728 @@
+//! Net worth milestones (spec 037): a date and a net worth, with what each
+//! asset class should then hold worked out from the target allocation.
+//!
+//! The arithmetic is [`Ledger::allocation`]'s for what there is, and the target
+//! set's shares for what there should be, so this screen and Allocation agree.
+
+use std::collections::HashMap;
+
+use chrono::{Datelike, Months, NaiveDate};
+use rust_decimal::{Decimal, RoundingStrategy};
+use serde::{Deserialize, Serialize};
+
+use super::allocation::{class_name, gauge};
+use super::*;
+use crate::calc::{Allocation, AllocationClass, Ledger};
+use crate::db::Db;
+use crate::error::Error;
+use crate::goals::{GoalSet, Slot, buckets, figure_in, goal_sets, in_range, rent_now};
+use crate::ids::AssetClassId;
+use crate::model::{AssetClass, TargetSet};
+use crate::store::Queries;
+
+/// Where a milestone stands against today.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub enum MilestoneKind {
+    /// Its date has passed.
+    Past,
+    /// The earliest dated today or later.
+    Next,
+    /// Any other still to come.
+    Later,
+}
+
+/// What a row of the table is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub enum MilestoneRowKind {
+    /// A top-level asset class.
+    Class,
+    /// A second-level class, or "(not split)".
+    Part,
+    Unclassified,
+    NetWorth,
+}
+
+/// One milestone's heading and typed fields.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct MilestoneColumn {
+    pub date: String,
+    pub kind: MilestoneKind,
+    /// "53% there · 4 years left", or "Reached: 103%".
+    pub headline: String,
+    /// The share of the target reached, 0 to 1, for a bar; only to come.
+    pub progress: Option<String>,
+    /// For a passed one, where its actuals come from.
+    pub source: String,
+    /// The typed net worth, as plain digits for a form field.
+    pub net_worth: String,
+    /// The sum of earlier typed bucket targets, which counts while no net
+    /// worth is typed.
+    pub bucket_sum: String,
+    pub notes: String,
+    /// Whether deleting it would delete earlier typed targets too.
+    pub has_typed_targets: bool,
+}
+
+/// One row's figures in one column, in whole dollars. A figure that isn't
+/// there is empty.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct MilestoneCell {
+    pub target: String,
+    pub actual: String,
+    /// Actual minus target, always signed.
+    pub gap: String,
+    /// Allocation's bar, for a class of the next milestone.
+    pub gauge: Option<TargetGauge>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct MilestoneRow {
+    pub kind: MilestoneRowKind,
+    pub label: String,
+    /// "50%", or "60% of Equities", from the targets in force today.
+    pub share: Option<String>,
+    /// One per column.
+    pub cells: Vec<MilestoneCell>,
+}
+
+/// A figure typed before milestones followed the target allocation.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct EarlierCell {
+    pub target: String,
+    pub actual: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct EarlierRow {
+    pub label: String,
+    /// A group's name on a line of its own, without figures.
+    pub heading: bool,
+    /// One per date.
+    pub cells: Vec<EarlierCell>,
+}
+
+/// The bucket and rental figures, read only.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct EarlierTargets {
+    /// Newest first.
+    pub dates: Vec<String>,
+    pub rows: Vec<EarlierRow>,
+    /// Today's net rental income as typed, or empty.
+    pub rent_now: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct MilestonesScreen {
+    /// The currency of every amount here (spec 032).
+    pub currency: String,
+    /// Why there are no amounts, when a rate is missing.
+    pub missing_rate: Option<String>,
+    /// Whether the allocation tab has a target set in force today.
+    pub has_targets: bool,
+    /// Newest first.
+    pub columns: Vec<MilestoneColumn>,
+    /// The classes, then net worth. Empty without milestones.
+    pub rows: Vec<MilestoneRow>,
+    pub earlier: Option<EarlierTargets>,
+}
+
+/// The one milestone being edited.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct MilestoneEdit {
+    /// The date it is stored under; empty for a new one.
+    pub was: String,
+    /// `2027-12-31`.
+    pub date: String,
+    pub net_worth: String,
+    pub notes: String,
+    /// The currency the figures were shown in: `CAD` or `USD`.
+    pub currency: String,
+    /// The net worth field as first shown. Sent back unchanged, the stored
+    /// figure and its currency stay.
+    pub shown_net_worth: String,
+}
+
+/// Whole dollars: `1,234,567`.
+pub(super) fn whole(amount: Decimal) -> String {
+    let rounded = amount.round_dp_with_strategy(0, RoundingStrategy::MidpointAwayFromZero);
+    let text = money_text(rounded);
+    text.strip_suffix(".00").unwrap_or(&text).to_string()
+}
+
+fn signed_whole(amount: Decimal) -> String {
+    let text = whole(amount);
+    if text.starts_with('-') {
+        text
+    } else {
+        format!("+{text}")
+    }
+}
+
+/// A figure for a form field: `12500.5`.
+fn typed(amount: Option<Decimal>) -> String {
+    amount.map_or_else(String::new, |a| a.normalize().to_string())
+}
+
+/// Splits `total`, in whole dollars, by `shares` that add up to 1. Each is
+/// rounded down, and the dollars left over go to the largest shares.
+fn whole_split(total: Decimal, shares: &[Decimal]) -> Vec<Decimal> {
+    let mut parts: Vec<Decimal> = shares.iter().map(|s| (*s * total).floor()).collect();
+    let mut left = total - parts.iter().copied().sum::<Decimal>();
+    let mut order: Vec<usize> = (0..shares.len()).collect();
+    order.sort_by(|a, b| shares[*b].cmp(&shares[*a]));
+    for i in order {
+        if left < Decimal::ONE {
+            break;
+        }
+        parts[i] += Decimal::ONE;
+        left -= Decimal::ONE;
+    }
+    parts
+}
+
+fn share_in(set: &TargetSet, id: AssetClassId) -> Option<Decimal> {
+    set.lines
+        .iter()
+        .find(|l| l.asset_class_id == id)
+        .map(|l| l.share.value())
+}
+
+/// What each class with a share should hold of `net_worth`: a top-level class
+/// its share of it, a second-level class its share of its parent's amount.
+fn class_targets(
+    classes: &[AssetClass],
+    set: &TargetSet,
+    net_worth: Decimal,
+) -> HashMap<AssetClassId, Decimal> {
+    let mut found = HashMap::new();
+    let mut split = |parent: Option<AssetClassId>, total: Decimal| {
+        let (ids, shares): (Vec<AssetClassId>, Vec<Decimal>) = classes
+            .iter()
+            .filter(|c| c.parent_id == parent)
+            .filter_map(|c| Some((c.id, share_in(set, c.id)?)))
+            .unzip();
+        let parts = whole_split(total, &shares);
+        found.extend(ids.iter().copied().zip(parts.iter().copied()));
+        ids.into_iter().zip(parts).collect::<Vec<_>>()
+    };
+    let total = net_worth.round_dp_with_strategy(0, RoundingStrategy::MidpointAwayFromZero);
+    // As on Allocation, there is nothing to split unless it is above zero.
+    if total > Decimal::ZERO {
+        for (top, amount) in split(None, total) {
+            split(Some(top), amount);
+        }
+    }
+    found
+}
+
+/// What there is, by class.
+#[derive(Default)]
+struct Actuals {
+    /// `None` when there is nothing to read the classes from, so a class that
+    /// isn't listed is unknown rather than empty.
+    classes: Option<HashMap<AllocationClass, Decimal>>,
+    net_worth: Option<Decimal>,
+}
+
+impl Actuals {
+    fn of(allocation: &Allocation) -> Self {
+        let classes = allocation
+            .rows
+            .iter()
+            .flat_map(|r| std::iter::once(&r.top).chain(&r.children))
+            .map(|c| (c.class, c.amount.amount))
+            .collect();
+        Actuals {
+            classes: Some(classes),
+            net_worth: Some(allocation.net_worth.amount),
+        }
+    }
+
+    fn class(&self, class: AllocationClass) -> Option<Decimal> {
+        let found = self.classes.as_ref()?;
+        Some(found.get(&class).copied().unwrap_or_default())
+    }
+
+    fn holds(&self, class: AllocationClass) -> bool {
+        self.class(class).is_some_and(|v| !v.is_zero())
+    }
+}
+
+/// A passed milestone's classes come from the last snapshot in the twelve
+/// months up to its date; its net worth from that, or else from the stored
+/// bucket actuals. Also says which.
+fn past_actuals(
+    ledger: &Ledger,
+    set: &GoalSet,
+    snapshots: &[NaiveDate],
+    currency: Currency,
+) -> Result<(Actuals, String), Error> {
+    let stored = Actuals {
+        classes: None,
+        net_worth: set
+            .buckets
+            .values()
+            .filter_map(|f| f.actual)
+            .reduce(|a, b| a + b),
+    };
+    let start = set.date.checked_sub_months(Months::new(12));
+    let snapshot = snapshots
+        .iter()
+        .copied()
+        .filter(|d| *d <= set.date && start.is_none_or(|s| *d > s))
+        .max();
+    let Some(date) = snapshot else {
+        return Ok((stored, "No snapshot".to_string()));
+    };
+    match ledger.allocation(date, currency) {
+        Ok(a) => Ok((Actuals::of(&a), format!("Snapshot of {date}"))),
+        Err(Error::MissingFxRates { date, pairs }) => Ok((stored, missing_rate_note(&pairs, date))),
+        Err(e) => Err(e),
+    }
+}
+
+/// The share reached as a percentage. Short of the target never reads 100%.
+fn reached(ratio: Decimal) -> String {
+    let mut percent = (ratio * Decimal::ONE_HUNDRED)
+        .round_dp_with_strategy(0, RoundingStrategy::MidpointAwayFromZero);
+    if ratio < Decimal::ONE && percent >= Decimal::ONE_HUNDRED {
+        percent = Decimal::from(99);
+    }
+    format!("{}%", percent.normalize())
+}
+
+fn counted(n: i64, unit: &str) -> String {
+    format!("{n} {unit}{} left", if n == 1 { "" } else { "s" })
+}
+
+/// The time from `today` to `date`: days under two months, months under two
+/// years, whole years after that.
+fn time_left(today: NaiveDate, date: NaiveDate) -> String {
+    let days = (date - today).num_days();
+    if days <= 0 {
+        return "today".to_string();
+    }
+    if days < 60 {
+        return counted(days, "day");
+    }
+    let mut months = i64::from(date.year() - today.year()) * 12 + i64::from(date.month())
+        - i64::from(today.month());
+    if date.day() < today.day() {
+        months -= 1;
+    }
+    if months < 24 {
+        counted(months, "month")
+    } else {
+        counted(months / 12, "year")
+    }
+}
+
+/// Every milestone with its figures in `currency`; `None` when a rate is missing.
+fn converted(
+    ledger: &Ledger,
+    stored: &[GoalSet],
+    currency: Currency,
+    today: NaiveDate,
+) -> Option<Vec<GoalSet>> {
+    stored
+        .iter()
+        .map(|g| g.in_currency(ledger, currency, today))
+        .collect()
+}
+
+/// The milestones as of `today`, in the dashboard's currency.
+pub fn milestones_screen(db: &Db, today: NaiveDate) -> ScreenResult<MilestonesScreen> {
+    screen_of(db, today, goal_sets(db)?)
+}
+
+/// The screen showing these milestones (oldest first).
+fn screen_of(db: &Db, today: NaiveDate, stored: Vec<GoalSet>) -> ScreenResult<MilestonesScreen> {
+    let currency = dashboard_currency_code("display_currency", &dashboard_currency(db)?)?;
+    let ledger = Ledger::load(db)?;
+    let mut screen = MilestonesScreen {
+        currency: currency.to_string(),
+        missing_rate: None,
+        has_targets: db.target_set_in_force(today)?.is_some(),
+        columns: Vec::new(),
+        rows: Vec::new(),
+        earlier: None,
+    };
+    let rent = rent_now(db)?
+        .map(|r| figure_in(&ledger, r, currency, today, today))
+        .map_or(Ok(None), |r| r.map(Some).ok_or(()));
+    let (Some(sets), Ok(rent)) = (converted(&ledger, &stored, currency, today), rent) else {
+        screen.missing_rate = Some(missing_rate_note(&[(Currency::USD, Currency::CAD)], today));
+        return Ok(screen);
+    };
+    screen.earlier = earlier(db, &sets, rent)?;
+    if sets.is_empty() {
+        return Ok(screen);
+    }
+    let current = match ledger.allocation(today, currency) {
+        Ok(a) => a,
+        Err(Error::MissingFxRates { date, pairs }) => {
+            screen.missing_rate = Some(missing_rate_note(&pairs, date));
+            return Ok(screen);
+        }
+        Err(e) => return Err(e.into()),
+    };
+    let classes = &current.classes;
+    let now = Actuals::of(&current);
+    let force = db.target_set_in_force(today)?;
+    let snapshots: Vec<NaiveDate> = db.checkins()?.into_iter().map(|c| c.date).collect();
+    let next = sets.iter().map(|g| g.date).filter(|d| *d >= today).min();
+
+    // Newest first.
+    let mut figures: Vec<(
+        MilestoneKind,
+        Actuals,
+        HashMap<AssetClassId, Decimal>,
+        Option<Decimal>,
+    )> = Vec::new();
+    for set in sets.iter().rev() {
+        let kind = if set.date < today {
+            MilestoneKind::Past
+        } else if Some(set.date) == next {
+            MilestoneKind::Next
+        } else {
+            MilestoneKind::Later
+        };
+        let goal = set.net_worth_goal();
+        let (actuals, source, then) = if kind == MilestoneKind::Past {
+            let (actuals, source) = past_actuals(&ledger, set, &snapshots, currency)?;
+            (actuals, source, db.target_set_in_force(set.date)?)
+        } else {
+            let actuals = Actuals {
+                classes: now.classes.clone(),
+                net_worth: now.net_worth,
+            };
+            (actuals, String::new(), force.clone())
+        };
+        let ratio = actuals
+            .net_worth
+            .zip(goal.filter(|g| *g > Decimal::ZERO))
+            .and_then(|(a, g)| a.checked_div(g));
+        let (headline, progress) = if kind == MilestoneKind::Past {
+            (
+                ratio.map_or_else(String::new, |r| format!("Reached: {}", reached(r))),
+                None,
+            )
+        } else {
+            let left = time_left(today, set.date);
+            (
+                ratio.map_or_else(
+                    || left.clone(),
+                    |r| format!("{} there · {left}", reached(r)),
+                ),
+                ratio.map(|r| r.clamp(Decimal::ZERO, Decimal::ONE).normalize().to_string()),
+            )
+        };
+        let targets = goal
+            .zip(then)
+            .map(|(g, t)| class_targets(classes, &t, g))
+            .unwrap_or_default();
+        screen.columns.push(MilestoneColumn {
+            date: set.date.to_string(),
+            kind,
+            headline,
+            progress,
+            source,
+            net_worth: typed(set.net_worth_target),
+            bucket_sum: typed(set.bucket_target_sum()),
+            notes: set.notes.clone().unwrap_or_default(),
+            has_typed_targets: set
+                .buckets
+                .values()
+                .any(|f| f.target.is_some() || f.actual.is_some())
+                || set.rent_target.is_some()
+                || set.rent_actual.is_some(),
+        });
+        figures.push((kind, actuals, targets, goal));
+    }
+
+    let shown = |id: Option<AssetClassId>, class: AllocationClass| {
+        figures
+            .iter()
+            .any(|(_, a, t, _)| a.holds(class) || id.is_some_and(|id| t.contains_key(&id)))
+    };
+    let row = |kind, class: AllocationClass, id: Option<AssetClassId>, share: Option<String>| {
+        MilestoneRow {
+            kind,
+            label: class_name(classes, class),
+            share,
+            cells: figures
+                .iter()
+                .map(|(column, actuals, targets, _)| {
+                    let target = id.and_then(|id| targets.get(&id).copied());
+                    let actual = actuals.class(class);
+                    MilestoneCell {
+                        target: target.map(whole).unwrap_or_default(),
+                        actual: actual.map(whole).unwrap_or_default(),
+                        gap: actual
+                            .zip(target)
+                            .map(|(a, t)| signed_whole(a - t))
+                            .unwrap_or_default(),
+                        gauge: actual
+                            .zip(target)
+                            .filter(|_| *column == MilestoneKind::Next)
+                            .map(|(a, t)| gauge(a, t)),
+                    }
+                })
+                .collect(),
+        }
+    };
+    let share_of = |id: AssetClassId| {
+        force
+            .as_ref()
+            .and_then(|s| share_in(s, id))
+            .map(|s| format!("{}%", percent_of_fraction(s)))
+    };
+    for top in classes.iter().filter(|c| c.parent_id.is_none()) {
+        let top_class = AllocationClass::Class(top.id);
+        let kids: Vec<&AssetClass> = classes
+            .iter()
+            .filter(|c| c.parent_id == Some(top.id))
+            .filter(|c| shown(Some(c.id), AllocationClass::Class(c.id)))
+            .collect();
+        let not_split = AllocationClass::NotSplit(top.id);
+        let loose = shown(None, not_split);
+        if !shown(Some(top.id), top_class) && kids.is_empty() && !loose {
+            continue;
+        }
+        screen.rows.push(row(
+            MilestoneRowKind::Class,
+            top_class,
+            Some(top.id),
+            share_of(top.id),
+        ));
+        for kid in kids {
+            let share = share_of(kid.id).map(|s| format!("{s} of {}", top.name));
+            screen.rows.push(row(
+                MilestoneRowKind::Part,
+                AllocationClass::Class(kid.id),
+                Some(kid.id),
+                share,
+            ));
+        }
+        if loose {
+            screen
+                .rows
+                .push(row(MilestoneRowKind::Part, not_split, None, None));
+        }
+    }
+    if shown(None, AllocationClass::Unclassified) {
+        screen.rows.push(row(
+            MilestoneRowKind::Unclassified,
+            AllocationClass::Unclassified,
+            None,
+            None,
+        ));
+    }
+    screen.rows.push(MilestoneRow {
+        kind: MilestoneRowKind::NetWorth,
+        label: "Net worth".to_string(),
+        share: None,
+        cells: figures
+            .iter()
+            .map(|(_, actuals, _, goal)| MilestoneCell {
+                target: goal.map(whole).unwrap_or_default(),
+                actual: actuals.net_worth.map(whole).unwrap_or_default(),
+                gap: actuals
+                    .net_worth
+                    .zip(*goal)
+                    .map(|(a, g)| signed_whole(a - g))
+                    .unwrap_or_default(),
+                gauge: None,
+            })
+            .collect(),
+    });
+    Ok(screen)
+}
+
+/// The bucket and rental figures typed earlier, or `None` when there are none.
+fn earlier(
+    db: &Db,
+    sets: &[GoalSet],
+    rent: Option<Decimal>,
+) -> ScreenResult<Option<EarlierTargets>> {
+    let typed_in = |g: &GoalSet| {
+        g.rent_target.is_some()
+            || g.rent_actual.is_some()
+            || g.buckets
+                .values()
+                .any(|f| f.target.is_some() || f.actual.is_some())
+    };
+    let with: Vec<&GoalSet> = sets.iter().rev().filter(|g| typed_in(g)).collect();
+    if with.is_empty() && rent.is_none() {
+        return Ok(None);
+    }
+    let cell = |target: Option<Decimal>, actual: Option<Decimal>| EarlierCell {
+        target: target.map(whole).unwrap_or_default(),
+        actual: actual.map(whole).unwrap_or_default(),
+    };
+    let mut rows = Vec::new();
+    let mut group = String::new();
+    for b in buckets(db)? {
+        let cells: Vec<EarlierCell> = with
+            .iter()
+            .map(|g| cell(g.get(Slot::Target(b.id)), g.get(Slot::Actual(b.id))))
+            .collect();
+        if cells.iter().all(|c| *c == EarlierCell::default()) {
+            continue;
+        }
+        if !b.group.is_empty() && !b.group.eq_ignore_ascii_case(&group) {
+            rows.push(EarlierRow {
+                label: b.group.clone(),
+                heading: true,
+                cells: Vec::new(),
+            });
+        }
+        group = b.group.clone();
+        rows.push(EarlierRow {
+            label: b.name,
+            heading: false,
+            cells,
+        });
+    }
+    let rents: Vec<EarlierCell> = with
+        .iter()
+        .map(|g| cell(g.rent_target, g.rent_actual))
+        .collect();
+    if rents.iter().any(|c| *c != EarlierCell::default()) {
+        rows.push(EarlierRow {
+            label: "Net rental income".to_string(),
+            heading: false,
+            cells: rents,
+        });
+    }
+    Ok(Some(EarlierTargets {
+        dates: with.iter().map(|g| g.date.to_string()).collect(),
+        rows,
+        rent_now: rent.map(whole).unwrap_or_default(),
+    }))
+}
+
+/// A typed net worth, or `None` when empty. A pasted `$` is allowed.
+fn net_worth_typed(field: &str, text: &str) -> ScreenResult<Option<Decimal>> {
+    let text = text.trim();
+    // A `$` with nothing after it is kept, so it is refused and not read as empty.
+    let text = match (text.strip_prefix("-$"), text.strip_prefix('$')) {
+        (Some(rest), _) => format!("-{rest}"),
+        (None, Some(rest)) if !rest.is_empty() => rest.to_string(),
+        _ => text.to_string(),
+    };
+    let amount = optional_amount(field, &text)?;
+    if amount.is_some_and(|a| !in_range(a)) {
+        return Err(ScreenError::field(field, "that amount is too large"));
+    }
+    Ok(amount)
+}
+
+fn date_field(field: &str, text: &str) -> ScreenResult<NaiveDate> {
+    text.trim()
+        .parse::<NaiveDate>()
+        .ok()
+        .filter(|d| (1900..=2200).contains(&d.year()))
+        .ok_or_else(|| ScreenError::field(field, "enter a date such as 2027-12-31"))
+}
+
+/// An edit read and checked against what is stored.
+struct Edited {
+    stored: Vec<GoalSet>,
+    was: Option<NaiveDate>,
+    /// The milestone as it would be saved.
+    set: GoalSet,
+    /// What it had for a net worth before.
+    had_goal: bool,
+}
+
+fn read_edit(db: &Db, edit: &MilestoneEdit) -> ScreenResult<Edited> {
+    let currency = dashboard_currency_code("currency", &edit.currency)?;
+    let stored = goal_sets(db)?;
+    let date = date_field("date", &edit.date)?;
+    let was = match edit.was.as_str() {
+        "" => None,
+        text => Some(date_field("date", text)?),
+    };
+    if Some(date) != was && stored.iter().any(|g| g.date == date) {
+        return Err(ScreenError::field(
+            "date",
+            format!("there is already a milestone for {date}"),
+        ));
+    }
+    // Start from what is stored, so figures not shown are kept.
+    let old = was.and_then(|w| stored.iter().find(|g| g.date == w));
+    let had_goal = old.is_some_and(|g| g.net_worth_goal().is_some());
+    let mut set = old.cloned().unwrap_or_else(|| GoalSet::new(date));
+    set.date = date;
+    let value = net_worth_typed("net_worth", &edit.net_worth)?;
+    let shown = net_worth_typed("net_worth", &edit.shown_net_worth)
+        .ok()
+        .flatten();
+    if old.is_none() || value != shown {
+        set.set(Slot::NetWorth, value, currency == Currency::USD);
+    }
+    set.notes = Some(edit.notes.trim().to_string()).filter(|n| !n.is_empty());
+    Ok(Edited {
+        stored,
+        was,
+        set,
+        had_goal,
+    })
+}
+
+/// The screen as it would be after saving `edit`, without writing: what the
+/// table shows while it is being typed in.
+pub fn preview_milestone(
+    db: &Db,
+    edit: &MilestoneEdit,
+    today: NaiveDate,
+) -> ScreenResult<MilestonesScreen> {
+    let Edited {
+        stored: mut sets,
+        was,
+        set,
+        ..
+    } = read_edit(db, edit)?;
+    sets.retain(|g| Some(g.date) != was && g.date != set.date);
+    sets.push(set);
+    sets.sort_by_key(|g| g.date);
+    screen_of(db, today, sets)
+}
+
+/// Saves one milestone in one write. A changed net worth is stored in the
+/// currency the table showed.
+pub fn save_milestone(db: &mut Db, edit: &MilestoneEdit) -> ScreenResult<()> {
+    let Edited {
+        was, set, had_goal, ..
+    } = read_edit(db, edit)?;
+    if set.net_worth_goal().is_none() && (was.is_none() || had_goal) {
+        return Err(ScreenError::field("net_worth", "enter a net worth"));
+    }
+    db.write(|w| {
+        if let Some(was) = was {
+            w.move_goal_set(was, set.date)?;
+        }
+        w.save_goal_set(&set)
+    })?;
+    Ok(())
+}
+
+/// Deletes a milestone, with any figures typed for its date.
+pub fn delete_milestone(db: &mut Db, date: &str) -> ScreenResult<()> {
+    let date = date_field("date", date)?;
+    db.write(|w| w.delete_goal_set(date))?;
+    Ok(())
+}
