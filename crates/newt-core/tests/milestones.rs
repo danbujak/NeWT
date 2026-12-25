@@ -171,6 +171,20 @@ fn new_targets_change_coming_milestones_and_not_passed_ones() {
             ("2027-05-31", MilestoneKind::Past),
         ]
     );
+    let heads: Vec<(&str, &str)> = s
+        .columns
+        .iter()
+        .map(|c| (c.target.as_str(), c.change.as_str()))
+        .collect();
+    // The earliest has nothing before it.
+    assert_eq!(
+        heads,
+        [
+            ("$1,000,000", "+$0 from Dec 2027"),
+            ("$1,000,000", "+$0 from May 2027"),
+            ("$1,000,000", ""),
+        ]
+    );
     let equities: Vec<&str> = row(&s, "Equities").iter().map(|c| c[0]).collect();
     assert_eq!(equities, ["500,000", "500,000", "700,000"]);
     // Only the next milestone has bars.

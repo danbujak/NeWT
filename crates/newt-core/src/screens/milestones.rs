@@ -52,6 +52,11 @@ pub enum MilestoneRowKind {
 pub struct MilestoneColumn {
     pub date: String,
     pub kind: MilestoneKind,
+    /// The net worth target, as "$1,234,567"; empty without one.
+    pub target: String,
+    /// What it adds to the milestone before it: "+$50,000 from Dec 2026".
+    /// Empty for the earliest, or when either has no target.
+    pub change: String,
     /// "53% there · 4 years left", or "Reached: 103%".
     pub headline: String,
     /// The share of the target reached, 0 to 1, for a bar; only to come.
@@ -170,6 +175,30 @@ fn signed_whole(amount: Decimal) -> String {
     } else {
         format!("+{text}")
     }
+}
+
+/// Whole dollars with the sign ahead of the `$`: `$5,000`, `-$5,000`.
+fn dollars(text: &str) -> String {
+    match text.split_at_checked(1) {
+        Some((sign @ ("+" | "-"), rest)) => format!("{sign}${rest}"),
+        _ => format!("${text}"),
+    }
+}
+
+/// How much `goal` adds to the milestone before the one on `date`, from those
+/// in `sets` (oldest first).
+fn change_from_previous(sets: &[GoalSet], date: NaiveDate, goal: Option<Decimal>) -> String {
+    let previous = sets.iter().rev().find(|g| g.date < date);
+    previous
+        .and_then(|p| Some((p.date, goal? - p.net_worth_goal()?)))
+        .map(|(from, change)| {
+            format!(
+                "{} from {}",
+                dollars(&signed_whole(change)),
+                from.format("%b %Y")
+            )
+        })
+        .unwrap_or_default()
 }
 
 /// A figure for a form field: `12500.5`.
@@ -458,6 +487,8 @@ fn screen_of(db: &Db, today: NaiveDate, stored: Vec<GoalSet>) -> ScreenResult<Mi
         screen.columns.push(MilestoneColumn {
             date: set.date.to_string(),
             kind,
+            target: goal.map(|g| dollars(&whole(g))).unwrap_or_default(),
+            change: change_from_previous(&sets, set.date, goal),
             headline,
             progress,
             source,

@@ -10,7 +10,7 @@ handlers.series_screen = () => ({ display_currency: 'CAD', series: [], note: nul
 handlers.save_milestone = ({ edit }) => { state.saved.push(edit); return null; };
 handlers.milestones_screen = () => ({
   currency: 'CAD', missing_rate: null, has_targets: true, earlier: null,
-  columns: state.saved.map((s) => ({ date: s.date, kind: 'next', headline: '', progress: null, source: '', net_worth: s.net_worth, bucket_sum: '', notes: s.notes, has_typed_targets: false })),
+  columns: state.saved.map((s) => ({ date: s.date, target: '', change: '', kind: 'next', headline: '', progress: null, source: '', net_worth: s.net_worth, bucket_sum: '', notes: s.notes, has_typed_targets: false })),
   rows: state.saved.length ? [{ id: 'net_worth', kind: 'net_worth', label: 'Net worth', share: null, cells: state.saved.map((s) => cell(s.net_worth)) }] : []
 });
 `;

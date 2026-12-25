@@ -275,16 +275,20 @@
 									{const shown = $derived(liveColumn(c))}
 									{@render space('th')}
 									<th class={['set', c.kind]} colspan="3">
-										{#if isDraft(c)}
-											<input
-												type="date"
-												aria-label={`Date of the ${c.date} milestone`}
-												aria-invalid={invalid('date')}
-												bind:value={draft!.date}
-											/>
-										{:else}
-											{c.date}
-										{/if}
+										<span class="top-line">
+											{#if isDraft(c)}
+												<input
+													type="date"
+													aria-label={`Date of the ${c.date} milestone`}
+													aria-invalid={invalid('date')}
+													bind:value={draft!.date}
+												/>
+											{:else}
+												<span class="date">{c.date}</span>
+											{/if}
+											{#if shown.target}<strong class="goal">{shown.target}</strong>{/if}
+										</span>
+										{#if shown.change}<span class="small">{shown.change}</span>{/if}
 										{#if shown.progress !== null}
 											<span class="progress" aria-hidden="true"
 												><i style="--p:{shown.progress}"></i></span
@@ -549,6 +553,24 @@
 		padding: 0;
 		border: 0;
 		background: none;
+	}
+	/* The date and its target stay together. */
+	.top-line {
+		display: block;
+		white-space: nowrap;
+	}
+	.date {
+		margin-right: 10px;
+		vertical-align: middle;
+	}
+	.goal {
+		display: inline-block;
+		padding: 1px 12px;
+		border-radius: 8px;
+		background: var(--bg);
+		color: var(--ink);
+		font-size: 22px;
+		vertical-align: middle;
 	}
 	.progress {
 		display: block;

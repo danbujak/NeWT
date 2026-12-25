@@ -1520,6 +1520,13 @@ export type MilestoneCell = {
 export type MilestoneColumn = {
 	date: string,
 	kind: MilestoneKind,
+	/**  The net worth target, as "$1,234,567"; empty without one. */
+	target: string,
+	/**
+	 *  What it adds to the milestone before it: "+$50,000 from Dec 2026".
+	 *  Empty for the earliest, or when either has no target.
+	 */
+	change: string,
 	/**  "53% there · 4 years left", or "Reached: 103%". */
 	headline: string,
 	/**  The share of the target reached, 0 to 1, for a bar; only to come. */
