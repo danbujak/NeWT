@@ -1,5 +1,5 @@
 //! Carrying the placing of goal buckets in retirement sources over to asset
-//! classes, once, after migration 0013 (spec 037).
+//! classes, once, after migration 0014 (spec 037).
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 
@@ -15,7 +15,7 @@ use crate::money::Currency;
 use crate::retirement::{MOVED_CLASSES, SourceKind, home_accounts, source_of, sources};
 use crate::store::{Queries, rows};
 
-/// Set by migration 0013, in `local_settings`.
+/// Set by migration 0014, in `local_settings`.
 const CARRY_FLAG: &str = "carry_bucket_sources";
 
 /// Today's money piece by piece: its class (`None` is Unclassified) and what
@@ -32,7 +32,7 @@ fn all_but_a_little(part: Decimal, total: Decimal) -> bool {
 }
 
 /// Carries the placing of buckets in sources over to asset classes, once,
-/// after migration 0013 (spec 037). A class gets a source when at least 99% of
+/// after migration 0014 (spec 037). A class gets a source when at least 99% of
 /// its money that was in a bucket was in that one source. Classes with more
 /// than 1% counting differently afterwards are noted for the Retirement screen.
 pub(crate) fn carry_bucket_sources(db: &mut Db) -> Result<()> {

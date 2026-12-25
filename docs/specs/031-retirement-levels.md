@@ -75,11 +75,11 @@ With a missing exchange rate the screen says which and shows the levels without 
 | --- | --- |
 | `retirement_levels` | `name`, `income`, `monthly` (optional), `deleted_at` |
 | `retirement_sources` | `name`, `note`, `kind`, `total_rate`, `cash_rate` (fractions as exact text), `sort_order`, `deleted_at` |
-| `asset_classes.source_id` | The class's source, nullable (migration 0013; `goal_buckets.source_id` is kept, unused) |
+| `asset_classes.source_id` | The class's source, nullable (migration 0014; `goal_buckets.source_id` is kept, unused) |
 | `accounts.is_home` | 0 or 1 |
 | `settings` row `retirement_desired_income` | CAD, or marked `USD` (spec 032); level incomes likewise |
 
-A rate is a percent from 0 to 100 with at most two decimals. The home takes accounts, not classes. The JSON export gains the two tables and columns (format 6; the class column, format 11).
+A rate is a percent from 0 to 100 with at most two decimals. The home takes accounts, not classes. The JSON export gains the two tables and columns (format 6; the class column, format 12).
 
 ### Command line
 

@@ -34,7 +34,8 @@ const MIGRATIONS: &[(i64, &str)] = &[
     (10, include_str!("../migrations/0010_calculated_series.sql")),
     (11, include_str!("../migrations/0011_income.sql")),
     (12, include_str!("../migrations/0012_income_not_tax.sql")),
-    (13, include_str!("../migrations/0013_class_sources.sql")),
+    (13, include_str!("../migrations/0013_assessments.sql")),
+    (14, include_str!("../migrations/0014_class_sources.sql")),
 ];
 
 /// The newest schema version this code knows.
@@ -700,7 +701,7 @@ mod tests {
     fn placed_buckets_ask_to_be_carried_to_classes() {
         let flag = |placing: &str| {
             let mut conn = Connection::open_in_memory().unwrap();
-            migrate(&mut conn, 12).unwrap();
+            migrate(&mut conn, 13).unwrap();
             conn.execute_batch(&format!(
                 "INSERT INTO retirement_sources (id, name, kind, total_rate, cash_rate)
                  VALUES ('s', 'Stocks', 'investment', '0.04', '0.02');

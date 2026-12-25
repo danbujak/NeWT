@@ -852,6 +852,28 @@ fn save_projection(
     db.with(|db| screens::save_projection(db, &input, &shown, &currency, screens::today()))
 }
 
+/// Records a property's assessed value.
+#[tauri::command]
+fn save_assessment(
+    db: State<'_, Database>,
+    account_id: String,
+    date: String,
+    value: String,
+) -> Result<(), ScreenError> {
+    db.with(|db| screens::save_assessment(db, &account_id, &date, &value, screens::today()))
+}
+
+#[tauri::command]
+fn delete_assessment(db: State<'_, Database>, id: String) -> Result<(), ScreenError> {
+    db.with(|db| screens::delete_assessment(db, &id))
+}
+
+/// Sets the target for the value on the books as a percent of assessed.
+#[tauri::command]
+fn set_assessed_target(db: State<'_, Database>, percent: String) -> Result<(), ScreenError> {
+    db.with(|db| screens::set_assessed_target(db, &percent))
+}
+
 /// Adds or changes a series on the Projection chart.
 #[tauri::command]
 fn save_series(
@@ -1343,6 +1365,9 @@ fn specta_builder() -> Builder<tauri::Wry> {
             app_version,
             accounts_overview,
             account_detail,
+            save_assessment,
+            delete_assessment,
+            set_assessed_target,
             form_choices,
             account_form,
             save_account,

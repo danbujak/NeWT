@@ -46,7 +46,7 @@ A source of kind investment or real estate is made of asset classes. A class is 
 
 ### Migration
 
-A new column, `asset_classes.source_id` (migration 0013). It is filled from the buckets once, when the database is opened:
+A new column, `asset_classes.source_id` (migration 0014). It is filled from the buckets once, when the database is opened:
 
 - A class gets a source when at least 99% of its money today that is in a bucket is in that one source (balances at face value), so a few dollars of stray cash don't leave it without one. A class with no money today goes by its live securities.
 - A parent class is left empty if a class below it holds bucketed money and gets no source of its own, since that class would follow the parent.

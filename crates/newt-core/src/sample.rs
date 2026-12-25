@@ -682,6 +682,18 @@ pub fn fill(db: &mut Db, today: NaiveDate) -> Result<()> {
 
     fill_income(db, today)?;
 
+    // Made-up assessed values for the home (spec 038).
+    let assessed = |v: i64| Money::new(Decimal::from(v), Currency::CAD);
+    if let Some(home) = db.accounts()?.into_iter().find(|a| a.name == "12 Main St.") {
+        db.write(|w| {
+            let years = [(today.year() - 2, 700_000), (today.year() - 1, 740_000)];
+            years.into_iter().try_for_each(|(year, value)| {
+                let date = NaiveDate::from_ymd_opt(year, 7, 1).unwrap_or(today);
+                w.save_assessment(home.id, date, assessed(value))
+            })
+        })?;
+    }
+
     // A made-up series beside net worth (spec 033).
     let points = dates
         .iter()

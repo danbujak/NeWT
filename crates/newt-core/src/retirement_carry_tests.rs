@@ -182,7 +182,7 @@ impl Setup {
             .collect()
     }
 
-    /// Runs the carry-over as opening the database after migration 0013 does.
+    /// Runs the carry-over as opening the database after migration 0014 does.
     fn carry(&mut self) {
         self.db
             .write(|w| w.set_local_setting(CARRY_FLAG, "1"))

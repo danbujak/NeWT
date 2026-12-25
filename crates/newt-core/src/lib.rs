@@ -27,6 +27,7 @@
 //! - [`sample`]: the made-up sample database (spec 020).
 //! - [`screens`]: what the app's screens read and its forms send (spec 007).
 
+pub mod assessments;
 pub mod backup;
 pub mod calc;
 mod convert;
