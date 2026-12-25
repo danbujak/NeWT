@@ -125,7 +125,7 @@ impl Properties<'_> {
         let mut found = Vec::new();
         for other in &self.accounts {
             if other.group_id == Some(group)
-                && other.closed_on.is_none()
+                && other.closed_on.is_none_or(|c| c > self.today)
                 && self.db.account_type(other.type_id)?.category == Category::Liability
             {
                 found.extend(self.latest(other.id)?);
@@ -167,7 +167,11 @@ impl Properties<'_> {
         let (mut books, mut loan, mut assessed) = (Decimal::ZERO, Decimal::ZERO, Decimal::ZERO);
         let mut counted = 0;
         let mut loans_counted = BTreeSet::new();
-        for account in self.accounts.iter().filter(|a| a.closed_on.is_none()) {
+        for account in self
+            .accounts
+            .iter()
+            .filter(|a| a.closed_on.is_none_or(|c| c > self.today))
+        {
             // Newest first, so the first is the current one.
             let Some(current) = values.iter().find(|v| v.account_id == account.id) else {
                 continue;
@@ -285,9 +289,18 @@ pub(super) fn assessed_card(
 }
 
 /// Records the assessed value typed for a property, in its account's currency.
-pub fn save_assessment(db: &mut Db, account_id: &str, date: &str, value: &str) -> ScreenResult<()> {
+pub fn save_assessment(
+    db: &mut Db,
+    account_id: &str,
+    date: &str,
+    value: &str,
+    today: NaiveDate,
+) -> ScreenResult<()> {
     let id: AccountId = parse_id("id", account_id)?;
     let date = parse_date("date", date)?;
+    if date > today {
+        return Err(ScreenError::field("date", "the date can't be after today"));
+    }
     let amount = parse_amount("value", value.trim().trim_start_matches('$'))?;
     if amount <= Decimal::ZERO {
         return Err(ScreenError::field("value", "must be more than zero"));

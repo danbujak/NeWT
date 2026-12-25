@@ -29,7 +29,7 @@ Out:
 
 ### Data
 
-Table `assessments`: `id`, `account_id`, `date`, `value` (decimal text, more than zero, for the whole property), `currency`, `deleted_at`. One live row per account and date; saving a date again replaces it. A value is typed in the account's currency and stored with it. The target is the `settings` key `assessed_target`, a percent; empty means none. Writes go through the core's logged write path. The JSON export (format 11) and CSV export include `assessments`. Merging accounts moves the values to the account kept, except on a date it already has one.
+Table `assessments`: `id`, `account_id`, `date`, `value` (decimal text, more than zero, for the whole property), `currency`, `deleted_at`. One live row per account and date; saving a date again replaces it. A value is typed in the account's currency and stored with it. The target is the `settings` key `assessed_target`, a percent; empty means none. Writes go through the core's logged write path. The JSON export (format 11) and CSV export include `assessments`. Deleting an account deletes them. Merging accounts moves the values to the account kept, except on a date it already has one.
 
 An assessed value is not part of any balance, total, net worth figure or chart.
 
@@ -48,7 +48,7 @@ The account screen has an **Assessed value** card above the value chart:
 
 Figures are in the account's currency; another currency converts at the latest rate on or before today. A figure with no rate is left out.
 
-**Add assessed value** (then **Update**) takes a value and a date, today unless changed. **Set target** takes the percent, shared by all properties. **All assessed values** lists every one with **Delete**, which asks first.
+**Add assessed value** (then **Update**) takes a value and a date, today unless changed and never later than today. **Set target** takes the percent, shared by all properties. **All assessed values** lists every one with **Delete**, which asks first.
 
 With two or more open properties that have an assessed value, **All properties, your share** shows books, loan, equity, assessed and the percent in the display currency. Each property counts at its latest entry's ownership and each loan at its own. A loan shared by two properties in one group counts once. A property with no entry, or a missing rate, leaves this block out.
 

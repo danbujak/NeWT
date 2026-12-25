@@ -860,7 +860,7 @@ fn save_assessment(
     date: String,
     value: String,
 ) -> Result<(), ScreenError> {
-    db.with(|db| screens::save_assessment(db, &account_id, &date, &value))
+    db.with(|db| screens::save_assessment(db, &account_id, &date, &value, screens::today()))
 }
 
 #[tauri::command]

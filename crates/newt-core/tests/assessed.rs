@@ -57,8 +57,8 @@ fn books_loan_equity_and_the_share_of_assessed() {
     add_mortgage(&mut f);
     let id = f.house.id.to_string();
     set_assessed_target(&mut f.db, "90%").unwrap();
-    save_assessment(&mut f.db, &id, "2025-07-01", "$ 700,000").unwrap();
-    save_assessment(&mut f.db, &id, "2026-07-01", "750,000").unwrap();
+    save_assessment(&mut f.db, &id, "2025-07-01", "$ 700,000", today_date()).unwrap();
+    save_assessment(&mut f.db, &id, "2026-07-01", "750,000", today_date()).unwrap();
 
     let c = card(&f).unwrap();
     assert_eq!(c.books.unwrap().text, "600,000.00");
@@ -82,8 +82,8 @@ fn books_loan_equity_and_the_share_of_assessed() {
 fn saving_the_same_date_replaces_and_delete_removes() {
     let mut f = fixture();
     let id = f.house.id.to_string();
-    save_assessment(&mut f.db, &id, "2026-07-01", "700000").unwrap();
-    save_assessment(&mut f.db, &id, "2026-07-01", "800000").unwrap();
+    save_assessment(&mut f.db, &id, "2026-07-01", "700000", today_date()).unwrap();
+    save_assessment(&mut f.db, &id, "2026-07-01", "800000", today_date()).unwrap();
     let history = card(&f).unwrap().history;
     assert_eq!(history.len(), 1);
     assert_eq!(history[0].value.text, "800,000.00");
@@ -98,7 +98,7 @@ fn an_assessed_value_never_changes_net_worth() {
     let mut f = fixture();
     let before = snapshot_check(&f.db, TODAY, &[], today_date(), CAD).unwrap();
     let id = f.house.id.to_string();
-    save_assessment(&mut f.db, &id, "2026-07-01", "999999").unwrap();
+    save_assessment(&mut f.db, &id, "2026-07-01", "999999", today_date()).unwrap();
     let after = snapshot_check(&f.db, TODAY, &[], today_date(), CAD).unwrap();
     assert_eq!(before.net_worth, after.net_worth);
 }
@@ -119,8 +119,15 @@ fn two_assessed_properties_total_at_your_share() {
     })
     .unwrap();
     let house = f.house.id.to_string();
-    save_assessment(&mut f.db, &house, "2026-07-01", "750000").unwrap();
-    save_assessment(&mut f.db, &cottage.id.to_string(), "2026-07-01", "400000").unwrap();
+    save_assessment(&mut f.db, &house, "2026-07-01", "750000", today_date()).unwrap();
+    save_assessment(
+        &mut f.db,
+        &cottage.id.to_string(),
+        "2026-07-01",
+        "400000",
+        today_date(),
+    )
+    .unwrap();
 
     let all = card(&f).unwrap().all.unwrap();
     // Half of the house and all of the cottage.
@@ -137,11 +144,27 @@ fn bad_figures_are_refused_beside_their_field() {
     let mut f = fixture();
     let id = f.house.id.to_string();
     let field = |e: ScreenError| e.field;
-    let none = save_assessment(&mut f.db, &id, "2026-07-01", "0").unwrap_err();
+    let none = save_assessment(&mut f.db, &id, "2026-07-01", "0", today_date()).unwrap_err();
     assert_eq!(field(none).as_deref(), Some("value"));
-    let date = save_assessment(&mut f.db, &id, "July", "5").unwrap_err();
+    let date = save_assessment(&mut f.db, &id, "July", "5", today_date()).unwrap_err();
     assert_eq!(field(date).as_deref(), Some("date"));
+    let later = save_assessment(&mut f.db, &id, "2027-07-01", "5", today_date()).unwrap_err();
+    assert_eq!(field(later).as_deref(), Some("date"));
     let target = set_assessed_target(&mut f.db, "-5").unwrap_err();
     assert_eq!(field(target).as_deref(), Some("target"));
     assert_eq!(f.db.setting("assessed_target").unwrap(), None);
+}
+
+#[test]
+fn deleting_the_account_takes_its_values_with_it() {
+    let mut f = fixture();
+    let id = f.house.id.to_string();
+    save_assessment(&mut f.db, &id, "2026-07-01", "700000", today_date()).unwrap();
+    let house = f.house.id;
+    f.db.write(|w| w.delete_account(house)).unwrap();
+    assert!(
+        newt_core::assessments::all_assessments(&f.db)
+            .unwrap()
+            .is_empty()
+    );
 }

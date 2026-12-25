@@ -385,8 +385,8 @@ impl Writer<'_> {
         Ok(())
     }
 
-    /// Deletes an account entered by mistake, with its entries and
-    /// annotations. To retire a real account, close it instead.
+    /// Deletes an account entered by mistake, with its entries, annotations
+    /// and assessed values. To retire a real account, close it instead.
     pub fn delete_account(&mut self, id: AccountId) -> Result<()> {
         self.account(id)?;
         for entry in self.entries_for_account(id)? {
@@ -397,6 +397,7 @@ impl Writer<'_> {
                 self.soft_delete_row("annotations", &note.id.to_string())?;
             }
         }
+        self.delete_assessments_of(id)?;
         self.soft_delete_row("accounts", &id.to_string())
     }
 

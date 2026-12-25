@@ -94,6 +94,16 @@ impl Writer<'_> {
         self.soft_delete_row("assessments", &id.to_string())
     }
 
+    /// Deletes every assessed value of `account`.
+    pub(crate) fn delete_assessments_of(&mut self, account: AccountId) -> Result<()> {
+        for a in read(self.conn())? {
+            if a.account_id == account {
+                self.delete_assessment(a.id)?;
+            }
+        }
+        Ok(())
+    }
+
     /// For a merge of accounts: `source`'s values move to `target`, except on
     /// a date `target` already has one.
     pub(crate) fn move_assessments(&mut self, source: AccountId, target: AccountId) -> Result<()> {

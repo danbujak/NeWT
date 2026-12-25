@@ -107,42 +107,42 @@
 	{/if}
 	{#if error}<p class="err" role="alert">{error.message}</p>{/if}
 
-	{#if card.assessed}
-		<dl>
+	<dl>
+		<div>
+			<dt>On your books</dt>
+			<dd>{card.books ? `${card.books.text} ${card.books.currency}` : 'Not known'}</dd>
+		</div>
+		{#if card.loan}
 			<div>
-				<dt>On your books</dt>
-				<dd>{card.books ? `${card.books.text} ${card.books.currency}` : 'Not known'}</dd>
+				<dt>Loan</dt>
+				<dd>{card.loan.text} {card.loan.currency}</dd>
 			</div>
-			{#if card.loan}
+			{#if card.equity}
 				<div>
-					<dt>Loan</dt>
-					<dd>{card.loan.text} {card.loan.currency}</dd>
+					<dt>Equity</dt>
+					<dd>{card.equity.text} {card.equity.currency}</dd>
 				</div>
-				{#if card.equity}
-					<div>
-						<dt>Equity</dt>
-						<dd>{card.equity.text} {card.equity.currency}</dd>
-					</div>
-				{/if}
 			{/if}
-			<div>
-				<dt>Assessed</dt>
-				<dd>
+		{/if}
+		<div>
+			<dt>Assessed</dt>
+			<dd>
+				{#if card.assessed}
 					{card.assessed.text}
 					{card.assessed.currency}
 					<span class="muted">as of {card.assessed_on}</span>
-				</dd>
+				{:else}
+					No assessed value yet
+				{/if}
+			</dd>
+		</div>
+		{#if card.compared}
+			<div>
+				<dt>Books ÷ assessed</dt>
+				<dd>{@render share(card.compared)}</dd>
 			</div>
-			{#if card.compared}
-				<div>
-					<dt>Books ÷ assessed</dt>
-					<dd>{@render share(card.compared)}</dd>
-				</div>
-			{/if}
-		</dl>
-	{:else}
-		<p class="muted">No assessed value yet.</p>
-	{/if}
+		{/if}
+	</dl>
 
 	{#if card.all}
 		<div class="all">
