@@ -123,7 +123,7 @@ impl Ledger {
 
 The "(not split)" row is shown only for a top-level class that has classes below it. `Ledger` loads asset classes, securities and account classes in `Ledger::load`. `allocation` calls `net_worth(date, currency)` and splits each of its `Line`s by spec 017's "Classifying value" and "Allocation as of a date": a line from a part built from holdings is split into one piece per holding of that kind and currency (value × ownership × the line's rate, rounded to 10 places, signed like the line), and the rounding difference goes to the last piece. The test `allocation adds up to net worth` checks `sum(rows.top.amount) == net_worth` exactly for every date in the test ledgers. A missing FX rate returns the same `MissingFxRates` error as `net_worth`.
 
-**Against targets.** `pub fn compare_with_targets(allocation: &Allocation, set: Option<&TargetSet>) -> TargetComparison` gives, for each class with a target line (even one with no value yet), the target share, actual amount, actual share, target amount and amount to move (spec 017, "Against targets"), at both levels; `None` for the set gives an empty comparison. Shares, target amounts and amounts to move are `None` when their base (net worth, or the parent's amount) is zero or negative. Amounts are rounded to cents only for display.
+**Against targets.** `pub fn compare_with_targets(allocation: &Allocation, set: Option<&TargetSet>) -> TargetComparison` gives, for each class with a target line (even one with no value yet), the target share, actual amount, actual share, target amount and amount to move (spec 017, "Against targets"), at both levels; `None` for the set gives an empty comparison. Which amounts they are a share of, and when they are `None`, is in spec 017. Amounts are rounded to cents only for display.
 
 ### Merging accounts
 
@@ -183,7 +183,7 @@ Total 15,000.00 (parts: invested 4,000.00 CAD, invested 10,000.00 USD, cash 1,00
 $ newt-cli allocation --as-of 2027-03-31 --currency CAD [--targets]
 Class                   Amount        Share   Target  Move
 Equities              700,000.00      70%     75%    +50,000.00
-  US equity           420,000.00      60%     65%    +35,000.00
+  US equity           420,000.00      60%     65%    +67,500.00
   ...
 Unclassified                0.00
 Net worth           1,000,000.00
