@@ -137,7 +137,7 @@ fn class_targets_add_up_to_their_parent_and_to_net_worth() {
     let column = &s.columns[0];
     assert_eq!(column.kind, MilestoneKind::Next);
     // Short of the target never reads 100%.
-    assert_eq!(column.headline, "99% there · 6 months left");
+    assert_eq!(column.headline, "99% of target · 6 months left");
     assert!(s.rows[0].cells[0].gauge.is_some());
     assert!(s.rows.last().unwrap().cells[0].gauge.is_none());
 }
@@ -191,8 +191,8 @@ fn new_targets_change_coming_milestones_and_not_passed_ones() {
     let bars: Vec<bool> = s.rows[0].cells.iter().map(|c| c.gauge.is_some()).collect();
     assert_eq!(bars, [false, true, false]);
     assert_eq!(s.columns[2].source, "Snapshot of 2027-03-31");
-    assert_eq!(s.columns[2].headline, "Reached: 100%");
-    assert_eq!(s.columns[0].headline, "100% there · 2 years left");
+    assert_eq!(s.columns[2].headline, "100% of target");
+    assert_eq!(s.columns[0].headline, "100% of target · 2 years left");
 }
 
 #[test]

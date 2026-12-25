@@ -1527,9 +1527,12 @@ export type MilestoneColumn = {
 	 *  Empty for the earliest, or when either has no target.
 	 */
 	change: string,
-	/**  "53% there · 4 years left", or "Reached: 103%". */
+	/**
+	 *  "53% of target · 4 years left", or "103% of target"; for a passed one
+	 *  with nothing to compare, the source.
+	 */
 	headline: string,
-	/**  The share of the target reached, 0 to 1, for a bar; only to come. */
+	/**  The share of the target reached, 0 to 1, for a bar. */
 	progress?: string | null,
 	/**  For a passed one, where its actuals come from. */
 	source: string,

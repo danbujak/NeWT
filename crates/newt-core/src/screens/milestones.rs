@@ -57,9 +57,10 @@ pub struct MilestoneColumn {
     /// What it adds to the milestone before it: "+$50,000 from Dec 2026".
     /// Empty for the earliest, or when either has no target.
     pub change: String,
-    /// "53% there · 4 years left", or "Reached: 103%".
+    /// "53% of target · 4 years left", or "103% of target"; for a passed one
+    /// with nothing to compare, the source.
     pub headline: String,
-    /// The share of the target reached, 0 to 1, for a bar; only to come.
+    /// The share of the target reached, 0 to 1, for a bar.
     pub progress: Option<String>,
     /// For a passed one, where its actuals come from.
     pub source: String,
@@ -465,21 +466,14 @@ fn screen_of(db: &Db, today: NaiveDate, stored: Vec<GoalSet>) -> ScreenResult<Mi
             .net_worth
             .zip(goal.filter(|g| *g > Decimal::ZERO))
             .and_then(|(a, g)| a.checked_div(g));
-        let (headline, progress) = if kind == MilestoneKind::Past {
-            (
-                ratio.map_or_else(String::new, |r| format!("Reached: {}", reached(r))),
-                None,
-            )
+        let share_reached = ratio.map(|r| format!("{} of target", reached(r)));
+        let headline = if kind == MilestoneKind::Past {
+            share_reached.unwrap_or_else(|| source.clone())
         } else {
             let left = time_left(today, set.date);
-            (
-                ratio.map_or_else(
-                    || left.clone(),
-                    |r| format!("{} there · {left}", reached(r)),
-                ),
-                ratio.map(|r| r.clamp(Decimal::ZERO, Decimal::ONE).normalize().to_string()),
-            )
+            share_reached.map_or_else(|| left.clone(), |r| format!("{r} · {left}"))
         };
+        let progress = ratio.map(|r| r.clamp(Decimal::ZERO, Decimal::ONE).normalize().to_string());
         let targets = goal
             .zip(then)
             .map(|(g, t)| class_targets(&current, &t, g))

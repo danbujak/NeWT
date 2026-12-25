@@ -23,7 +23,7 @@ test('three columns a milestone, with bars on the next one only', async () => {
 	expect(within(table).getByText('$2,500')).toBeInTheDocument();
 	expect(within(table).getByText('+$1,500 from Dec 2025')).toBeInTheDocument();
 	expect(within(table).getByText('Pay off the car')).toBeInTheDocument();
-	expect(within(table).getByText('Snapshot of 2025-12-01')).toBeInTheDocument();
+	expect(within(table).getByTitle('Snapshot of 2025-12-01')).toBeInTheDocument();
 	expect(screen.getByRole('table', { name: 'Earlier typed targets' })).toHaveTextContent('Bonds');
 });
 

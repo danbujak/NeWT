@@ -286,47 +286,10 @@
 											{:else}
 												<span class="date">{c.date}</span>
 											{/if}
-											{#if shown.target}<strong class="goal">{shown.target}</strong>{/if}
-										</span>
-										{#if shown.change}<span class="small">{shown.change}</span>{/if}
-										{#if shown.progress !== null}
-											<span class="progress" aria-hidden="true"
-												><i style="--p:{shown.progress}"></i></span
-											>
-										{/if}
-										<span class="small">{shown.headline}</span>
-										{#if shown.source}<span class="small">{shown.source}</span>{/if}
-										<span class="buttons">
-											{#if isDraft(c)}
-												{#if deleting}
-													<span
-														>Delete this milestone{c.has_typed_targets
-															? ' and its typed targets'
-															: ''}?</span
-													>
-													<button class="btn danger" type="button" disabled={busy} onclick={remove}
-														>Delete</button
-													>
-													<button class="btn cancel" type="button" onclick={() => (deleting = false)}
-														>Keep</button
-													>
-												{:else}
-													<button class="btn pri" type="button" disabled={busy} onclick={() => save()}
-														>Save</button
-													>
-													<button class="btn cancel" type="button" disabled={busy} onclick={stop}
-														>Cancel</button
-													>
-													<button
-														class="btn danger"
-														type="button"
-														aria-label={`Delete the ${c.date} milestone`}
-														onclick={() => (deleting = true)}>Delete</button
-													>
-												{/if}
-											{:else}
+											<strong class="goal">{shown.target}</strong>
+											{#if !isDraft(c)}
 												<button
-													class="btn"
+													class="btn edit"
 													type="button"
 													disabled={editing}
 													aria-label={`Edit the ${c.date} milestone`}
@@ -334,6 +297,43 @@
 												>
 											{/if}
 										</span>
+										<span class="progress" aria-hidden="true"
+											><i style="--p:{shown.progress ?? 0}"></i></span
+										>
+										<span class="reached-line">
+											<span>{shown.headline}</span>
+											<span>{shown.change}</span>
+										</span>
+										{#if isDraft(c)}
+											<span class="buttons">
+											{#if deleting}
+												<span
+													>Delete this milestone{c.has_typed_targets
+														? ' and its typed targets'
+														: ''}?</span
+												>
+												<button class="btn danger" type="button" disabled={busy} onclick={remove}
+													>Delete</button
+												>
+												<button class="btn cancel" type="button" onclick={() => (deleting = false)}
+													>Keep</button
+												>
+											{:else}
+												<button class="btn pri" type="button" disabled={busy} onclick={() => save()}
+													>Save</button
+												>
+												<button class="btn cancel" type="button" disabled={busy} onclick={stop}
+													>Cancel</button
+												>
+												<button
+													class="btn danger"
+													type="button"
+													aria-label={`Delete the ${c.date} milestone`}
+													onclick={() => (deleting = true)}>Delete</button
+												>
+											{/if}
+											</span>
+										{/if}
 									</th>
 								{/each}
 							</tr>
@@ -342,7 +342,7 @@
 								{#each columns as c (c.date)}
 									{@render space('th')}
 									<th class={['n', 'edge', c.kind]}>Target</th>
-									<th class={['n', c.kind]}>Actual</th>
+									<th class={['n', c.kind]} title={liveColumn(c).source || null}>Actual</th>
 									<th class={['n', c.kind]}>Gap</th>
 								{/each}
 							</tr>
@@ -505,7 +505,8 @@
 		--edge: color-mix(in srgb, var(--ink2) 55%, var(--bg));
 	}
 	th.set {
-		text-align: center;
+		text-align: left;
+		padding: 10px 14px;
 		vertical-align: top;
 		background: var(--panel);
 		color: var(--ink);
@@ -554,29 +555,32 @@
 		border: 0;
 		background: none;
 	}
-	/* The date and its target stay together. */
+	/* Every heading is the same three lines. */
 	.top-line {
-		display: block;
+		display: flex;
+		align-items: baseline;
+		gap: 12px;
 		white-space: nowrap;
 	}
 	.date {
-		margin-right: 10px;
-		vertical-align: middle;
+		font-size: 14px;
+		font-weight: 600;
 	}
 	.goal {
-		display: inline-block;
-		padding: 1px 12px;
-		border-radius: 8px;
-		background: var(--bg);
 		color: var(--ink);
 		font-size: 22px;
-		vertical-align: middle;
+	}
+	.edit {
+		margin-left: auto;
+		align-self: center;
+		min-height: 28px;
+		padding: 2px 10px;
+		font-size: 13px;
 	}
 	.progress {
 		display: block;
 		height: 6px;
-		margin: 6px auto;
-		max-width: 260px;
+		margin: 8px 0 6px;
 		border-radius: 3px;
 		background: var(--line);
 		overflow: hidden;
@@ -587,19 +591,23 @@
 		width: calc(var(--p) * 100%);
 		background: var(--up);
 	}
-	.small,
-	.share {
-		display: block;
+	.reached-line {
+		display: flex;
+		justify-content: space-between;
+		gap: 16px;
+		min-height: 1.4em;
+		white-space: nowrap;
 		font-size: 13px;
 		font-weight: 400;
 	}
 	.share {
-		display: inline;
+		font-size: 13px;
+		font-weight: 400;
 		margin-left: 6px;
 	}
 	.buttons {
 		display: flex;
-		justify-content: center;
+		justify-content: flex-end;
 		align-items: center;
 		flex-wrap: wrap;
 		gap: 8px;
