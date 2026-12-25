@@ -15,6 +15,7 @@
 
 mod accounts;
 mod allocation;
+mod assessed;
 mod dashboard;
 mod dashboard_charts;
 mod entries;
@@ -40,6 +41,7 @@ mod update_all;
 
 pub use accounts::*;
 pub use allocation::*;
+pub use assessed::*;
 pub use dashboard::*;
 pub use dashboard_charts::*;
 pub use entries::*;
