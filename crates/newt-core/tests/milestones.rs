@@ -3,7 +3,7 @@
 
 mod support;
 
-use newt_core::goals::{Bucket, BucketFigures, GoalSet, goal_sets};
+use newt_core::goals::{Bucket, BucketFigures, ClassFigures, GoalSet, goal_sets};
 use newt_core::model::*;
 use newt_core::screens::*;
 use newt_core::{Currency, Db, Queries};
@@ -137,7 +137,7 @@ fn class_targets_add_up_to_their_parent_and_to_net_worth() {
     let column = &s.columns[0];
     assert_eq!(column.kind, MilestoneKind::Next);
     // Short of the target never reads 100%.
-    assert_eq!(column.headline, "99% there · 6 months left");
+    assert_eq!(column.headline, "99% of target · 6 months left");
     assert!(s.rows[0].cells[0].gauge.is_some());
     assert!(s.rows.last().unwrap().cells[0].gauge.is_none());
 }
@@ -191,8 +191,8 @@ fn new_targets_change_coming_milestones_and_not_passed_ones() {
     let bars: Vec<bool> = s.rows[0].cells.iter().map(|c| c.gauge.is_some()).collect();
     assert_eq!(bars, [false, true, false]);
     assert_eq!(s.columns[2].source, "Snapshot of 2027-03-31");
-    assert_eq!(s.columns[2].headline, "Reached: 100%");
-    assert_eq!(s.columns[0].headline, "100% there · 2 years left");
+    assert_eq!(s.columns[2].headline, "100% of target");
+    assert_eq!(s.columns[0].headline, "100% of target · 2 years left");
 }
 
 #[test]
@@ -252,6 +252,52 @@ fn earlier_typed_figures_are_kept_and_a_typed_net_worth_wins() {
     clear.shown_net_worth = "2000".into();
     save_milestone(&mut db, &clear).unwrap();
     assert_eq!(row(&screen(&db), "Net worth")[0][0], "800");
+}
+
+#[test]
+fn a_passed_milestone_shows_what_it_recorded_by_class() {
+    let mut db = example();
+    let (equities, us) = (class(&db, "Equities").id, class(&db, "US equity").id);
+    let figures = |target, actual, estimated| ClassFigures {
+        target: Some(target),
+        actual: Some(actual),
+        estimated,
+    };
+    let mut goal = GoalSet::new(d("2025-12-31"));
+    goal.net_worth_target = Some(dec!(900));
+    goal.classes
+        .insert(equities, figures(dec!(700), dec!(710), false));
+    goal.classes.insert(us, figures(dec!(500), dec!(450), true));
+    db.write(|w| w.save_goal_set(&goal)).unwrap();
+    assert_eq!(goal_sets(&db).unwrap(), [goal]);
+
+    let s = screen(&db);
+    assert_eq!(row(&s, "Equities"), [["700", "710", "+10"]]);
+    assert_eq!(row(&s, "US equity"), [["500", "450", "-50"]]);
+    assert_eq!(row(&s, "Net worth"), [["900", "710", "-190"]]);
+    let marked: Vec<(&str, bool)> = s
+        .rows
+        .iter()
+        .map(|r| (r.label.as_str(), r.cells[0].estimated))
+        .collect();
+    assert_eq!(
+        marked,
+        [
+            ("Equities", false),
+            ("US equity", true),
+            ("Net worth", false)
+        ]
+    );
+
+    // Editing the milestone keeps them, moving it takes them along, and
+    // deleting it removes them.
+    let mut moved = edit("2025-12-31", "2025-12-30", "900");
+    moved.shown_net_worth = "900".into();
+    save_milestone(&mut db, &moved).unwrap();
+    assert_eq!(row(&screen(&db), "US equity"), [["500", "450", "-50"]]);
+    assert!(db.write(|w| w.delete_asset_class(us)).is_err());
+    delete_milestone(&mut db, "2025-12-30").unwrap();
+    assert!(goal_sets(&db).unwrap().is_empty());
 }
 
 #[test]

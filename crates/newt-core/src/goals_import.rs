@@ -259,6 +259,13 @@ pub fn plan_goals(db: &Db, text: &str, today: NaiveDate) -> Result<GoalsPlan> {
         let mut new = GoalSet::new(date);
         // The file has no notes, so a milestone's stays.
         new.notes = old.notes.clone();
+        // Nor figures by asset class.
+        new.classes = old.classes.clone();
+        new.usd.extend(
+            old.usd
+                .iter()
+                .filter(|s| matches!(s, Slot::ClassTarget(_) | Slot::ClassActual(_))),
+        );
         new.net_worth_target = amount(&year, "net_worth_target", y.net_worth_target.as_ref())?;
         new.rent_target = amount(&year, "rent_target", y.rent_target.as_ref())?;
         new.rent_actual = if finished {

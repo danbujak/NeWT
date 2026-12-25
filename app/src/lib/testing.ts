@@ -938,7 +938,7 @@ const gauge = (fill: string, status: 'far' | 'near' | 'on' | 'over') => ({
 	status,
 	text: `${Math.round(Number(fill) * 100)}% of target`
 });
-const cell = (target: string, actual: string, gap: string) => ({ target, actual, gap, gauge: null });
+const cell = (target: string, actual: string, gap: string) => ({ target, actual, gap, gauge: null, estimated: false });
 
 /** A later, the next and a passed milestone, newest first. */
 export const milestones: MilestonesScreen = {
@@ -946,13 +946,13 @@ export const milestones: MilestonesScreen = {
 	missing_rate: null,
 	has_targets: true,
 	columns: [
-		{ date: '2030-12-31', target: '$4,000', change: '+$1,500 from Dec 2027', kind: 'later', headline: '50% there · 4 years left', progress: '0.5', source: '', net_worth: '4000', bucket_sum: '', notes: '', has_typed_targets: false },
-		{ date: '2027-12-31', target: '$2,500', change: '+$1,500 from Dec 2025', kind: 'next', headline: '80% there · 12 months left', progress: '0.8', source: '', net_worth: '2500', bucket_sum: '', notes: 'Pay off the car', has_typed_targets: false },
-		{ date: '2025-12-31', target: '$1,000', change: '', kind: 'past', headline: 'Reached: 90%', progress: null, source: 'Snapshot of 2025-12-01', net_worth: '', bucket_sum: '1000', notes: '', has_typed_targets: true }
+		{ date: '2030-12-31', target: '$4,000', change: '+$1,500 from Dec 2027', kind: 'later', headline: '50% of target · 4 years left', progress: '0.5', source: '', net_worth: '4000', bucket_sum: '', notes: '', has_typed_targets: false },
+		{ date: '2027-12-31', target: '$2,500', change: '+$1,500 from Dec 2025', kind: 'next', headline: '80% of target · 12 months left', progress: '0.8', source: '', net_worth: '2500', bucket_sum: '', notes: 'Pay off the car', has_typed_targets: false },
+		{ date: '2025-12-31', target: '$1,000', change: '', kind: 'past', headline: '90% of target', progress: '0.9', source: 'Snapshot of 2025-12-01', net_worth: '', bucket_sum: '1000', notes: '', has_typed_targets: true }
 	],
 	rows: [
 		{ id: 'eq', kind: 'class', label: 'Equities', share: '60%', cells: [cell('2,400', '1,300', '-1,100'), { ...cell('1,500', '1,300', '-200'), gauge: gauge('0.87', 'near') }, cell('600', '500', '-100')] },
-		{ id: 'us', kind: 'part', label: 'US equity', share: '50% of Equities', cells: [cell('1,200', '900', '-300'), { ...cell('750', '900', '+150'), gauge: gauge('1.2', 'over') }, cell('300', '250', '-50')] },
+		{ id: 'us', kind: 'part', label: 'US equity', share: '50% of Equities', cells: [cell('1,200', '900', '-300'), { ...cell('750', '900', '+150'), gauge: gauge('1.2', 'over') }, { ...cell('300', '250', '-50'), estimated: true }] },
 		{ id: 'net_worth', kind: 'net_worth', label: 'Net worth', share: null, cells: [cell('4,000', '2,000', '-2,000'), cell('2,500', '2,000', '-500'), cell('1,000', '900', '-100')] }
 	],
 	earlier: {

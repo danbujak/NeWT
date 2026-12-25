@@ -5,7 +5,7 @@ import { fakeTauri } from './fakes';
 // faked commands and made-up data: add one, and see it in the table.
 const core = `
 state.saved = [];
-const cell = (target) => ({ target, actual: '500', gap: '', gauge: null });
+const cell = (target) => ({ target, actual: '500', gap: '', gauge: null, estimated: false });
 handlers.series_screen = () => ({ display_currency: 'CAD', series: [], note: null });
 handlers.save_milestone = ({ edit }) => { state.saved.push(edit); return null; };
 handlers.milestones_screen = () => ({
