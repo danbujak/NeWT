@@ -7,7 +7,10 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use newt_core::assistant as core;
-use newt_core::screens::{self, ScreenError, ScreenResult};
+use newt_core::screens::{
+    self, DraftBasis, DraftEntry, DraftForm, DraftPick, DraftRow, DraftUndo, ListChoice,
+    ScreenError, ScreenResult,
+};
 use newt_llm::claude_api::ClaudeApi;
 use newt_llm::claude_code::{ClaudeCodeProvider, Found};
 use newt_llm::keys::{self, KeyStore};
@@ -72,6 +75,57 @@ pub struct AssistantStatus {
     pub prices_date: String,
 }
 
+/// Where a draft card stands.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "snake_case")]
+pub enum CardState {
+    /// Nothing is saved yet.
+    Open,
+    Saved,
+    Undone,
+}
+
+/// The review card under a reply that drafted entries.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, specta::Type)]
+pub struct DraftCard {
+    pub id: u32,
+    pub state: CardState,
+    pub rows: Vec<DraftRow>,
+    pub class_choices: Vec<ListChoice>,
+    /// What the user should know after an OK or an undo.
+    pub notes: Vec<String>,
+}
+
+/// A card with what saving and undoing it needs.
+struct StoredCard {
+    /// Which opening of which database the drafts were made from.
+    database: u64,
+    drafts: Drafts,
+    undo: Vec<DraftUndo>,
+    view: DraftCard,
+}
+
+/// Each draft with what its row was compared with.
+type Drafts = Vec<(DraftEntry, DraftBasis)>;
+
+/// Compares each draft with the database as it is now.
+fn draft_rows(
+    db: &newt_core::Db,
+    drafts: Vec<DraftEntry>,
+) -> ScreenResult<(Vec<DraftRow>, Drafts)> {
+    let mut rows = Vec::new();
+    let mut kept = Vec::new();
+    for draft in drafts {
+        let (row, basis) = screens::draft_row(db, &draft)?;
+        rows.push(row);
+        kept.push((draft, basis));
+    }
+    Ok((rows, kept))
+}
+
+const OLD_CARD: &str = "This draft is from an earlier chat.";
+const CHANGED: &str = "Something changed since this card was made. Check it and press OK again.";
+
 /// What a turn reports to the pane.
 #[derive(Clone, Debug, PartialEq, Serialize, specta::Type)]
 #[serde(tag = "kind", rename_all = "snake_case")]
@@ -84,6 +138,8 @@ pub enum ChatEvent {
     Sent { summary: String, content: String },
     /// What the chat has cost so far, when it is billed per use.
     Cost { about_usd: String },
+    /// Entries the reply drafted, for the user to review. Nothing is saved.
+    Drafts { card: DraftCard },
     /// The turn ended without failing. `kept` says whether it stays in the
     /// conversation; `line` is shown under it, if there is one.
     Done { line: Option<String>, kept: bool },
@@ -154,6 +210,10 @@ struct Inner {
     /// The turn that is running, as the value of `ended` when it started. A
     /// turn of an ended chat doesn't hold back the next one.
     running: Option<u64>,
+    /// The draft cards of this chat.
+    cards: Vec<StoredCard>,
+    /// Numbers cards, never reused.
+    last_card: u32,
 }
 
 pub(crate) struct Assistant {
@@ -208,6 +268,8 @@ struct Lookups<D: Data> {
     emit: Emit,
     /// Cleared when the turn ends: a lookup still running then reports nothing.
     live: Arc<AtomicBool>,
+    /// What the turn has drafted.
+    drafts: Arc<Mutex<Vec<DraftEntry>>>,
 }
 
 type Emit = Arc<dyn Fn(ChatEvent) + Send + Sync>;
@@ -217,6 +279,12 @@ impl<D: Data> ToolRunner for Lookups<D> {
         let outcome = self.data.database().for_chat(self.database, |db| {
             core::run_tool(db, &call.name, &call.input, screens::today())
         });
+        if let Some(outcome) = &outcome {
+            let mut drafts = self.drafts.lock().unwrap_or_else(PoisonError::into_inner);
+            for draft in &outcome.drafts {
+                core::add_draft(&mut drafts, draft.clone());
+            }
+        }
         let (answer, summary) = match outcome {
             Some(outcome) => (
                 ToolAnswer {
@@ -430,6 +498,7 @@ impl Assistant {
         let (chat, stop) = {
             let mut inner = self.lock();
             inner.ended += 1;
+            inner.cards.clear();
             (inner.chat.take(), inner.stop.take())
         };
         if let Some(stop) = stop {
@@ -565,11 +634,13 @@ impl Assistant {
         message.push(Part::Text(text));
 
         let live = Arc::new(AtomicBool::new(true));
+        let drafted = Arc::new(Mutex::default());
         let tools = Arc::new(Lookups {
             data: data.clone(),
             database: opening,
             emit: emit.clone(),
             live: live.clone(),
+            drafts: Arc::clone(&drafted),
         });
         let (sender, mut events) = unbounded_channel();
         let chosen = chat.model.clone();
@@ -629,6 +700,20 @@ impl Assistant {
             }
         };
         chat.cost = cost;
+        // Only a turn that stays in the conversation gets a card.
+        if matches!(last, ChatEvent::Done { kept: true, .. }) {
+            let drafts =
+                std::mem::take(&mut *drafted.lock().unwrap_or_else(PoisonError::into_inner));
+            if !drafts.is_empty() {
+                match self.add_card(data.database(), opening, ended, drafts) {
+                    Ok(Some(card)) => emit(ChatEvent::Drafts { card }),
+                    Ok(None) => {}
+                    Err(error) => emit(ChatEvent::Text {
+                        text: format!("\n\nThe drafts couldn't be shown: {}", error.message),
+                    }),
+                }
+            }
+        }
         {
             let mut inner = self.lock();
             if inner.ended == ended {
@@ -638,6 +723,128 @@ impl Assistant {
         drop(running);
         emit(last);
         Ok(())
+    }
+
+    /// Keeps the card for `drafts`, unless the chat or database is gone.
+    fn add_card(
+        &self,
+        database: &Database,
+        opening: u64,
+        ended: u64,
+        drafts: Vec<DraftEntry>,
+    ) -> ScreenResult<Option<DraftCard>> {
+        database
+            .for_chat(opening, |db| {
+                let (rows, drafts) = draft_rows(db, drafts)?;
+                let class_choices = screens::draft_class_choices(db)?;
+                let mut inner = self.lock();
+                if inner.ended != ended {
+                    return Ok(None);
+                }
+                inner.last_card += 1;
+                let view = DraftCard {
+                    id: inner.last_card,
+                    state: CardState::Open,
+                    rows,
+                    class_choices,
+                    notes: Vec::new(),
+                };
+                inner.cards.push(StoredCard {
+                    database: opening,
+                    drafts,
+                    undo: Vec::new(),
+                    view: view.clone(),
+                });
+                Ok(Some(view))
+            })
+            .unwrap_or(Ok(None))
+    }
+
+    /// Runs `f` on a card with its database. The database stays locked until
+    /// the card is back, so that one OK can't save twice.
+    fn with_card<T>(
+        &self,
+        database: &Database,
+        id: u32,
+        f: impl FnOnce(&mut newt_core::Db, &mut StoredCard) -> ScreenResult<T>,
+    ) -> ScreenResult<T> {
+        let gone = || ScreenError::general(OLD_CARD);
+        let opening = self
+            .lock()
+            .cards
+            .iter()
+            .find(|c| c.view.id == id)
+            .map(|c| c.database)
+            .ok_or_else(gone)?;
+        database
+            .for_chat_mut(opening, |db| {
+                let (mut card, ended) = {
+                    let mut inner = self.lock();
+                    let at = inner.cards.iter().position(|c| c.view.id == id);
+                    let card = at.map(|at| inner.cards.remove(at)).ok_or_else(gone)?;
+                    (card, inner.ended)
+                };
+                let result = f(db, &mut card);
+                let mut inner = self.lock();
+                if inner.ended == ended {
+                    inner.cards.push(card);
+                }
+                result
+            })
+            .ok_or_else(gone)?
+    }
+
+    /// The user's OK: saves the ticked rows. Only the card's button calls
+    /// this; no lookup or chat text can.
+    pub(crate) fn save_drafts(
+        &self,
+        database: &Database,
+        id: u32,
+        picks: &[DraftPick],
+    ) -> ScreenResult<DraftCard> {
+        self.with_card(database, id, |db, card| {
+            if card.view.state != CardState::Open {
+                return Err(ScreenError::general("These drafts were already saved."));
+            }
+            if screens::drafts_changed(db, &card.drafts, picks)? {
+                let drafts = card.drafts.iter().map(|(d, _)| d.clone()).collect();
+                let (rows, drafts) = draft_rows(db, drafts)?;
+                card.view.rows = rows;
+                card.drafts = drafts;
+                card.view.notes = vec![CHANGED.to_string()];
+                return Ok(card.view.clone());
+            }
+            card.undo = screens::save_drafts(db, &card.drafts, picks)?;
+            card.view.state = CardState::Saved;
+            card.view.notes = Vec::new();
+            Ok(card.view.clone())
+        })
+    }
+
+    pub(crate) fn undo_drafts(&self, database: &Database, id: u32) -> ScreenResult<DraftCard> {
+        self.with_card(database, id, |db, card| {
+            if card.view.state != CardState::Saved {
+                return Err(ScreenError::general("There is nothing to undo."));
+            }
+            card.view.notes = screens::undo_drafts(db, &card.undo)?;
+            card.view.state = CardState::Undone;
+            Ok(card.view.clone())
+        })
+    }
+
+    pub(crate) fn draft_form(
+        &self,
+        database: &Database,
+        id: u32,
+        row: u32,
+    ) -> ScreenResult<DraftForm> {
+        self.with_card(database, id, |db, card| {
+            let (draft, _) = card
+                .drafts
+                .get(row as usize)
+                .ok_or_else(|| ScreenError::general("That row isn't on the card."))?;
+            screens::draft_form(db, draft, screens::today())
+        })
     }
 
     #[cfg(test)]
@@ -777,6 +984,34 @@ pub(crate) fn assistant_stop(assistant: State<'_, Assistant>) {
 #[tauri::command]
 pub(crate) fn assistant_new_chat(assistant: State<'_, Assistant>) {
     assistant.end_chat();
+}
+
+/// Saves the rows the user ticked on a draft card.
+#[tauri::command(async)]
+pub(crate) fn assistant_save_drafts(
+    app: AppHandle,
+    card: u32,
+    rows: Vec<DraftPick>,
+) -> Result<DraftCard, ScreenError> {
+    app.state::<Assistant>()
+        .save_drafts(app.database(), card, &rows)
+}
+
+/// Takes back what a draft card saved.
+#[tauri::command(async)]
+pub(crate) fn assistant_undo_drafts(app: AppHandle, card: u32) -> Result<DraftCard, ScreenError> {
+    app.state::<Assistant>().undo_drafts(app.database(), card)
+}
+
+/// The entry form for one row of a draft card, for Edit.
+#[tauri::command(async)]
+pub(crate) fn assistant_draft_form(
+    app: AppHandle,
+    card: u32,
+    row: u32,
+) -> Result<DraftForm, ScreenError> {
+    app.state::<Assistant>()
+        .draft_form(app.database(), card, row)
 }
 
 #[cfg(test)]

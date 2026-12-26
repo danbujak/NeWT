@@ -2,7 +2,8 @@
 	import Details from './Details.svelte';
 	import { onDataChanged, openEntryForm } from './dataChanged.svelte.ts';
 	import { updateMode as listUpdate } from './updateMode.svelte.ts';
-	import { commands, type AccountChart, type AccountDetail } from './bindings.ts';
+	import { commands, type AccountChart, type AccountDetail, type DraftForm } from './bindings.ts';
+	import { draftEdit } from './draftEdit.svelte.ts';
 	import { kindLabel, screenError } from './api.ts';
 	import Amount from './Amount.svelte';
 	import EntryForm from './EntryForm.svelte';
@@ -34,6 +35,18 @@
 			editing = 'new';
 			updateMode = fromUpdate;
 		}
+	});
+	/** A row of the chat's draft card being edited (spec 039). */
+	let draft = $state<{ key: number; form: DraftForm } | null>(null);
+	let drafts = 0;
+	$effect(() => {
+		const pending = draftEdit.pending;
+		if (!pending || pending.accountId !== id) return;
+		draftEdit.pending = null;
+		draft = { key: ++drafts, form: pending.draft };
+		editing = 'draft';
+		updateMode = false;
+		closing = false;
 	});
 	/** The entry whose Delete is waiting for confirmation. */
 	let confirmingDelete = $state<string | null>(null);
@@ -209,6 +222,20 @@
 				<button class="btn cancel" type="button" onclick={() => (closing = false)}>Cancel</button>
 			</div>
 			{#if closeError}<p class="err" role="alert">{closeError}</p>{/if}
+		</div>
+	{/if}
+
+	{#if editing === 'draft' && draft}
+		<div class="card">
+			<h2>Drafted entry</h2>
+			{#key draft.key}
+				<EntryForm
+					accountId={id}
+					draft={draft.form}
+					onSaved={saved}
+					onCancel={() => (editing = null)}
+				/>
+			{/key}
 		</div>
 	{/if}
 

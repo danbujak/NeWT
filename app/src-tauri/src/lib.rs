@@ -345,6 +345,13 @@ impl Database {
         Some(f(&open.db))
     }
 
+    /// As [`Database::for_chat`], for the user's OK or undo of a draft card.
+    fn for_chat_mut<T>(&self, opening: u64, f: impl FnOnce(&mut Db) -> T) -> Option<T> {
+        let mut guard = self.lock().ok()?;
+        let open = guard.as_mut().filter(|_| self.opening() == opening)?;
+        Some(f(&mut open.db))
+    }
+
     /// Runs `f` on the open database, or says that none is open.
     fn with<T>(&self, f: impl FnOnce(&mut Db) -> ScreenResult<T>) -> ScreenResult<T> {
         let mut guard = self.lock()?;
@@ -1497,6 +1504,9 @@ fn specta_builder() -> Builder<tauri::Wry> {
             assistant::assistant_send,
             assistant::assistant_stop,
             assistant::assistant_new_chat,
+            assistant::assistant_save_drafts,
+            assistant::assistant_undo_drafts,
+            assistant::assistant_draft_form,
         ])
 }
 

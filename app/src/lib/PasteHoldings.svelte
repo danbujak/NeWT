@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { onMount, untrack } from 'svelte';
 	import Details from './Details.svelte';
 	import {
 		commands,
@@ -18,6 +19,7 @@
 		current,
 		date,
 		showTotal = false,
+		initial = '',
 		onfilled,
 		oncancel
 	}: {
@@ -28,11 +30,16 @@
 		date: string;
 		/** Whether the screen has a Statement total the paste fills in (the entry form). */
 		showTotal?: boolean;
+		/** Text to start with and read at once, such as a chat draft. */
+		initial?: string;
 		onfilled: (applied: PasteApplied) => void;
 		oncancel: () => void;
 	} = $props();
 
-	let text = $state('');
+	let text = $state(untrack(() => initial));
+	onMount(() => {
+		if (initial) void read();
+	});
 	let review = $state<PasteReview | null>(null);
 	let error = $state('');
 	let busy = $state(false);

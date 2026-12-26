@@ -3,6 +3,8 @@
 
 use std::time::Duration;
 
+use newt_core::model::Account;
+use newt_core::{Currency, Queries};
 use newt_llm::Usage;
 use newt_llm::fake::{FakeProvider, Item, Reply, Step};
 use serde_json::json;
@@ -350,6 +352,7 @@ fn a_lookup_after_the_database_changed_reads_nothing() {
         database: setup.database.opening(),
         emit: setup.emit(),
         live: Arc::new(AtomicBool::new(true)),
+        drafts: Arc::default(),
     };
     setup
         .database
@@ -480,4 +483,105 @@ impl TryKey for Assistant {
         self.accept_key(database, key).await?;
         self.store_key(key)
     }
+}
+
+/// A turn that drafts a made-up balance for a new account.
+fn drafting(end: Result<TurnEnd, LlmError>) -> (Setup, Reply) {
+    let setup = setup([]);
+    let id = setup
+        .database
+        .with(|db| {
+            let account_type = db.account_types()?[0].id;
+            let account = Account::new("Drafted Example", account_type, Currency::CAD);
+            db.write(|w| w.create_account(&account))?;
+            Ok(account.id.to_string())
+        })
+        .unwrap();
+    let draft = Step::Look(vec![ToolCall {
+        name: "propose_entries".to_string(),
+        input: json!({ "drafts": [
+            { "account_id": id, "balance": { "amount": "250", "currency": "CAD" } }
+        ] }),
+    }]);
+    (setup, reply(vec![draft], end))
+}
+
+fn with_reply(mut setup: Setup, reply: Reply) -> Setup {
+    setup.fake = FakeProvider::new([reply]);
+    setup.assistant = Arc::new(Assistant {
+        provider: Some(Box::new(setup.fake.clone())),
+        ..Assistant::default()
+    });
+    setup
+}
+
+fn card_of(events: &[ChatEvent]) -> Option<&DraftCard> {
+    events.iter().find_map(|e| match e {
+        ChatEvent::Drafts { card } => Some(card),
+        _ => None,
+    })
+}
+
+#[tokio::test]
+async fn a_draft_is_saved_only_by_ok_and_only_once() {
+    let (setup, reply) = drafting(Ok(TurnEnd::Done));
+    let setup = with_reply(setup, reply);
+    // How many entries the drafted account has.
+    let count = |setup: &Setup| {
+        setup
+            .database
+            .with(|db| {
+                let accounts = db.accounts()?;
+                let account = accounts.iter().find(|a| a.name == "Drafted Example");
+                Ok(db.entries_for_account(account.unwrap().id)?.len())
+            })
+            .unwrap()
+    };
+    let before = count(&setup);
+    let events = setup.send("Drafted Example has 250").await;
+    let card = card_of(&events).expect("a card").clone();
+    assert_eq!(card.state, CardState::Open);
+    assert_eq!(card.rows[0].account_name, "Drafted Example");
+    assert_eq!(events.last(), Some(&done()));
+    assert_eq!(count(&setup), before);
+
+    let picks = [DraftPick {
+        row: 0,
+        lines: Vec::new(),
+    }];
+    let saved = setup
+        .assistant
+        .save_drafts(&setup.database, card.id, &picks)
+        .unwrap();
+    assert_eq!(saved.state, CardState::Saved);
+    assert_eq!(count(&setup), before + 1);
+    assert!(
+        setup
+            .assistant
+            .save_drafts(&setup.database, card.id, &picks)
+            .is_err()
+    );
+
+    let undone = setup
+        .assistant
+        .undo_drafts(&setup.database, card.id)
+        .unwrap();
+    assert_eq!(undone.state, CardState::Undone);
+    assert_eq!(count(&setup), before);
+
+    setup.assistant.end_chat();
+    let error = setup
+        .assistant
+        .undo_drafts(&setup.database, card.id)
+        .unwrap_err();
+    assert_eq!(error.message, OLD_CARD);
+}
+
+#[tokio::test]
+async fn a_failed_turn_leaves_no_card() {
+    let (setup, reply) = drafting(Err(LlmError::Network(Detail::default())));
+    let setup = with_reply(setup, reply);
+    let events = setup.send("Drafted Example has 250").await;
+    assert!(card_of(&events).is_none());
+    assert!(setup.assistant.lock().cards.is_empty());
 }

@@ -1,4 +1,4 @@
-//! The nine lookups and how Claude is told about them.
+//! The nine lookups, and how Claude is told about them and about drafting.
 
 use std::collections::{BTreeMap, HashMap};
 
@@ -6,16 +6,16 @@ use chrono::{Datelike, NaiveDate};
 use rust_decimal::Decimal;
 use serde_json::{Map, Value, json};
 
-use super::MAX_ROWS;
+use super::{MAX_ROWS, drafts};
 use crate::calc::{Ledger, RollupBy, RollupKey};
 use crate::db::Db;
 use crate::error::Error;
 use crate::model::Account;
 use crate::money::{Currency, Money};
 use crate::screens::{
-    Amount, Grouping, IncomeTableRowKind, ScreenError, account_detail, accounts_overview_on,
-    allocation_screen, dashboard_currency, history_dates, holding_rows, income_screen,
-    milestones_screen, retirement_screen, series_screen,
+    Amount, DraftEntry, Grouping, IncomeTableRowKind, ScreenError, account_detail,
+    accounts_overview_on, allocation_screen, dashboard_currency, history_dates, holding_rows,
+    income_screen, milestones_screen, retirement_screen, series_screen,
 };
 use crate::store::Queries;
 
@@ -36,6 +36,8 @@ pub struct ToolOutcome {
     /// One plain line saying what was looked up, for the pane.
     pub summary: String,
     pub is_error: bool,
+    /// What `propose_entries` drafted, for the review card. Nothing is saved.
+    pub drafts: Vec<DraftEntry>,
 }
 
 fn object(properties: Value, required: &[&str]) -> Value {
@@ -170,6 +172,7 @@ pub fn tool_definitions() -> Vec<ToolDefinition> {
              them. In the display currency.",
             object(json!({}), &[]),
         ),
+        tool(drafts::PROPOSE, drafts::DESCRIPTION, drafts::input_schema()),
     ]
 }
 
@@ -185,6 +188,7 @@ pub fn looking_line(name: &str) -> &'static str {
         "targets" => "targets",
         "income" => "income",
         "retirement" => "retirement",
+        drafts::PROPOSE => "what to draft",
         _ => "your figures",
     }
 }
@@ -221,16 +225,45 @@ type Looked = Result<(String, Value), Failed>;
 /// Runs the lookup `name`. A wrong name or input is an outcome with
 /// `is_error`, saying what was wrong so the model can ask again.
 pub fn run_tool(db: &Db, name: &str, input: &Value, today: NaiveDate) -> ToolOutcome {
+    if name == drafts::PROPOSE {
+        return propose(db, input, today);
+    }
     match look_up(db, name, input, today) {
         Ok((summary, content)) => ToolOutcome {
             content: content.to_string(),
             summary,
             is_error: false,
+            drafts: Vec::new(),
         },
         Err(Failed(message)) => ToolOutcome {
             content: json!({ "error": message }).to_string(),
             summary: "A lookup failed".to_string(),
             is_error: true,
+            drafts: Vec::new(),
+        },
+    }
+}
+
+fn propose(db: &Db, input: &Value, today: NaiveDate) -> ToolOutcome {
+    match drafts::propose(db, input, today) {
+        Ok(drafts) => ToolOutcome {
+            content: json!({
+                "drafted": drafts.len(),
+                "note": "Shown to the user to review. Nothing is saved until they press OK.",
+            })
+            .to_string(),
+            summary: match drafts.len() {
+                1 => "Drafted 1 entry to review".to_string(),
+                n => format!("Drafted {n} entries to review"),
+            },
+            is_error: false,
+            drafts,
+        },
+        Err(problem) => ToolOutcome {
+            content: json!({ "error": problem }).to_string(),
+            summary: "A draft was sent back to be corrected".to_string(),
+            is_error: true,
+            drafts: Vec::new(),
         },
     }
 }

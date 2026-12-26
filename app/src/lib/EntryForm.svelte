@@ -6,6 +6,7 @@
 		type HoldingInput,
 		type HoldingsPreview,
 		type BalanceInput,
+		type DraftForm,
 		type PasteApplied,
 		type SecurityChoice,
 		type StatementCheck
@@ -25,6 +26,7 @@
 		entryId = null,
 		fromUpdate = false,
 		amount = '',
+		draft,
 		onSaved,
 		onCancel,
 		onHoldingsCleared
@@ -35,6 +37,8 @@
 		fromUpdate?: boolean;
 		/** A balance typed in the Accounts list's box, carried into a single balance. */
 		amount?: string;
+		/** A row of the chat's draft card (spec 039): the form to start from. */
+		draft?: DraftForm;
 		onSaved: (id: string) => void;
 		onCancel: () => void;
 		/** Called after Stop tracking holdings, so the screen shows the change. */
@@ -85,8 +89,12 @@
 		const fromLatest = () =>
 			commands.entryFormFromUpdate(account, typed.trim() ? typed : null);
 		try {
-			let form = await (update && !entry ? fromLatest() : commands.entryForm(account, entry));
-			const held = !entry && form.mode === 'holdings';
+			// Always awaited: what follows must not run inside the effect that
+			// called, or it would set what it reads.
+			let form = draft
+				? await Promise.resolve(structuredClone($state.snapshot(draft.form)))
+				: await (update && !entry ? fromLatest() : commands.entryForm(account, entry));
+			const held = !draft && !entry && form.mode === 'holdings';
 			// Both ways of typing holdings start from the latest entry's.
 			if (held && !update) form = await fromLatest();
 			input = form.input;
@@ -104,7 +112,8 @@
 			mode = form.mode === 'holdings' ? 'holdings' : 'balance';
 			hadHoldings = form.tracks_holdings;
 			holdingsFirst = form.holdings_first;
-			step = held ? 'choose' : 'form';
+			// Drafted holdings start at the review step of Paste holdings.
+			step = draft?.paste ? 'paste' : held ? 'choose' : 'form';
 			askedFromForm = false;
 			errors = {};
 			askingStop = false;
@@ -373,13 +382,14 @@
 		current={mode === 'holdings' ? input.holdings : []}
 		date={input.date}
 		showTotal
+		initial={draft?.paste ?? ''}
 		onfilled={pasted}
 		oncancel={() => (step = 'choose')}
 	/>
 {:else if input}
 	<form class="form" onsubmit={save} aria-label={entryId || input.id ? 'Edit entry' : 'New entry'}>
 		{#if !entryId && input.id && !redated}
-			<p class="muted wide">Saving edits today's entry.</p>
+			<p class="muted wide">Saving edits {draft ? 'the entry of this date' : "today's entry"}.</p>
 		{/if}
 		<div class="field">
 			<label class="f"

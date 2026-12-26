@@ -3,7 +3,7 @@
 // decides anything about the figures: the core does, and this shows it.
 
 import { Channel } from '@tauri-apps/api/core';
-import { commands, type AssistantStatus, type ChatEvent } from './bindings.ts';
+import { commands, type AssistantStatus, type ChatEvent, type DraftCard } from './bindings.ts';
 import { screenError } from './api.ts';
 
 export type Failure = {
@@ -26,6 +26,8 @@ export type Turn = {
 	line: string | null;
 	failed: Failure | null;
 	finished: boolean;
+	/** The entries this reply drafted, for review. */
+	card: DraftCard | null;
 };
 
 type Chat = {
@@ -175,6 +177,9 @@ function apply(turn: Turn, event: ChatEvent) {
 		case 'cost':
 			chat.cost = event.about_usd;
 			break;
+		case 'drafts':
+			turn.card = event.card;
+			break;
 		case 'done':
 			turn.line = event.line ?? null;
 			turn.finished = true;
@@ -220,7 +225,8 @@ export async function send(text?: string) {
 		sent: [],
 		line: null,
 		failed: null,
-		finished: false
+		finished: false,
+		card: null
 	});
 	// The proxied object, so that changes to it redraw the pane.
 	const turn = chat.turns[chat.turns.length - 1];

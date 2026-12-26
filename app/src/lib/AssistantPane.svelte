@@ -3,6 +3,7 @@
 	import Details from './Details.svelte';
 	import AssistantSetup from './AssistantSetup.svelte';
 	import ApiKeyForm from './ApiKeyForm.svelte';
+	import DraftCard from './DraftCard.svelte';
 	import {
 		chat,
 		check,
@@ -53,6 +54,7 @@
 	$effect(() => {
 		const last = chat.turns[chat.turns.length - 1];
 		void [chat.turns.length, last?.reply, last?.looking, last?.sent.length, last?.finished];
+		void last?.card?.id;
 		void tick().then(() => {
 			if (list && follow) list.scrollTop = list.scrollHeight;
 		});
@@ -117,6 +119,9 @@
 		{#each chat.turns as turn (turn.id)}
 			<div class="you">{turn.text}</div>
 			{#if turn.reply}<div class="reply">{turn.reply}</div>{/if}
+			{#if turn.card}
+				<DraftCard card={turn.card} onchange={(card) => (turn.card = card)} />
+			{/if}
 			{#if !turn.finished}
 				<p class="muted" role="status">
 					{turn.looking ? `Looking up ${turn.looking}…` : 'Thinking…'}
