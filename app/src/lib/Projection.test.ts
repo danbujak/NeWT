@@ -24,6 +24,7 @@ const shown: ProjectionScreen = {
 	today_value: amount('1,000.00'),
 	reach_saving: '2040 · age 50',
 	reach_coast: 'Not within 100 years',
+	reach_trend: '2033 · age 43',
 	note: null,
 	chart: null
 };
@@ -40,6 +41,7 @@ test('shows when the target is reached and the message beside a refused field', 
 	render(Projection, { addSeries });
 	expect(await screen.findByText('2040 · age 50')).toBeInTheDocument();
 	expect(screen.getByText('Not within 100 years')).toBeInTheDocument();
+	expect(screen.getByText('Reach target, trendline').nextElementSibling).toHaveTextContent('2033 · age 43');
 
 	const growth = screen.getByLabelText('Growth per year');
 	await fireEvent.input(growth, { target: { value: '500' } });
@@ -79,4 +81,30 @@ test('a line is switched off from the legend, and a series is added on Targets',
 	);
 	await fireEvent.click(screen.getByRole('button', { name: '+ Add series' }));
 	expect(addSeries).toHaveBeenCalled();
+});
+
+test('an emptied field keeps the chart on its saved figure', async () => {
+	const calls = fakeCore({ projection_screen: shown, save_projection: null });
+	render(Projection, { addSeries });
+	const growth = await screen.findByLabelText('Growth per year');
+
+	await fireEvent.input(growth, { target: { value: '' } });
+	await vi.waitFor(() =>
+		expect(calls.filter((c) => c.cmd === 'projection_screen')).toHaveLength(2)
+	);
+	expect(calls.at(-1)?.args).toMatchObject({ typed: { growth: '6' } });
+	await fireEvent.change(growth);
+	expect(growth).toHaveValue('6');
+	expect(calls.some((c) => c.cmd === 'save_projection')).toBe(false);
+
+	// An emptied target is removed once the field is left.
+	const target = screen.getByLabelText('Target');
+	await fireEvent.input(target, { target: { value: '' } });
+	await fireEvent.change(target);
+	await vi.waitFor(() =>
+		expect(calls).toContainEqual({
+			cmd: 'save_projection',
+			args: { input: { ...shown.input, target: '' }, shown: shown.input, currency: 'CAD' }
+		})
+	);
 });

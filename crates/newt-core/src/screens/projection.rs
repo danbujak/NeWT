@@ -3,7 +3,7 @@
 //! typed target.
 
 use chrono::{Datelike, NaiveDate};
-use rust_decimal::{Decimal, MathematicalOps};
+use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 
 use super::dashboard::history_dates;
@@ -29,8 +29,8 @@ const MOST_YEARS: i32 = 100;
 /// is mostly noise.
 const TREND_DAYS: i64 = 365;
 
-/// The fewest years the trend looks back, however close up the chart is.
-const TREND_YEARS: u32 = 3;
+/// The shortest history the trend may curve over.
+const CURVE_DAYS: i64 = 730;
 
 /// The fields as typed. Amounts are in the display currency and growth is a percent. Empty means
 /// not set.
@@ -281,7 +281,7 @@ pub struct ProjectionChart {
     /// Every line there is, switched on or not.
     pub legend: Vec<LegendEntry>,
     pub actual: Vec<ProjectionPoint>,
-    /// Today's figure carried on with the saving that history shows.
+    /// Today's figure carried along the curve fitted to history.
     pub trend: Vec<ProjectionPoint>,
     pub saving: Vec<ProjectionPoint>,
     pub coast: Vec<ProjectionPoint>,
@@ -308,6 +308,9 @@ pub struct ProjectionScreen {
     /// or today's figure.
     pub reach_saving: Option<String>,
     pub reach_coast: Option<String>,
+    /// The same along the trend line. "Under a year of history" when there is
+    /// no trend.
+    pub reach_trend: Option<String>,
     /// `None` when there is nothing to draw.
     pub chart: Option<ProjectionChart>,
     pub note: Option<String>,
@@ -382,38 +385,99 @@ fn cut(
         .collect()
 }
 
-/// The yearly saving that history shows, if money grows at `growth` a year:
-/// the least-squares fit of `balance × g + saving × (g − 1) / growth` to it,
-/// where `g` is `(1 + growth)` to the power of the years since its start.
-/// `None` when the history is shorter than [`TREND_DAYS`].
-fn saving_seen(history: &[(NaiveDate, Decimal)], growth: Decimal) -> Option<Decimal> {
+/// The curve through history: how much is added after `n` more years is
+/// `slope × n + bend × n²`.
+#[derive(Clone, Copy, Debug)]
+struct Curve {
+    slope: Decimal,
+    bend: Decimal,
+}
+
+/// The least-squares curve through history, of the form
+/// `a + slope × years + bend × years²` with years counted from `today`. It is
+/// a straight line when history is under [`CURVE_DAYS`] long or has nothing in
+/// the middle third of its span (bunched dates fix a wild curve), when it does
+/// not speed up (a curve bending down would
+/// turn around and fall) or is falling today. `None` when the history is
+/// shorter than [`TREND_DAYS`].
+fn fit_curve(history: &[(NaiveDate, Decimal)], today: NaiveDate) -> Option<Curve> {
     let first = history.first()?.0;
-    if (history.last()?.0 - first).num_days() < TREND_DAYS {
+    let span = (history.last()?.0 - first).num_days();
+    if span < TREND_DAYS {
         return None;
     }
-    // Sums of the normal equations: g·g, g·h, h·h, g·v and h·v.
+    let spread_out = span >= CURVE_DAYS
+        && history.iter().any(|&(date, _)| {
+            let day = (date - first).num_days();
+            day * 3 >= span && day * 3 <= span * 2
+        });
+    let count = Decimal::from(history.len() as u64);
+    let points: Vec<[Decimal; 3]> = history
+        .iter()
+        .map(|&(date, value)| {
+            let years = Decimal::from((date - today).num_days()) / Decimal::new(36525, 2);
+            [years, years * years, value]
+        })
+        .collect();
+    let mut mean = [Decimal::ZERO; 3];
+    for point in &points {
+        for (sum, v) in mean.iter_mut().zip(point) {
+            *sum = sum.checked_add(*v)?;
+        }
+    }
+    let mean = mean.map(|sum| sum / count);
+    // Sums about the means, with u = years, w = years² and v = value:
+    // u·u, u·w, w·w, u·v and w·v.
     let mut sums = [Decimal::ZERO; 5];
-    for &(date, value) in history {
-        let years = Decimal::from((date - first).num_days()) / Decimal::new(36525, 2);
-        let (g, h) = if growth.is_zero() {
-            (Decimal::ONE, years)
-        } else {
-            let g = (Decimal::ONE + growth).checked_powd(years)?;
-            (g, (g - Decimal::ONE).checked_div(growth)?)
-        };
-        let terms = [(g, g), (g, h), (h, h), (g, value), (h, value)];
+    for point in &points {
+        let [u, w, v] = [0, 1, 2].map(|i| point[i] - mean[i]);
+        let terms = [(u, u), (u, w), (w, w), (u, v), (w, v)];
         for (sum, (a, b)) in sums.iter_mut().zip(terms) {
             *sum = sum.checked_add(a.checked_mul(b)?)?;
         }
     }
-    let [gg, gh, hh, gv, hv] = sums;
-    // Divided through by g·g first, so that fast growth over a long history
-    // doesn't overflow.
-    let ratio = gh.checked_div(gg)?;
-    let across = hv.checked_sub(ratio.checked_mul(gv)?)?;
-    let spread = hh.checked_sub(ratio.checked_mul(gh)?)?;
-    let saving = across.checked_div(spread)?;
-    in_range(saving).then(|| saving.round_dp(6))
+    let [uu, uw, ww, uv, wv] = sums;
+    let straight = Curve {
+        slope: uv.checked_div(uu)?,
+        bend: Decimal::ZERO,
+    };
+    let curved = || {
+        let ratio = uw.checked_div(uu)?;
+        let spread = ww.checked_sub(ratio.checked_mul(uw)?)?;
+        let bend = wv
+            .checked_sub(ratio.checked_mul(uv)?)?
+            .checked_div(spread)?;
+        let slope = uv.checked_sub(bend.checked_mul(uw)?)?.checked_div(uu)?;
+        Some(Curve { slope, bend })
+    };
+    Some(
+        spread_out
+            .then(curved)
+            .flatten()
+            .filter(|c| c.bend > Decimal::ZERO && c.slope >= Decimal::ZERO)
+            .unwrap_or(straight),
+    )
+}
+
+/// `start` carried along `curve` a year at a time, the start included. It ends
+/// early if the figures grow past what can be stored.
+fn along(start: Decimal, curve: Curve, from: NaiveDate, years: i32) -> Vec<(NaiveDate, Decimal)> {
+    let mut points = vec![(from, start)];
+    for n in 1..=years {
+        let t = Decimal::from(n);
+        let value = curve
+            .bend
+            .checked_mul(t)
+            .and_then(|v| v.checked_add(curve.slope))
+            .and_then(|v| v.checked_mul(t))
+            .and_then(|v| v.checked_add(start))
+            .filter(|v| in_range(*v));
+        let (Some(value), Some(date)) = (value, years_after(from, n)) else {
+            break;
+        };
+        points.push((date, value.round_dp(6)));
+    }
+    points
 }
 
 /// The years until the first point at or above `target`.
@@ -483,6 +547,7 @@ pub fn projection_screen(
         today_value: None,
         reach_saving: None,
         reach_coast: None,
+        reach_trend: None,
         chart: None,
         note: None,
     };
@@ -582,16 +647,13 @@ pub fn projection_screen(
     let mut history = Vec::new();
     let mut actual = Vec::new();
     let mut left_out = 0;
-    // The trend looks back as far as the chart does, and never less than
-    // [`TREND_YEARS`].
-    let fit_from = years_before(today, years.max(TREND_YEARS));
-    let fits = |date: NaiveDate| fit_from.is_none_or(|back| date >= back);
-    for date in dates.into_iter().filter(|d| shown(*d) || fits(*d)) {
+    // The trend is fitted to all of history, whatever the chart shows.
+    for date in dates {
         match ledger.net_worth(date, currency) {
             Ok(v) => {
                 // Today without figures of its own is the last ones carried
                 // forward, which would flatten the trend as time passes.
-                if fits(date) && (date != today || recorded_today) {
+                if date != today || recorded_today {
                     history.push((date, v.net_worth.amount));
                 }
                 if !on("actual") || !shown(date) {
@@ -603,11 +665,17 @@ pub fn projection_screen(
             Err(other) => return Err(other.into()),
         }
     }
-    // What was saved each year, given the typed growth.
-    let seen = saving_seen(&history, growth);
-    let trend = seen.map_or_else(Vec::new, |s| {
-        carried(start, s, growth, none, today, years as i32)
-    });
+    // Nothing typed goes into this: only history.
+    let curve = fit_curve(&history, today);
+    let mut trend = curve.map_or_else(Vec::new, |c| along(start, c, today, MOST_YEARS));
+    if let Some(target) = fields.target {
+        screen.reach_trend = Some(match curve {
+            Some(_) => reach_text(years_to(&trend, target), today, fields.birth_year),
+            None => "Under a year of history".to_string(),
+        });
+    }
+    // The chart stops where its year switch does; the reach year looks further.
+    trend.truncate(years as usize + 1);
     let actual_line = line(actual);
     let trend_line = line(when("trend", trend));
 
@@ -667,7 +735,7 @@ pub fn projection_screen(
         color,
     };
     let mut legend = vec![entry("actual", "Actual".to_string(), None)];
-    if seen.is_some() {
+    if curve.is_some() {
         legend.push(entry("trend", "Trend".to_string(), None));
     }
     legend.extend([
@@ -771,42 +839,88 @@ mod tests {
         assert_eq!(grouped(dec!(3000)), "3,000");
     }
 
-    #[test]
-    fn the_saving_is_read_from_history() {
-        // 1,000 growing 10% a year with 100 added each year.
-        let history = [
-            (day("2021-01-01"), dec!(1000)),
-            (day("2022-01-01"), dec!(1200)),
-            (day("2023-01-01"), dec!(1420)),
-            (day("2024-01-01"), dec!(1662)),
-            (day("2025-01-01"), dec!(1928.2)),
-        ];
-        let saving = saving_seen(&history, dec!(0.1)).unwrap();
-        assert_eq!(saving.round(), dec!(100));
-        // Without growth, the same rise is all saving.
-        let saving = saving_seen(&history, dec!(0)).unwrap();
-        assert_eq!(saving.round(), dec!(232));
+    /// A point each new year from 2021, ending the day before `today`.
+    fn yearly(values: &[Decimal]) -> Vec<(NaiveDate, Decimal)> {
+        (2021..)
+            .zip(values)
+            .map(|(year, v)| (day(&format!("{year}-01-01")), *v))
+            .collect()
     }
 
     #[test]
-    fn fast_growth_over_a_long_history_still_reads_a_saving() {
-        let history: Vec<_> = (0..1000)
+    fn a_speeding_up_history_is_followed_by_a_curve() {
+        // 1,000 + 100 t + 50 t², t in years.
+        let history = yearly(&[dec!(1000), dec!(1150), dec!(1400), dec!(1750), dec!(2200)]);
+        let curve = fit_curve(&history, day("2025-01-01")).unwrap();
+        // Years of 365 and 366 days leave the figures a little off.
+        assert!((curve.bend - dec!(50)).abs() < dec!(1));
+        assert!((curve.slope - dec!(500)).abs() < dec!(3));
+        let points = along(dec!(2200), curve, day("2025-01-01"), 2);
+        assert!((points[1].1 - dec!(2750)).abs() < dec!(5));
+        assert!((points[2].1 - dec!(3400)).abs() < dec!(10));
+    }
+
+    #[test]
+    fn a_slowing_or_falling_history_is_followed_by_a_straight_line() {
+        let slowing = yearly(&[dec!(1000), dec!(1400), dec!(1700), dec!(1900), dec!(2000)]);
+        let curve = fit_curve(&slowing, day("2025-01-01")).unwrap();
+        assert_eq!(curve.bend, dec!(0));
+        assert_eq!(curve.slope.round(), dec!(250));
+        let falling = yearly(&[dec!(3000), dec!(2000), dec!(1200), dec!(600), dec!(200)]);
+        let curve = fit_curve(&falling, day("2025-01-01")).unwrap();
+        assert_eq!(curve.bend, dec!(0));
+        assert!(curve.slope < dec!(0));
+    }
+
+    #[test]
+    fn two_dates_give_a_straight_line() {
+        let history = yearly(&[dec!(1000), dec!(2000)]);
+        let curve = fit_curve(&history, day("2022-01-01")).unwrap();
+        assert_eq!(curve.bend, dec!(0));
+        assert!((curve.slope - dec!(1000)).abs() < dec!(2));
+    }
+
+    #[test]
+    fn short_or_bunched_history_does_not_curve() {
+        let two = [
+            (day("2024-01-01"), dec!(1000)),
+            (day("2025-03-11"), dec!(2000)),
+        ];
+        let bunched = [
+            (day("2023-01-01"), dec!(10000)),
+            (day("2026-01-01"), dec!(12000)),
+            (day("2026-01-08"), dec!(12500)),
+        ];
+        let short = [
+            (day("2025-01-01"), dec!(1000)),
+            (day("2025-08-01"), dec!(1100)),
+            (day("2026-06-01"), dec!(1900)),
+        ];
+        for history in [&two[..], &bunched[..], &short[..]] {
+            let curve = fit_curve(history, day("2026-06-01")).unwrap();
+            assert_eq!(curve.bend, dec!(0));
+        }
+    }
+
+    #[test]
+    fn a_long_history_of_large_figures_fits() {
+        let history: Vec<_> = (0..1500)
             .map(|week| {
-                let date = day("2005-01-01") + chrono::Days::new(7 * week);
-                (date, dec!(50000000))
+                let date = day("2000-01-01") + chrono::Days::new(7 * week);
+                (date, dec!(500000000) + Decimal::from(week * week))
             })
             .collect();
-        assert!(saving_seen(&history, dec!(1)).is_some());
+        assert!(fit_curve(&history, day("2029-01-01")).unwrap().bend > dec!(0));
     }
 
     #[test]
-    fn no_saving_is_read_from_under_a_year() {
+    fn no_curve_from_under_a_year() {
         let short = [
             (day("2025-01-01"), dec!(1000)),
             (day("2025-12-31"), dec!(1100)),
         ];
-        assert!(saving_seen(&short, dec!(0.06)).is_none());
-        assert!(saving_seen(&short[..1], dec!(0.06)).is_none());
+        assert!(fit_curve(&short, day("2026-01-01")).is_none());
+        assert!(fit_curve(&short[..1], day("2026-01-01")).is_none());
     }
 
     #[test]

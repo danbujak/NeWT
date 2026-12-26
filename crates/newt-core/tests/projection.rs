@@ -63,6 +63,7 @@ fn nothing_set_shows_history_and_growth_of_six_percent() {
     assert_eq!(s.input.growth, "6");
     assert_eq!(s.input.target, "");
     assert_eq!(s.reach_saving, None);
+    assert_eq!(s.reach_trend, None);
     assert_eq!(s.today_value.unwrap().amount, "2000");
     let chart = s.chart.unwrap();
     assert_eq!(chart.actual.len(), 3);
@@ -96,6 +97,8 @@ fn typed_fields_are_previewed_without_saving_then_saved() {
     // 2000 -> 2700 -> 3470 with saving; 2000 -> ... -> 3221.02 in 5 years without.
     assert_eq!(s.reach_saving.as_deref(), Some("2028 · age 38"));
     assert_eq!(s.reach_coast.as_deref(), Some("2031 · age 41"));
+    // History rises about 1000 a year: 2000 -> 3000.
+    assert_eq!(s.reach_trend.as_deref(), Some("2027 · age 37"));
     assert_eq!(screens::projection_input(&db).unwrap().target, "");
 
     save(&mut db, &typed(), "CAD").unwrap();
@@ -326,4 +329,37 @@ fn the_trend_starts_at_today_and_stays_when_actual_is_off() {
         .unwrap();
     assert!(chart.trend.is_empty());
     assert!(chart.legend.iter().any(|l| l.key == "trend" && !l.shown));
+}
+
+#[test]
+fn the_trend_reaches_a_target_past_the_end_of_the_chart() {
+    let db = fixture();
+    let input = ProjectionInput {
+        target: "10000".into(),
+        ..typed()
+    };
+    let s = screens::projection_screen(&db, "1", Some(&input), day(TODAY)).unwrap();
+    let chart = s.chart.unwrap();
+    assert_eq!(chart.trend.len(), 2);
+    let reached: i32 = s.reach_trend.unwrap()[..4].parse().unwrap();
+    assert!(reached > 2027);
+
+    // Under a year of history there is no trend to follow.
+    let s = screens::projection_screen(&db, "5", Some(&input), day("2025-06-01")).unwrap();
+    assert_eq!(s.reach_trend.as_deref(), Some("Under a year of history"));
+}
+
+#[test]
+fn nothing_typed_moves_the_trend() {
+    let db = fixture();
+    let read = |growth: &str, saving: &str| {
+        let input = ProjectionInput {
+            growth: growth.into(),
+            saving: saving.into(),
+            ..typed()
+        };
+        let s = screens::projection_screen(&db, "5", Some(&input), day(TODAY)).unwrap();
+        (s.reach_trend, s.chart.unwrap().trend)
+    };
+    assert_eq!(read("10", "500"), read("0", "90000"));
 }

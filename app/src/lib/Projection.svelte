@@ -87,13 +87,34 @@
 		} else error = message;
 	}
 
-	function preview() {
-		if (input) load({ ...input });
+	/** The fields to draw: an empty one keeps its saved figure until a new one
+	 * is typed. */
+	function drawn(): ProjectionInput {
+		const next = { ...input! };
+		for (const key of Object.keys(next) as (keyof ProjectionInput)[]) {
+			if (!next[key].trim()) next[key] = shown?.[key] ?? '';
+		}
+		return next;
 	}
 
-	function save() {
+	function preview() {
+		if (input) load(drawn());
+	}
+
+	/** On leaving a field. An emptied Growth or Saving gets its figure back;
+	 * an emptied Target or Birth year is removed. */
+	function save(key: keyof ProjectionInput) {
 		if (!input) return;
-		const typed = { ...input };
+		if (!input[key].trim()) {
+			if (key === 'growth' || key === 'saving') {
+				input[key] = shown?.[key] ?? '';
+				preview();
+				return;
+			}
+			load({ ...drawn(), [key]: '' });
+		}
+		const typed = drawn();
+		typed[key] = input[key];
 		const currency = shownIn;
 		saving = saving.then(async () => {
 			try {
@@ -101,6 +122,9 @@
 				shown = typed;
 			} catch (e) {
 				fail(e);
+				// The fields that were accepted are stored all the same.
+				const stored = await commands.projectionScreen(range, null).catch(() => null);
+				if (stored && stored.display_currency === currency) shown = stored.input;
 			}
 		});
 	}
@@ -141,7 +165,7 @@
 					bind:value={input[key]}
 					aria-invalid={fieldError?.field === key ? 'true' : undefined}
 					oninput={preview}
-					onchange={save}
+					onchange={() => save(key)}
 				/>
 				{#if unit === '%'}<span aria-hidden="true">%</span>{/if}
 			</span>
@@ -185,6 +209,10 @@
 			<dt>Reach target, coasting</dt>
 			<dd>{reach(screen.reach_coast)}</dd>
 		</div>
+		<div>
+			<dt>Reach target, trendline</dt>
+			<dd>{reach(screen.reach_trend)}</dd>
+		</div>
 	</dl>
 
 	<div class="fields">
@@ -201,7 +229,7 @@
 			<div class="fields">
 				{@render field('birth_year', 'Birth year', '')}
 			</div>
-			<p class="muted">Trend = Growth per year, plus the yearly saving your history shows.</p>
+			<p class="muted">Trend = a curve fitted to your whole history. It ignores the fields above.</p>
 			<p class="muted">Inflation is not included.</p>
 		</Details>
 	</div>
