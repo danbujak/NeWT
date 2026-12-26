@@ -68,25 +68,17 @@
 					{/each}
 				</select>
 			</label>
+			{#if !loadError && screen.change}
+				<span class="change"
+					>Change ({screen.display_currency})
+					<b class={way(screen.change.text)}>{screen.change.text}</b></span
+				>
+			{/if}
 		</div>
 
 		{#if screen.note}<p class="muted">{screen.note}</p>{/if}
 
 		{#if !loadError && screen.start && screen.end && screen.change && screen.from}
-			<dl class="ends">
-				<div>
-					<dt>{label(screen.from)}</dt>
-					<dd>{screen.start.text}</dd>
-				</div>
-				<div>
-					<dt>{label(screen.to)}</dt>
-					<dd>{screen.end.text}</dd>
-				</div>
-				<div>
-					<dt>Change ({screen.display_currency})</dt>
-					<dd class={way(screen.change.text)}>{screen.change.text}</dd>
-				</div>
-			</dl>
 
 			{#if screen.causes.length === 0}<p class="muted">Nothing changed.</p>{:else}
 				{#snippet grid()}
@@ -107,10 +99,9 @@
 					{#each screen.causes as cause (cause.label)}
 						<li aria-label={cause.label}>
 							<details>
-								<summary class="row">
+								<summary class="row" title={cause.detail}>
 									<span class="name">
 										<b>{cause.label}</b>{#if cause.estimated}<span class="tag">estimate</span>{/if}
-										<small>{cause.detail}</small>
 									</span>
 									<span class={['n', way(cause.amount.text)]}>{cause.amount.text}</span>
 									<span class="track" aria-hidden="true">
@@ -124,6 +115,7 @@
 										<i class="join after" style:left="{cause.bar_to}%"></i>
 									</span>
 								</summary>
+								<p class="detail">{cause.detail}</p>
 								<ul class="accounts">
 									{#each cause.accounts as account (account.id)}
 										<li class="row">
@@ -169,21 +161,17 @@
 		gap: 12px;
 		flex-wrap: wrap;
 	}
-	.ends {
-		display: flex;
-		gap: 36px;
-		flex-wrap: wrap;
-		padding-bottom: 14px;
-		border-bottom: 1px solid var(--line);
+	.dates {
+		align-items: center;
+		margin-bottom: 8px;
 	}
-	.ends dt {
+	.change {
+		margin-left: auto;
 		color: var(--ink2);
-		font-size: 12px;
 	}
-	.ends dd {
-		margin: 0;
-		font-size: 22px;
-		font-weight: 600;
+	.change b {
+		margin-left: 6px;
+		font-size: 20px;
 		font-variant-numeric: tabular-nums;
 	}
 	ul {
@@ -199,7 +187,7 @@
 		align-items: center;
 	}
 	.row > :not(.track) {
-		padding: 8px 0;
+		padding: 3px 0;
 	}
 	summary {
 		cursor: pointer;
@@ -218,9 +206,11 @@
 	details[open] summary .name b::before {
 		content: '▾ ';
 	}
-	small {
-		display: block;
+	.detail {
+		margin: 0;
+		padding-left: 18px;
 		color: var(--ink2);
+		font-size: 13px;
 	}
 	.tag {
 		margin-left: 6px;
@@ -230,7 +220,7 @@
 	.track {
 		position: relative;
 		align-self: stretch;
-		min-height: 36px;
+		min-height: 28px;
 	}
 	.track i {
 		position: absolute;
@@ -253,15 +243,15 @@
 		top: 50%;
 	}
 	.track i.mark {
-		top: calc(50% - 9px);
-		bottom: calc(50% - 9px);
+		top: calc(50% - 7px);
+		bottom: calc(50% - 7px);
 		border-left: 4px solid var(--ink2);
 		margin-left: -2px;
 	}
 	.track em {
 		position: absolute;
-		top: calc(50% - 9px);
-		height: 18px;
+		top: calc(50% - 7px);
+		height: 14px;
 		min-width: 2px;
 		border-radius: 3px;
 	}
@@ -289,15 +279,15 @@
 		white-space: nowrap;
 	}
 	.n.up,
-	dd.up {
+	b.up {
 		color: var(--up);
 	}
 	.n.down,
-	dd.down {
+	b.down {
 		color: var(--down);
 	}
 	/* Every other label where they would run into each other. */
-	@container (max-width: 460px) {
+	@container (max-width: 380px) {
 		.scale .track span:nth-child(even) {
 			display: none;
 		}
@@ -306,7 +296,7 @@
 		color: var(--ink2);
 	}
 	.accounts .row > :not(.track) {
-		padding: 3px 0;
+		padding: 1px 0;
 	}
 	.accounts a {
 		padding-left: 18px;
