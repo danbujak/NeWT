@@ -1,6 +1,6 @@
 # Next steps
 
-Last updated: 23 Dec 2026. The ordered list of what to do next. Unresolved questions are in [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md), and ideas and later work are in [BACKLOG.md](BACKLOG.md).
+Last updated: 26 Dec 2026. The ordered list of what to do next. Unresolved questions are in [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md), and ideas and later work are in [BACKLOG.md](BACKLOG.md).
 
 ## Next steps (in order)
 
@@ -14,3 +14,5 @@ Last updated: 23 Dec 2026. The ordered list of what to do next. Unresolved quest
 8. [x] **Phase 3: planning.** Goals, projections, retirement levels and your own series, one at a time, each started on the owner's go. See [PHASE_3_PLAN.md](PHASE_3_PLAN.md). The Goals spec, [spec 029](specs/029-goals.md), is built: buckets, today's values, sorting by prompt and paste, targets and gaps, yearly income and past years. Projections, [spec 030](specs/030-projections.md), is built: the Projection screen. Retirement levels, [spec 031](specs/031-retirement-levels.md), is built: the Retirement screen. Your own series, [spec 033](specs/033-series.md), is built: typed lines on the Projection chart.
 9. [ ] **Phase 4: income.** Past years, yearly lines, charts and a money-flow diagram for each year, then bringing in the owner's figures. See [spec 036](specs/036-income.md) and its [build plan](specs/036-income-plan.md). Built so far: the past years table, tiles and charts, yearly lines with the years worked out from them, importing figures and lines from a file, and the money-flow diagrams.
 10. [ ] **Phase 5: built-in AI.** A chat pane on every screen that answers questions about your figures and reads statements into draft entries you OK. Specified in [spec 039](specs/039-ai-chat.md); built in seven steps to its [build plan](specs/039-ai-chat-plan.md). All seven steps are built. Still to check by hand, then tick this off: a real reply with a signed-in Claude plan and with a real API key, an attached PDF and picture on each, and the key in the macOS Keychain.
+11. [ ] **Phase 6: less typing, more insight.** Not started. The items and their priorities are in the [backlog](BACKLOG.md), highest first.
+12. [ ] **Phase 7: more devices and people.** Not started; items in the [backlog](BACKLOG.md).
