@@ -1,16 +1,19 @@
 <script lang="ts">
 	import { tick } from 'svelte';
+	import { open } from '@tauri-apps/plugin-dialog';
 	import Details from './Details.svelte';
 	import AssistantSetup from './AssistantSetup.svelte';
 	import ApiKeyForm from './ApiKeyForm.svelte';
 	import DraftCard from './DraftCard.svelte';
 	import {
+		attach,
 		chat,
 		check,
 		claudeLine,
 		closePane,
 		newChat,
 		ready,
+		removeFile,
 		send,
 		sending,
 		setProvider,
@@ -76,6 +79,17 @@
 		}
 	}
 
+	const nothing = $derived(!chat.input.trim() && !chat.files.length);
+
+	async function pick() {
+		const picked = await open({
+			multiple: true,
+			filters: [{ name: 'Statements', extensions: ['pdf', 'csv', 'txt', 'png', 'jpg', 'jpeg'] }]
+		});
+		if (picked) await attach(picked);
+		box?.focus();
+	}
+
 	/** Escape closes the pane, and nothing else sees it. */
 	function escape(e: KeyboardEvent) {
 		if (e.key !== 'Escape' || e.defaultPrevented) return;
@@ -117,7 +131,16 @@
 		{/if}
 
 		{#each chat.turns as turn (turn.id)}
-			<div class="you">{turn.text}</div>
+			<div class="you">
+				{#if turn.files.length}
+					<ul class="files" aria-label="Attached files">
+						{#each turn.files as file (file.path)}
+							<li>{file.name} <span class="muted">{file.size}</span></li>
+						{/each}
+					</ul>
+				{/if}
+				{turn.text}
+			</div>
 			{#if turn.reply}<div class="reply">{turn.reply}</div>{/if}
 			{#if turn.card}
 				<DraftCard
@@ -143,7 +166,7 @@
 							class="btn"
 							type="button"
 							disabled={busy || !ready(status)}
-							onclick={() => send(turn.text)}>Try again</button
+							onclick={() => send(turn)}>Try again</button
 						>
 					{/if}
 				</div>
@@ -190,6 +213,28 @@
 				submit();
 			}}
 		>
+			{#if chat.attachProblem}<p class="alert" role="alert">{chat.attachProblem}</p>{/if}
+			{#if chat.files.length}
+				<p class="whole">
+					The whole file is sent to Claude, including any names and account numbers on it.
+				</p>
+				<ul class="chips" aria-label="Files to send">
+					{#each chat.files as file (file.path)}
+						<li>
+							<span class="name">{file.name}</span>
+							<span class="muted">{file.size}</span>
+							<button
+								class="link"
+								type="button"
+								aria-label={`Remove ${file.name}`}
+								title="Remove"
+								disabled={chat.attaching}
+								onclick={() => removeFile(file.path)}>✕</button
+							>
+						</li>
+					{/each}
+				</ul>
+			{/if}
 			<textarea
 				bind:this={box}
 				bind:value={chat.input}
@@ -198,13 +243,18 @@
 				rows="3"
 				onkeydown={keydown}
 			></textarea>
-			{#if busy}
-				<button class="btn cancel" type="button" onclick={stop}>Stop</button>
-			{:else}
-				<button class="btn pri" type="submit" disabled={!ready(status) || !chat.input.trim()}
-					>Send</button
-				>
-			{/if}
+			<div class="buttons">
+				<button class="btn" type="button" disabled={chat.attaching} onclick={pick}>Attach</button>
+				{#if busy}
+					<button class="btn cancel" type="button" onclick={stop}>Stop</button>
+				{:else}
+					<button
+						class="btn pri"
+						type="submit"
+						disabled={!ready(status) || nothing || chat.attaching}>Send</button
+					>
+				{/if}
+			</div>
 		</form>
 	{/if}
 </aside>
@@ -308,7 +358,48 @@
 		display: flex;
 		flex-direction: column;
 		gap: 8px;
-		align-items: flex-end;
+	}
+	form p {
+		margin: 0;
+	}
+	.buttons {
+		display: flex;
+		justify-content: space-between;
+	}
+	.whole {
+		font-size: 13px;
+		color: var(--ink2);
+	}
+	.chips,
+	.files {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		font-size: 13px;
+		overflow-wrap: anywhere;
+	}
+	.chips {
+		display: flex;
+		flex-direction: column;
+		gap: 4px;
+		max-height: 150px;
+		overflow-y: auto;
+	}
+	.chips li {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		padding: 2px 4px 2px 10px;
+		border: 1px solid var(--line);
+		border-radius: 8px;
+		background: var(--panel);
+	}
+	.chips .name {
+		margin-right: auto;
+		min-width: 0;
+	}
+	.chips span.muted {
+		white-space: nowrap;
 	}
 	textarea {
 		width: 100%;

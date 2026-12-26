@@ -1501,6 +1501,7 @@ fn specta_builder() -> Builder<tauri::Wry> {
             assistant::assistant_remove_key,
             assistant::assistant_set_model,
             assistant::assistant_set_claude_path,
+            assistant::assistant_attach,
             assistant::assistant_send,
             assistant::assistant_stop,
             assistant::assistant_new_chat,

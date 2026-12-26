@@ -16,8 +16,8 @@ use newt_llm::claude_api::ClaudeApi;
 use newt_llm::claude_code::{ClaudeCodeProvider, Found};
 use newt_llm::keys::{self, KeyStore};
 use newt_llm::{
-    ChatSettings, Detail, Event, LlmError, Part, Provider, Session, Tool, ToolAnswer, ToolCall,
-    ToolRunner, TurnEnd, unbounded_channel,
+    ChatSettings, Detail, Event, LlmError, Media, Part, Provider, Session, Tool, ToolAnswer,
+    ToolCall, ToolRunner, TurnEnd, unbounded_channel,
 };
 use rust_decimal::Decimal;
 use serde::Serialize;
@@ -573,9 +573,10 @@ impl Assistant {
         &self,
         data: D,
         text: String,
+        files: Vec<core::Attachment>,
         emit: Emit,
     ) -> ScreenResult<()> {
-        if text.trim().is_empty() {
+        if text.trim().is_empty() && files.is_empty() {
             return Err(ScreenError::general("Type a message first."));
         }
         let database = data.database();
@@ -644,7 +645,11 @@ impl Assistant {
                 "(The display currency is now {currency}.)"
             )));
         }
-        message.push(Part::Text(text));
+        message.extend(files.into_iter().map(part));
+        // A file may be sent with no words, and an empty block is refused.
+        if !text.trim().is_empty() {
+            message.push(Part::Text(text));
+        }
 
         let live = Arc::new(AtomicBool::new(true));
         let drafted = Arc::new(Mutex::default());
@@ -1010,11 +1015,54 @@ pub(crate) async fn assistant_set_claude_path(
     status_of(app).await
 }
 
-/// Sends a message; the reply arrives on `on_event`.
+fn part(file: core::Attachment) -> Part {
+    Part::File {
+        name: file.name,
+        media: match file.kind {
+            core::FileKind::Pdf => Media::Pdf,
+            core::FileKind::Png => Media::Png,
+            core::FileKind::Jpeg => Media::Jpeg,
+            core::FileKind::Text => Media::Text,
+        },
+        bytes: file.bytes,
+    }
+}
+
+/// A file waiting to be sent, as the pane lists it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, specta::Type)]
+pub struct AttachedFile {
+    pub path: String,
+    pub name: String,
+    /// The size in words.
+    pub size: String,
+}
+
+fn attached(paths: Vec<String>) -> ScreenResult<Vec<AttachedFile>> {
+    let infos = core::file_infos(&paths).map_err(|e| ScreenError::general(e.to_string()))?;
+    Ok(paths
+        .into_iter()
+        .zip(infos)
+        .map(|(path, info)| AttachedFile {
+            path,
+            name: info.name,
+            size: info.size,
+        })
+        .collect())
+}
+
+/// Checks the files of the next message against the limits. They are read only
+/// when it is sent.
+#[tauri::command]
+pub(crate) async fn assistant_attach(paths: Vec<String>) -> Result<Vec<AttachedFile>, ScreenError> {
+    off_thread(move || attached(paths)).await
+}
+
+/// Sends a message with the files at `files`; the reply arrives on `on_event`.
 #[tauri::command]
 pub(crate) async fn assistant_send(
     app: AppHandle,
     text: String,
+    files: Vec<String>,
     on_event: Channel<ChatEvent>,
 ) -> Result<(), ScreenError> {
     let emit: Emit = Arc::new(move |event| {
@@ -1022,12 +1070,15 @@ pub(crate) async fn assistant_send(
         let _ = on_event.send(event);
     });
     let reader = app.clone();
-    off_thread(move || {
+    let files = off_thread(move || {
+        let files = core::read_files(&files).map_err(|e| ScreenError::general(e.to_string()))?;
         reader.state::<Assistant>().load_key(reader.database());
-        Ok(())
+        Ok(files)
     })
     .await?;
-    app.state::<Assistant>().send(app.clone(), text, emit).await
+    app.state::<Assistant>()
+        .send(app.clone(), text, files, emit)
+        .await
 }
 
 #[tauri::command]

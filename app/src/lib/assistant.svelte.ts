@@ -3,7 +3,13 @@
 // decides anything about the figures: the core does, and this shows it.
 
 import { Channel } from '@tauri-apps/api/core';
-import { commands, type AssistantStatus, type ChatEvent, type DraftCard } from './bindings.ts';
+import {
+	commands,
+	type AssistantStatus,
+	type AttachedFile,
+	type ChatEvent,
+	type DraftCard
+} from './bindings.ts';
 import { screenError } from './api.ts';
 
 export type Failure = {
@@ -17,6 +23,8 @@ export type Failure = {
 export type Turn = {
 	id: number;
 	text: string;
+	/** The files sent with it. */
+	files: AttachedFile[];
 	reply: string;
 	/** The lookup running now. */
 	looking: string | null;
@@ -53,6 +61,12 @@ type Chat = {
 	turns: Turn[];
 	/** What is typed and not yet sent. */
 	input: string;
+	/** The files picked and not yet sent. */
+	files: AttachedFile[];
+	/** Set while picked files are being checked. */
+	attaching: boolean;
+	/** Why the picked files weren't attached. */
+	attachProblem: string | null;
 	/** What an API key chat has cost so far. */
 	cost: string | null;
 };
@@ -64,6 +78,9 @@ export const chat = $state<Chat>({
 	problem: null,
 	turns: [],
 	input: '',
+	files: [],
+	attaching: false,
+	attachProblem: null,
 	cost: null
 });
 
@@ -221,21 +238,54 @@ function apply(turn: Turn, event: ChatEvent) {
 	if (turn.finished) turn.looking = null;
 }
 
-/** Puts the text of a turn that wasn't kept back in an empty box. */
-function restore(turn: Turn) {
-	if (!chat.input.trim()) chat.input = turn.text;
+/** Adds the picked files; the core says whether they are within the limits. */
+export async function attach(paths: string[]) {
+	const all = [...new Set([...chat.files.map((f) => f.path), ...paths])];
+	chat.attaching = true;
+	try {
+		chat.files = await commands.assistantAttach(all);
+		chat.attachProblem = null;
+	} catch (e) {
+		// The files already listed stay.
+		chat.attachProblem = screenError(e).message;
+	} finally {
+		chat.attaching = false;
+	}
 }
 
-/** Sends `text`, or what is typed. */
-export async function send(text?: string) {
-	const message = (text ?? chat.input).trim();
-	if (!message || sending() || !ready(chat.status)) return;
-	// "Try again" takes its text back out of the box.
-	if (chat.input.trim() === message) chat.input = '';
+export function removeFile(path: string) {
+	chat.files = chat.files.filter((f) => f.path !== path);
+	chat.attachProblem = null;
+}
+
+/** Puts the text and files of a turn that wasn't kept back in an empty box. */
+function restore(turn: Turn) {
+	if (!chat.input.trim() && !chat.files.length) {
+		chat.input = turn.text;
+		chat.files = turn.files;
+	}
+}
+
+/** Sends what is typed and picked, or the turn `again`. */
+export async function send(again?: Turn) {
+	const message = (again ? again.text : chat.input).trim();
+	const files = again ? again.files : chat.files;
+	if ((!message && !files.length) || sending() || chat.attaching || !ready(chat.status)) return;
+	const paths = files.map((f) => f.path);
+	// "Try again" takes its text and files back out of the box.
+	if (
+		chat.input.trim() === message &&
+		chat.files.map((f) => f.path).join('\n') === paths.join('\n')
+	) {
+		chat.input = '';
+		chat.files = [];
+		chat.attachProblem = null;
+	}
 	const mine = chats;
 	chat.turns.push({
 		id: nextId++,
 		text: message,
+		files,
 		reply: '',
 		looking: null,
 		sent: [],
@@ -252,7 +302,7 @@ export async function send(text?: string) {
 		if (mine === chats && !turn.finished) apply(turn, event);
 	};
 	try {
-		await commands.assistantSend(message, channel);
+		await commands.assistantSend(message, paths, channel);
 	} catch (e) {
 		if (mine !== chats || turn.finished) return;
 		apply(turn, {
@@ -281,4 +331,7 @@ export function resetChat() {
 	chat.status = null;
 	chat.problem = null;
 	chat.input = '';
+	chat.files = [];
+	chat.attaching = false;
+	chat.attachProblem = null;
 }

@@ -57,7 +57,12 @@ impl Setup {
 
     async fn send(&self, text: &str) -> Vec<ChatEvent> {
         self.assistant
-            .send(self.database.clone(), text.to_string(), self.emit())
+            .send(
+                self.database.clone(),
+                text.to_string(),
+                Vec::new(),
+                self.emit(),
+            )
             .await
             .unwrap();
         std::mem::take(&mut *self.events.lock().unwrap())
@@ -115,7 +120,7 @@ async fn with_no_connection_chosen_nothing_is_sent() {
         ..Assistant::default()
     };
     let error = assistant
-        .send(database, "Hello".to_string(), Arc::new(|_| {}))
+        .send(database, "Hello".to_string(), Vec::new(), Arc::new(|_| {}))
         .await
         .unwrap_err();
     assert_eq!(error.message, "Choose how to connect first.");
@@ -281,7 +286,7 @@ async fn interrupted(setup: &Setup, end: impl FnOnce(&Setup)) -> Vec<ChatEvent> 
     );
     let turn = tokio::spawn(async move {
         assistant
-            .send(database, "slow".to_string(), emit)
+            .send(database, "slow".to_string(), Vec::new(), emit)
             .await
             .unwrap();
     });
@@ -318,6 +323,7 @@ async fn a_second_message_waits_for_the_first_reply() {
         let mut second = Box::pin(setup.assistant.send(
             setup.database.clone(),
             "second".to_string(),
+            Vec::new(),
             setup.emit(),
         ));
         let mut context = std::task::Context::from_waker(std::task::Waker::noop());
@@ -462,6 +468,7 @@ async fn with_no_key_saved_the_api_connection_sends_nothing() {
         .send(
             database,
             "Hello".to_string(),
+            Vec::new(),
             Arc::new(move |event| kept.lock().unwrap().push(event)),
         )
         .await
@@ -611,4 +618,55 @@ async fn a_newer_draft_takes_the_row_from_the_older_card() {
         .save_drafts(&setup.database, first.id, &picks)
         .unwrap_err();
     assert_eq!(error.message, NEWER);
+}
+
+#[tokio::test]
+async fn attached_files_reach_the_model_whole_and_stay_in_the_chat() {
+    let setup = setup([Reply::text("Read."), Reply::text("Still here.")]);
+    let statement = path(&setup.dir, "made-up.pdf");
+    std::fs::write(&statement, b"%PDF made up").unwrap();
+    let rows = path(&setup.dir, "made-up.csv");
+    std::fs::write(&rows, b"name,amount\nExample,100.00").unwrap();
+    let infos = attached(vec![statement.clone(), rows.clone()]).unwrap();
+    assert_eq!(infos[0].name, "made-up.pdf");
+    assert_eq!(infos[0].size, "12 bytes");
+    assert_eq!(infos[1].path, rows);
+
+    // A message may be files alone.
+    let files = core::read_files(&[statement, rows]).unwrap();
+    setup
+        .assistant
+        .send(setup.database.clone(), String::new(), files, setup.emit())
+        .await
+        .unwrap();
+    setup.send("And now?").await;
+
+    let request = setup.fake.requests().pop().unwrap();
+    let Item::User(parts) = &request.conversation[0] else {
+        panic!("no first message");
+    };
+    assert_eq!(
+        parts,
+        &[
+            Part::File {
+                name: "made-up.pdf".to_string(),
+                media: Media::Pdf,
+                bytes: b"%PDF made up".to_vec(),
+            },
+            Part::File {
+                name: "made-up.csv".to_string(),
+                media: Media::Text,
+                bytes: b"name,amount\nExample,100.00".to_vec(),
+            },
+        ]
+    );
+}
+
+#[test]
+fn a_file_that_cannot_be_attached_is_refused_with_its_line() {
+    let error = attached(vec!["/nowhere/made-up.xlsx".to_string()]).unwrap_err();
+    assert_eq!(
+        error.message,
+        "made-up.xlsx isn't a PDF, CSV, text, PNG or JPEG file."
+    );
 }

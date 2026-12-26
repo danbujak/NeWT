@@ -5,11 +5,14 @@
 //! `&Db`, so neither a lookup nor a draft can write. Each figure comes from the same code the
 //! screens use. Account digits and notes are never part of a result.
 
+mod attachments;
 mod choices;
 mod cost;
 mod drafts;
 mod tools;
 
+#[cfg(test)]
+mod attachments_tests;
 #[cfg(test)]
 mod drafts_tests;
 
@@ -20,6 +23,10 @@ use chrono::NaiveDate;
 
 use crate::money::Currency;
 
+pub use attachments::{
+    Attachment, AttachmentError, FileInfo, FileKind, MAX_FILE_BYTES, MAX_FILES, file_infos,
+    read_files,
+};
 pub use choices::{
     Connection, MODELS, Model, PRICES_DATE, claude_path, connection, model, set_claude_path,
     set_connection, set_model,

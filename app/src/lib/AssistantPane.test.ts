@@ -234,3 +234,90 @@ test('the set-up, which has no box, takes the focus so that Escape works', async
 	await screen.findByText('Claude plan');
 	expect(document.activeElement).toBe(screen.getByRole('complementary', { name: 'Chat' }));
 });
+
+const listed = (path: string) => ({ path, name: path.split('/').pop() as string, size: '12 KB' });
+
+/** A core that attaches anything, and a dialog that picks `picks` in turn. */
+function withFiles(...picks: string[][]) {
+	const attached: string[][] = [];
+	const files: unknown[] = [];
+	const made = core(undefined, {
+		'plugin:dialog|open': () => picks.shift() ?? null,
+		assistant_attach: (args: Record<string, unknown>) => {
+			const paths = args.paths as string[];
+			attached.push(paths);
+			return paths.map(listed);
+		},
+		assistant_send: (args: Record<string, unknown>) => {
+			const channel = args.onEvent as { onmessage: (event: ChatEvent) => void };
+			made.sends.push({ emit: (e) => channel.onmessage(e), text: args.text as string });
+			files.push(args.files);
+			return null;
+		}
+	});
+	return { ...made, attached, files };
+}
+
+async function pick() {
+	await fireEvent.click(await screen.findByRole('button', { name: 'Attach' }));
+}
+
+const whole = 'The whole file is sent to Claude, including any names and account numbers on it.';
+
+test('attached files are listed before Send, can be removed, and go with the message', async () => {
+	const { sends, files, attached } = withFiles(['/made-up/a.pdf'], ['/made-up/b.csv']);
+	show();
+	await pick();
+	expect(await screen.findByText('a.pdf')).toBeInTheDocument();
+	expect(screen.getByText(whole)).toBeInTheDocument();
+	await pick();
+	expect(await screen.findByText('b.csv')).toBeInTheDocument();
+	// The limits are checked on everything listed.
+	expect(attached[1]).toEqual(['/made-up/a.pdf', '/made-up/b.csv']);
+
+	await fireEvent.click(screen.getByRole('button', { name: 'Remove a.pdf' }));
+	expect(screen.queryByText('a.pdf')).not.toBeInTheDocument();
+
+	// Files alone can be sent.
+	await waitFor(() => expect(screen.getByRole('button', { name: 'Send' })).toBeEnabled());
+	await fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+	await waitFor(() => expect(sends).toHaveLength(1));
+	expect(files[0]).toEqual(['/made-up/b.csv']);
+	expect(screen.queryByText(whole)).not.toBeInTheDocument();
+	const sent = screen.getByRole('list', { name: 'Attached files' });
+	expect(sent).toHaveTextContent('b.csv 12 KB');
+});
+
+test('a failed turn puts its files back, and Try again takes them again', async () => {
+	const { sends, files } = withFiles(['/made-up/a.pdf']);
+	show();
+	await pick();
+	await screen.findByText('a.pdf');
+	await ask('Read this');
+	await waitFor(() => expect(sends).toHaveLength(1));
+	sends[0].emit({ kind: 'failed', error: 'network', line: 'Couldn’t reach.', detail: null, resets: null });
+	expect(await screen.findByRole('button', { name: 'Remove a.pdf' })).toBeInTheDocument();
+	await fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+	await waitFor(() => expect(sends).toHaveLength(2));
+	expect(sends[1].text).toBe('Read this');
+	expect(files[1]).toEqual(['/made-up/a.pdf']);
+	expect(screen.queryByRole('button', { name: 'Remove a.pdf' })).not.toBeInTheDocument();
+});
+
+test('files over a limit are refused and the list stays', async () => {
+	let calls = 0;
+	core(undefined, {
+		'plugin:dialog|open': () => ['/made-up/a.pdf'],
+		assistant_attach: (args: Record<string, unknown>) => {
+			calls += 1;
+			if (calls > 1) throw { message: 'Attach at most 5 files at once.', field: null };
+			return (args.paths as string[]).map(listed);
+		}
+	});
+	show();
+	await pick();
+	await screen.findByText('a.pdf');
+	await pick();
+	expect(await screen.findByText('Attach at most 5 files at once.')).toBeInTheDocument();
+	expect(screen.getByText('a.pdf')).toBeInTheDocument();
+});
