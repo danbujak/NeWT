@@ -82,19 +82,26 @@
 	let statementAsked = 0;
 
 	$effect(() => {
-		load(accountId, entryId, fromUpdate, amount);
+		load(accountId, entryId, fromUpdate, amount, draft);
 	});
 
-	async function load(account: string, entry: string | null, update: boolean, typed: string) {
+	/** `from` is a chat draft to start from; a reload reads what is stored. */
+	async function load(
+		account: string,
+		entry: string | null,
+		update: boolean,
+		typed: string,
+		from?: DraftForm
+	) {
 		const fromLatest = () =>
 			commands.entryFormFromUpdate(account, typed.trim() ? typed : null);
 		try {
 			// Always awaited: what follows must not run inside the effect that
 			// called, or it would set what it reads.
-			let form = draft
-				? await Promise.resolve(structuredClone($state.snapshot(draft.form)))
+			let form = from
+				? await Promise.resolve(structuredClone($state.snapshot(from.form)))
 				: await (update && !entry ? fromLatest() : commands.entryForm(account, entry));
-			const held = !draft && !entry && form.mode === 'holdings';
+			const held = !from && !entry && form.mode === 'holdings';
 			// Both ways of typing holdings start from the latest entry's.
 			if (held && !update) form = await fromLatest();
 			input = form.input;
@@ -113,7 +120,7 @@
 			hadHoldings = form.tracks_holdings;
 			holdingsFirst = form.holdings_first;
 			// Drafted holdings start at the review step of Paste holdings.
-			step = draft?.paste ? 'paste' : held ? 'choose' : 'form';
+			step = from?.paste ? 'paste' : held ? 'choose' : 'form';
 			askedFromForm = false;
 			errors = {};
 			askingStop = false;
@@ -180,7 +187,9 @@
 	 * latest entry, as on an account with holdings. Today's entry is edited,
 	 * and ownership carries over unless already changed here. */
 	async function startFromLatest(): Promise<boolean> {
-		if (mode !== 'balance' || entryId || fromUpdate || !input || !loaded || input.id) return true;
+		// A draft already has its entry's ID and ownership, and its date isn't today.
+		if (mode !== 'balance' || entryId || fromUpdate || draft || !input || !loaded || input.id)
+			return true;
 		try {
 			const fromLatest = await commands.entryFormFromUpdate(accountId, null);
 			const latest = fromLatest.input;

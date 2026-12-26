@@ -831,33 +831,37 @@ pub fn read_pasted_holdings(
     Ok(read(db, account_id, text, current, date)?.review)
 }
 
-/// Creates the new securities the owner gave a class, in one write, and
-/// returns the lines to put in the form.
-pub fn apply_pasted_holdings(
-    db: &mut Db,
-    account_id: &str,
-    input: &PasteApply,
-) -> ScreenResult<PasteApplied> {
+/// Where a planned line's security comes from.
+enum Source {
+    Existing(SecurityId),
+    Cash(Currency),
+    Create(Box<Security>),
+}
+
+/// One holding to fill: lines resolved to the same security are added
+/// together, as the reader does for lines it matched itself.
+struct Row {
+    source: Source,
+    value: Decimal,
+    units: Option<Decimal>,
+    position: u32,
+}
+
+/// A paste checked against the database and the owner's choices, before
+/// anything is written.
+pub(super) struct Plan {
+    account: Currency,
+    review: PasteReview,
+    rows: Vec<Row>,
+}
+
+pub(super) fn plan_pasted(db: &Db, account_id: &str, input: &PasteApply) -> ScreenResult<Plan> {
     let reading = read(db, account_id, &input.text, &[], "")?;
     if let Some(problem) = reading.review.problems.first() {
         return Err(ScreenError::general(problem.clone()));
     }
     let classes = db.asset_classes()?;
 
-    // Where each line's security comes from.
-    enum Source {
-        Existing(SecurityId),
-        Cash(Currency),
-        Create(Box<Security>),
-    }
-    // One row per security: lines the owner resolved to the same security
-    // are added together, as the reader does for lines it matched itself.
-    struct Row {
-        source: Source,
-        value: Decimal,
-        units: Option<Decimal>,
-        position: u32,
-    }
     let mut rows: Vec<Row> = Vec::new();
     for (n, line) in reading.review.lines.iter().enumerate() {
         let field = |name: &str| format!("lines.{n}.{name}");
@@ -921,24 +925,80 @@ pub fn apply_pasted_holdings(
         });
     }
 
-    let failed_at = std::cell::Cell::new(0usize);
-    let ids: Vec<SecurityId> = db
+    let account = db
+        .account(parse_id::<AccountId>("account_id", account_id)?)?
+        .currency;
+    Ok(Plan {
+        account,
+        review: reading.review,
+        rows,
+    })
+}
+
+/// Whether two new securities would be taken for the same one.
+fn same_security(a: &Security, b: &Security) -> bool {
+    match (&a.symbol, &b.symbol) {
+        (Some(x), Some(y)) if norm(x) == norm(y) => match (&a.exchange, &b.exchange) {
+            (Some(x), Some(y)) => norm(x) == norm(y),
+            _ => true,
+        },
+        (Some(_), Some(_)) => false,
+        _ => norm(&a.name) == norm(&b.name) && a.kind == b.kind,
+    }
+}
+
+/// Makes every new security the plans need, in one write, and returns each
+/// plan's holding lines. A security two plans list is made once; if they
+/// disagree about it, nothing is made.
+pub(super) fn create_planned(db: &mut Db, plans: &[Plan]) -> ScreenResult<Vec<Vec<HoldingInput>>> {
+    let failed_at = std::cell::Cell::new((0usize, 0usize));
+    let ids: Vec<Vec<SecurityId>> = db
         .write(|w| {
+            let mut made: Vec<(&Security, SecurityId)> = Vec::new();
             let mut ids = Vec::new();
-            for (i, row) in rows.iter().enumerate() {
-                failed_at.set(i);
-                ids.push(match &row.source {
-                    Source::Existing(id) => *id,
-                    Source::Cash(currency) => w.ensure_currency_security(*currency)?,
-                    Source::Create(s) => w.create_security(s)?,
-                });
+            for (p, plan) in plans.iter().enumerate() {
+                let mut of_plan = Vec::new();
+                for (i, row) in plan.rows.iter().enumerate() {
+                    failed_at.set((p, i));
+                    of_plan.push(match &row.source {
+                        Source::Existing(id) => *id,
+                        Source::Cash(currency) => w.ensure_currency_security(*currency)?,
+                        Source::Create(s) => {
+                            match made.iter().find(|(m, _)| same_security(m, s)) {
+                                Some((m, id))
+                                    if m.currency == s.currency
+                                        && m.kind == s.kind
+                                        && m.asset_class_id == s.asset_class_id =>
+                                {
+                                    *id
+                                }
+                                Some(_) => {
+                                    return Err(crate::Error::invalid(
+                                        "securities",
+                                        format!(
+                                            "Two accounts list {} differently (currency, kind or class). Make them agree, or tick one at a time.",
+                                            s.symbol.as_deref().unwrap_or(&s.name)
+                                        ),
+                                    ));
+                                }
+                                None => {
+                                    let id = w.create_security(s)?;
+                                    made.push((s, id));
+                                    id
+                                }
+                            }
+                        }
+                    });
+                }
+                ids.push(of_plan);
             }
             Ok(ids)
         })
         .map_err(|e| {
             let e = ScreenError::from(e);
-            let position = rows[failed_at.get()].position;
-            let n = reading
+            let (p, i) = failed_at.get();
+            let position = plans[p].rows[i].position;
+            let n = plans[p]
                 .review
                 .lines
                 .iter()
@@ -949,26 +1009,38 @@ pub fn apply_pasted_holdings(
                 format!("Line {position}: {}", e.message),
             )
         })?;
-
-    let holdings = rows
+    Ok(plans
         .iter()
         .zip(&ids)
-        .map(|(row, id)| HoldingInput {
-            security_id: id.to_string(),
-            value: row.value.normalize().to_string(),
-            quantity: row
-                .units
-                .map(|u| u.normalize().to_string())
-                .unwrap_or_default(),
+        .map(|(plan, ids)| {
+            plan.rows
+                .iter()
+                .zip(ids)
+                .map(|(row, id)| HoldingInput {
+                    security_id: id.to_string(),
+                    value: row.value.normalize().to_string(),
+                    quantity: row
+                        .units
+                        .map(|u| u.normalize().to_string())
+                        .unwrap_or_default(),
+                })
+                .collect()
         })
-        .collect();
+        .collect())
+}
+
+/// Creates the new securities the owner gave a class, in one write, and
+/// returns the lines to put in the form.
+pub fn apply_pasted_holdings(
+    db: &mut Db,
+    account_id: &str,
+    input: &PasteApply,
+) -> ScreenResult<PasteApplied> {
+    let plan = plan_pasted(db, account_id, input)?;
+    let holdings = create_planned(db, std::slice::from_ref(&plan))?.remove(0);
     Ok(PasteApplied {
         holdings,
-        security_choices: security_choices(
-            db,
-            db.account(parse_id::<AccountId>("account_id", account_id)?)?
-                .currency,
-        )?,
-        statement_total: reading.review.statement_total.map(|t| t.amount),
+        security_choices: security_choices(db, plan.account)?,
+        statement_total: plan.review.statement_total.map(|t| t.amount),
     })
 }

@@ -69,15 +69,17 @@ pub struct DraftRow {
     pub account_name: String,
     pub date: String,
     pub date_missing: bool,
-    /// The account's balance on or before the draft's date, in its currency.
-    pub current: Option<Amount>,
+    /// The account's balance on or before the draft's date: one amount in its
+    /// currency, one for each currency when there is no rate, or none.
+    pub current: Vec<Amount>,
     pub current_date: Option<String>,
     /// The drafted balance: one amount, or one for each currency when there is
     /// no rate to add them up.
     pub drafted: Vec<Amount>,
     pub change: Option<Amount>,
-    /// The entry of this date that saving would replace.
-    pub replaces: Option<Amount>,
+    /// The balance of the entry of this date that saving would replace, as
+    /// `current`; empty when there is none.
+    pub replaces: Vec<Amount>,
     pub holdings: bool,
     pub lines: Vec<PasteLine>,
     /// Holdings the account has now that the draft doesn't list.
@@ -205,16 +207,29 @@ pub fn draft_row(db: &Db, draft: &DraftEntry) -> ScreenResult<(DraftRow, DraftBa
         )
     };
     let current = basis.current.as_ref().and_then(total);
+    // Without a rate, an entry still shows: each of its currencies on its own.
+    let amounts = |e: &Entry| match total(e) {
+        Some(sum) => vec![Amount::new(sum)],
+        None => {
+            let mut sums: std::collections::BTreeMap<Currency, Decimal> = Default::default();
+            for part in &e.parts {
+                *sums.entry(part.value.currency).or_default() += part.value.amount;
+            }
+            sums.iter()
+                .map(|(c, v)| Amount::new(Money::new(*v, *c)))
+                .collect()
+        }
+    };
     let mut row = DraftRow {
         account_id: account_id.clone(),
         account_name: account.name.clone(),
         date: draft.date.to_string(),
         date_missing: draft.date_missing,
-        current: current.map(Amount::new),
+        current: basis.current.as_ref().map(amounts).unwrap_or_default(),
         current_date: basis.current.as_ref().map(|e| e.date.to_string()),
         drafted: Vec::new(),
         change: None,
-        replaces: basis.same_day.as_ref().and_then(total).map(Amount::new),
+        replaces: basis.same_day.as_ref().map(amounts).unwrap_or_default(),
         holdings: false,
         lines: Vec::new(),
         removed: Vec::new(),
@@ -269,15 +284,26 @@ pub fn draft_class_choices(db: &Db) -> ScreenResult<Vec<ListChoice>> {
     Ok(class_choices(&db.asset_classes()?))
 }
 
-/// Whether any picked row now differs from what the card showed.
+/// Whether any picked row now differs from what the card `shown` said: its
+/// entries, or anything else on the row, such as a security or a rate.
 pub fn drafts_changed(
     db: &Db,
     drafts: &[(DraftEntry, DraftBasis)],
+    shown: &[DraftRow],
     picks: &[DraftPick],
 ) -> ScreenResult<bool> {
     for pick in picks {
         let (draft, seen) = picked(drafts, pick)?;
-        if !basis(db, draft)?.same_as(seen) {
+        // A row that can no longer be worked out has changed too.
+        let Ok((row, now)) = draft_row(db, draft) else {
+            return Ok(true);
+        };
+        let mut shown = shown.get(pick.row as usize).cloned();
+        // Set on the card when a newer one covers the row, not by the data.
+        if let Some(shown) = &mut shown {
+            shown.blocked.clone_from(&row.blocked);
+        }
+        if !now.same_as(seen) || shown.as_ref() != Some(&row) {
             return Ok(true);
         }
     }
@@ -293,8 +319,8 @@ fn picked<'a>(
         .ok_or_else(|| ScreenError::general("That row isn't on the card."))
 }
 
-/// Saves the ticked rows: new securities first (spec 020), then every entry in
-/// one write. Each entry keeps the account's ownership and cost basis.
+/// Saves the ticked rows: every new security in one write (spec 020), then
+/// every entry in one write. Each entry keeps the account's ownership and cost basis.
 pub fn save_drafts(
     db: &mut Db,
     drafts: &[(DraftEntry, DraftBasis)],
@@ -339,24 +365,28 @@ pub fn save_drafts(
         }
     }
 
+    // Every paste is matched before any security is made, so that one row's
+    // new security can't change how another row reads.
+    let mut plans = Vec::new();
+    for pick in picks {
+        let (draft, _) = picked(drafts, pick)?;
+        if let DraftFigure::Holdings { json } = &draft.figure {
+            let input = PasteApply {
+                text: json.clone(),
+                choices: pick.lines.clone(),
+            };
+            plans.push(plan_pasted(db, &draft.account_id.to_string(), &input)?);
+        }
+    }
+    let mut made = create_planned(db, &plans)?.into_iter();
+
     let mut prepared = Vec::new();
     for pick in picks {
         let (draft, seen) = picked(drafts, pick)?;
         let account = db.account(draft.account_id)?;
         let account_id = account.id.to_string();
-        // Securities first: the holding rows below name them.
         let holdings = match &draft.figure {
-            DraftFigure::Holdings { json } => Some(
-                apply_pasted_holdings(
-                    db,
-                    &account_id,
-                    &PasteApply {
-                        text: json.clone(),
-                        choices: pick.lines.clone(),
-                    },
-                )?
-                .holdings,
-            ),
+            DraftFigure::Holdings { .. } => made.next(),
             DraftFigure::Balance { .. } => None,
         };
         let mut input = match &seen.same_day {
@@ -386,7 +416,7 @@ pub fn save_drafts(
                     amount: amount.to_string(),
                 }];
             }
-            (DraftFigure::Holdings { .. }, None) => unreachable!("applied above"),
+            (DraftFigure::Holdings { .. }, None) => unreachable!("planned above"),
         }
         let previous = seen.same_day.as_ref().map(super::entries::entry_input);
         prepared.push((build_entry(db, &input)?, previous, account.name, draft.date));
@@ -431,24 +461,34 @@ fn kind_of(db: &Db, account: &Account, basis: &DraftBasis) -> ScreenResult<PartK
 /// back. An entry changed since is left alone and named in the result.
 pub fn undo_drafts(db: &mut Db, undo: &[DraftUndo]) -> ScreenResult<Vec<String>> {
     let mut left = Vec::new();
+    let mut remove = Vec::new();
+    let mut restore = Vec::new();
     for row in undo {
         let id = super::accounts::entry_id(&row.entry_id)?;
         let unchanged = matches!(db.entry(id), Ok(now) if snapshot(&now) == row.saved);
+        let note = |why: &str| format!("{} on {} {why}", row.account_name, row.date);
         if !unchanged {
-            left.push(format!(
-                "{} on {} changed since, so it was left as it is.",
-                row.account_name, row.date
-            ));
+            left.push(note("changed since, so it was left as it is."));
             continue;
         }
-        undo_update_row(
-            db,
-            &RowUndo {
-                entry_id: row.entry_id.clone(),
-                previous: row.previous.clone(),
+        match &row.previous {
+            // Such as an account closed since: the rest is still undone.
+            Some(previous) => match build_entry(db, previous) {
+                Ok(built) => restore.push(built),
+                Err(e) => left.push(note(&format!("was left as it is: {}", e.message))),
             },
-        )?;
+            None => remove.push(id),
+        }
     }
+    db.write(|w| {
+        for id in &remove {
+            w.delete_entry(*id)?;
+        }
+        for built in &restore {
+            write_entry(w, built)?;
+        }
+        Ok(())
+    })?;
     Ok(left)
 }
 

@@ -978,8 +978,11 @@ export type DraftRow = {
 	account_name: string,
 	date: string,
 	date_missing: boolean,
-	/**  The account's balance on or before the draft's date, in its currency. */
-	current?: Amount | null,
+	/**
+	 *  The account's balance on or before the draft's date: one amount in its
+	 *  currency, one for each currency when there is no rate, or none.
+	 */
+	current: Amount[],
 	current_date?: string | null,
 	/**
 	 *  The drafted balance: one amount, or one for each currency when there is
@@ -987,8 +990,11 @@ export type DraftRow = {
 	 */
 	drafted: Amount[],
 	change?: Amount | null,
-	/**  The entry of this date that saving would replace. */
-	replaces?: Amount | null,
+	/**
+	 *  The balance of the entry of this date that saving would replace, as
+	 *  `current`; empty when there is none.
+	 */
+	replaces: Amount[],
 	holdings: boolean,
 	lines: PasteLine[],
 	/**  Holdings the account has now that the draft doesn't list. */

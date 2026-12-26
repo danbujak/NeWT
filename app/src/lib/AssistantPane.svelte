@@ -120,7 +120,11 @@
 			<div class="you">{turn.text}</div>
 			{#if turn.reply}<div class="reply">{turn.reply}</div>{/if}
 			{#if turn.card}
-				<DraftCard card={turn.card} onchange={(card) => (turn.card = card)} />
+				<DraftCard
+					card={turn.card}
+					choices={turn.choices}
+					onchange={(card) => (turn.card = card)}
+				/>
 			{/if}
 			{#if !turn.finished}
 				<p class="muted" role="status">

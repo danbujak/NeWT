@@ -585,3 +585,30 @@ async fn a_failed_turn_leaves_no_card() {
     assert!(card_of(&events).is_none());
     assert!(setup.assistant.lock().cards.is_empty());
 }
+
+#[tokio::test]
+async fn a_newer_draft_takes_the_row_from_the_older_card() {
+    let (setup, reply) = drafting(Ok(TurnEnd::Done));
+    let mut setup = with_reply(setup, reply.clone());
+    setup.fake = FakeProvider::new([reply.clone(), reply]);
+    setup.assistant = Arc::new(Assistant {
+        provider: Some(Box::new(setup.fake.clone())),
+        ..Assistant::default()
+    });
+    let first = card_of(&setup.send("250").await).unwrap().clone();
+    let events = setup.send("still 250").await;
+    let older = events.iter().find_map(|e| match e {
+        ChatEvent::Drafts { card } if card.id == first.id => Some(card.clone()),
+        _ => None,
+    });
+    assert_eq!(older.unwrap().rows[0].blocked.as_deref(), Some(NEWER));
+    let picks = [DraftPick {
+        row: 0,
+        lines: Vec::new(),
+    }];
+    let error = setup
+        .assistant
+        .save_drafts(&setup.database, first.id, &picks)
+        .unwrap_err();
+    assert_eq!(error.message, NEWER);
+}

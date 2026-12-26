@@ -9,15 +9,15 @@ const script = `
 	const status = { provider: 'plan', api_key: false, claude: 'ready', claude_path: '/opt/example/claude',
 		model: 'claude-opus-5-6', models: [], prices_date: '2026-12-26' };
 	handlers.assistant_status = handlers.assistant_check = () => status;
-	const base = { date: '2026-11-30', date_missing: false, current_date: '2026-10-31', replaces: null,
+	const base = { date: '2026-11-30', date_missing: false, current_date: '2026-10-31', replaces: [],
 		holdings: false, lines: [], removed: [], note: '', blocked: null };
 	const line = (position, label, value, status) => ({ position, status, label, candidates: [], kind: 'invested',
 		symbol: '', exchange: '', name: label, currency: 'CAD', value: money(value), class_label: 'Equities',
 		class_id: 'c1', message: '', combined: 1 });
 	const rows = [
-		{ ...base, account_id: 'acc-1', account_name: 'Example Chequing', current: money('4,000.00'),
+		{ ...base, account_id: 'acc-1', account_name: 'Example Chequing', current: [money('4,000.00')],
 			drafted: [money('5,250.00')], change: money('+1,250.00') },
-		{ ...base, account_id: 'acc-2', account_name: 'Example Brokerage', current: money('20,000.00'),
+		{ ...base, account_id: 'acc-2', account_name: 'Example Brokerage', current: [money('20,000.00')],
 			drafted: [money('21,500.00')], change: money('+1,500.00'), holdings: true,
 			lines: [line(1, 'EXA · Example Index Fund (CAD)', '18,000.00', 'matched'),
 				line(2, 'EXB · Example Bond Fund (CAD)', '3,500.00', 'new')],
@@ -98,4 +98,40 @@ test('Edit on a holdings draft starts at the review step of Paste holdings', asy
 	const review = page.getByRole('group', { name: 'Paste holdings' });
 	await expect(review.getByText('EXA · Example Index Fund (CAD)')).toBeVisible();
 	await expect(review.getByRole('button', { name: 'Accept' })).toBeEnabled();
+});
+
+test('holdings typed from a draft never take over the entry of another date', async ({
+	page
+}) => {
+	await fakeTauri(
+		page,
+		{},
+		dashboardCore +
+			script +
+			`
+	const draftForm = handlers.assistant_draft_form;
+	handlers.assistant_draft_form = () => {
+		const draft = draftForm();
+		draft.form.can_use_holdings = true;
+		return draft;
+	};
+	// Today's entry, which the draft of another date must not touch.
+	handlers.entry_form_from_update = () => ({ ...draftForm().form, input: { ...draftForm().form.input, id: 'today', date: '2026-12-20' } });
+	handlers.holdings_preview = () => ({ balances: [], summary: '', note: '' });
+	handlers.statement_check = () => ({ state: 'none', difference: null, message: '', total: null, totals_by_currency: [] });
+	handlers.save_entry = ({ input }) => { window.saved = input; return 'new'; };
+`
+	);
+	await page.goto('/dashboard');
+	await page.getByRole('button', { name: 'Chat', exact: true }).click();
+	const box = page.getByRole('textbox', { name: 'Message' });
+	await box.fill('Chequing is 5,250');
+	await box.press('Enter');
+	await page.getByRole('button', { name: 'Edit Example Chequing, 2026-11-30' }).click();
+	await page.getByRole('button', { name: 'Use holdings instead' }).click();
+	await page.getByRole('button', { name: 'Manual input' }).click();
+	await page.getByRole('button', { name: 'Save entry' }).click();
+	await expect
+		.poll(() => page.evaluate(() => (window as unknown as { saved?: { id: string } }).saved?.id))
+		.toBe('');
 });

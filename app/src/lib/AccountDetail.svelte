@@ -232,6 +232,7 @@
 				<EntryForm
 					accountId={id}
 					draft={draft.form}
+					onHoldingsCleared={() => load(id)}
 					onSaved={saved}
 					onCancel={() => (editing = null)}
 				/>

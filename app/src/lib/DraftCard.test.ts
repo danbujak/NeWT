@@ -3,6 +3,7 @@ import { clearMocks } from '@tauri-apps/api/mocks';
 import { afterEach, expect, test } from 'vitest';
 import DraftCard from './DraftCard.svelte';
 import type { DraftCard as Card, DraftRow } from './bindings.ts';
+import { noChoices } from './assistant.svelte.ts';
 import { fakeCore } from './testing.ts';
 
 afterEach(() => clearMocks());
@@ -14,11 +15,11 @@ const row = (over: Partial<DraftRow> = {}): DraftRow => ({
 	account_name: 'Example Savings',
 	date: '2026-01-31',
 	date_missing: false,
-	current: money('1,000.00'),
+	current: [money('1,000.00')],
 	current_date: '2025-12-31',
 	drafted: [money('1,500.00')],
 	change: money('+500.00'),
-	replaces: null,
+	replaces: [],
 	holdings: false,
 	lines: [],
 	removed: [],
@@ -38,8 +39,10 @@ const card = (rows: DraftRow[], over: Partial<Card> = {}): Card => ({
 
 function show(first: Card, handlers: Record<string, unknown> = {}) {
 	const calls = fakeCore(handlers);
+	const choices = noChoices();
 	const shown = render(DraftCard, {
 		card: first,
+		choices,
 		onchange: (next: Card) => void shown.rerender({ card: next })
 	});
 	return calls;
@@ -90,7 +93,7 @@ test('a new security needs a class before OK', async () => {
 		message: '',
 		combined: 1
 	};
-	const rows = [row({ holdings: true, lines: [line], replaces: money('900.00') })];
+	const rows = [row({ holdings: true, lines: [line], replaces: [money('900.00')] })];
 	const calls = show(card(rows), { assistant_save_drafts: card(rows, { state: 'saved' }) });
 	expect(screen.getByText('Replaces the entry of this date (900.00 CAD)')).toBeInTheDocument();
 	expect(ok()).toBeDisabled();
@@ -101,4 +104,15 @@ test('a new security needs a class before OK', async () => {
 		card: 7,
 		rows: [{ row: 0, lines: [{ position: 1, security_id: '', class_id: 'c1' }] }]
 	});
+});
+
+test('what was unticked stays unticked when the card is shown again', async () => {
+	fakeCore({});
+	const choices = noChoices();
+	const props = { card: card([row()]), choices, onchange: () => {} };
+	const first = render(DraftCard, props);
+	await fireEvent.click(screen.getByRole('checkbox'));
+	first.unmount();
+	render(DraftCard, props);
+	expect(screen.getByRole('checkbox')).not.toBeChecked();
 });

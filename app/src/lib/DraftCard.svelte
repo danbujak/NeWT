@@ -4,25 +4,29 @@
 	import { screenError } from './api.ts';
 	import { dataChanged } from './dataChanged.svelte.ts';
 	import { draftEdit } from './draftEdit.svelte.ts';
-	import { closePane } from './assistant.svelte.ts';
+	import { closePane, type DraftChoices } from './assistant.svelte.ts';
 
 	// The review card for entries the chat drafted (spec 039). Only the OK
 	// button saves; the core works out every figure shown here.
 
-	let { card, onchange }: { card: DraftCard; onchange: (card: DraftCard) => void } = $props();
+	let {
+		card,
+		choices,
+		onchange
+	}: {
+		card: DraftCard;
+		/** What the user ticked and picked, owned by the chat so it stays. */
+		choices: DraftChoices;
+		onchange: (card: DraftCard) => void;
+	} = $props();
 
-	/** Rows the user unticked. A row that can't be ticked never counts. */
-	let unticked = $state<Record<number, boolean>>({});
-	/** Picks for new and unclear securities, by "row:line". */
-	let classes = $state<Record<string, string>>({});
-	let picks = $state<Record<string, string>>({});
 	let error = $state('');
 	let busy = $state(false);
 
 	const open = $derived(card.state === 'open');
-	const ticked = (row: DraftRow, i: number) => !row.blocked && !unticked[i];
+	const ticked = (row: DraftRow, i: number) => !row.blocked && !choices.unticked[i];
 	const classOf = (row: number, line: DraftRow['lines'][number]) =>
-		classes[`${row}:${line.position}`] ?? line.class_id ?? '';
+		choices.classes[`${row}:${line.position}`] ?? line.class_id ?? '';
 	const ready = $derived(
 		card.rows.some(ticked) &&
 			card.rows.every(
@@ -31,7 +35,7 @@
 					row.lines.every(
 						(l) =>
 							(l.status !== 'new' || !!classOf(i, l)) &&
-							(l.status !== 'choose' || !!picks[`${i}:${l.position}`])
+							(l.status !== 'choose' || !!choices.picks[`${i}:${l.position}`])
 					)
 			)
 	);
@@ -42,10 +46,10 @@
 		error = '';
 		try {
 			onchange(await action());
-			dataChanged();
 		} catch (e) {
 			error = screenError(e).message;
 		} finally {
+			dataChanged();
 			busy = false;
 		}
 	}
@@ -63,7 +67,7 @@
 										.filter((l) => l.status === 'new' || l.status === 'choose')
 										.map((l) => ({
 											position: l.position,
-											security_id: picks[`${i}:${l.position}`] ?? '',
+											security_id: choices.picks[`${i}:${l.position}`] ?? '',
 											class_id: l.status === 'new' ? classOf(i, l) : ''
 										}))
 								}
@@ -80,7 +84,7 @@
 		try {
 			const draft = await commands.assistantDraftForm(card.id, i);
 			// Saved from the form, so OK here must not save it again.
-			unticked[i] = true;
+			choices.unticked[i] = true;
 			draftEdit.pending = { accountId: row.account_id, draft };
 			// In a narrow window the pane would lie over the form.
 			if (window.innerWidth < 1280) closePane();
@@ -91,6 +95,7 @@
 	}
 
 	const money = (a: { text: string; currency: string }) => `${a.text} ${a.currency}`;
+	const sum = (list: DraftRow['current']) => list.map(money).join(' + ');
 </script>
 
 <section class="card drafts" aria-label="Drafted entries">
@@ -102,7 +107,7 @@
 						type="checkbox"
 						checked={ticked(row, i)}
 						disabled={!!row.blocked || busy}
-						onchange={(e) => (unticked[i] = !e.currentTarget.checked)}
+						onchange={(e) => (choices.unticked[i] = !e.currentTarget.checked)}
 					/>
 				{/if}
 				<b>{row.account_name}</b>
@@ -112,18 +117,18 @@
 			<dl>
 				<dt>Now</dt>
 				<dd>
-					{#if row.current}{money(row.current)}
+					{#if row.current.length}{sum(row.current)}
 						<span class="muted">({row.current_date})</span>{:else}–{/if}
 				</dd>
 				<dt>Draft</dt>
-				<dd><b>{row.drafted.map(money).join(' + ')}</b></dd>
+				<dd><b>{sum(row.drafted)}</b></dd>
 				{#if row.change}
 					<dt>Change</dt>
 					<dd>{money(row.change)}</dd>
 				{/if}
 			</dl>
-			{#if row.replaces}
-				<p class="warn">Replaces the entry of this date ({money(row.replaces)})</p>
+			{#if row.replaces.length}
+				<p class="warn">Replaces the entry of this date ({sum(row.replaces)})</p>
 			{/if}
 			{#if row.holdings}
 				<ul>
@@ -135,7 +140,8 @@
 								<select
 									aria-label="Class for {line.label}"
 									value={classOf(i, line)}
-									onchange={(e) => (classes[`${i}:${line.position}`] = e.currentTarget.value)}
+									onchange={(e) =>
+										(choices.classes[`${i}:${line.position}`] = e.currentTarget.value)}
 								>
 									<option value="">Pick a class…</option>
 									{#each card.class_choices as c (c.value)}
@@ -145,7 +151,7 @@
 							{:else if line.status === 'choose' && open}
 								<select
 									aria-label="Which security is {line.label}"
-									bind:value={picks[`${i}:${line.position}`]}
+									bind:value={choices.picks[`${i}:${line.position}`]}
 								>
 									<option value={undefined}>Choose…</option>
 									{#each line.candidates as c (c.id)}

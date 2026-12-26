@@ -2,6 +2,7 @@
 //! to `newt-llm`'s providers. The database is locked only while a lookup or a
 //! choice is read or written, never while waiting on the network.
 
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -101,6 +102,8 @@ struct StoredCard {
     /// Which opening of which database the drafts were made from.
     database: u64,
     drafts: Drafts,
+    /// Rows a newer card drafts again, which this one can no longer save.
+    superseded: BTreeSet<usize>,
     undo: Vec<DraftUndo>,
     view: DraftCard,
 }
@@ -121,6 +124,16 @@ fn draft_rows(
         kept.push((draft, basis));
     }
     Ok((rows, kept))
+}
+
+const NEWER: &str = "A newer draft below covers this.";
+
+fn mark_superseded(rows: &mut [DraftRow], superseded: &BTreeSet<usize>) {
+    for i in superseded {
+        if let Some(row) = rows.get_mut(*i) {
+            row.blocked = Some(NEWER.to_string());
+        }
+    }
 }
 
 const OLD_CARD: &str = "This draft is from an earlier chat.";
@@ -706,8 +719,10 @@ impl Assistant {
                 std::mem::take(&mut *drafted.lock().unwrap_or_else(PoisonError::into_inner));
             if !drafts.is_empty() {
                 match self.add_card(data.database(), opening, ended, drafts) {
-                    Ok(Some(card)) => emit(ChatEvent::Drafts { card }),
-                    Ok(None) => {}
+                    // The new card, and any older one it took rows from.
+                    Ok(cards) => cards
+                        .into_iter()
+                        .for_each(|card| emit(ChatEvent::Drafts { card })),
                     Err(error) => emit(ChatEvent::Text {
                         text: format!("\n\nThe drafts couldn't be shown: {}", error.message),
                     }),
@@ -732,14 +747,14 @@ impl Assistant {
         opening: u64,
         ended: u64,
         drafts: Vec<DraftEntry>,
-    ) -> ScreenResult<Option<DraftCard>> {
+    ) -> ScreenResult<Vec<DraftCard>> {
         database
             .for_chat(opening, |db| {
                 let (rows, drafts) = draft_rows(db, drafts)?;
                 let class_choices = screens::draft_class_choices(db)?;
                 let mut inner = self.lock();
                 if inner.ended != ended {
-                    return Ok(None);
+                    return Ok(Vec::new());
                 }
                 inner.last_card += 1;
                 let view = DraftCard {
@@ -749,15 +764,40 @@ impl Assistant {
                     class_choices,
                     notes: Vec::new(),
                 };
+                let mut changed = Vec::new();
+                for old in inner.cards.iter_mut() {
+                    if old.view.state != CardState::Open {
+                        continue;
+                    }
+                    let again: Vec<usize> = old
+                        .drafts
+                        .iter()
+                        .enumerate()
+                        .filter(|(_, (o, _))| {
+                            drafts
+                                .iter()
+                                .any(|(n, _)| (n.account_id, n.date) == (o.account_id, o.date))
+                        })
+                        .map(|(i, _)| i)
+                        .collect();
+                    if again.is_empty() {
+                        continue;
+                    }
+                    old.superseded.extend(again);
+                    mark_superseded(&mut old.view.rows, &old.superseded);
+                    changed.push(old.view.clone());
+                }
                 inner.cards.push(StoredCard {
                     database: opening,
                     drafts,
+                    superseded: BTreeSet::new(),
                     undo: Vec::new(),
                     view: view.clone(),
                 });
-                Ok(Some(view))
+                changed.insert(0, view);
+                Ok(changed)
             })
-            .unwrap_or(Ok(None))
+            .unwrap_or(Ok(Vec::new()))
     }
 
     /// Runs `f` on a card with its database. The database stays locked until
@@ -806,11 +846,25 @@ impl Assistant {
             if card.view.state != CardState::Open {
                 return Err(ScreenError::general("These drafts were already saved."));
             }
-            if screens::drafts_changed(db, &card.drafts, picks)? {
-                let drafts = card.drafts.iter().map(|(d, _)| d.clone()).collect();
-                let (rows, drafts) = draft_rows(db, drafts)?;
-                card.view.rows = rows;
-                card.drafts = drafts;
+            if picks
+                .iter()
+                .any(|p| card.superseded.contains(&(p.row as usize)))
+            {
+                return Err(ScreenError::general(NEWER));
+            }
+            if screens::drafts_changed(db, &card.drafts, &card.view.rows, picks)? {
+                // A row that can't be worked out again, as for an account that
+                // is gone, stays as it was and can't be ticked.
+                for (i, (draft, basis)) in card.drafts.iter_mut().enumerate() {
+                    match screens::draft_row(db, draft) {
+                        Ok((row, now)) => {
+                            card.view.rows[i] = row;
+                            *basis = now;
+                        }
+                        Err(e) => card.view.rows[i].blocked = Some(e.message),
+                    }
+                }
+                mark_superseded(&mut card.view.rows, &card.superseded);
                 card.view.notes = vec![CHANGED.to_string()];
                 return Ok(card.view.clone());
             }

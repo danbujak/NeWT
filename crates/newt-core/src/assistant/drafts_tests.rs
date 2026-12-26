@@ -98,10 +98,10 @@ fn drafting_writes_nothing_and_ok_saves_with_the_ownership_kept() {
     );
     let (card, kept) = rows(&db, drafts);
     assert_eq!(entries(&db, &account).len(), 1);
-    assert_eq!(card[0].current.as_ref().unwrap().text, "1,000.00");
+    assert_eq!(card[0].current[0].text, "1,000.00");
     assert_eq!(card[0].drafted[0].text, "1,500.00");
     assert_eq!(card[0].change.as_ref().unwrap().text, "+500.00");
-    assert!(card[0].blocked.is_none() && card[0].replaces.is_none());
+    assert!(card[0].blocked.is_none() && card[0].replaces.is_empty());
 
     let undo = save_drafts(&mut db, &kept, &[pick(0)]).unwrap();
     let saved = entries(&db, &account);
@@ -118,7 +118,7 @@ fn a_replaced_entry_is_shown_and_put_back_by_undo() {
     let (_folder, mut db, account) = one(PartKind::Cash, 1000);
     let drafts = drafted(&db, json!([balance(&account, "2026-05-31", "900", "CAD")]));
     let (card, kept) = rows(&db, drafts);
-    assert_eq!(card[0].replaces.as_ref().unwrap().text, "1,000.00");
+    assert_eq!(card[0].replaces[0].text, "1,000.00");
 
     let undo = save_drafts(&mut db, &kept, &[pick(0)]).unwrap();
     assert_eq!(totals(&entries(&db, &account)[0]), Decimal::from(900));
@@ -151,11 +151,12 @@ fn undo_leaves_an_entry_changed_since_and_names_it() {
 fn a_row_changed_after_the_card_is_not_saved() {
     let (_folder, mut db, account) = one(PartKind::Cash, 1000);
     let drafts = drafted(&db, json!([balance(&account, "2026-06-10", "1500", "CAD")]));
-    let (_, kept) = rows(&db, drafts);
+    let (shown, kept) = rows(&db, drafts);
+    assert!(!crate::screens::drafts_changed(&db, &kept, &shown, &[pick(0)]).unwrap());
     let typed = Entry::new(&account, day(2026, 6, 10), vec![cash(PartKind::Cash, 7)]);
     db.write(|w| w.save_entry(&typed)).unwrap();
 
-    assert!(crate::screens::drafts_changed(&db, &kept, &[pick(0)]).unwrap());
+    assert!(crate::screens::drafts_changed(&db, &kept, &shown, &[pick(0)]).unwrap());
     let error = save_drafts(&mut db, &kept, &[pick(0)]).unwrap_err();
     assert!(error.message.contains("changed"), "{}", error.message);
     assert_eq!(totals(&entries(&db, &account)[1]), Decimal::from(7));
@@ -300,4 +301,80 @@ fn edit_fills_the_entry_form_with_the_draft() {
     let edit = draft_form(&db, &drafts[0], today()).unwrap();
     assert!(!edit.form.input.id.is_empty());
     assert_eq!(edit.form.input.balances[0].amount, "900");
+}
+
+#[test]
+fn an_entry_that_cannot_be_totalled_still_says_it_would_be_replaced() {
+    let (_folder, mut db, account) = one(PartKind::Cash, 1000);
+    let mut foreign = entries(&db, &account).remove(0);
+    let dollars = Money::new(Decimal::from(40), Currency::USD);
+    foreign.parts = vec![EntryPart::new(PartKind::Cash, dollars)];
+    db.write(|w| w.save_entry(&foreign)).unwrap();
+    let drafts = drafted(&db, json!([balance(&account, "2026-05-31", "9", "CAD")]));
+    let (card, _) = rows(&db, drafts);
+    assert_eq!(card[0].replaces[0].text, "40.00");
+    assert_eq!(card[0].current[0].currency, "USD");
+    assert!(card[0].change.is_none());
+}
+
+#[test]
+fn a_comma_is_only_ever_a_thousands_separator() {
+    let (_folder, db, account) = one(PartKind::Cash, 1000);
+    for amount in ["1 234,56", "1.234,56", "12,5"] {
+        let outcome = propose(&db, json!([balance(&account, "2026-06-10", amount, "CAD")]));
+        assert!(outcome.is_error, "{amount}");
+        let holdings = json!({
+            "account_id": account.id.to_string(),
+            "holdings": { "holdings": [ { "kind": "cash", "currency": "CAD", "value": amount } ] },
+        });
+        assert!(propose(&db, json!([holdings])).is_error, "{amount}");
+    }
+    let drafts = drafted(
+        &db,
+        json!([balance(&account, "2026-06-10", "1,234,567.8", "CAD")]),
+    );
+    let (card, _) = rows(&db, drafts);
+    assert_eq!(card[0].drafted[0].text, "1,234,567.80");
+}
+
+#[test]
+fn accounts_that_disagree_about_a_new_security_save_nothing() {
+    let (_folder, mut db, account) = one(PartKind::Invested, 1000);
+    let other = Account::new("Example Brokerage", account.type_id, Currency::CAD);
+    db.write(|w| w.create_account(&other)).unwrap();
+    let draft = |id: &Account, currency: &str| {
+        json!({
+            "account_id": id.id.to_string(),
+            "date": "2026-06-10",
+            "holdings": { "holdings": [
+                { "symbol": "EXA", "name": "Example Fund", "kind": "invested",
+                  "currency": currency, "value": "10" }
+            ] },
+        })
+    };
+    let drafts = drafted(&db, json!([draft(&account, "CAD"), draft(&other, "USD")]));
+    let (_, kept) = rows(&db, drafts);
+    let class_id = db.asset_classes().unwrap()[0].id.to_string();
+    let picks = |row| DraftPick {
+        row,
+        lines: vec![LineChoice {
+            position: 1,
+            security_id: String::new(),
+            class_id: class_id.clone(),
+        }],
+    };
+    let securities = db.securities().unwrap().len();
+    let error = save_drafts(&mut db, &kept, &[picks(0), picks(1)]).unwrap_err();
+    assert!(error.message.contains("differently"), "{}", error.message);
+    assert_eq!(db.securities().unwrap().len(), securities);
+    assert_eq!(entries(&db, &account).len(), 1);
+    assert_eq!(entries(&db, &other).len(), 0);
+
+    // Where they agree, it is made once.
+    let drafts = drafted(&db, json!([draft(&account, "CAD"), draft(&other, "CAD")]));
+    let (_, kept) = rows(&db, drafts);
+    let undo = save_drafts(&mut db, &kept, &[picks(0), picks(1)]).unwrap();
+    assert_eq!(db.securities().unwrap().len(), securities + 1);
+    assert!(undo_drafts(&mut db, &undo).unwrap().is_empty());
+    assert_eq!(entries(&db, &other).len(), 0);
 }

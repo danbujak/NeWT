@@ -28,7 +28,20 @@ export type Turn = {
 	finished: boolean;
 	/** The entries this reply drafted, for review. */
 	card: DraftCard | null;
+	/** What the user ticked and picked on it: kept here, so that closing the
+	 * pane loses none of it. */
+	choices: DraftChoices;
 };
+
+export type DraftChoices = {
+	/** Rows the user unticked, by place. */
+	unticked: Record<number, boolean>;
+	/** Picks for new and unclear securities, by "row:line". */
+	classes: Record<string, string>;
+	picks: Record<string, string>;
+};
+
+export const noChoices = (): DraftChoices => ({ unticked: {}, classes: {}, picks: {} });
 
 type Chat = {
 	open: boolean;
@@ -177,9 +190,12 @@ function apply(turn: Turn, event: ChatEvent) {
 		case 'cost':
 			chat.cost = event.about_usd;
 			break;
-		case 'drafts':
-			turn.card = event.card;
+		case 'drafts': {
+			// An older card that lost rows to a newer one is sent again.
+			const owner = chat.turns.find((t) => t.card?.id === event.card.id);
+			(owner ?? turn).card = event.card;
 			break;
+		}
 		case 'done':
 			turn.line = event.line ?? null;
 			turn.finished = true;
@@ -226,7 +242,8 @@ export async function send(text?: string) {
 		line: null,
 		failed: null,
 		finished: false,
-		card: null
+		card: null,
+		choices: noChoices()
 	});
 	// The proxied object, so that changes to it redraw the pane.
 	const turn = chat.turns[chat.turns.length - 1];

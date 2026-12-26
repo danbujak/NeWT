@@ -17,7 +17,8 @@ pub(super) const PROPOSE: &str = "propose_entries";
 pub(super) const DESCRIPTION: &str = "Draft balances or holdings from a statement or figures the \
 user gave, for the user to review. Nothing is saved until the user presses OK on the card NeWT \
 shows. Get account IDs from list_accounts. Each draft has either `balance` or `holdings`, never \
-both. Give a debt's balance as the positive amount owed. Write every amount as a string. Leave \
+both. Give a debt's balance as the positive amount owed. Write every amount as a string, with a \
+period for decimals. Leave \
 `date` out when the statement has none. Don't draft for an account that isn't listed: tell the \
 user which balances you couldn't place.";
 
@@ -85,12 +86,29 @@ fn only_keys(object: &Map<String, Value>, keys: &[&str]) -> Result<(), String> {
     }
 }
 
+/// Whether every comma in `text` separates thousands, so that `1 234,56` or
+/// `1.234,56` is never read as another number.
+fn plain_commas(text: &str) -> bool {
+    let (whole, fraction) = text.split_once('.').unwrap_or((text, ""));
+    let mut groups = whole.split(',').skip(1);
+    !fraction.contains(',')
+        && groups.all(|g| g.chars().take_while(char::is_ascii_digit).count() == 3)
+}
+
+const COMMAS: &str = "Write decimals with a period, such as 1234.56.";
+
 /// Amounts must arrive as text: a JSON number would pass through a float.
 fn no_numbers(value: &Value) -> Result<(), String> {
     match value {
         Value::Number(_) => Err("Write every amount and number of units as a string.".into()),
         Value::Array(list) => list.iter().try_for_each(no_numbers),
-        Value::Object(map) => map.values().try_for_each(no_numbers),
+        Value::Object(map) => map.iter().try_for_each(|(key, v)| {
+            let amount = matches!(key.as_str(), "value" | "units" | "statement_total");
+            match v.as_str() {
+                Some(text) if amount && !plain_commas(text) => Err(COMMAS.to_string()),
+                _ => no_numbers(v),
+            }
+        }),
         _ => Ok(()),
     }
 }
@@ -133,8 +151,12 @@ fn read_one(db: &Db, value: &Value, today: NaiveDate) -> Result<DraftEntry, Stri
         (Some(balance), None) => {
             let balance = balance.as_object().ok_or("`balance` must be an object.")?;
             only_keys(balance, &["amount", "currency"])?;
-            let amount: String = text(balance, "amount")
-                .ok_or_else(|| format!("{name}: give the amount as a string."))?
+            let amount = text(balance, "amount")
+                .ok_or_else(|| format!("{name}: give the amount as a string."))?;
+            if !plain_commas(amount) {
+                return Err(format!("{name}: {COMMAS}"));
+            }
+            let amount: String = amount
                 .chars()
                 .filter(|c| !matches!(c, ',' | ' ' | '$'))
                 .collect();
