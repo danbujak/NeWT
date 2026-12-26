@@ -122,6 +122,9 @@
 				shown = typed;
 			} catch (e) {
 				fail(e);
+				// The fields that were accepted are stored all the same.
+				const stored = await commands.projectionScreen(range, null).catch(() => null);
+				if (stored && stored.display_currency === currency) shown = stored.input;
 			}
 		});
 	}

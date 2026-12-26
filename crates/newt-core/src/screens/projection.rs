@@ -29,6 +29,9 @@ const MOST_YEARS: i32 = 100;
 /// is mostly noise.
 const TREND_DAYS: i64 = 365;
 
+/// The shortest history the trend may curve over.
+const CURVE_DAYS: i64 = 730;
+
 /// The fields as typed. Amounts are in the display currency and growth is a percent. Empty means
 /// not set.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -392,14 +395,22 @@ struct Curve {
 
 /// The least-squares curve through history, of the form
 /// `a + slope × years + bend × years²` with years counted from `today`. It is
-/// a straight line when history does not speed up (a curve bending down would
+/// a straight line when history is under [`CURVE_DAYS`] long or has nothing in
+/// the middle third of its span (bunched dates fix a wild curve), when it does
+/// not speed up (a curve bending down would
 /// turn around and fall) or is falling today. `None` when the history is
 /// shorter than [`TREND_DAYS`].
 fn fit_curve(history: &[(NaiveDate, Decimal)], today: NaiveDate) -> Option<Curve> {
     let first = history.first()?.0;
-    if (history.last()?.0 - first).num_days() < TREND_DAYS {
+    let span = (history.last()?.0 - first).num_days();
+    if span < TREND_DAYS {
         return None;
     }
+    let spread_out = span >= CURVE_DAYS
+        && history.iter().any(|&(date, _)| {
+            let day = (date - first).num_days();
+            day * 3 >= span && day * 3 <= span * 2
+        });
     let count = Decimal::from(history.len() as u64);
     let points: Vec<[Decimal; 3]> = history
         .iter()
@@ -430,7 +441,6 @@ fn fit_curve(history: &[(NaiveDate, Decimal)], today: NaiveDate) -> Option<Curve
         slope: uv.checked_div(uu)?,
         bend: Decimal::ZERO,
     };
-    // `None` when history has only two dates, which fix no curve.
     let curved = || {
         let ratio = uw.checked_div(uu)?;
         let spread = ww.checked_sub(ratio.checked_mul(uw)?)?;
@@ -441,7 +451,9 @@ fn fit_curve(history: &[(NaiveDate, Decimal)], today: NaiveDate) -> Option<Curve
         Some(Curve { slope, bend })
     };
     Some(
-        curved()
+        spread_out
+            .then(curved)
+            .flatten()
             .filter(|c| c.bend > Decimal::ZERO && c.slope >= Decimal::ZERO)
             .unwrap_or(straight),
     )
@@ -866,6 +878,28 @@ mod tests {
         let curve = fit_curve(&history, day("2022-01-01")).unwrap();
         assert_eq!(curve.bend, dec!(0));
         assert!((curve.slope - dec!(1000)).abs() < dec!(2));
+    }
+
+    #[test]
+    fn short_or_bunched_history_does_not_curve() {
+        let two = [
+            (day("2024-01-01"), dec!(1000)),
+            (day("2025-03-11"), dec!(2000)),
+        ];
+        let bunched = [
+            (day("2023-01-01"), dec!(10000)),
+            (day("2026-01-01"), dec!(12000)),
+            (day("2026-01-08"), dec!(12500)),
+        ];
+        let short = [
+            (day("2025-01-01"), dec!(1000)),
+            (day("2025-08-01"), dec!(1100)),
+            (day("2026-06-01"), dec!(1900)),
+        ];
+        for history in [&two[..], &bunched[..], &short[..]] {
+            let curve = fit_curve(history, day("2026-06-01")).unwrap();
+            assert_eq!(curve.bend, dec!(0));
+        }
     }
 
     #[test]
