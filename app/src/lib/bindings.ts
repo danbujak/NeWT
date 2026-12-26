@@ -2095,6 +2095,11 @@ export type SnapshotRow = {
 	 *  either net worth is missing.
 	 */
 	change?: Amount | null,
+	/**
+	 *  What each of `SnapshotsScreen::categories` added to `change`. Empty
+	 *  when there is no `change`.
+	 */
+	category_changes: Amount[],
 	/**  Live entries whose `checkin_id` is this snapshot. */
 	linked_balances: number,
 	/**  `linked_balances > 0`: the date can't change. */
@@ -2105,6 +2110,11 @@ export type SnapshotRow = {
 export type SnapshotsScreen = {
 	display_currency: string,
 	today: string,
+	/**
+	 *  The columns of each row's `category_changes`: each asset type with a
+	 *  value at some snapshot, in list order, then all liabilities together.
+	 */
+	categories: string[],
 	/**  Newest first. */
 	rows: SnapshotRow[],
 	/**  Pairs missing for any row, each once. */
