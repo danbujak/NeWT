@@ -727,6 +727,25 @@ fn dashboard_screen(
     })
 }
 
+/// The Charts screen's dashboard charts: every card, hidden or not.
+#[tauri::command]
+fn charts_screen(
+    db: State<'_, Database>,
+    range: String,
+    trends_range: String,
+    display_currency: String,
+) -> Result<DashboardScreen, ScreenError> {
+    db.with(|db| {
+        screens::charts_screen(
+            db,
+            &range,
+            &trends_range,
+            &display_currency,
+            screens::today(),
+        )
+    })
+}
+
 /// The allocation tab: net worth by asset class on `date` (`None` is today)
 /// in `display_currency` (CAD or USD).
 #[tauri::command]
@@ -1363,6 +1382,7 @@ fn specta_builder() -> Builder<tauri::Wry> {
             statement_check,
             fetch_update_rate,
             dashboard_screen,
+            charts_screen,
             milestones_screen,
             preview_milestone,
             save_milestone,

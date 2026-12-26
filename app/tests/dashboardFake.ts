@@ -42,4 +42,13 @@ handlers.dashboard_screen = ({ range, trendsRange, displayCurrency }) => {
       { key: 'allocation-pie', title: 'Allocation by class', shown: true, has_data: true }],
     missing_rates: [], notes: [] };
 };
+// The Charts screen: every card, hidden or not, above an empty projection.
+handlers.charts_screen = (args) => {
+  const was = localStorage.getItem('hidden');
+  localStorage.removeItem('hidden');
+  const screen = handlers.dashboard_screen(args);
+  if (was) localStorage.setItem('hidden', was);
+  return screen;
+};
+handlers.projection_screen = () => ({ input: { target: '', saving: '', growth: '', birth_year: '' }, display_currency: state.currency, today_value: null, reach_saving: null, reach_coast: null, note: null, chart: null });
 `;

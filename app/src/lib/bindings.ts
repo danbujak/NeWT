@@ -95,6 +95,8 @@ export const commands = {
 	 * `range` and the Trends cards over `trends_range`.
 	 */
 	dashboardScreen: (range: string, trendsRange: string, displayCurrency: string, options?: InvokeOptions) => __TAURI_INVOKE<DashboardScreen>("dashboard_screen", { range, trendsRange, displayCurrency }, options),
+	/** The Charts screen's dashboard charts: every card, hidden or not. */
+	chartsScreen: (range: string, trendsRange: string, displayCurrency: string, options?: InvokeOptions) => __TAURI_INVOKE<DashboardScreen>("charts_screen", { range, trendsRange, displayCurrency }, options),
 	/** The net worth milestones as of today. */
 	milestonesScreen: (options?: InvokeOptions) => __TAURI_INVOKE<MilestonesScreen>("milestones_screen", undefined, options),
 	/** The milestones as they would be after saving `edit`; writes nothing. */
