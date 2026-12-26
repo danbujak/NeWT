@@ -59,28 +59,14 @@ claude -p --input-format stream-json --output-format stream-json --verbose --inc
 
 ## 2. LLM interface (`crates/newt-llm`)
 
-No dependency on `newt-core`, no network code.
+No dependency on `newt-core`, no network code. The types and the rules every provider keeps are in `src/lib.rs` and its doc comments:
 
-```rust
-pub struct Tool { name, description, input_schema }
-pub struct ToolCall { name, input }
-pub struct ToolAnswer { content, is_error }
-pub enum Part { Text(String), File { name, media: Media, bytes } }   // Media: Pdf, Png, Jpeg, Text
-pub struct Usage { model: String, input: u64, output: u64, cache_write: u64, cache_read: u64 }
-pub enum Event { Text(String), Looking(String), Usage(Usage) }
-pub enum TurnEnd { Done, CutOff, Refused, TooManyLookups }
-
-pub trait ToolRunner: Send + Sync { fn run(&self, call: &ToolCall) -> ToolAnswer; }
-pub trait Provider { fn start(&self, settings: ChatSettings /* model, instructions, tools */) -> Box<dyn Session>; }
-pub trait Session: Send {
-    fn turn<'a>(&'a mut self, message: Vec<Part>, tools: Arc<dyn ToolRunner>, events: Sender<Event>)
-        -> BoxFuture<'a, Result<TurnEnd, LlmError>>;
-}
-```
-
-- A turn covers every lookup round, because Claude Code runs its own loop. A turn that fails, is refused or is dropped (Stop) leaves nothing in the conversation.
-- `fake.rs`: a scripted provider that records what it received, behind a `fake` feature.
-- `LlmError` has one variant per error line of the spec, each with its detail text; no variant can hold the key or a token.
+- `Provider::start(ChatSettings { model, instructions, tools }) -> Box<dyn Session>`.
+- `Session::turn(message: Vec<Part>, tools: Arc<dyn ToolRunner>, events: UnboundedSender<Event>) -> TurnFuture`, resolving to `Result<TurnEnd, LlmError>`. A turn covers every lookup round, because Claude Code runs its own loop. Dropping the future stops it. The channel is Tokio's, re-exported by the crate.
+- `Event`: `Text`, `Looking` (the lookup's name; the plain line and the text sent come from the caller's `ToolRunner`, which produced them), `Usage`.
+- `TurnEnd::is_kept()` says whether the turn stays in the conversation (`Done` and `CutOff`). A provider that keeps a cut off reply leaves out any unfinished tool call in it.
+- `LlmError` has one variant per failure line of the spec, and its message is that line. Its text behind "Details…" is a `Detail`, made with the secrets to remove, so it can't hold the key or a token. "Try again", the links to Settings and the reset time are the pane's to show.
+- `fake.rs` (feature `fake`): `FakeProvider` plays scripted replies and records every request it received, for the tests of step 5.
 
 ## 3. Claude plan provider (`newt-llm::claude_code`)
 
@@ -99,7 +85,7 @@ pub trait Session: Send {
 
 ## 5. Pane and chat
 
-- `app/src-tauri/src/assistant.rs` (keep `lib.rs` from growing): state holds the session, the chosen provider and model, and which database the chat belongs to. Commands: `assistant_status`, `assistant_set_provider`, `assistant_save_key`, `assistant_remove_key`, `assistant_set_claude_path`, `assistant_set_model` (only those for the providers that are built), `assistant_send(text, on_event: Channel<ChatEvent>)`, `assistant_stop`, `assistant_new_chat`. `ChatEvent`: `Text`, `Looking { summary }`, `Sent { summary, content }`, `Cost { about_usd }`, `Done`, `Failed { line, detail }`. If `tauri-specta` can't type a channel, use its events instead.
+- `app/src-tauri/src/assistant.rs` (keep `lib.rs` from growing): state holds the session, the chosen provider and model, and which database the chat belongs to. Commands: `assistant_status`, `assistant_set_provider`, `assistant_save_key`, `assistant_remove_key`, `assistant_set_claude_path`, `assistant_set_model` (only those for the providers that are built), `assistant_send(text, on_event: Channel<ChatEvent>)`, `assistant_stop`, `assistant_new_chat`. `ChatEvent`: `Text`, `Looking { summary }`, `Sent { summary, content }`, `Cost { about_usd }`, `Done`, `Failed { kind, line, detail, resets }`. `Done` carries the line from `TurnEnd::line()`, if any, and `kind` says which `LlmError` it is, so the pane never matches on the text. Drain the turn's events after it ends. If `tauri-specta` can't type a channel, use its events instead.
 - `assistant_send` is async. It locks the database only inside the `run_tool` closure, and stops the turn if the open database changed since the chat started. Opening, closing or switching databases ends the chat.
 - Cost: `newt-core::assistant::cost` holds the price table and adds up token counts with `Decimal`; the pane shows the string it returns. Prices are on the [pricing page](https://platform.claude.com/docs/en/about-claude/pricing); check them again when building.
 - Choices: core functions reading and writing the `local_settings` keys `assistant_provider`, `assistant_model` and `assistant_claude_path`, with the model list and prices in core.

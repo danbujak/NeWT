@@ -278,7 +278,7 @@ fn type_value(rollup: &[(RollupKey, Money)], id: AccountTypeId) -> Decimal {
 /// show a change that never happened. History from before the first snapshot
 /// (or all of it, with none) has only its entry dates to go by. Nothing is
 /// before the first entry, and today is left for the caller to add.
-pub(super) fn history_dates(
+pub(crate) fn history_dates(
     entry_dates: &BTreeSet<NaiveDate>,
     checkin_dates: &[NaiveDate],
     today: NaiveDate,
