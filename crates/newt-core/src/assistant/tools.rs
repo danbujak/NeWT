@@ -173,6 +173,22 @@ pub fn tool_definitions() -> Vec<ToolDefinition> {
     ]
 }
 
+/// What the pane says while the lookup `name` runs, after "Looking up ".
+pub fn looking_line(name: &str) -> &'static str {
+    match name {
+        "list_accounts" => "your accounts",
+        "net_worth" => "net worth",
+        "net_worth_history" => "net worth over time",
+        "account_history" => "one account's history",
+        "holdings" => "holdings",
+        "allocation" => "allocation",
+        "targets" => "targets",
+        "income" => "income",
+        "retirement" => "retirement",
+        _ => "your figures",
+    }
+}
+
 /// Why a lookup gave nothing: a line for the model to act on.
 struct Failed(String);
 

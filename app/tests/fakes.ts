@@ -24,7 +24,23 @@ export const defaultFakes: Fakes = {
 	suggested_database_path: '/data/NeWT/databases/Untitled.db',
 	startup_message: null,
 	database_opening_message: 'Opening your database…',
-	dashboard_currency: 'CAD'
+	dashboard_currency: 'CAD',
+	// The chat (spec 039): every page load ends the core's chat.
+	assistant_new_chat: null,
+	assistant_status: {
+		provider: null,
+		claude: 'not_installed',
+		model: 'claude-opus-5-6',
+		models: [],
+		prices_date: '2026-12-26'
+	},
+	assistant_check: {
+		provider: null,
+		claude: 'not_installed',
+		model: 'claude-opus-5-6',
+		models: [],
+		prices_date: '2026-12-26'
+	}
 };
 
 export async function fakeTauri(page: Page, fakes: Fakes = defaultFakes, script = '') {

@@ -55,7 +55,9 @@ test('a cancelled picker does nothing', async () => {
 	await fireEvent.click(screen.getByRole('button', { name: 'Export to JSON…' }));
 	await screen.findByRole('button', { name: 'Back up now…' });
 	const names = calls.map((c) => c.cmd).filter((c) => !c.startsWith('plugin:dialog'));
-	expect(names.sort()).toEqual(['app_version', 'settings_screen', 'suggested_paths']);
+	// The Chat section has its own tests.
+	const own = names.filter((c) => !c.startsWith('assistant_'));
+	expect(own.sort()).toEqual(['app_version', 'settings_screen', 'suggested_paths']);
 	expect(screen.queryByRole('status')).not.toBeInTheDocument();
 });
 

@@ -9,6 +9,8 @@
 	import { screenError } from './api.ts';
 	import { refreshDatabase } from './databaseInfo.svelte.ts';
 	import { withBusy } from './busy.svelte.ts';
+	import AssistantSettings from './AssistantSettings.svelte';
+	import { newChat } from './assistant.svelte.ts';
 
 	// Settings (spec 008): the backup folder, the daily backup's status, back
 	// up now, restore and export. The system dialogs only collect paths; every
@@ -112,6 +114,8 @@
 				commands.restoreBackup(from)
 			);
 			preview = null;
+			// The chat was about the data that has just been replaced.
+			await newChat();
 			await load();
 			// A restore can bring back another database name.
 			await refreshDatabase().catch(() => null);
@@ -240,6 +244,9 @@
 			</section>
 		{/if}
 	</div>
+{/if}
+{#if screen}
+	<AssistantSettings />
 {/if}
 {#if screen || loadError}
 	<div class="card">

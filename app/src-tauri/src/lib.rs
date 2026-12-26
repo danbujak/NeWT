@@ -3,14 +3,17 @@
 //! Each Tauri command here only calls the core and returns its result. No
 //! rules live in this crate (see AGENTS.md).
 
+mod assistant;
 mod freeze;
 
 use std::panic::AssertUnwindSafe;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::sync::OnceLock;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::Sender;
 
+use assistant::Assistant;
 use newt_core::Db;
 use newt_core::fx::BankOfCanada;
 use newt_core::recent::RecentEntry;
@@ -53,6 +56,10 @@ struct Database {
     /// Held while the daily backup copies, and while a restore replaces the
     /// data under it. Taken before `open`, never while holding it.
     backing_up: Mutex<()>,
+    /// Counts the databases opened, closed and restored, so that a chat never
+    /// carries over from one to another (spec 039). Changed only while `open`
+    /// is held.
+    opening: AtomicU64,
 }
 
 const NO_DATABASE: &str = "No database is open. Open or create one first.";
@@ -66,6 +73,7 @@ impl Database {
             notice: Mutex::new(None),
             starting: Mutex::new(None),
             backing_up: Mutex::new(()),
+            opening: AtomicU64::new(0),
         }
     }
 
@@ -117,6 +125,7 @@ impl Database {
             db,
             path: path.clone(),
         });
+        self.changed();
         self.set_notice(None);
         self.remember(&path, &name, true);
         Ok(())
@@ -154,6 +163,7 @@ impl Database {
             db: copy,
             path: copy_path.clone(),
         });
+        self.changed();
         self.remember(&copy_path, &name, true);
         Ok(())
     }
@@ -162,6 +172,7 @@ impl Database {
     fn close(&self) -> ScreenResult<()> {
         let mut guard = self.lock()?;
         if let Some(open) = guard.take() {
+            self.changed();
             self.remember(&open.path, "", false);
         }
         self.set_notice(None);
@@ -288,6 +299,7 @@ impl Database {
             .as_mut()
             .ok_or_else(|| ScreenError::general(NO_DATABASE))?;
         let safety = screens::restore_backup(&mut open.db, backup, screens::now_local())?;
+        self.changed();
         // A restore can bring back another name; keep the recent list in step.
         if let (Some(dir), Ok(name)) = (self.dir.as_deref(), screens::display_name(&open.db))
             && let Err(error) = newt_core::recent::rename(dir, &open.path, &name)
@@ -314,6 +326,23 @@ impl Database {
         if let Err(error) = result {
             eprintln!("Daily backup failed: {error}");
         }
+    }
+
+    fn changed(&self) {
+        self.opening.fetch_add(1, Ordering::SeqCst);
+    }
+
+    /// Which opening is current.
+    fn opening(&self) -> u64 {
+        self.opening.load(Ordering::SeqCst)
+    }
+
+    /// Runs `f` on the database of the opening `opening`, or returns `None`
+    /// when another file, or none, is open now.
+    fn for_chat<T>(&self, opening: u64, f: impl FnOnce(&Db) -> T) -> Option<T> {
+        let guard = self.lock().ok()?;
+        let open = guard.as_ref().filter(|_| self.opening() == opening)?;
+        Some(f(&open.db))
     }
 
     /// Runs `f` on the open database, or says that none is open.
@@ -1272,7 +1301,11 @@ fn save_database_as(
 
 /// Closes the open database; the start screen shows.
 #[tauri::command]
-fn close_database(db: State<'_, Database>) -> Result<(), ScreenError> {
+fn close_database(
+    db: State<'_, Database>,
+    assistant: State<'_, Assistant>,
+) -> Result<(), ScreenError> {
+    assistant.end_chat();
     db.close()
 }
 
@@ -1434,6 +1467,14 @@ fn specta_builder() -> Builder<tauri::Wry> {
             startup_message,
             database_opening_message,
             freeze_beat,
+            assistant::assistant_status,
+            assistant::assistant_check,
+            assistant::assistant_set_provider,
+            assistant::assistant_set_model,
+            assistant::assistant_set_claude_path,
+            assistant::assistant_send,
+            assistant::assistant_stop,
+            assistant::assistant_new_chat,
         ])
 }
 
@@ -1510,6 +1551,7 @@ pub fn run() {
             let state = Database::new(app.path().app_data_dir().ok());
             state.begin_start();
             app.manage(state);
+            app.manage(Assistant::default());
             let recorder = Recorder::default();
             if let Ok(dir) = app.path().app_log_dir() {
                 let window = app.handle().clone();
@@ -1526,6 +1568,10 @@ pub fn run() {
             std::thread::spawn(move || {
                 handle.state::<Database>().finish_start();
                 start_daily_backups(handle.clone());
+                // Looks for Claude Code; nothing is sent to Anthropic.
+                handle
+                    .state::<Assistant>()
+                    .check(handle.state::<Database>().inner());
             });
             Ok(())
         })
@@ -1545,10 +1591,20 @@ pub fn run() {
             recorder.send(freeze::Event::CommandReturned);
             handled
         })
-        .run(tauri::generate_context!());
-    if let Err(error) = result {
-        eprintln!("NeWT stopped with an error: {error}");
-        std::process::exit(1);
+        .build(tauri::generate_context!());
+    match result {
+        Ok(app) => app.run(|handle, event| {
+            // Claude Code must not outlive NeWT.
+            if let tauri::RunEvent::Exit = event
+                && let Some(assistant) = handle.try_state::<Assistant>()
+            {
+                assistant.shut_down();
+            }
+        }),
+        Err(error) => {
+            eprintln!("NeWT stopped with an error: {error}");
+            std::process::exit(1);
+        }
     }
 }
 

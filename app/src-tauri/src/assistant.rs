@@ -1,0 +1,591 @@
+//! The chat's commands (spec 039): they join `newt-core`'s lookups and choices
+//! to `newt-llm`'s providers. The database is locked only while a lookup or a
+//! choice is read or written, never while waiting on the network.
+
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+
+use newt_core::assistant as core;
+use newt_core::screens::{self, ScreenError, ScreenResult};
+use newt_llm::claude_code::{ClaudeCodeProvider, Found};
+use newt_llm::{
+    ChatSettings, Event, LlmError, Part, Provider, Session, Tool, ToolAnswer, ToolCall, ToolRunner,
+    TurnEnd, unbounded_channel,
+};
+use rust_decimal::Decimal;
+use serde::Serialize;
+use tauri::ipc::Channel;
+use tauri::{AppHandle, Manager, State};
+use tokio::sync::oneshot;
+
+use super::Database;
+
+/// Where a turn finds the database. The app has it in Tauri's state.
+pub(crate) trait Data: Send + Sync + 'static {
+    fn database(&self) -> &Database;
+}
+
+impl Data for AppHandle {
+    fn database(&self) -> &Database {
+        self.state::<Database>().inner()
+    }
+}
+
+/// How Claude Code was found by the last check.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "snake_case")]
+pub enum ClaudeState {
+    /// No check has answered yet.
+    Checking,
+    NotInstalled,
+    /// Installed, but signed out or signed in without a plan.
+    SignedOut,
+    Ready,
+}
+
+#[derive(Clone, Debug, Serialize, specta::Type)]
+pub struct ModelChoice {
+    pub id: String,
+    pub name: String,
+    pub price: String,
+}
+
+/// What the pane and Settings show about the connection.
+#[derive(Clone, Debug, Serialize, specta::Type)]
+pub struct AssistantStatus {
+    /// `plan`, or `None` before the user has chosen.
+    pub provider: Option<String>,
+    pub claude: ClaudeState,
+    /// Where Claude Code was found.
+    pub claude_path: Option<String>,
+    /// The file the user picked, if any.
+    pub chosen_claude_path: Option<String>,
+    pub model: String,
+    pub models: Vec<ModelChoice>,
+    pub prices_date: String,
+}
+
+/// What a turn reports to the pane.
+#[derive(Clone, Debug, PartialEq, Serialize, specta::Type)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum ChatEvent {
+    /// The next piece of the reply.
+    Text { text: String },
+    /// A lookup is about to run; `line` names it.
+    Looking { line: String },
+    /// A lookup ran: what it was, and the exact text sent back.
+    Sent { summary: String, content: String },
+    /// What the chat has cost so far, when it is billed per use.
+    Cost { about_usd: String },
+    /// The turn ended without failing. `kept` says whether it stays in the
+    /// conversation; `line` is shown under it, if there is one.
+    Done { line: Option<String>, kept: bool },
+    /// The turn failed and isn't kept. `error` says which failure it is.
+    Failed {
+        error: String,
+        line: String,
+        detail: Option<String>,
+        resets: Option<String>,
+    },
+    /// The user stopped the turn, or the chat ended under it. Not kept.
+    Stopped,
+}
+
+fn failed(error: &LlmError) -> ChatEvent {
+    let kind = match error {
+        LlmError::Network(_) => "network",
+        LlmError::KeyRefused(_) => "key_refused",
+        LlmError::Busy(_) => "busy",
+        LlmError::OutOfCredit(_) => "out_of_credit",
+        LlmError::PlanLimit { .. } => "plan_limit",
+        LlmError::ClaudeNotFound(_) => "claude_not_found",
+        LlmError::ClaudeSignedOut(_) => "claude_signed_out",
+        LlmError::ClaudeTooOld(_) => "claude_too_old",
+        LlmError::ClaudeNotLimited(_) => "claude_not_limited",
+        LlmError::TooLarge(_) => "too_large",
+        LlmError::ModelUnavailable(_) => "model_unavailable",
+        LlmError::Other(_) => "other",
+    };
+    let resets = match error {
+        LlmError::PlanLimit { resets, .. } => resets.clone(),
+        _ => None,
+    };
+    ChatEvent::Failed {
+        error: kind.to_string(),
+        line: error.to_string(),
+        detail: error.detail().map(str::to_string),
+        resets,
+    }
+}
+
+/// One chat: the provider's session and what it has cost.
+struct Chat {
+    session: Box<dyn Session>,
+    model: String,
+    /// Which opening of which database the chat belongs to.
+    database: u64,
+    /// The display currency the instructions or a later note last gave.
+    currency: String,
+    cost: Decimal,
+}
+
+#[derive(Default)]
+struct Inner {
+    /// What the last check found, or `None` until one has answered.
+    found: Option<Found>,
+    /// Counts the checks started, so that a slow old one can't replace the
+    /// answer of a newer one.
+    checks: u64,
+    answered: u64,
+    /// The chat between turns. A running turn owns it.
+    chat: Option<Chat>,
+    /// Counts the chats ended, so that a turn running across New chat doesn't
+    /// bring the old one back.
+    ended: u64,
+    /// Stops the running turn.
+    stop: Option<oneshot::Sender<()>>,
+    /// The turn that is running, as the value of `ended` when it started. A
+    /// turn of an ended chat doesn't hold back the next one.
+    running: Option<u64>,
+}
+
+#[derive(Default)]
+pub(crate) struct Assistant {
+    inner: Mutex<Inner>,
+    /// Stands in for every provider in tests.
+    #[cfg(test)]
+    provider: Option<Box<dyn Provider>>,
+}
+
+/// Marks its turn as no longer running, however it ends.
+struct Running<'a>(&'a Assistant, u64);
+
+impl Drop for Running<'_> {
+    fn drop(&mut self) {
+        let mut inner = self.0.lock();
+        if inner.running == Some(self.1) {
+            inner.running = None;
+            inner.stop = None;
+        }
+    }
+}
+
+/// Runs the lookups of one turn against the database the chat belongs to.
+struct Lookups<D: Data> {
+    data: D,
+    database: u64,
+    emit: Emit,
+    /// Cleared when the turn ends: a lookup still running then reports nothing.
+    live: Arc<AtomicBool>,
+}
+
+type Emit = Arc<dyn Fn(ChatEvent) + Send + Sync>;
+
+impl<D: Data> ToolRunner for Lookups<D> {
+    fn run(&self, call: &ToolCall) -> ToolAnswer {
+        let outcome = self.data.database().for_chat(self.database, |db| {
+            core::run_tool(db, &call.name, &call.input, screens::today())
+        });
+        let (answer, summary) = match outcome {
+            Some(outcome) => (
+                ToolAnswer {
+                    content: outcome.content,
+                    is_error: outcome.is_error,
+                },
+                outcome.summary,
+            ),
+            None => (
+                ToolAnswer {
+                    content: r#"{"error":"The database is no longer open."}"#.to_string(),
+                    is_error: true,
+                },
+                "A lookup failed".to_string(),
+            ),
+        };
+        if self.live.load(Ordering::SeqCst) {
+            (self.emit)(ChatEvent::Sent {
+                summary,
+                content: answer.content.clone(),
+            });
+        }
+        answer
+    }
+}
+
+impl Assistant {
+    fn lock(&self) -> MutexGuard<'_, Inner> {
+        self.inner.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Asks Claude Code whether it is there and signed in. Blocks while it
+    /// runs, so call it off the UI thread.
+    pub(crate) fn check(&self, database: &Database) {
+        let path = database
+            .with(|db| Ok(core::claude_path(db)?))
+            .ok()
+            .flatten()
+            .map(PathBuf::from);
+        let number = {
+            let mut inner = self.lock();
+            inner.checks += 1;
+            inner.checks
+        };
+        #[cfg(test)]
+        let found = {
+            let _ = &path;
+            self.test_found()
+        };
+        #[cfg(not(test))]
+        let found = newt_llm::claude_code::check(path);
+        let mut inner = self.lock();
+        if number > inner.answered {
+            inner.answered = number;
+            inner.found = Some(found);
+        }
+    }
+
+    pub(crate) fn status(&self, database: &Database) -> ScreenResult<AssistantStatus> {
+        let (provider, model, chosen) = database.with(|db| {
+            Ok((
+                core::connection(db)?,
+                core::model(db)?,
+                core::claude_path(db)?,
+            ))
+        })?;
+        let (claude, path) = match &self.lock().found {
+            None => (ClaudeState::Checking, None),
+            Some(Found::NotInstalled) => (ClaudeState::NotInstalled, None),
+            Some(Found::NotSignedIn(path)) => (ClaudeState::SignedOut, Some(path.clone())),
+            Some(Found::Ready(path)) => (ClaudeState::Ready, Some(path.clone())),
+        };
+        Ok(AssistantStatus {
+            provider: provider.map(|p| p.key().to_string()),
+            claude,
+            claude_path: path.map(|p| p.display().to_string()),
+            chosen_claude_path: chosen,
+            model: model.id.to_string(),
+            models: core::MODELS
+                .iter()
+                .map(|m| ModelChoice {
+                    id: m.id.to_string(),
+                    name: m.name.to_string(),
+                    price: m.price.to_string(),
+                })
+                .collect(),
+            prices_date: core::PRICES_DATE.to_string(),
+        })
+    }
+
+    /// Drops the chat and stops a running turn. Claude Code is killed with it.
+    pub(crate) fn end_chat(&self) {
+        let (chat, stop) = {
+            let mut inner = self.lock();
+            inner.ended += 1;
+            (inner.chat.take(), inner.stop.take())
+        };
+        if let Some(stop) = stop {
+            let _ = stop.send(());
+        }
+        drop(chat);
+    }
+
+    pub(crate) fn stop(&self) {
+        if let Some(stop) = self.lock().stop.take() {
+            let _ = stop.send(());
+        }
+    }
+
+    /// Ends the chat and waits a moment for a running turn to let go of its
+    /// session, so that Claude Code doesn't outlive NeWT.
+    pub(crate) fn shut_down(&self) {
+        self.end_chat();
+        for _ in 0..50 {
+            if self.lock().running.is_none() {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+    }
+
+    fn provider_session(
+        &self,
+        connection: core::Connection,
+        found: Option<&Found>,
+        settings: ChatSettings,
+    ) -> Result<Box<dyn Session>, LlmError> {
+        #[cfg(test)]
+        if let Some(provider) = &self.provider {
+            return Ok(provider.start(settings));
+        }
+        match connection {
+            core::Connection::Plan => match found {
+                Some(Found::Ready(path)) => {
+                    Ok(ClaudeCodeProvider::new(path.clone()).start(settings))
+                }
+                Some(Found::NotSignedIn(_)) => Err(LlmError::ClaudeSignedOut(Default::default())),
+                _ => Err(LlmError::ClaudeNotFound(Default::default())),
+            },
+        }
+    }
+
+    /// Sends one message and reports the turn through `emit`. The last event
+    /// is `Done`, `Failed` or `Stopped`.
+    pub(crate) async fn send<D: Data + Clone>(
+        &self,
+        data: D,
+        text: String,
+        emit: Emit,
+    ) -> ScreenResult<()> {
+        if text.trim().is_empty() {
+            return Err(ScreenError::general("Type a message first."));
+        }
+        let database = data.database();
+        let (connection, model, currency, opening) = database.with(|db| {
+            Ok((
+                core::connection(db)?,
+                core::model(db)?,
+                screens::dashboard_currency(db)?,
+                database.opening(),
+            ))
+        })?;
+        let Some(connection) = connection else {
+            return Err(ScreenError::general("Choose how to connect first."));
+        };
+
+        let (chat, found, ended, stopped) = {
+            let mut inner = self.lock();
+            if inner.running == Some(inner.ended) {
+                return Err(ScreenError::general("A reply is still on its way."));
+            }
+            inner.running = Some(inner.ended);
+            let (stop, stopped) = oneshot::channel();
+            inner.stop = Some(stop);
+            let chat = inner.chat.take().filter(|c| c.database == opening);
+            (chat, inner.found.clone(), inner.ended, stopped)
+        };
+        let running = Running(self, ended);
+
+        let mut message = Vec::new();
+        let mut chat = match chat {
+            Some(chat) => chat,
+            None => {
+                let display = if currency == "USD" {
+                    newt_core::Currency::USD
+                } else {
+                    newt_core::Currency::CAD
+                };
+                let settings = ChatSettings {
+                    model: model.id.to_string(),
+                    instructions: core::instructions(screens::today(), display),
+                    tools: core::tool_definitions()
+                        .into_iter()
+                        .map(|t| Tool {
+                            name: t.name.to_string(),
+                            description: t.description.to_string(),
+                            input_schema: t.input_schema,
+                        })
+                        .collect(),
+                };
+                match self.provider_session(connection, found.as_ref(), settings) {
+                    Ok(session) => Chat {
+                        session,
+                        model: model.id.to_string(),
+                        database: opening,
+                        currency: currency.clone(),
+                        cost: Decimal::ZERO,
+                    },
+                    Err(error) => {
+                        // Before the last event, so the next send is taken.
+                        drop(running);
+                        emit(failed(&error));
+                        return Ok(());
+                    }
+                }
+            }
+        };
+        // The instructions were written when the chat started.
+        if chat.currency != currency {
+            message.push(Part::Text(format!(
+                "(The display currency is now {currency}.)"
+            )));
+        }
+        message.push(Part::Text(text));
+
+        let live = Arc::new(AtomicBool::new(true));
+        let tools = Arc::new(Lookups {
+            data: data.clone(),
+            database: opening,
+            emit: emit.clone(),
+            live: live.clone(),
+        });
+        let (sender, mut events) = unbounded_channel();
+        let chosen = chat.model.clone();
+        let mut cost = chat.cost;
+        let mut report = |event: Event| match event {
+            Event::Text(text) => emit(ChatEvent::Text { text }),
+            Event::Looking(name) => emit(ChatEvent::Looking {
+                line: core::looking_line(&name).to_string(),
+            }),
+            Event::Usage(usage) => {
+                cost += core::request_cost(
+                    &chosen,
+                    &usage.model,
+                    core::Tokens {
+                        input: usage.input,
+                        output: usage.output,
+                        cache_write: usage.cache_write,
+                        cache_read: usage.cache_read,
+                    },
+                );
+                emit(ChatEvent::Cost {
+                    about_usd: core::about_usd(cost),
+                });
+            }
+        };
+
+        let end: Option<Result<TurnEnd, LlmError>> = {
+            let turn = chat.session.turn(message, tools, sender);
+            tokio::pin!(turn);
+            tokio::pin!(stopped);
+            loop {
+                tokio::select! {
+                    biased;
+                    _ = &mut stopped => break None,
+                    Some(event) = events.recv() => report(event),
+                    end = &mut turn => break Some(end),
+                }
+            }
+            // The turn is dropped here, which stops it if it hadn't ended.
+        };
+        live.store(false, Ordering::SeqCst);
+        while let Ok(event) = events.try_recv() {
+            report(event);
+        }
+
+        let last = match &end {
+            None => ChatEvent::Stopped,
+            Some(Err(error)) => failed(error),
+            Some(Ok(turn)) => {
+                if turn.is_kept() {
+                    chat.currency = currency;
+                }
+                ChatEvent::Done {
+                    line: turn.line().map(str::to_string),
+                    kept: turn.is_kept(),
+                }
+            }
+        };
+        chat.cost = cost;
+        {
+            let mut inner = self.lock();
+            if inner.ended == ended {
+                inner.chat = Some(chat);
+            }
+        }
+        drop(running);
+        emit(last);
+        Ok(())
+    }
+
+    #[cfg(test)]
+    fn test_found(&self) -> Found {
+        Found::Ready(PathBuf::from("/opt/example/claude"))
+    }
+}
+
+/// Checks Claude Code off the caller's thread.
+async fn check_now(app: AppHandle) {
+    let _ = tauri::async_runtime::spawn_blocking(move || {
+        app.state::<Assistant>().check(app.database());
+    })
+    .await;
+}
+
+/// The connection, the model and what the last check of Claude Code found.
+#[tauri::command]
+pub(crate) fn assistant_status(
+    db: State<'_, Database>,
+    assistant: State<'_, Assistant>,
+) -> Result<AssistantStatus, ScreenError> {
+    assistant.status(&db)
+}
+
+/// Checks Claude Code again and returns the new status.
+#[tauri::command]
+pub(crate) async fn assistant_check(app: AppHandle) -> Result<AssistantStatus, ScreenError> {
+    check_now(app.clone()).await;
+    app.state::<Assistant>().status(app.database())
+}
+
+/// Chooses how to connect. A change starts a new chat.
+#[tauri::command]
+pub(crate) fn assistant_set_provider(
+    db: State<'_, Database>,
+    assistant: State<'_, Assistant>,
+    provider: String,
+) -> Result<AssistantStatus, ScreenError> {
+    let connection = core::Connection::from_key(&provider)
+        .ok_or_else(|| ScreenError::general("This connection isn't offered."))?;
+    db.with(|db| Ok(core::set_connection(db, connection)?))?;
+    assistant.end_chat();
+    assistant.status(&db)
+}
+
+/// Chooses the model. A change starts a new chat.
+#[tauri::command]
+pub(crate) fn assistant_set_model(
+    db: State<'_, Database>,
+    assistant: State<'_, Assistant>,
+    model: String,
+) -> Result<AssistantStatus, ScreenError> {
+    db.with(|db| Ok(core::set_model(db, &model)?))?;
+    assistant.end_chat();
+    assistant.status(&db)
+}
+
+/// Uses the Claude Code file the user picked, or searches again with `None`.
+#[tauri::command]
+pub(crate) async fn assistant_set_claude_path(
+    app: AppHandle,
+    path: Option<String>,
+) -> Result<AssistantStatus, ScreenError> {
+    if let Some(path) = &path
+        && !Path::new(path).is_file()
+    {
+        return Err(ScreenError::general("That file isn't there."));
+    }
+    app.database()
+        .with(|db| Ok(core::set_claude_path(db, path.as_deref())?))?;
+    app.state::<Assistant>().end_chat();
+    check_now(app.clone()).await;
+    app.state::<Assistant>().status(app.database())
+}
+
+/// Sends a message; the reply arrives on `on_event`.
+#[tauri::command]
+pub(crate) async fn assistant_send(
+    app: AppHandle,
+    text: String,
+    on_event: Channel<ChatEvent>,
+) -> Result<(), ScreenError> {
+    let emit: Emit = Arc::new(move |event| {
+        // A pane that has gone can't be told anything.
+        let _ = on_event.send(event);
+    });
+    app.state::<Assistant>().send(app.clone(), text, emit).await
+}
+
+#[tauri::command]
+pub(crate) fn assistant_stop(assistant: State<'_, Assistant>) {
+    assistant.stop();
+}
+
+#[tauri::command]
+pub(crate) fn assistant_new_chat(assistant: State<'_, Assistant>) {
+    assistant.end_chat();
+}
+
+#[cfg(test)]
+#[path = "assistant_tests.rs"]
+mod tests;
