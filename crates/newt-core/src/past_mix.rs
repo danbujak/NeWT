@@ -30,7 +30,11 @@ const MOST_TOTAL: Decimal = Decimal::from_parts(103, 0, 0, false, 2);
 
 /// Every range, oldest first.
 pub fn past_mix(db: &Db) -> Result<Vec<PastMixPeriod>> {
-    Ok(periods_of(stored(db.conn())?))
+    periods(db.conn())
+}
+
+pub(crate) fn periods(conn: &rusqlite::Connection) -> Result<Vec<PastMixPeriod>> {
+    Ok(periods_of(stored(conn)?))
 }
 
 /// One stored row.

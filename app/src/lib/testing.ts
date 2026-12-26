@@ -859,6 +859,7 @@ export function allocationIn(
 		gauge: null,
 		to_move: null,
 		parts: [],
+		estimated: false,
 	});
 	return {
 		date,

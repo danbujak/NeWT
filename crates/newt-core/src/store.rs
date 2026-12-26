@@ -1134,6 +1134,11 @@ pub trait Queries: sealed::Connected {
         crate::holdings::general_keys(self.connection())
     }
 
+    /// The past asset mix (spec 040), oldest range first.
+    fn past_mix(&self) -> Result<Vec<crate::past_mix::PastMixPeriod>> {
+        crate::past_mix::periods(self.connection())
+    }
+
     /// Every live security, ordered by name.
     fn securities(&self) -> Result<Vec<Security>> {
         crate::holdings::securities(self.connection())

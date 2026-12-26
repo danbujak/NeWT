@@ -3,7 +3,7 @@
 Status: Done
 Phase: 2
 Depends on: [spec 017](017-holdings-model.md) (allocation rules), [spec 018](018-holdings-core.md) (`Ledger::allocation`), [spec 019](019-holdings-screens.md) (classes on accounts), [spec 011](011-dashboard.md) (the display currency switch), [spec 014](014-snapshots-list.md) (snapshots)
-Last updated: 2026-12-23
+Last updated: 2026-12-26
 
 ## Goal
 
@@ -55,6 +55,7 @@ Route `/allocation`, sidebar item **Allocation** between Accounts and Snapshots.
 7. **Missing rate.** When a rate is missing for the date, the screen shows the core's message naming the missing rates (the same wording as the dashboard) and no table. It does not guess.
 8. **What is behind a class.** Each class with something behind it has a ▸ before its name. Clicking the name opens the row and lists what makes up its amount, grouped by account: accounts in name order (ignoring case), and within one account the largest first (debts, being negative, last). Each line has the account's name, the holding's ticker (its name without a ticker) after it when the value comes from a holding, and the amount. A top-level class counts everything in the classes below it; a second-level class, "(not split)" and Unclassified count only their own. The account name links to the account's page. The lines add up to the row's amount, since they are the same pieces the allocation placed. Clicking again closes the row. Several rows can be open, and they stay open when the date or currency changes; nothing is saved between visits.
 9. **No holdings yet.** When no entry has holdings and no account has a class, everything of investments shows as Unclassified; the hint above covers it. Nothing else special is needed.
+10. **Past mix estimate** ([spec 040](040-past-mix.md)). On a date before today that a stored mix covers, the Unclassified money is shared among the classes of the mix. A row, a part behind it and an amount to move that include estimated money read "≈ 1,200", with "≈ Estimate" under the table. Net worth and the Total row are the same as without a mix, and are not marked. `newt-cli allocation` marks the same amounts.
 
 Changing the date or currency reloads the screen. The chosen date is not saved between visits (Today is the default every time); the currency is.
 
@@ -86,6 +87,7 @@ pub struct DateChoice { pub value: String, pub label: String }
 
 pub struct AllocationLine {
     pub label: String,                    // class name, "(not split)", or "Unclassified"
+    pub estimated: bool,                  // includes past mix money (spec 040); also on ClassPart
     pub depth: u8,                        // 0 top level, 1 second level
     pub parent_label: Option<String>,     // for the "of Equities" text
     pub amount: Amount,

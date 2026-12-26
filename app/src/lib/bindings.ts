@@ -523,6 +523,8 @@ export type AllocationLine = {
 	 *  then largest first. A top-level class counts those of the classes below it.
 	 */
 	parts: ClassPart[],
+	/**  The amount includes money placed by the past asset mix (spec 040). */
+	estimated: boolean,
 };
 
 /**  Everything the allocation tab shows. */
@@ -709,6 +711,7 @@ export type ClassPart = {
 	 */
 	holding?: string | null,
 	amount: Amount,
+	estimated: boolean,
 };
 
 /**  Today's allocation by top-level class. */
