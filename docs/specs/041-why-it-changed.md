@@ -16,7 +16,7 @@ NeWT stores balances, not transactions: there is no record of a deposit, a divid
 ## Scope
 
 In:
-- A **Why it changed** screen at `/why`, opened from "Why?" beside "since the last snapshot" on the dashboard, and from a row's **Change** on Snapshots.
+- A **Why it changed** screen at `/why`, opened from "Why?" beside "since the last snapshot" on the dashboard, and from a **Why?** link on each Snapshots row.
 - A split of the change by cause, and by account within each cause.
 
 Out:
@@ -55,7 +55,7 @@ Known limits: a stock split between the two dates reads as a price fall offset b
 - A Details line: "NeWT stores balances, not each payment. Exchange rate, property and market prices are worked out first; money in and out is what is left."
 - A narrow window drops the bars.
 
-On Snapshots, a row's Change is a link when there is an older snapshot on an earlier date.
+On Snapshots, a row has a **Why?** link beside its Change when there is an older snapshot on an earlier date; the oldest row has nothing to compare with.
 
 ### Core
 
@@ -68,7 +68,7 @@ On Snapshots, a row's Change is a link when there is an older snapshot on an ear
 - [x] A sold property and its mortgage are one cause (core test).
 - [x] Date defaults and refusals, and a missing rate (core tests).
 - [x] Rows, estimate tag, account links and the empty state (component tests).
-- [x] A flow test from a Snapshots change to the screen.
+- [x] A flow test from a Snapshots row to the screen.
 - [ ] The owner checks the screen on the real database.
 
 ## Open questions

@@ -98,7 +98,7 @@ Net worth on every date stays the same, because no entry is removed. The snapsho
 `app/src/routes/snapshots/+page.svelte` renders `app/src/lib/SnapshotsList.svelte`:
 
 - Title "Snapshots" and a Details that reads "Each snapshot marks a date your history and growth are measured at. Its net worth comes from each account's latest balance on that date."
-- A row's Change opens [Why it changed](041-why-it-changed.md) for the two snapshots.
+- A **Why?** link beside a row's Change opens [Why it changed](041-why-it-changed.md) for the two snapshots.
 - A table: Date, Net worth with the currency in its header, Change, one column for each category, an actions column and Notes. Each snapshot is one line. "Imported" follows the date of an imported snapshot (hovering shows "From the import · 23 balances"). A table too wide for the window scrolls sideways, and the date column stays in view.
 - Change and the category cells show ▲ in the "up" colour for a gain and ▼ in the "down" colour for a loss, as on the History and Allocation screens. A zero has neither. A missing net worth shows "No rate" and the screen lists `missing_rates` once under the table, as the dashboard does.
 - **Edit** turns the row into a form: Date (read only, with the hint "Its date comes from the import" when `date_locked`), Notes, Save, Cancel. Field errors show beside their field. One row is edited at a time.

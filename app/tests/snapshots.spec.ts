@@ -53,7 +53,7 @@ test('open Snapshots, add a note, delete a snapshot', async ({ page }) => {
 test('a change opens why it changed', async ({ page }) => {
 	await fakeTauri(page, {}, core);
 	await page.goto('/snapshots');
-	await page.getByRole('link', { name: '+250.00' }).first().click();
+	await page.getByRole('link', { name: 'Why it changed by 2026-12-01' }).click();
 	await expect(page.getByRole('heading', { name: 'Why it changed' })).toBeVisible();
 	await expect(page.getByLabel('From')).toHaveValue('2026-09-30');
 	await page.getByText('Money in and out', { exact: true }).click();
