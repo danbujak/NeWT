@@ -3,6 +3,7 @@
 	import { typeColor } from './api.ts';
 	import Chart from './Chart.svelte';
 	import { netWorthOption } from './charts.ts';
+	import type { Pan } from './pan.ts';
 
 	// Net worth over time, stacked by type (spec 011). The dashboard and the
 	// Charts screen both show it.
@@ -14,7 +15,8 @@
 		hoverValues,
 		onhover,
 		href,
-		goto
+		goto,
+		pan
 	}: {
 		chart: NetWorthChart;
 		range: string;
@@ -24,6 +26,7 @@
 		/** Where the title and a click on the plot lead (the dashboard). */
 		href?: string;
 		goto?: (path: string) => void;
+		pan?: Pan;
 	} = $props();
 
 	const ranges = [
@@ -60,6 +63,7 @@
 			option={(r) => netWorthOption(chart, r, hoverValues)}
 			label="Net worth over time, stacked by type"
 			height={400}
+			{pan}
 		/>
 	</div>
 	<div class="legend">

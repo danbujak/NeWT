@@ -1,0 +1,79 @@
+// Panning a chart over time (spec 030): the chart is given all of history and
+// shows the part its range covers, which can then be moved left and right.
+// Nothing here works with amounts.
+
+import type { EChartsOption } from './echarts.ts';
+
+/** The part a chart opens on: axis values (dates) or positions in the data. */
+export type Pan = {
+	/** A new key, such as another range, puts the chart back at the latest. */
+	key: string;
+	from: string | number;
+	to: string | number;
+};
+
+/** The visible part, in percent of the whole. */
+export type Zoom = { start: number; end: number };
+
+/** `option` opened on `pan`, draggable, with a scrollbar under it. */
+export function withPan(option: EChartsOption, pan: Pan, held: Zoom | null): EChartsOption {
+	const at = held ?? { startValue: pan.from, endValue: pan.to };
+	// `none` keeps the lines running off both edges, and the value axis still.
+	const both = { ...at, zoomLock: true, filterMode: 'none' };
+	return {
+		...option,
+		grid: { ...(option.grid as object), bottom: 30 },
+		dataZoom: [
+			// The wheel is left to scroll the page; Chart.svelte pans on a
+			// sideways swipe.
+			{ ...both, type: 'inside', zoomOnMouseWheel: false, moveOnMouseWheel: false },
+			{
+				...both,
+				type: 'slider',
+				height: 14,
+				bottom: 4,
+				brushSelect: false,
+				showDetail: false,
+				showDataShadow: false,
+				// The width is the range's, so there are no ends to drag.
+				handleSize: 0,
+				borderColor: 'transparent',
+				backgroundColor: 'rgba(128, 128, 128, 0.12)',
+				fillerColor: 'rgba(128, 128, 128, 0.45)'
+			}
+		]
+	};
+}
+
+/** `zoom` moved by `share` of its own width, stopping at either end. */
+export function shifted(zoom: Zoom, share: number): Zoom {
+	const width = zoom.end - zoom.start;
+	const start = Math.min(Math.max(zoom.start + share * width, 0), 100 - width);
+	return { start, end: start + width };
+}
+
+/**
+ * All of history's `points` for a time axis, and the part to open on: the
+ * dates of `ranged`. `ranged` starts on the range's first day, which may not
+ * be one of the dates in all of history, so it is added.
+ */
+export function panDates<P extends { date: string }>(
+	all: P[],
+	ranged: P[],
+	key: string
+): { points: P[]; pan: Pan | undefined } {
+	const first = ranged[0];
+	const last = ranged.at(-1);
+	if (!first || !last || !all.length || first.date <= all[0].date) {
+		return { points: all, pan: undefined };
+	}
+	const points = all.some((p) => p.date === first.date)
+		? all
+		: [...all, first].sort((a, b) => a.date.localeCompare(b.date));
+	return { points, pan: { key, from: first.date, to: last.date } };
+}
+
+/** The same for a chart with one column per date: open on the last `shown`. */
+export function panColumns(total: number, shown: number, key: string): Pan | undefined {
+	return shown > 0 && shown < total ? { key, from: total - shown, to: total - 1 } : undefined;
+}
