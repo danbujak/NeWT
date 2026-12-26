@@ -27,6 +27,7 @@ function core() {
 			today_value: null,
 			reach_saving: null,
 			reach_coast: null,
+			reach_trend: null,
 			note: null,
 			chart: null
 		})
@@ -79,6 +80,7 @@ test('a card with nothing in its range stays, so it can be switched back', async
 			today_value: null,
 			reach_saving: null,
 			reach_coast: null,
+			reach_trend: null,
 			note: null,
 			chart: null
 		})
@@ -112,6 +114,7 @@ test('a card keeps its drawing while a new range is on the way, or fails', async
 			today_value: null,
 			reach_saving: null,
 			reach_coast: null,
+			reach_trend: null,
 			note: null,
 			chart: null
 		})
@@ -150,6 +153,7 @@ test('allocation over time says when a date is estimated', async () => {
 			today_value: null,
 			reach_saving: null,
 			reach_coast: null,
+			reach_trend: null,
 			note: null,
 			chart: null
 		})
