@@ -170,6 +170,14 @@ pub fn read_files(paths: &[impl AsRef<Path>]) -> Result<Vec<Attachment>, Attachm
         if let Some(kind) = wrong {
             return Err(AttachmentError::Content { name, kind });
         }
+        // Models read UTF-8; some banks export Western European text.
+        if kind == FileKind::Text && std::str::from_utf8(&bytes).is_err() {
+            bytes = bytes
+                .iter()
+                .map(|&b| char::from(b))
+                .collect::<String>()
+                .into_bytes();
+        }
         files.push(Attachment { name, kind, bytes });
     }
     Ok(files)

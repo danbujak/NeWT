@@ -240,10 +240,16 @@ function apply(turn: Turn, event: ChatEvent) {
 
 /** Adds the picked files; the core says whether they are within the limits. */
 export async function attach(paths: string[]) {
-	const all = [...new Set([...chat.files.map((f) => f.path), ...paths])];
 	chat.attaching = true;
 	try {
-		chat.files = await commands.assistantAttach(all);
+		let before, listed;
+		do {
+			before = chat.files;
+			const all = [...new Set([...before.map((f) => f.path), ...paths])];
+			listed = await commands.assistantAttach(all);
+			// A failed turn may have put its files back meanwhile.
+		} while (chat.files !== before);
+		chat.files = listed;
 		chat.attachProblem = null;
 	} catch (e) {
 		// The files already listed stay.
@@ -258,12 +264,11 @@ export function removeFile(path: string) {
 	chat.attachProblem = null;
 }
 
-/** Puts the text and files of a turn that wasn't kept back in an empty box. */
+/** Puts the text and files of a turn that wasn't kept back, each if its
+ * place is still empty. */
 function restore(turn: Turn) {
-	if (!chat.input.trim() && !chat.files.length) {
-		chat.input = turn.text;
-		chat.files = turn.files;
-	}
+	if (!chat.input.trim()) chat.input = turn.text;
+	if (!chat.files.length) chat.files = turn.files;
 }
 
 /** Sends what is typed and picked, or the turn `again`. */

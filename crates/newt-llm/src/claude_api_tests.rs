@@ -640,14 +640,16 @@ fn files_become_the_blocks_the_api_takes() {
         file("rows.csv", Media::Text, b"a,b"),
     ];
     let sent = serde_json::to_value(blocks(message)).unwrap();
-    assert_eq!(sent.as_array().unwrap().len(), 5);
+    assert_eq!(sent.as_array().unwrap().len(), 7);
     assert_eq!(sent[1]["type"], "document");
     assert_eq!(sent[1]["title"], "statement.pdf");
     assert_eq!(sent[1]["source"]["media_type"], "application/pdf");
     assert_eq!(sent[1]["source"]["data"], "JVBERg==");
-    assert_eq!(sent[2]["source"]["media_type"], "image/png");
-    assert_eq!(sent[3]["source"]["media_type"], "image/jpeg");
-    assert_eq!(sent[4], json!({"type": "text", "text": "rows.csv\n\na,b"}));
+    assert_eq!(sent[2]["text"], "Attached file shot.png:");
+    assert_eq!(sent[3]["source"]["media_type"], "image/png");
+    assert_eq!(sent[4]["text"], "Attached file photo.jpg:");
+    assert_eq!(sent[5]["source"]["media_type"], "image/jpeg");
+    assert_eq!(sent[6], json!({"type": "text", "text": "rows.csv\n\na,b"}));
 }
 
 /// Talks to the real API, to check by hand:

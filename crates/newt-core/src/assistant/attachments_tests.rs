@@ -119,3 +119,13 @@ fn debug_shows_neither_the_name_nor_what_the_file_holds() {
     let shown = format!("{:?}", read_files(&[path]).unwrap());
     assert_eq!(shown, "[Attachment(Text, 12 bytes)]");
 }
+
+#[test]
+fn text_that_is_not_utf8_is_read_as_latin_1() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = write(&dir, "made-up.csv", b"Caf\xe9,1.00");
+    assert_eq!(
+        read_files(&[path]).unwrap()[0].bytes,
+        "Café,1.00".as_bytes()
+    );
+}

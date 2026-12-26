@@ -155,7 +155,9 @@ The instructions tell Claude to answer only from lookup results, to say when the
 - A message can be files alone, with nothing typed.
 - A file is refused, with one line naming it, when it is empty, can't be read, is of another kind, or isn't what its name says (a PDF, PNG or JPEG without that format's first bytes, or a "text" file holding zero bytes, as binary and UTF-16 files do). Picking files that would pass a limit attaches none of them and keeps the ones already listed. The same checks run again on Send.
 - Only the file's name is sent and shown, never its folder.
-- A turn that fails or is stopped puts its files back with its text.
+- A turn that fails or is stopped puts its text and files back, each if its place in the box is still empty.
+- Stop, New chat or a change of connection or model while the files are being read sends nothing.
+- A CSV or text file that isn't UTF-8 is read as Western European (Latin-1) text.
 
 Before Send, each file shows as a chip that can be removed, above one visible line: "The whole file is sent to Claude, including any names and account numbers on it."
 

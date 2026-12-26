@@ -282,16 +282,29 @@ fn blocks(message: Vec<Part>) -> Vec<BetaContentBlockParam> {
     let text = |text: String| BetaContentBlockParam::from(BetaTextBlockParam::new(text));
     message
         .into_iter()
-        .filter_map(|part| match part {
-            Part::Text(words) => (!words.trim().is_empty()).then(|| text(words)),
-            Part::File { name, media, bytes } => Some(match media {
-                Media::Pdf => BetaRequestDocumentBlock::from_pdf_bytes(bytes)
-                    .title(name)
-                    .into(),
-                Media::Png => image(bytes, BetaBase64ImageSourceMediaType::Png),
-                Media::Jpeg => image(bytes, BetaBase64ImageSourceMediaType::Jpeg),
-                Media::Text => text(format!("{name}\n\n{}", String::from_utf8_lossy(&bytes))),
-            }),
+        .flat_map(|part| match part {
+            Part::Text(words) if words.trim().is_empty() => Vec::new(),
+            Part::Text(words) => vec![text(words)],
+            Part::File { name, media, bytes } => match media {
+                Media::Pdf => vec![
+                    BetaRequestDocumentBlock::from_pdf_bytes(bytes)
+                        .title(name)
+                        .into(),
+                ],
+                // An image block has no title, so the name goes before it.
+                Media::Png => vec![
+                    text(format!("Attached file {name}:")),
+                    image(bytes, BetaBase64ImageSourceMediaType::Png),
+                ],
+                Media::Jpeg => vec![
+                    text(format!("Attached file {name}:")),
+                    image(bytes, BetaBase64ImageSourceMediaType::Jpeg),
+                ],
+                Media::Text => vec![text(format!(
+                    "{name}\n\n{}",
+                    String::from_utf8_lossy(&bytes)
+                ))],
+            },
         })
         .collect()
 }

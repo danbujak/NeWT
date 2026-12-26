@@ -321,3 +321,37 @@ test('files over a limit are refused and the list stays', async () => {
 	expect(await screen.findByText('Attach at most 5 files at once.')).toBeInTheDocument();
 	expect(screen.getByText('a.pdf')).toBeInTheDocument();
 });
+
+test('a file picked while a turn fails is added to the ones put back', async () => {
+	let release = () => {};
+	const picks = [['/made-up/a.pdf'], ['/made-up/b.pdf']];
+	let held = false;
+	const sends: ((event: ChatEvent) => void)[] = [];
+	core(undefined, {
+		'plugin:dialog|open': () => picks.shift() ?? null,
+		assistant_attach: async (args: Record<string, unknown>) => {
+			const paths = args.paths as string[];
+			if (paths.includes('/made-up/b.pdf') && !held) {
+				held = true;
+				await new Promise<void>((done) => (release = done));
+			}
+			return paths.map(listed);
+		},
+		assistant_send: (args: Record<string, unknown>) => {
+			const channel = args.onEvent as { onmessage: (event: ChatEvent) => void };
+			sends.push((e) => channel.onmessage(e));
+			return null;
+		}
+	});
+	show();
+	await pick();
+	await screen.findByText('a.pdf');
+	await ask('Read this');
+	await waitFor(() => expect(sends).toHaveLength(1));
+	await pick();
+	await waitFor(() => expect(held).toBe(true));
+	sends[0]({ kind: 'stopped' });
+	release();
+	expect(await screen.findByRole('button', { name: 'Remove b.pdf' })).toBeInTheDocument();
+	expect(screen.getByRole('button', { name: 'Remove a.pdf' })).toBeInTheDocument();
+});

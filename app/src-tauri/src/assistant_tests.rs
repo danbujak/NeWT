@@ -17,6 +17,10 @@ impl Data for Arc<Database> {
     }
 }
 
+fn no_files() -> std::future::Ready<ScreenResult<Vec<core::Attachment>>> {
+    std::future::ready(Ok(Vec::new()))
+}
+
 struct Setup {
     dir: tempfile::TempDir,
     database: Arc<Database>,
@@ -60,7 +64,7 @@ impl Setup {
             .send(
                 self.database.clone(),
                 text.to_string(),
-                Vec::new(),
+                no_files(),
                 self.emit(),
             )
             .await
@@ -120,7 +124,7 @@ async fn with_no_connection_chosen_nothing_is_sent() {
         ..Assistant::default()
     };
     let error = assistant
-        .send(database, "Hello".to_string(), Vec::new(), Arc::new(|_| {}))
+        .send(database, "Hello".to_string(), no_files(), Arc::new(|_| {}))
         .await
         .unwrap_err();
     assert_eq!(error.message, "Choose how to connect first.");
@@ -286,7 +290,7 @@ async fn interrupted(setup: &Setup, end: impl FnOnce(&Setup)) -> Vec<ChatEvent> 
     );
     let turn = tokio::spawn(async move {
         assistant
-            .send(database, "slow".to_string(), Vec::new(), emit)
+            .send(database, "slow".to_string(), no_files(), emit)
             .await
             .unwrap();
     });
@@ -323,7 +327,7 @@ async fn a_second_message_waits_for_the_first_reply() {
         let mut second = Box::pin(setup.assistant.send(
             setup.database.clone(),
             "second".to_string(),
-            Vec::new(),
+            no_files(),
             setup.emit(),
         ));
         let mut context = std::task::Context::from_waker(std::task::Waker::noop());
@@ -468,7 +472,7 @@ async fn with_no_key_saved_the_api_connection_sends_nothing() {
         .send(
             database,
             "Hello".to_string(),
-            Vec::new(),
+            no_files(),
             Arc::new(move |event| kept.lock().unwrap().push(event)),
         )
         .await
@@ -636,7 +640,12 @@ async fn attached_files_reach_the_model_whole_and_stay_in_the_chat() {
     let files = core::read_files(&[statement, rows]).unwrap();
     setup
         .assistant
-        .send(setup.database.clone(), String::new(), files, setup.emit())
+        .send(
+            setup.database.clone(),
+            String::new(),
+            std::future::ready(Ok(files)),
+            setup.emit(),
+        )
         .await
         .unwrap();
     setup.send("And now?").await;
@@ -669,4 +678,29 @@ fn a_file_that_cannot_be_attached_is_refused_with_its_line() {
         error.message,
         "made-up.xlsx isn't a PDF, CSV, text, PNG or JPEG file."
     );
+}
+
+#[tokio::test]
+async fn stop_or_new_chat_while_the_files_are_read_sends_nothing() {
+    for end in [Assistant::stop, Assistant::end_chat] {
+        let setup = setup([Reply::text("Hello.")]);
+        {
+            let mut sending = Box::pin(setup.assistant.send(
+                setup.database.clone(),
+                "Read this".to_string(),
+                std::future::pending(),
+                setup.emit(),
+            ));
+            let mut context = std::task::Context::from_waker(std::task::Waker::noop());
+            assert!(sending.as_mut().poll(&mut context).is_pending());
+            end(&setup.assistant);
+            sending.await.unwrap();
+        }
+        let events = std::mem::take(&mut *setup.events.lock().unwrap());
+        assert_eq!(events, [ChatEvent::Stopped]);
+        assert!(setup.fake.requests().is_empty());
+        // The next message is taken.
+        setup.send("again").await;
+        assert_eq!(setup.words(), ["again"]);
+    }
 }

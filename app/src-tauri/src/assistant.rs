@@ -3,6 +3,7 @@
 //! choice is read or written, never while waiting on the network.
 
 use std::collections::BTreeSet;
+use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -568,17 +569,16 @@ impl Assistant {
     }
 
     /// Sends one message and reports the turn through `emit`. The last event
-    /// is `Done`, `Failed` or `Stopped`.
+    /// is `Done`, `Failed` or `Stopped`. `files` reads what goes with the
+    /// message; it runs once the turn is taken, so that Stop and New chat
+    /// work while it does.
     pub(crate) async fn send<D: Data + Clone>(
         &self,
         data: D,
         text: String,
-        files: Vec<core::Attachment>,
+        files: impl Future<Output = ScreenResult<Vec<core::Attachment>>>,
         emit: Emit,
     ) -> ScreenResult<()> {
-        if text.trim().is_empty() && files.is_empty() {
-            return Err(ScreenError::general("Type a message first."));
-        }
         let database = data.database();
         let dir = app_data(database)?;
         let (connection, model) = (core::connection(dir), core::model(dir));
@@ -588,7 +588,7 @@ impl Assistant {
             return Err(ScreenError::general("Choose how to connect first."));
         };
 
-        let (chat, found, ended, stopped) = {
+        let (ended, mut stopped) = {
             let mut inner = self.lock();
             if inner.running == Some(inner.ended) {
                 return Err(ScreenError::general("A reply is still on its way."));
@@ -596,10 +596,31 @@ impl Assistant {
             inner.running = Some(inner.ended);
             let (stop, stopped) = oneshot::channel();
             inner.stop = Some(stop);
-            let chat = inner.chat.take().filter(|c| c.database == opening);
-            (chat, inner.found.clone(), inner.ended, stopped)
+            (inner.ended, stopped)
         };
         let running = Running(self, ended);
+
+        let files = tokio::select! {
+            biased;
+            _ = &mut stopped => None,
+            files = files => Some(files?),
+        };
+        let taken = {
+            let mut inner = self.lock();
+            // A chat ended meanwhile must not get this message.
+            files.filter(|_| inner.ended == ended).map(|files| {
+                let chat = inner.chat.take().filter(|c| c.database == opening);
+                (files, chat, inner.found.clone())
+            })
+        };
+        let Some((files, chat, found)) = taken else {
+            drop(running);
+            emit(ChatEvent::Stopped);
+            return Ok(());
+        };
+        if text.trim().is_empty() && files.is_empty() {
+            return Err(ScreenError::general("Type a message first."));
+        }
 
         let mut message = Vec::new();
         let mut chat = match chat {
@@ -1074,8 +1095,7 @@ pub(crate) async fn assistant_send(
         let files = core::read_files(&files).map_err(|e| ScreenError::general(e.to_string()))?;
         reader.state::<Assistant>().load_key(reader.database());
         Ok(files)
-    })
-    .await?;
+    });
     app.state::<Assistant>()
         .send(app.clone(), text, files, emit)
         .await

@@ -139,7 +139,7 @@
 						{/each}
 					</ul>
 				{/if}
-				{turn.text}
+				{#if turn.text}<div class="words">{turn.text}</div>{/if}
 			</div>
 			{#if turn.reply}<div class="reply">{turn.reply}</div>{/if}
 			{#if turn.card}
@@ -316,7 +316,6 @@
 		margin: 6px 0;
 	}
 	.you {
-		white-space: pre-wrap;
 		margin: 12px 0 8px auto;
 		width: fit-content;
 		max-width: 85%;
@@ -325,6 +324,7 @@
 		background: var(--panel);
 		border: 1px solid var(--line);
 	}
+	.words,
 	.reply,
 	.pre {
 		white-space: pre-wrap;
