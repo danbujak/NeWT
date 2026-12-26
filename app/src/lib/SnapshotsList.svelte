@@ -95,7 +95,7 @@
 						<th>Date</th>
 						<th class="n">Net worth ({screen.display_currency})</th>
 						<th class="n">Change</th>
-						{#each screen.categories as category (category)}
+						{#each screen.categories as category, i (i)}
 							<th class="n">{category}</th>
 						{/each}
 						<th></th>
@@ -144,14 +144,24 @@
 									{#if row.net_worth}{row.net_worth.text}{:else}<span class="muted">No rate</span>{/if}
 								</td>
 								<td class="n">{row.change?.text ?? ''}</td>
-								{#each screen.categories as category, i (category)}
-									<td class="n part">{row.category_changes[i]?.text ?? ''}</td>
+								{#each screen.categories as category, i (i)}
+									<td class="n part" data-category={category}>{row.category_changes[i]?.text ?? ''}</td>
 								{/each}
-								<td style="white-space: nowrap">
-									{#if confirming === row.id}
+								<td class="nowrap">
+									{#if confirming !== row.id}
+										<button class="link" type="button" onclick={() => startEdit(row)}>Edit</button>
+										<button class="link" type="button" onclick={() => startDelete(row)}>Delete</button>
+									{/if}
+								</td>
+							</tr>
+							{#if confirming === row.id}
+								<!-- Its own row, so the warning wraps where it can be read. -->
+								<tr aria-label="Confirm delete">
+									<td colspan={4 + screen.categories.length}>
 										<span class="confirm">
 											<span>
-												Delete the snapshot of {row.date}? It leaves history and charts. Balances are kept.
+												Delete the snapshot of {row.date}? It leaves history and charts. Balances are
+												kept.
 												{#if row.date_locked}Importing again restores it.{/if}
 											</span>
 											<button class="btn danger" type="button" onclick={() => remove(row.id)}
@@ -161,12 +171,9 @@
 												>Cancel</button
 											>
 										</span>
-									{:else}
-										<button class="link" type="button" onclick={() => startEdit(row)}>Edit</button>
-										<button class="link" type="button" onclick={() => startDelete(row)}>Delete</button>
-									{/if}
-								</td>
-							</tr>
+									</td>
+								</tr>
+							{/if}
 						{/if}
 					{/each}
 				</tbody>

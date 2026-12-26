@@ -100,7 +100,7 @@ Net worth on every date stays the same, because no entry is removed. The snapsho
 - Title "Snapshots" and a Details that reads "Each snapshot marks a date your history and growth are measured at. Its net worth comes from each account's latest balance on that date."
 - A table: Date, Net worth with the currency in its header, Change, one column for each category, and an actions column. Under the date are "Imported" for an imported snapshot (hovering shows "From the import · 23 balances") and the notes. A table too wide for the window scrolls sideways. A missing net worth shows "No rate" and the screen lists `missing_rates` once under the table, as the dashboard does.
 - **Edit** turns the row into a form: Date (read only, with the hint "Its date comes from the import" when `date_locked`), Notes, Save, Cancel. Field errors show beside their field. One row is edited at a time.
-- **Delete** asks in the row: "Delete the snapshot of 2026-09-30? It leaves history and charts. Balances are kept." with Delete and Cancel. An imported snapshot adds: "Importing again restores it."
+- **Delete** asks in a full-width row under it: "Delete the snapshot of 2026-09-30? It leaves history and charts. Balances are kept." with Delete and Cancel. An imported snapshot adds: "Importing again restores it."
 - With no snapshots: "No snapshots yet."
 - The sidebar gets a **Snapshots** link after Allocation.
 
@@ -118,6 +118,7 @@ Each returning `Result<T, ScreenError>`: `snapshots_screen(display_currency)`, `
 ## Acceptance criteria
 
 - [x] `snapshots_screen` lists live check-ins newest first with net worth, change since the next older row, notes, `linked_balances` and `date_locked`; a date missing a rate shows no net worth and names the pair once (core tests with hand-worked numbers).
+- [x] Each row splits its change by category, with brokerage cash counted as Cash and all debts in one column, and the cells add up to the change (core and component tests).
 - [x] `update_snapshot` changes notes on any snapshot, changes the date of a snapshot with no linked balances, and refuses a date after today, a date that doesn't read, a date already used by another live snapshot, and a date change on a snapshot with linked balances, writing nothing when refused (core tests).
 - [x] `delete_snapshot` on a recorded snapshot soft deletes it with one logged change; on an imported one it unlinks every linked entry (one logged `checkin_id` change each, parts untouched) and deletes the check-in in the same write; net worth on every date is unchanged and `Ledger::history` no longer has the date; running the import again afterwards brings the snapshot back with its entries linked (core tests, the last with the import test workbook).
 - [x] Component tests for `SnapshotsList`: rows and labels, edit with a locked date, field errors, delete confirm and cancel, the empty state.
