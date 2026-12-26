@@ -91,13 +91,13 @@ Each user signs in to their own Claude Code with their own plan; NeWT never hand
 
 The list shows the names and, under Details, the prices with the date they were taken (2026-12-26). The choice is kept per computer (`local_settings`, key `assistant_model`).
 
-With either connection the effort is `medium`. With the plan, the model is passed to Claude Code, and one the plan doesn't offer is reported. With an API key, every request streams, with `max_tokens` 16,000, no thinking setting (the models think as needed) and automatic prompt caching. For Opus and Sonnet it asks for the API's default fallback, so a request one model declines can be answered by another. Opus 5.6 needs an API account with 30-day data retention, which is the default.
+With either connection the effort is `medium`. With the plan, the model is passed to Claude Code, and one the plan doesn't offer is reported. With an API key, every request streams, with `max_tokens` 16,000, no thinking setting (the models think as needed) and automatic prompt caching. For Opus and Sonnet it asks for the API's default fallback, so a request one model declines can be answered by another. Opus 5.6 needs an API account with 30-day data retention, which is the default. When a turn has lookups, the text of the reply before and after them is separated by a blank line.
 
 ### Cost
 
 With an API key only. A plan chat shows no amount. The header shows roughly what the chat has cost: "About US$0.04", or "Under US$0.01". It is absent until the first reply, and New chat resets it. Under **Details…**: "An estimate from list prices. The Claude Console has the real bill."
 
-The core works it out with exact decimals from the token counts the API returns with each request, including every lookup round: input, output, cache writes and cache reads, each at the price of the model that answered (which differs from the chosen one after a fallback). Haiku's higher price applies to a request whose prompt is over 100K tokens. A stopped or failed request counts whatever the API reported before it ended, so the figure can be a little low.
+The core works it out with exact decimals from the token counts the API returns with each request, including every lookup round: input, output, cache writes and cache reads, each at the price of the model that answered (which differs from the chosen one after a fallback). Haiku's higher price applies to a request whose prompt is over 100K tokens. A stopped or failed request counts whatever the API reported before it ended, so the figure can be a little low. A model that declines before answering, when another then answers, is counted although Anthropic may not bill it.
 
 | Per million tokens (USD, 2026-12-26) | Input | Cache write | Cache read | Output |
 | --- | --- | --- | --- | --- |
