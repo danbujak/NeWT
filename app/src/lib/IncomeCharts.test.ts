@@ -5,7 +5,7 @@ import { growthSourceOption, incomeByYearOption } from './charts.ts';
 import type { IncomeChartYear } from './bindings.ts';
 
 vi.mock('./echarts.ts', () => ({
-	createChart: () => ({ setOption() {}, resize() {}, dispose() {}, onClick() {} })
+	createChart: () => ({ setOption() {}, resize() {}, dispose() {}, onClick() {}, onZoom() {} })
 }));
 
 const money = (amount: string, text: string) => ({ amount, text, currency: 'CAD' });
