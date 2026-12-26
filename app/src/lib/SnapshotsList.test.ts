@@ -142,3 +142,14 @@ test('shows the empty state', async () => {
 		await screen.findByText('No snapshots yet.')
 	).toBeInTheDocument();
 });
+
+test('each row with an older snapshot links to why it changed', async () => {
+	fakeCore({ snapshots_screen: snapshotsScreen });
+	render(SnapshotsList);
+	const newest = await rowOf('2026-12-01');
+	expect(within(newest).getByRole('link', { name: 'Why it changed by 2026-12-01' })).toHaveAttribute(
+		'href',
+		'/why?from=2026-09-30&to=2026-12-01'
+	);
+	expect(within(await rowOf('2026-06-30')).queryByRole('link')).not.toBeInTheDocument();
+});

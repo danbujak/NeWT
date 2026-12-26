@@ -159,12 +159,13 @@
 								</td>
 								<td class={['n', direction(row.change?.text)]}>
 									{const before = $derived(screen.rows[at + 1]?.date)}
+									{@render change(row.change?.text)}
 									{#if row.change && before && before < row.date}
-										<a class="why" href="/why?from={before}&to={row.date}" title="Why it changed">
-											{@render change(row.change.text)}
-										</a>
-									{:else}
-										{@render change(row.change?.text)}
+										<a
+											class="why"
+											href="/why?from={before}&to={row.date}"
+											aria-label="Why it changed by {row.date}">Why?</a
+										>
 									{/if}
 								</td>
 								{#each screen.categories as category, i (i)}
@@ -237,7 +238,7 @@
 		white-space: nowrap;
 	}
 	.why {
-		color: inherit;
+		margin-left: 8px;
 	}
 	.tag {
 		margin-left: 6px;
