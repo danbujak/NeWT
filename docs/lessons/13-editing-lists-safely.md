@@ -211,7 +211,7 @@ This is called **lifting state up**: when two components need to agree on someth
      "SELECT c.date, count(e.id) FROM checkins c JOIN entries e ON e.checkin_id = c.id AND e.deleted_at IS NULL WHERE c.deleted_at IS NULL GROUP BY c.id ORDER BY c.date LIMIT 3;"
    ```
 
-   Open **Snapshots** and find the same numbers in the "From the import · N balances" labels. Press **Delete** on one of those rows, read the message (balances kept, the import brings it back), and press **Cancel**. Then record a snapshot for today from Update all, delete it here (nothing points at it, so the message is shorter), and check the dashboard's history no longer has today.
+   Open **Snapshots** and find the same numbers by hovering the "Imported" labels. Press **Delete** on one of those rows, read the message (balances kept, the import brings it back), and press **Cancel**. Then record a snapshot for today from Update all, delete it here (nothing points at it, so the message is shorter), and check the dashboard's history no longer has today.
 
 5. **Forget to unlink.** In [`crates/newt-core/src/screens/snapshots.rs`](../../crates/newt-core/src/screens/snapshots.rs), in `delete_snapshot`, comment out `entry.checkin_id = None;`. Predict what happens, then run `cargo test -p newt-core --test snapshots`. Two tests fail, both with "this check-in is still used by N entries": the store's refuse rule caught it, so nothing was deleted. Put it back.
 

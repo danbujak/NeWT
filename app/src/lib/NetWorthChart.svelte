@@ -12,13 +12,18 @@
 		range,
 		onrange,
 		hoverValues,
-		onhover
+		onhover,
+		href,
+		goto
 	}: {
 		chart: NetWorthChart;
 		range: string;
 		onrange: (range: string) => void;
 		hoverValues: boolean;
 		onhover: (on: boolean) => void;
+		/** Where the title and a click on the plot lead (the dashboard). */
+		href?: string;
+		goto?: (path: string) => void;
 	} = $props();
 
 	const ranges = [
@@ -29,9 +34,9 @@
 	] as const;
 </script>
 
-<div class="card">
+<div class="card" data-chart="net-worth">
 	<div class="top">
-		<h2>Net worth over time</h2>
+		<h2>{#if href}<a {href} title="Show full size">Net worth over time</a>{:else}Net worth over time{/if}</h2>
 		<label class="switch">
 			<input
 				type="checkbox"
@@ -49,11 +54,14 @@
 			{/each}
 		</div>
 	</div>
-	<Chart
-		option={(r) => netWorthOption(chart, r, hoverValues)}
-		label="Net worth over time, stacked by type"
-		height={400}
-	/>
+	<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+	<div class={{ clickable: href }} onclick={() => href && goto?.(href)}>
+		<Chart
+			option={(r) => netWorthOption(chart, r, hoverValues)}
+			label="Net worth over time, stacked by type"
+			height={400}
+		/>
+	</div>
 	<div class="legend">
 		<span><i style="background:var(--ink)"></i>Net worth</span>
 		{#each chart.types as t (t.name)}
@@ -134,6 +142,17 @@
 		.switch input::after {
 			display: none;
 		}
+	}
+	h2 a {
+		color: inherit;
+		text-decoration: none;
+	}
+	h2 a:hover,
+	h2 a:focus-visible {
+		text-decoration: underline;
+	}
+	.clickable {
+		cursor: pointer;
 	}
 	.legend {
 		display: flex;

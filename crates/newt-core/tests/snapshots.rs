@@ -7,7 +7,7 @@ use newt_core::ids::CheckinId;
 use newt_core::import::{import_workbook, propose_map, read_workbook};
 use newt_core::model::*;
 use newt_core::screens::*;
-use newt_core::{Db, Ledger, Queries};
+use newt_core::{Currency, Db, Ledger, Queries};
 use rust_decimal::dec;
 use support::example_workbook::write_example_workbook;
 use support::fixture::*;
@@ -266,4 +266,57 @@ fn importing_again_brings_a_deleted_imported_snapshot_back() {
     let back = db.checkins().unwrap()[0].clone();
     assert_eq!(back.date, first.date);
     assert_eq!(db.entries_for_checkin(back.id).unwrap().len(), linked);
+}
+
+#[test]
+fn each_category_shows_what_it_added_to_the_change() {
+    let mut f = fixture();
+    with_recorded(&mut f);
+    let (chequing, broker) = (f.chequing.clone(), f.broker.clone());
+    let mortgage_type = f.db.account_types().unwrap();
+    let mortgage_type = mortgage_type.iter().find(|t| t.name == "Mortgage").unwrap();
+    f.db.write(|w| {
+        let loan = Account::new("Home loan", mortgage_type.id, Currency::CAD);
+        w.create_account(&loan)?;
+        for (date, owed) in [("2026-10-31", dec!(500)), ("2026-11-30", dec!(400))] {
+            w.save_entry(&Entry::new(
+                &loan,
+                d(date),
+                vec![EntryPart::new(PartKind::Other, cad(owed))],
+            ))?;
+        }
+        // 100 USD of brokerage cash bought shares, at 1.30: Cash down 130.
+        w.save_entry(&Entry::new(
+            &broker,
+            d("2026-11-30"),
+            vec![
+                EntryPart::new(PartKind::Cash, usd(dec!(0))),
+                EntryPart::new(PartKind::Invested, usd(dec!(1000))),
+            ],
+        ))?;
+        w.save_entry(&Entry::new(
+            &chequing,
+            d("2026-11-30"),
+            vec![EntryPart::new(PartKind::Cash, cad(dec!(1400)))],
+        ))
+    })
+    .unwrap();
+    let s = screen(&f);
+    assert_eq!(
+        s.categories,
+        ["Cash", "Investment", "Property", "Loans & cards"]
+    );
+    let texts = |i: usize| -> Vec<&str> {
+        s.rows[i]
+            .category_changes
+            .iter()
+            .map(|a| a.text.as_str())
+            .collect()
+    };
+    // 2026-12-01 against 2026-10-31: chequing +150, 130 from Cash to
+    // Investment, 100 of the loan paid off.
+    assert_eq!(texts(0), ["+20.00", "+130.00", "0.00", "+100.00"]);
+    assert_eq!(s.rows[0].change.as_ref().unwrap().text, "+250.00");
+    // The oldest has nothing to compare with.
+    assert!(s.rows[2].category_changes.is_empty());
 }

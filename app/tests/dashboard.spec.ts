@@ -129,3 +129,13 @@ test('a slice or a row of What it is made of opens the accounts of that type', a
 	await page.mouse.click(box.x + box.width / 2 + radius, box.y + box.height / 2);
 	await expect(page).toHaveURL(/\/accounts\?type=Property$/);
 });
+
+test('clicking a dashboard chart opens the same chart on Charts', async ({ page }) => {
+	await fakeTauri(page, {}, core);
+	await page.goto('/dashboard');
+	await page.getByRole('img', { name: 'Allocation by asset class today' }).click();
+	await expect(page).toHaveURL(/\/charts\?chart=allocation-pie&range=all$/);
+	const chart = page.getByRole('img', { name: 'Allocation by asset class today' });
+	await expect(chart.locator('svg')).toBeVisible();
+	await expect(page.locator('[data-chart="allocation-pie"]')).toBeInViewport({ ratio: 0.9 });
+});

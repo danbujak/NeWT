@@ -12,11 +12,19 @@ test('lists snapshots newest first with net worth, change, notes and the import 
 	fakeCore({ snapshots_screen: snapshotsScreen });
 	render(SnapshotsList);
 	const newest = await rowOf('2026-12-01');
-	expect(newest).toHaveTextContent('302,550.00 CAD');
-	expect(newest).toHaveTextContent('+250.00 CAD');
+	expect(newest).toHaveTextContent('302,550.00');
+	expect(screen.getByRole('columnheader', { name: 'Net worth (CAD)' })).toBeInTheDocument();
+	expect(newest).toHaveTextContent('+250.00');
 	expect(newest).toHaveTextContent('year end');
-	expect(newest).not.toHaveTextContent('From the import');
-	expect(await rowOf('2026-09-30')).toHaveTextContent('From the import · 2 balances');
+	for (const name of ['Cash', 'Investment', 'Loans & cards'])
+		expect(screen.getByRole('columnheader', { name })).toBeInTheDocument();
+	const cells = within(newest).getAllByRole('cell');
+	expect(cells.slice(3, 6).map((c) => c.textContent)).toEqual(['-100.00', '+300.00', '+50.00']);
+	expect(newest).not.toHaveTextContent('Imported');
+	expect(within(await rowOf('2026-09-30')).getByText('Imported')).toHaveAttribute(
+		'title',
+		'From the import · 2 balances'
+	);
 	expect(await rowOf('2026-06-30')).toHaveTextContent('No rate');
 	expect(screen.getByText(/rate is missing: USD to CAD/)).toBeInTheDocument();
 	const dates = screen
@@ -93,7 +101,7 @@ test('delete asks in the row, Cancel sends nothing and Delete sends the id', asy
 	});
 	render(SnapshotsList);
 	await fireEvent.click(within(await rowOf('2026-12-01')).getByRole('button', { name: 'Delete' }));
-	let row = await rowOf('2026-12-01');
+	let row = screen.getByRole('row', { name: 'Confirm delete' });
 	expect(row).toHaveTextContent('Delete the snapshot of 2026-12-01?');
 	expect(row).toHaveTextContent('Balances are kept.');
 	expect(row).not.toHaveTextContent('import again');
@@ -101,7 +109,7 @@ test('delete asks in the row, Cancel sends nothing and Delete sends the id', asy
 	expect(calls.some((c) => c.cmd === 'delete_snapshot')).toBe(false);
 
 	await fireEvent.click(within(await rowOf('2026-12-01')).getByRole('button', { name: 'Delete' }));
-	row = await rowOf('2026-12-01');
+	row = screen.getByRole('row', { name: 'Confirm delete' });
 	await fireEvent.click(within(row).getByRole('button', { name: 'Delete' }));
 	await screen.findByText('2026-09-30');
 	expect(screen.queryByText('2026-12-01')).toBeNull();
@@ -115,7 +123,9 @@ test('deleting an imported snapshot says the import brings it back', async () =>
 	fakeCore({ snapshots_screen: snapshotsScreen });
 	render(SnapshotsList);
 	await fireEvent.click(within(await rowOf('2026-09-30')).getByRole('button', { name: 'Delete' }));
-	expect(await rowOf('2026-09-30')).toHaveTextContent('Importing again restores it.');
+	expect(screen.getByRole('row', { name: 'Confirm delete' })).toHaveTextContent(
+		'Importing again restores it.'
+	);
 });
 
 test('shows the empty state', async () => {

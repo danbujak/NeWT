@@ -95,6 +95,8 @@ export const commands = {
 	 * `range` and the Trends cards over `trends_range`.
 	 */
 	dashboardScreen: (range: string, trendsRange: string, displayCurrency: string, options?: InvokeOptions) => __TAURI_INVOKE<DashboardScreen>("dashboard_screen", { range, trendsRange, displayCurrency }, options),
+	/** The Charts screen's dashboard charts: every card, hidden or not. */
+	chartsScreen: (range: string, trendsRange: string, displayCurrency: string, options?: InvokeOptions) => __TAURI_INVOKE<DashboardScreen>("charts_screen", { range, trendsRange, displayCurrency }, options),
 	/** The net worth milestones as of today. */
 	milestonesScreen: (options?: InvokeOptions) => __TAURI_INVOKE<MilestonesScreen>("milestones_screen", undefined, options),
 	/** The milestones as they would be after saving `edit`; writes nothing. */
@@ -2095,6 +2097,11 @@ export type SnapshotRow = {
 	 *  either net worth is missing.
 	 */
 	change?: Amount | null,
+	/**
+	 *  What each of `SnapshotsScreen::categories` added to `change`. Empty
+	 *  when there is no `change`.
+	 */
+	category_changes: Amount[],
 	/**  Live entries whose `checkin_id` is this snapshot. */
 	linked_balances: number,
 	/**  `linked_balances > 0`: the date can't change. */
@@ -2105,6 +2112,11 @@ export type SnapshotRow = {
 export type SnapshotsScreen = {
 	display_currency: string,
 	today: string,
+	/**
+	 *  The columns of each row's `category_changes`: each asset type with a
+	 *  value at some snapshot, in list order, then all liabilities together.
+	 */
+	categories: string[],
 	/**  Newest first. */
 	rows: SnapshotRow[],
 	/**  Pairs missing for any row, each once. */
