@@ -37,9 +37,11 @@ mod snapshots;
 mod targets;
 mod update_all;
 
+pub(crate) use accounts::holding_rows;
 pub use accounts::*;
 pub use allocation::*;
 pub use assessed::*;
+pub(crate) use dashboard::history_dates;
 pub use dashboard::*;
 pub use dashboard_charts::*;
 pub use entries::*;

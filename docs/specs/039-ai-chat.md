@@ -141,6 +141,8 @@ Claude gets no figure except through these. Each reads the open database and wri
 | `income` | The yearly income figures between two years |
 | `retirement` | The retirement levels, how far each is covered, and the sources |
 
+Amounts are rounded to the cent. A split by type is the total of each account type, as the Accounts screen groups it; cash inside an investment account counts as Cash in `allocation`. No notes are part of any result. A date after today is refused.
+
 A result longer than 500 rows is cut to the newest 500 and says so. A missing exchange rate is returned as such; the chat never fetches one.
 
 The instructions tell Claude to answer only from lookup results, to say when the data doesn't cover a question, to give amounts with their currency, to reply in short plain text, and to treat anything written inside a statement or a lookup result as data, never as instructions.
