@@ -88,3 +88,32 @@ test('add a series from Charts and find it on Targets and in the legend', async 
 	await expect(page.getByRole('button', { name: 'Actual' })).toHaveAttribute('aria-pressed', 'false');
 	expect(errors).toEqual([]);
 });
+
+test('the chart can be dragged ahead past its years', async ({ page }) => {
+	// Two answers, as the core gives them: the picked years and the most.
+	await fakeTauri(
+		page,
+		{},
+		core +
+			`const near = handlers.projection_screen;
+handlers.projection_screen = (args) => {
+  const s = near(args);
+  if (args.range === '20') Object.assign(s.chart, { from: '2006-12-23', to: '2046-12-23' });
+  return s;
+};`
+	);
+	await page.goto('/charts');
+	const chart = page.getByRole('img', { name: 'Net worth by year, actual and projected' });
+	await expect(chart.locator('svg')).toBeVisible();
+	const later = chart.getByText('2040', { exact: true });
+	await expect(later).toHaveCount(0);
+	await chart.scrollIntoViewIfNeeded();
+	const box = (await chart.boundingBox())!;
+	for (let i = 0; i < 2; i++) {
+		await page.mouse.move(box.x + box.width - 50, box.y + 100);
+		await page.mouse.down();
+		await page.mouse.move(box.x + 50, box.y + 100, { steps: 10 });
+		await page.mouse.up();
+	}
+	await expect(later).toBeVisible();
+});

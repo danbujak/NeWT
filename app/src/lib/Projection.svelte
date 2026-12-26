@@ -3,6 +3,7 @@
 	import { commands, type ProjectionInput, type ProjectionScreen } from './bindings.ts';
 	import { screenError } from './api.ts';
 	import Chart from './Chart.svelte';
+	import { highest, type Pan } from './pan.ts';
 	import Details from './Details.svelte';
 	import { projectionLines, projectionOption } from './charts.ts';
 	import { onDataChanged } from './dataChanged.svelte.ts';
@@ -31,6 +32,8 @@
 
 	let range = $state('5');
 	let screen = $state<ProjectionScreen | null>(null);
+	/** The answer for the most years: what the chart pans through. */
+	let widest = $state<ProjectionScreen | null>(null);
 	let input = $state<ProjectionInput | null>(null);
 	let fieldError = $state<{ field: string; message: string } | null>(null);
 	let error = $state<string | null>(null);
@@ -55,15 +58,26 @@
 	});
 	onDataChanged(() => load(null));
 
+	const MOST = '20';
+
+	/** The answer to pan through, and the one for the picked years. */
+	async function ask(typed: ProjectionInput | null) {
+		const wide = range === MOST ? null : commands.projectionScreen(MOST, typed);
+		const picked = commands.projectionScreen(range, typed);
+		const [all, next] = await Promise.all([wide, picked]);
+		return [all ?? next, next] as const;
+	}
+
 	/** `typed` previews the fields; `null` reads the saved ones. */
 	async function load(typed: ProjectionInput | null) {
 		const mine = ++sent;
 		try {
-			const next = await commands.projectionScreen(range, typed);
+			const [all, next] = await ask(typed);
 			if (mine !== sent) return;
 			// The currency was switched under these fields: take the stored ones.
 			if (typed && next.display_currency !== shownIn) return load(null);
 			screen = next;
+			widest = all;
 			accepted = next.input;
 			if (!typed) {
 				input = { ...next.input };
@@ -112,7 +126,7 @@
 				await commands.showLine(key, shown);
 				// A refused field and its message stay; only the rest is read again.
 				if (!fieldError) await load(null);
-				else screen = await commands.projectionScreen(range, accepted);
+				else [widest, screen] = await ask(accepted);
 			} catch (e) {
 				error = screenError(e).message;
 			}
@@ -125,6 +139,31 @@
 	}
 
 	const chart = $derived(screen?.chart ?? null);
+	const panned = $derived(widest?.chart ?? chart);
+
+	/** The top of the amount axis where the chart was last drawn or moved to. */
+	let shownTop = $state<number>();
+	/** Opens on the picked years; dragging goes further back and ahead. */
+	const pan = $derived.by((): Pan | undefined => {
+		const all = panned;
+		if (!chart || !all || (chart.from === all.from && chart.to === all.to)) return undefined;
+		const lines = [
+			...[all.actual, all.trend, all.saving, all.coast].map((points) => ({ joined: true, points })),
+			{ joined: false, points: all.goals },
+			...all.series.map((s) => ({ joined: true, points: s.points }))
+		];
+		return {
+			key: `${chart.from} ${chart.to} ${screen?.display_currency}`,
+			from: chart.from,
+			to: chart.to,
+			follows: false,
+			fit: (from, to) => (shownTop = highest(lines, from, to))
+		};
+	});
+	const targetAbove = $derived(
+		pan ? Number(chart?.target?.amount ?? 0) > (shownTop ?? Infinity) : !!chart?.target_above
+	);
+
 	const reach = (text: string | null | undefined) =>
 		text ?? (screen?.today_value && !input?.target.trim() ? 'Type a target' : '—');
 </script>
@@ -229,11 +268,12 @@
 				</div>
 			</div>
 			<Chart
-				option={(r) => projectionOption(chart, r)}
+				option={(r) => projectionOption(panned ?? chart, r)}
 				label="Net worth by year, actual and projected"
 				height={420}
+				{pan}
 			/>
-			{#if chart.target_above}<p class="muted">The target is above the chart.</p>{/if}
+			{#if targetAbove}<p class="muted">The target is above the chart.</p>{/if}
 			<button class="btn" type="button" onclick={addSeries}>+ Add series</button>
 		</div>
 	{/if}

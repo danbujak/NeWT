@@ -11,6 +11,12 @@ export type Pan = {
 	key: string;
 	from: string | number;
 	to: string | number;
+	/** The chart opens at its latest end and stays there as data arrives.
+	 * `false` for one that opens in the middle, around today. */
+	follows?: boolean;
+	/** The top of the value axis for what is on screen, given the first and
+	 * last time shown. Without it the axis fits all the data. */
+	fit?: (from: number, to: number) => number | undefined;
 };
 
 /** The visible part, in percent of the whole. */
@@ -102,4 +108,36 @@ export function panNetWorth(
 	}));
 	const { points, pan } = panDates(all.points, [...first, ...ranged.points.slice(1)], key);
 	return { chart: { ...all, points }, pan };
+}
+
+/** A date such as `2026-03-31` as the time axis reads it: local midnight. */
+export function timeOf(date: string | number): number {
+	return typeof date === 'string' ? Date.parse(`${date}T00:00:00`) : date;
+}
+
+/**
+ * The highest a chart reaches between two times, to set the top of its axis;
+ * it is never shown as a figure. A line also counts where it crosses an edge.
+ */
+export function highest(
+	lines: { joined: boolean; points: { date: string; value: { amount: string } }[] }[],
+	from: number,
+	to: number
+): number | undefined {
+	let top = 0;
+	for (const { joined, points } of lines) {
+		const at = points.map((p) => [timeOf(p.date), Number(p.value.amount)]);
+		at.forEach(([time, value], i) => {
+			if (time >= from && time <= to) top = Math.max(top, value);
+			const next = at[i + 1];
+			if (!joined || !next) return;
+			for (const edge of [from, to]) {
+				if (time < edge && edge < next[0]) {
+					top = Math.max(top, value + ((next[1] - value) * (edge - time)) / (next[0] - time));
+				}
+			}
+		});
+	}
+	// A little room above the line.
+	return top > 0 ? top * 1.05 : undefined;
 }

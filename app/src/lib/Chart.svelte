@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { createChart, type ChartHandle, type EChartsOption } from './echarts.ts';
-	import { shifted, withPan, type Pan, type Place } from './pan.ts';
+	import { shifted, timeOf, withPan, type Pan, type Place } from './pan.ts';
 
 	// Every chart in the app is one of these: a div that ECharts draws into.
 	// `option` is built by a function in charts.ts from the core's data. It
@@ -31,10 +31,16 @@
 	function remember() {
 		const zoom = chart?.getZoom();
 		// At the latest end there is nothing to hold: it follows new data.
+		const latest = pan?.follows !== false && zoom && zoom.end >= 99.9;
 		held =
-			pan && zoom && zoom.end < 99.9
+			pan && zoom && !latest
 				? { key: pan.key, startValue: zoom.startValue, endValue: zoom.endValue }
 				: null;
+		if (pan?.fit && zoom) {
+			const top = pan.fit(zoom.startValue, zoom.endValue);
+			// ECharts can't be changed while it is still handling the move.
+			queueMicrotask(() => chart?.setTop(top));
+		}
 	}
 
 	/** A sideways swipe or wheel moves the chart; up and down scrolls the page. */
@@ -81,6 +87,18 @@
 		if (pan) {
 			const place = held && { startValue: held.startValue, endValue: held.endValue };
 			next = withPan(next, pan, place);
+			if (pan.fit) {
+				const top = pan.fit(
+					place?.startValue ?? timeOf(pan.from),
+					place?.endValue ?? timeOf(pan.to)
+				);
+				const axis = next.yAxis as { axisLabel?: object };
+				// The top is wherever the lines are, so it gets no label.
+				next = {
+					...next,
+					yAxis: { ...axis, max: top, axisLabel: { ...axis.axisLabel, showMaxLabel: false } }
+				};
+			}
 		}
 		chart?.setOption(next, { notMerge: true });
 	});
