@@ -1,13 +1,17 @@
 //! What the AI chat may see of the database (spec 039): its instructions and
-//! the read-only lookups.
+//! the read-only lookups, and the drafts it may propose.
 //!
 //! A language model gets no figure except through [`run_tool`]. It takes
-//! `&Db`, so a lookup can't write. Each figure comes from the same code the
+//! `&Db`, so neither a lookup nor a draft can write. Each figure comes from the same code the
 //! screens use. Account digits and notes are never part of a result.
 
 mod choices;
 mod cost;
+mod drafts;
 mod tools;
+
+#[cfg(test)]
+mod drafts_tests;
 
 #[cfg(test)]
 mod tests;
@@ -21,6 +25,7 @@ pub use choices::{
     set_connection, set_model,
 };
 pub use cost::{Tokens, about_usd, request_cost};
+pub use drafts::add as add_draft;
 pub use tools::{ToolDefinition, ToolOutcome, looking_line, run_tool, tool_definitions};
 
 /// A list in a result is cut to this many rows, the newest kept.

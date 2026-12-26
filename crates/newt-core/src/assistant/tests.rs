@@ -229,6 +229,10 @@ fn no_result_holds_account_digits_or_notes() {
     .unwrap();
     let id = account_id(&db, "Chequing");
     for tool in tool_definitions() {
+        // Not a lookup: it returns a count, and drafts_tests covers it.
+        if tool.name == "propose_entries" {
+            continue;
+        }
         let input = if tool.name == "account_history" {
             json!({ "account_id": id })
         } else {
@@ -369,7 +373,7 @@ fn bad_input_is_an_outcome_that_says_what_was_wrong() {
 #[test]
 fn definitions_and_instructions_hold_no_data() {
     let tools = tool_definitions();
-    assert_eq!(tools.len(), 9);
+    assert_eq!(tools.len(), 10);
     for tool in &tools {
         assert_eq!(tool.input_schema["type"], json!("object"));
         assert!(!tool.description.is_empty());

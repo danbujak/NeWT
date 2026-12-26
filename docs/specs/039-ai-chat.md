@@ -161,14 +161,16 @@ When the user gives balances or a statement (typed, pasted or attached), Claude 
 - an account ID and a date (the statement's date; today when the text has none, and the card says "No date on the statement");
 - either one balance with its currency, or a holdings list in the [spec 020](020-paste-holdings.md) format.
 
-The pane shows the drafts as a card under the reply, for the user to review and OK. Each row has a tick box (ticked), the account, the date, the current balance with its date, the drafted balance and the change.
+Amounts in a draft are strings; a debt's balance is the positive amount owed. One wrong draft in a call means none of that call is recorded. A later draft for the same account and date replaces the earlier one: on an earlier card that row can no longer be ticked, and says a newer draft covers it. A comma in an amount may only separate thousands; anything else, such as a decimal comma, is sent back to Claude.
+
+The pane shows the drafts as a card under the reply, for the user to review and OK. A turn that isn't kept (failed, stopped, declined or out of lookup rounds) has no card. Each row has a tick box (ticked), the account, the date, the current balance with its date (the latest entry on or before the draft's date), the drafted balance and the change.
 
 - A holdings draft also lists its lines (security and value) and the holdings it would remove. A security NeWT doesn't have shows a class choice, pre-selected from the draft's suggestion.
 - A row for an account that already has an entry on that date says "Replaces the entry of this date" and shows that entry's balance.
-- One button, **OK**, saves the ticked rows. Nothing is saved before it is pressed, and nothing the user types in the chat ("yes", "go ahead") saves anything. OK is off while nothing is ticked or a ticked row's new security has no class.
-- The entries are written in one write, keeping each account's ownership and cost basis. New securities are created first, as in [spec 020](020-paste-holdings.md). The card then shows "Saved · Undo". Undo removes the added entries and puts back the replaced ones; an entry changed since is left alone and named. New securities stay.
+- One button, **OK**, saves the ticked rows. If anything on a ticked row changed after the card was made (an entry, a security, a rate), nothing is saved: the card is worked out again and asks for another OK. Closing the pane keeps the ticks and picks. Nothing is saved before it is pressed, and nothing the user types in the chat ("yes", "go ahead") saves anything. OK is off while nothing is ticked or a ticked row's new security has no class.
+- The entries are written in one write, keeping each account's ownership and cost basis. New securities are created first, as in [spec 020](020-paste-holdings.md), in one write; one that two rows list is made once, and nothing is saved if the rows disagree about its currency, kind or class. The card then shows "Saved · Undo". Undo removes the added entries and puts back the replaced ones; an entry changed since is left alone and named. New securities stay.
 - A row can't be ticked, and says why, when saving it could lose something or mislead: a single balance for an account whose latest entry has holdings or several balances, or a currency that isn't the account's.
-- Every row has **Edit**, which opens the account's entry form for that date with the drafted figures filled in (holdings at the review step of Paste holdings), to change them and save there.
+- Every row has **Edit**, which opens the account's entry form for that date with the drafted figures filled in (holdings at the review step of Paste holdings), to change them and save there. It unticks the row, and in a window narrower than 1280px closes the pane. For a row that can't be ticked because the account has holdings or several balances, the form opens with what the account has.
 - A draft for an account NeWT doesn't have is not made: Claude says which balances it couldn't place, and the user adds the account on the Accounts screen.
 - **New chat** drops unsaved drafts. Saved entries stay.
 

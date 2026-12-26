@@ -6,6 +6,7 @@
 		type HoldingInput,
 		type HoldingsPreview,
 		type BalanceInput,
+		type DraftForm,
 		type PasteApplied,
 		type SecurityChoice,
 		type StatementCheck
@@ -25,6 +26,7 @@
 		entryId = null,
 		fromUpdate = false,
 		amount = '',
+		draft,
 		onSaved,
 		onCancel,
 		onHoldingsCleared
@@ -35,6 +37,8 @@
 		fromUpdate?: boolean;
 		/** A balance typed in the Accounts list's box, carried into a single balance. */
 		amount?: string;
+		/** A row of the chat's draft card (spec 039): the form to start from. */
+		draft?: DraftForm;
 		onSaved: (id: string) => void;
 		onCancel: () => void;
 		/** Called after Stop tracking holdings, so the screen shows the change. */
@@ -78,15 +82,26 @@
 	let statementAsked = 0;
 
 	$effect(() => {
-		load(accountId, entryId, fromUpdate, amount);
+		load(accountId, entryId, fromUpdate, amount, draft);
 	});
 
-	async function load(account: string, entry: string | null, update: boolean, typed: string) {
+	/** `from` is a chat draft to start from; a reload reads what is stored. */
+	async function load(
+		account: string,
+		entry: string | null,
+		update: boolean,
+		typed: string,
+		from?: DraftForm
+	) {
 		const fromLatest = () =>
 			commands.entryFormFromUpdate(account, typed.trim() ? typed : null);
 		try {
-			let form = await (update && !entry ? fromLatest() : commands.entryForm(account, entry));
-			const held = !entry && form.mode === 'holdings';
+			// Always awaited: what follows must not run inside the effect that
+			// called, or it would set what it reads.
+			let form = from
+				? await Promise.resolve(structuredClone($state.snapshot(from.form)))
+				: await (update && !entry ? fromLatest() : commands.entryForm(account, entry));
+			const held = !from && !entry && form.mode === 'holdings';
 			// Both ways of typing holdings start from the latest entry's.
 			if (held && !update) form = await fromLatest();
 			input = form.input;
@@ -104,7 +119,8 @@
 			mode = form.mode === 'holdings' ? 'holdings' : 'balance';
 			hadHoldings = form.tracks_holdings;
 			holdingsFirst = form.holdings_first;
-			step = held ? 'choose' : 'form';
+			// Drafted holdings start at the review step of Paste holdings.
+			step = from?.paste ? 'paste' : held ? 'choose' : 'form';
 			askedFromForm = false;
 			errors = {};
 			askingStop = false;
@@ -171,7 +187,9 @@
 	 * latest entry, as on an account with holdings. Today's entry is edited,
 	 * and ownership carries over unless already changed here. */
 	async function startFromLatest(): Promise<boolean> {
-		if (mode !== 'balance' || entryId || fromUpdate || !input || !loaded || input.id) return true;
+		// A draft already has its entry's ID and ownership, and its date isn't today.
+		if (mode !== 'balance' || entryId || fromUpdate || draft || !input || !loaded || input.id)
+			return true;
 		try {
 			const fromLatest = await commands.entryFormFromUpdate(accountId, null);
 			const latest = fromLatest.input;
@@ -373,13 +391,14 @@
 		current={mode === 'holdings' ? input.holdings : []}
 		date={input.date}
 		showTotal
+		initial={draft?.paste ?? ''}
 		onfilled={pasted}
 		oncancel={() => (step = 'choose')}
 	/>
 {:else if input}
 	<form class="form" onsubmit={save} aria-label={entryId || input.id ? 'Edit entry' : 'New entry'}>
 		{#if !entryId && input.id && !redated}
-			<p class="muted wide">Saving edits today's entry.</p>
+			<p class="muted wide">Saving edits {draft ? 'the entry of this date' : "today's entry"}.</p>
 		{/if}
 		<div class="field">
 			<label class="f"

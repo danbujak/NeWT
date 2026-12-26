@@ -177,7 +177,7 @@ fn general_choice(kind: PartKind, currency: Currency) -> SecurityChoice {
 }
 
 /// The entry with its general holdings named as the form names them.
-fn form_input(db: &Db, e: &Entry) -> ScreenResult<EntryInput> {
+pub(super) fn form_input(db: &Db, e: &Entry) -> ScreenResult<EntryInput> {
     let general = db.general_securities()?;
     let mut input = entry_input(e);
     for (row, h) in input.holdings.iter_mut().zip(&e.holdings) {
@@ -190,7 +190,7 @@ fn form_input(db: &Db, e: &Entry) -> ScreenResult<EntryInput> {
 
 /// On an investment account a plain balance is typed as holdings too: one
 /// general row for each of its balances.
-fn balances_as_holdings(form: &mut EntryForm) {
+pub(super) fn balances_as_holdings(form: &mut EntryForm) {
     if !form.holdings_first {
         return;
     }
@@ -653,34 +653,45 @@ pub fn statement_check(
 /// Saving balances over an entry that had holdings removes the holdings in the
 /// same write (spec 027), so the form can switch an entry either way.
 pub fn save_entry(db: &mut Db, input: &EntryInput) -> ScreenResult<String> {
-    let (entry, general) = build_entry(db, input)?;
-    let drops_holdings = entry.holdings.is_empty()
-        && !input.id.trim().is_empty()
-        && !db.entry(entry.id)?.holdings.is_empty();
-    let id = db.write(|w| {
-        if drops_holdings {
-            w.drop_holdings(entry.id)?;
-        }
-        let mut entry = entry.clone();
-        // Beside real holdings, a general balance is a holding of its own.
-        if !entry.holdings.is_empty() {
-            entry.parts.clear();
-            for part in &general {
-                let security = w.ensure_general(part.kind, part.value.currency)?;
-                entry
-                    .holdings
-                    .push(crate::model::Holding::new(security, part.value.amount));
-            }
-        }
-        w.save_entry(&entry)
-    })?;
+    let entry = build_entry(db, input)?;
+    let id = db.write(|w| write_entry(w, &entry))?;
     Ok(id.to_string())
 }
 
+/// An entry form read and checked, not yet written.
+pub(super) struct Built {
+    entry: Entry,
+    /// The general rows typed beside real holdings, whose securities are made
+    /// when saving.
+    general: Vec<EntryPart>,
+    drops_holdings: bool,
+}
+
+/// Writes one built entry, inside the caller's write.
+pub(super) fn write_entry(
+    w: &mut crate::db::Writer,
+    built: &Built,
+) -> crate::Result<crate::ids::EntryId> {
+    if built.drops_holdings {
+        w.drop_holdings(built.entry.id)?;
+    }
+    let mut entry = built.entry.clone();
+    // Beside real holdings, a general balance is a holding of its own.
+    if !entry.holdings.is_empty() {
+        entry.parts.clear();
+        for part in &built.general {
+            let security = w.ensure_general(part.kind, part.value.currency)?;
+            entry
+                .holdings
+                .push(crate::model::Holding::new(security, part.value.amount));
+        }
+    }
+    w.save_entry(&entry)
+}
+
 /// Reads and checks an entry form into the core entry it saves, without
-/// writing. The second value is the general rows typed beside real holdings,
-/// whose securities are made when saving.
-fn build_entry(db: &Db, input: &EntryInput) -> ScreenResult<(Entry, Vec<EntryPart>)> {
+/// writing.
+pub(super) fn build_entry(db: &Db, input: &EntryInput) -> ScreenResult<Built> {
     let account = db.account(parse_id::<AccountId>("account_id", &input.account_id)?)?;
     let date = parse_date("date", &input.date)?;
     let ownership = parse_percent("ownership", &input.ownership)?;
@@ -767,7 +778,14 @@ fn build_entry(db: &Db, input: &EntryInput) -> ScreenResult<(Entry, Vec<EntryPar
         holdings,
         ..entry
     };
-    Ok((entry, general))
+    let drops_holdings = entry.holdings.is_empty()
+        && !input.id.trim().is_empty()
+        && !db.entry(entry.id)?.holdings.is_empty();
+    Ok(Built {
+        entry,
+        general,
+        drops_holdings,
+    })
 }
 
 /// Parses the holdings rows: a security on every row and none twice, a value

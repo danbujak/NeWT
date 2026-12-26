@@ -266,6 +266,12 @@ export const commands = {
 	assistantSend: (text: string, onEvent: Channel<ChatEvent>, options?: InvokeOptions) => __TAURI_INVOKE<null>("assistant_send", { text, onEvent }, options),
 	assistantStop: (options?: InvokeOptions) => __TAURI_INVOKE<void>("assistant_stop", undefined, options),
 	assistantNewChat: (options?: InvokeOptions) => __TAURI_INVOKE<void>("assistant_new_chat", undefined, options),
+	/** Saves the rows the user ticked on a draft card. */
+	assistantSaveDrafts: (card: number, rows: DraftPick[], options?: InvokeOptions) => __TAURI_INVOKE<DraftCard>("assistant_save_drafts", { card, rows }, options),
+	/** Takes back what a draft card saved. */
+	assistantUndoDrafts: (card: number, options?: InvokeOptions) => __TAURI_INVOKE<DraftCard>("assistant_undo_drafts", { card }, options),
+	/** The entry form for one row of a draft card, for Edit. */
+	assistantDraftForm: (card: number, row: number, options?: InvokeOptions) => __TAURI_INVOKE<DraftForm>("assistant_draft_form", { card, row }, options),
 };
 
 /** Built-in Tauri events */
@@ -680,6 +686,11 @@ export type BalanceRow = {
 	amount: Amount,
 };
 
+/**  Where a draft card stands. */
+export type CardState = 
+/**  Nothing is saved yet. */
+"open" | "saved" | "undone";
+
 /**
  *  Which way a balance moved. A debt is a negative balance, so paying it down
  *  is `Up`.
@@ -723,6 +734,8 @@ export type ChatEvent =
 { kind: "sent"; summary: string; content: string } | 
 /**  What the chat has cost so far, when it is billed per use. */
 { kind: "cost"; about_usd: string } | 
+/**  Entries the reply drafted, for the user to review. Nothing is saved. */
+{ kind: "drafts"; card: DraftCard } | 
 /**
  *  The turn ended without failing. `kept` says whether it stays in the
  *  conversation; `line` is shown under it, if there is one.
@@ -934,6 +947,62 @@ export type DeleteCheck = {
 	snapshots_changed: string[],
 	/**  Names of accounts left with no entry at all. */
 	accounts_emptied: string[],
+};
+
+/**  The review card under a reply that drafted entries. */
+export type DraftCard = {
+	id: number,
+	state: CardState,
+	rows: DraftRow[],
+	class_choices: ListChoice[],
+	/**  What the user should know after an OK or an undo. */
+	notes: string[],
+};
+
+/**  The entry form for one row, for Edit. */
+export type DraftForm = {
+	form: EntryForm,
+	/**  The drafted holdings, to start at the review step of Paste holdings. */
+	paste?: string | null,
+};
+
+/**  A ticked row, with what the user chose for its new or unclear securities. */
+export type DraftPick = {
+	row: number,
+	lines: LineChoice[],
+};
+
+/**  One row of the review card. */
+export type DraftRow = {
+	account_id: string,
+	account_name: string,
+	date: string,
+	date_missing: boolean,
+	/**
+	 *  The account's balance on or before the draft's date: one amount in its
+	 *  currency, one for each currency when there is no rate, or none.
+	 */
+	current: Amount[],
+	current_date?: string | null,
+	/**
+	 *  The drafted balance: one amount, or one for each currency when there is
+	 *  no rate to add them up.
+	 */
+	drafted: Amount[],
+	change?: Amount | null,
+	/**
+	 *  The balance of the entry of this date that saving would replace, as
+	 *  `current`; empty when there is none.
+	 */
+	replaces: Amount[],
+	holdings: boolean,
+	lines: PasteLine[],
+	/**  Holdings the account has now that the draft doesn't list. */
+	removed: RemovedHolding[],
+	/**  The statement's own total, or empty. */
+	note: string,
+	/**  Why the row can't be ticked. */
+	blocked?: string | null,
 };
 
 /**  A figure typed before milestones followed the target allocation. */
