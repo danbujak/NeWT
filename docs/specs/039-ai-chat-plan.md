@@ -1,20 +1,20 @@
 # 039 build plan: AI chat pane
 
-[Spec 039](039-ai-chat.md) says what to build. This plan splits it into five PRs. Each is one unit of work that can start from `main`, this file and the spec.
+[Spec 039](039-ai-chat.md) says what to build. This plan splits it into seven PRs. Each is one unit of work that can start from `main`, this file and the spec.
 
 ## Order
 
 ```
-1 core lookups ─┐
-                ├─> 3 pane and chat ─> 4 drafts ─> 5 attachments
-2 newt-llm ─────┘
+1 core lookups ──┐        ┌─> 3 Claude plan provider ─┐
+                 ├────────┤                           ├─> 5 pane and chat ─> 6 drafts ─> 7 attachments
+2 llm interface ─┘        └─> 4 API key provider ─────┘
 ```
 
-Steps 1 and 2 touch different files and can run at the same time (step 2 alone changes `Cargo.lock`). Steps 3, 4 and 5 share the pane, the Tauri commands and `bindings.ts`, so they run one after another.
+Steps 1 and 2 can run at the same time. So can 3 and 4, which need only step 2 (both add to `Cargo.lock` and `newt-llm/src/lib.rs`, so the second to merge takes `main` first). Step 5 needs step 1 and at least one of 3 and 4: either provider can ship alone, and the other is added later with its choice in the pane and Settings. Build 3 first if only one is built. Steps 5, 6 and 7 run one after another.
 
-Every step: invented data only, no test uses the network or an API key, the commands in [AGENTS.md](../../AGENTS.md) pass, and a fresh reviewer agent reviews the PR.
+Every step: invented data only, no test uses the network, an API key or a signed-in Claude Code, the commands in [AGENTS.md](../../AGENTS.md) pass, and a fresh reviewer agent reviews the PR.
 
-## Facts about the SDK and API (checked 2026-12-26)
+## Facts about the API and SDK (step 4; checked 2026-12-26)
 
 - The official Rust SDK is the [`anthropic`](https://crates.io/crates/anthropic) crate ([docs](https://platform.claude.com/docs/en/cli-sdks-libraries/sdks/rust)), in beta, async, on Tokio, needing Rust 1.94.1 or later. A minor release can break the interface, so pin it: `anthropic = { version = "=0.5.0", default-features = false, features = ["native-tls"] }`. Versions 0.0.x on crates.io are an unrelated crate. Leaving out the default `log` feature keeps request bodies out of logs.
 - Build the client with `Client::new(key)`, which reads no environment variables. Don't use `from_env`: a stray `ANTHROPIC_BASE_URL` would send the user's data elsewhere.
@@ -27,6 +27,27 @@ Every step: invented data only, no test uses the network or an API key, the comm
 - Tests of the Claude provider: the crate's `test-util` feature (`anthropic::transport::mock::MockHttpClient`), as a dev-dependency.
 - Keychain: `keyring-core` with `apple-native-keyring-store` (macOS) and `windows-native-keyring-store` (Windows), as target-specific dependencies; check their current versions and APIs before use.
 
+## Facts about Claude Code (step 3; checked 2026-12-26 with version 2.1.358)
+
+- [Non-interactive mode](https://code.claude.com/docs/en/headless), [flags](https://code.claude.com/docs/en/cli-reference), [terms](https://code.claude.com/docs/en/legal-and-compliance), [plan usage](https://support.claude.com/en/articles/15036540-use-the-claude-agent-sdk-with-your-claude-plan): signed in with a plan, `claude -p` draws on the plan's limits.
+- Don't use `--bare`: it ignores the plan sign-in.
+- One process serves a whole chat:
+
+```
+claude -p --input-format stream-json --output-format stream-json --verbose --include-partial-messages
+  --tools "" --strict-mcp-config --mcp-config <json> --setting-sources "" --disable-slash-commands
+  --no-chrome --allowedTools mcp__newt --permission-mode dontAsk --system-prompt <text>
+  --no-session-persistence --model <id> --effort medium
+```
+
+- Each user message is one stdin line: `{"type":"user","message":{"role":"user","content":[...]}}`. Each turn ends with a `result` line; check its `is_error`, not only `subtype`. Text arrives in `stream_event` lines.
+- The first `system`/`init` line lists `tools`, `mcp_servers` and `apiKeySource`. Tried with a test server: the flags above left exactly the server's tool, and `apiKeySource` was `none`. Stop the process if any tool doesn't start with `mcp__newt__`, the server isn't `connected`, or a key source is in use.
+- `claude auth status --json` gives `loggedIn` and `authMethod`; it exits 1 when signed out. A plan sign-in is `claude.ai`.
+- The MCP server is plain HTTP: `{"mcpServers":{"newt":{"type":"http","url":"http://127.0.0.1:<port>/mcp","headers":{"Authorization":"Bearer ${NEWT_MCP_TOKEN}"}}}}`, with the token in the child's environment, not on its command line. JSON responses with no event stream worked. Claude Code called `server/discover`, `initialize`, `notifications/initialized` (answer 202) and `tools/list`; answer methods you don't support with JSON-RPC error -32601, GET with 405.
+- Start from an empty environment and add only what the spec lists, then `CLAUDE_CODE_DISABLE_CLAUDE_MDS=1`, `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`, `CLAUDE_CODE_DISABLE_ARTIFACT=1` and `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1` ([variables](https://code.claude.com/docs/en/env-vars)). Check there for one that turns off claude.ai connectors.
+- **Not verified** (it needs a signed-in Claude Code): a real reply, that `document` and `image` blocks are accepted on stdin, how a plan limit is reported, and which models a Pro plan offers. Check these first, by hand, and record what you find.
+- Install places to search: `~/.local/bin/claude`, `/opt/homebrew/bin/claude`, `/usr/local/bin/claude`, `%USERPROFILE%\.local\bin\claude.exe`; then `$SHELL -lc 'command -v claude'`.
+
 ## 1. Core lookups (`newt-core::assistant`)
 
 - `crates/newt-core/src/assistant/{mod.rs, tools.rs, instructions.txt}`.
@@ -36,49 +57,57 @@ Every step: invented data only, no test uses the network or an API key, the comm
 - The nine lookups of the spec, built on `Ledger`, `calc` and the existing screen readers. A screen reader that needs `&mut Db` or fetches a rate is not used.
 - Tests on the built-in sample: each lookup's totals equal the matching screen's; no result holds account digits or notes; the 500-row cut; missing rate; bad input.
 
-## 2. Provider, loop and key store (`crates/newt-llm`)
+## 2. LLM interface (`crates/newt-llm`)
 
-No dependency on `newt-core`.
+No dependency on `newt-core`, no network code.
 
 ```rust
 pub struct Tool { name, description, input_schema }
-pub struct ToolCall { id, name, input }
-pub struct ToolAnswer { id, content, is_error }
-pub enum UserPart { Text(String), File { name, media: Media, bytes } }   // Media: Pdf, Png, Jpeg, Text
-pub enum Turn { User(Vec<UserPart>), ToolResults(Vec<ToolAnswer>) }
-pub enum Stop { Done, ToolUse, MaxTokens, Refused }
+pub struct ToolCall { name, input }
+pub struct ToolAnswer { content, is_error }
+pub enum Part { Text(String), File { name, media: Media, bytes } }   // Media: Pdf, Png, Jpeg, Text
 pub struct Usage { model: String, input: u64, output: u64, cache_write: u64, cache_read: u64 }
-pub struct Reply { text: String, tool_calls: Vec<ToolCall>, stop: Stop, usage: Vec<Usage> }
+pub enum Event { Text(String), Looking(String), Usage(Usage) }
+pub enum TurnEnd { Done, CutOff, Refused, TooManyLookups }
 
+pub trait ToolRunner: Send + Sync { fn run(&self, call: &ToolCall) -> ToolAnswer; }
 pub trait Provider { fn start(&self, settings: ChatSettings /* model, instructions, tools */) -> Box<dyn Session>; }
 pub trait Session: Send {
-    fn send<'a>(&'a mut self, turn: Turn, on_text: &'a mut (dyn FnMut(&str) + Send)) -> BoxFuture<'a, Result<Reply, LlmError>>;
-    fn checkpoint(&mut self);   // remember the history here
-    fn rollback(&mut self);     // drop everything since
+    fn turn<'a>(&'a mut self, message: Vec<Part>, tools: Arc<dyn ToolRunner>, events: Sender<Event>)
+        -> BoxFuture<'a, Result<TurnEnd, LlmError>>;
 }
-pub async fn run_turn(session, parts, on_event, run_tool: impl FnMut(&ToolCall) -> ToolAnswer) -> Result<TurnEnd, LlmError>
 ```
 
-- `run_turn` checkpoints, loops (at most 10 lookup rounds), and rolls back on error, refusal, too many rounds, or being dropped (Stop).
-- Usage is reported as each request ends, also for a turn that then fails or is stopped. With a fallback, the reply's usage lists each model's part.
-- `claude.rs`: the Claude provider. `check_key(key, model)` uses `models().retrieve`.
-- `fake.rs`: a scripted provider that records what it received. Public, behind a `fake` feature, for the app's tests.
-- `keys.rs`: `trait KeyStore { get, set, delete }`, the OS store and an in-memory one.
-- `LlmError` has one variant per error line of the spec, each with the detail text; no variant can hold the key.
-- An `#[ignore]`d test that talks to the real API when `ANTHROPIC_API_KEY` is set, for checking by hand.
+- A turn covers every lookup round, because Claude Code runs its own loop. A turn that fails, is refused or is dropped (Stop) leaves nothing in the conversation.
+- `fake.rs`: a scripted provider that records what it received, behind a `fake` feature.
+- `LlmError` has one variant per error line of the spec, each with its detail text; no variant can hold the key or a token.
 
-## 3. Pane and chat
+## 3. Claude plan provider (`newt-llm::claude_code`)
 
-- `app/src-tauri/src/assistant.rs` (keep `lib.rs` from growing): state holds the session, the key store, the chosen model and which database the chat belongs to. Commands: `assistant_status`, `assistant_save_key`, `assistant_remove_key`, `assistant_set_model`, `assistant_send(text, on_event: Channel<ChatEvent>)`, `assistant_stop`, `assistant_new_chat`. `ChatEvent`: `Text`, `Looking { summary }`, `Sent { summary, content }`, `Cost { about_usd }`, `Done`, `Failed { line, detail }`. If `tauri-specta` can't type a channel, use its events instead.
+- Find the program, check the sign-in, start it, speak stream-json, serve the lookups over local MCP (a small HTTP server such as `tiny_http`), as in the facts above and the spec.
+- At most 30 tool calls a turn; after that the server answers with an error and the turn ends as `TooManyLookups`.
+- Stop or a failure kills the process. The next message starts a new one, with the earlier messages and replies as text at its start (and the earlier attachments again).
+- Kill the process on New chat and when NeWT quits.
+- Tests use a stand-in program that records its arguments and environment and replays captured lines; test the local server's token and methods directly.
+
+## 4. API key provider (`newt-llm::claude_api`)
+
+- The loop on the Messages API (at most 10 lookup rounds), the history, `check_key(key, model)` with `models().retrieve`, and `keys.rs`: `trait KeyStore { get, set, delete }` with the OS store and an in-memory one.
+- Report usage as each request ends, also for a turn that then fails; with a fallback, one entry for each model.
+- Tests with the crate's mock client. An `#[ignore]`d test talks to the real API when `ANTHROPIC_API_KEY` is set, for checking by hand.
+
+## 5. Pane and chat
+
+- `app/src-tauri/src/assistant.rs` (keep `lib.rs` from growing): state holds the session, the chosen provider and model, and which database the chat belongs to. Commands: `assistant_status`, `assistant_set_provider`, `assistant_save_key`, `assistant_remove_key`, `assistant_set_claude_path`, `assistant_set_model` (only those for the providers that are built), `assistant_send(text, on_event: Channel<ChatEvent>)`, `assistant_stop`, `assistant_new_chat`. `ChatEvent`: `Text`, `Looking { summary }`, `Sent { summary, content }`, `Cost { about_usd }`, `Done`, `Failed { line, detail }`. If `tauri-specta` can't type a channel, use its events instead.
 - `assistant_send` is async. It locks the database only inside the `run_tool` closure, and stops the turn if the open database changed since the chat started. Opening, closing or switching databases ends the chat.
 - Cost: `newt-core::assistant::cost` holds the price table and adds up token counts with `Decimal`; the pane shows the string it returns. Prices are on the [pricing page](https://platform.claude.com/docs/en/about-claude/pricing); check them again when building.
-- Model choice: core functions reading and writing the `local_settings` key `assistant_model`, with the model list and prices in core.
+- Choices: core functions reading and writing the `local_settings` keys `assistant_provider`, `assistant_model` and `assistant_claude_path`, with the model list and prices in core.
 - UI: `AssistantButton.svelte`, `AssistantPane.svelte`, `assistant.svelte.ts` (messages, typed text, open state), mounted in `routes/+layout.svelte` so it survives tab changes; a Chat section in `Settings.svelte`.
 - Check that the button covers nothing clickable at the bottom of long screens, and that Escape in the pane doesn't reach the Quit question or the Accounts editors.
-- Vitest for the pane's states; a Playwright flow with fake commands (extend `app/tests/fakes.ts` to drive a channel): open on two tabs, save a key, ask, see the reply and what was sent. A Rust test with the fake provider that what `ChatEvent::Sent` shows equals what the provider received.
+- Vitest for the pane's states; a Playwright flow with fake commands (extend `app/tests/fakes.ts` to drive a channel): open on two tabs, choose a connection, ask, see the reply and what was sent. A Rust test with the fake provider that what `ChatEvent::Sent` shows equals what the provider received.
 - Screenshots of the pane (made-up data) in the PR.
 
-## 4. Draft entries
+## 6. Draft entries
 
 - `newt-core::assistant::drafts`: the `propose_entries` definition and check; `DraftEntry`; `draft_rows(db, drafts)` for the card (current and drafted balance, change, holdings lines and removals, class choices, the entry it would replace, whether it can be ticked and why not); `save_drafts(db, ticked, class_choices) -> Vec<RowUndo>` with all entries in one `Db::write`; `undo_drafts`. Reuse the rules of `save_entry`, `apply_pasted_holdings` and `undo_update_row` rather than writing a second copy. Holdings drafts are checked with `read_pasted_holdings`.
 - Commands `assistant_save_drafts`, `assistant_undo_drafts`; a `Drafts` chat event. No lookup and no chat text can reach the save command.
@@ -86,9 +115,10 @@ pub async fn run_turn(session, parts, on_event, run_tool: impl FnMut(&ToolCall) 
 - After a save or undo, call `dataChanged()` so the screen behind reloads.
 - Tests: every "can't be ticked" reason, a replaced entry and its undo, a new security needing a class, a bad draft returned to the model, nothing written before OK.
 
-## 5. Attachments
+## 7. Attachments
 
 - `newt-core::assistant::attachments`: `read(paths) -> Vec<Attachment>` with the type and size limits and their messages.
 - The **Attach** button (`dialog:allow-open` is already granted), chips, the visible line about whole files, and file names and sizes under the sent message. `assistant_send` takes the paths.
+- Each built provider sends files; if Claude Code turned out not to accept them, hide **Attach** on the plan connection, say why in one line, and update the spec.
 - Tests: limits, each type reaching the provider, removing a chip.
 - Mark spec 039 Done; update [ARCHITECTURE.md](../ARCHITECTURE.md) and the README.
