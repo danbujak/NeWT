@@ -28,7 +28,7 @@ use newt_core::screens::{
     RowUndo, ScreenError, ScreenResult, SecuritiesScreen, SecurityChoice, SecurityInput,
     SeriesInput, SettingsScreen, SnapshotCheck, SnapshotInput, SnapshotRecorded, SnapshotsScreen,
     SourcesEdit, StatementCheck, SuggestedPaths, TargetEditor, TargetsCheck, TargetsInput,
-    TaxTreatmentInput, TypeColour, TypeInput,
+    TaxTreatmentInput, TypeColour, TypeInput, WhyScreen,
 };
 use specta_typescript::Typescript;
 use tauri::{Manager, State};
@@ -1172,6 +1172,25 @@ fn snapshots_screen(
     db.with(|db| screens::snapshots_screen(db, screens::today(), &display_currency))
 }
 
+/// What the Why it changed screen shows (spec 041).
+#[tauri::command]
+fn why_screen(
+    db: State<'_, Database>,
+    from: Option<String>,
+    to: Option<String>,
+    display_currency: String,
+) -> Result<WhyScreen, ScreenError> {
+    db.with(|db| {
+        screens::why_screen(
+            db,
+            screens::today(),
+            from.as_deref(),
+            to.as_deref(),
+            &display_currency,
+        )
+    })
+}
+
 /// Changes a snapshot's notes or date.
 #[tauri::command]
 fn update_snapshot(
@@ -1466,6 +1485,7 @@ fn specta_builder() -> Builder<tauri::Wry> {
             mark_unchanged,
             undo_mark_unchanged,
             snapshots_screen,
+            why_screen,
             update_snapshot,
             delete_snapshot,
             history_screen,

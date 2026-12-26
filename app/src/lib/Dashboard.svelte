@@ -209,7 +209,8 @@
 						<span class={direction(screen.since_last_snapshot)}
 							>{screen.since_last_snapshot.text} {screen.since_last_snapshot.currency}</span
 						>
-						since the last snapshot ({screen.last_snapshot})
+						since the last snapshot ({screen.last_snapshot}).
+						<a href="/why">Why?</a>
 					</p>
 				{/if}
 				{#if screen.growth}

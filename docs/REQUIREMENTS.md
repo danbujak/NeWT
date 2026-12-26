@@ -42,7 +42,7 @@ Phase numbers refer to the plan in the [README](../README.md).
 - **Must:** Totals by category, type, tax treatment, institution and currency, both now and for any past date.
 - **Must:** Import the spreadsheet's history: account level snapshots back to 2012 (Archive and year tabs). The History tab's totals are used to check the import, not stored.
 - **Should:** Methodology changes are recorded as dated notes that show on charts.
-- **Should:** Show how much of each period's change came from contributions and how much from growth.
+- **Should:** Show how much of each period's change came from contributions and how much from growth. Built as far as balances allow ([spec 041](specs/041-why-it-changed.md)): exchange rate, market prices where units are recorded, property, and money in or out.
 
 ## Currency
 

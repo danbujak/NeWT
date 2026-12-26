@@ -61,7 +61,7 @@ From top to bottom, as in the mockups:
 ### Headline card
 
 - "Net worth today", the amount in the display currency, and "Your share, after debts".
-- Under it, "+1,234.00 CAD since the last snapshot (2026-12-01)": net worth today minus net worth on the last snapshot's date. Shown only when there is a last snapshot. This tells the owner how much the balances saved since the snapshot have moved things.
+- Under it, "+1,234.00 CAD since the last snapshot (2026-12-01)": net worth today minus net worth on the last snapshot's date. Shown only when there is a last snapshot. This tells the owner how much the balances saved since the snapshot have moved things. "Why?" beside it opens [Why it changed](041-why-it-changed.md).
 - Four growth figures from the last snapshot's history row (`Ledger::growth(today, currency)`), in a small grid headed "At the last snapshot":
 
 | Label | Field of `HistoryRow` |

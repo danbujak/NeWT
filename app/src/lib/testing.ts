@@ -23,7 +23,8 @@ import type {
 	SettingsScreen,
 	SuggestedPaths,
 	SnapshotCheck,
-	SnapshotsScreen
+	SnapshotsScreen,
+	WhyScreen
 } from './bindings.ts';
 
 export function amount(text: string, currency = 'CAD'): Amount {
@@ -992,4 +993,38 @@ export const milestones: MilestonesScreen = {
 		],
 		rent_now: '5,000'
 	}
+};
+
+export const whyScreen: WhyScreen = {
+	display_currency: 'CAD',
+	today: '2026-12-20',
+	from: '2026-09-30',
+	to: '2026-12-20',
+	from_choices: ['2026-09-30', '2026-06-30'],
+	to_choices: ['2026-12-20', '2026-09-30', '2026-06-30'],
+	start: amount('200,000.00'),
+	end: amount('200,600.00'),
+	change: amount('+600.00'),
+	zero: '60',
+	note: null,
+	causes: [
+		{
+			label: 'Market prices',
+			detail: 'From the units held on both dates',
+			amount: amount('-900.00'),
+			estimated: true,
+			bar_left: '0',
+			bar_width: '60',
+			accounts: [{ id: 'broker', name: 'Brokerage', amount: amount('-900.00') }]
+		},
+		{
+			label: 'Money in and out',
+			detail: 'Pay, sale money and dividends, less spending. Moves between accounts cancel',
+			amount: amount('+1,500.00'),
+			estimated: false,
+			bar_left: '0',
+			bar_width: '100',
+			accounts: [{ id: 'chequing', name: 'Chequing', amount: amount('+1,500.00') }]
+		}
+	]
 };
