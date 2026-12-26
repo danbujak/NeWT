@@ -9,6 +9,7 @@
 	import { onDataChanged } from './dataChanged.svelte.ts';
 	import ChartChooser from './ChartChooser.svelte';
 	import NetWorthChart from './NetWorthChart.svelte';
+	import { panNetWorth } from './pan.ts';
 	import { compositionOption } from './charts.ts';
 	import TrendCards from './TrendCards.svelte';
 	import { chartHref, NET_WORTH } from './chartLinks.ts';
@@ -37,6 +38,8 @@
 	/** The Trends cards' own range, apart from the large chart's. */
 	let trendsRange = $state('all');
 	let screen = $state<DashboardScreen | null>(null);
+	/** The answer for All: the history the large chart pans through. */
+	let history = $state<DashboardScreen | null>(null);
 	let error = $state<string | null>(null);
 	let car = $state<HTMLDivElement>();
 	/** Counts the loads sent, so an answer to an older request is ignored. */
@@ -50,9 +53,13 @@
 		const mine = ++sent;
 		try {
 			const currency = await commands.dashboardCurrency();
-			const next = await commands.dashboardScreen(range, trendsRange, currency);
+			const [all, next] = await Promise.all([
+				range === 'all' ? null : commands.dashboardScreen('all', trendsRange, currency),
+				commands.dashboardScreen(range, trendsRange, currency)
+			]);
 			if (mine !== sent) return;
 			screen = next;
+			history = all;
 			error = null;
 		} catch (e) {
 			if (mine !== sent) return;
@@ -140,6 +147,12 @@
 
 	const composition = $derived(screen?.composition ?? null);
 	const chart = $derived(screen?.chart ?? null);
+	const notes = $derived((history ?? screen)?.notes ?? []);
+	const netWorth = $derived.by(() => {
+		const all = history?.chart ?? screen?.chart;
+		if (!screen?.chart || !all) return null;
+		return panNetWorth(all, screen.chart, `${screen.range} ${screen.display_currency}`);
+	});
 	const extra = $derived(screen?.extra_charts ?? null);
 	/** Every card showing in the carousel, so an empty carousel can say so. */
 	const cardCount = $derived(
@@ -175,11 +188,11 @@
 		</div>
 	</div>
 
-	{#if screen.notes.length > 0}
+	{#if notes.length > 0}
 		<div class="note" role="status">
 			<Details>
 				{#snippet summary()}Some figures are left out: no exchange rate.{/snippet}
-				{#each screen.notes as note (note)}
+				{#each notes as note (note)}
 					<p>{note}</p>
 				{/each}
 			</Details>
@@ -291,7 +304,9 @@
 			</div>
 		{:else if chart}
 			<NetWorthChart
-				{chart}
+				chart={netWorth?.chart ?? chart}
+				pan={netWorth?.pan}
+				rows={chart.points}
 				{range}
 				onrange={pickRange}
 				hoverValues={screen.hover_values}

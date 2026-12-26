@@ -8,7 +8,7 @@
 	import { onDataChanged } from './dataChanged.svelte.ts';
 	import TrendCards from './TrendCards.svelte';
 	import { NET_WORTH } from './chartLinks.ts';
-	import { panColumns, panDates, type Pan } from './pan.ts';
+	import { panColumns, panDates, panNetWorth, type Pan } from './pan.ts';
 
 	// The Charts screen: the projection (spec 030) and, under a rule, every
 	// dashboard chart at full size (specs 011 and 024).
@@ -114,17 +114,7 @@
 	const netWorth = $derived.by(() => {
 		const all = screen?.chart;
 		if (!all) return null;
-		const ranged = answers[shownRange]?.chart ?? all;
-		// The range has the types it saw; its first point is read by name.
-		const first = ranged.points.slice(0, 1).map((p) => ({
-			...p,
-			by_type: all.types.map((t) => {
-				const i = ranged.types.findIndex((x) => x.name === t.name);
-				return i < 0 ? { amount: '0', currency: p.net_worth.currency, text: '0.00' } : p.by_type[i];
-			})
-		}));
-		const { points, pan } = panDates(all.points, [...first, ...ranged.points.slice(1)], panKey(shownRange));
-		return { chart: { ...all, points }, pan };
+		return panNetWorth(all, answers[shownRange]?.chart ?? all, panKey(shownRange));
 	});
 
 	/** The cards in order, each with all of history and, when it has a range,
