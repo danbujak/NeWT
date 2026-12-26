@@ -35,7 +35,16 @@
 	const asked = untrack(() => ranges.find(([key]) => key === showRange)?.[0]);
 	const netWorthLink = untrack(() => show === NET_WORTH);
 	let range = $state<string>((netWorthLink && asked) || 'all');
-	let trendsRange = $state<string>((!netWorthLink && asked) || 'all');
+	/** Each card's own range, by card key; a card not listed shows All. */
+	let cardRanges = $state<Record<string, string>>(
+		untrack(() => (show && !netWorthLink && asked ? { [show]: asked } : {}))
+	);
+	/** The core's answer for each range a card is set to. */
+	let answers = $state<Record<string, DashboardScreen>>({});
+	/** The cards' ranges as `answers` has them: a card keeps drawing these
+	 * until a newly picked range arrives. */
+	let shownRanges = $state<Record<string, string>>({});
+	/** The All answer: it has every card, and everything that isn't a card. */
 	let screen = $state<DashboardScreen | null>(null);
 	let error = $state<string | null>(null);
 	let projectionReady = $state(false);
@@ -61,9 +70,15 @@
 		const mine = ++sent;
 		try {
 			const currency = await commands.dashboardCurrency();
-			const next = await commands.chartsScreen(range, trendsRange, currency);
+			const picked = { ...cardRanges };
+			const wanted = [...new Set(['all', ...Object.values(picked)])];
+			const next = await Promise.all(
+				wanted.map((r) => commands.chartsScreen(range, r, currency))
+			);
 			if (mine !== sent) return;
-			screen = next;
+			answers = Object.fromEntries(wanted.map((r, i) => [r, next[i]]));
+			screen = next[0];
+			shownRanges = picked;
 			error = null;
 		} catch (e) {
 			if (mine !== sent) return;
@@ -76,10 +91,54 @@
 		load();
 	}
 
-	function pickTrendsRange(key: string) {
-		trendsRange = key;
+	function pickCardRange(card: string, key: string) {
+		cardRanges[card] = key;
 		load();
 	}
+
+	const noExtra = {
+		yoy: null,
+		appreciation: null,
+		allocation_pie: null,
+		allocation_time: null
+	};
+
+	/** The cards in order, each with what it draws over its own range. */
+	const cards = $derived.by(() => {
+		if (!screen) return [];
+		const all = screen;
+		const at = (key: string) => answers[shownRanges[key] ?? 'all'] ?? all;
+		const trends = all.trends.map((t) => {
+			const found = at(t.key).trends.find((x) => x.key === t.key);
+			return {
+				key: t.key,
+				title: t.title,
+				trends: found ? [found] : [],
+				extra: noExtra,
+				empty: !found
+			};
+		});
+		const extras = (
+			[
+				['yoy', 'yoy', 'Year-over-year growth'],
+				['appreciation', 'appreciation', 'Assets and appreciation'],
+				['allocation-pie', 'allocation_pie', 'Allocation by class'],
+				['allocation-time', 'allocation_time', 'Allocation over time']
+			] as const
+		)
+			.filter(([, field]) => all.extra_charts[field])
+			.map(([key, field, title]) => {
+				const found = at(key).extra_charts[field];
+				return {
+					key,
+					title,
+					trends: [],
+					extra: { ...noExtra, [field]: found },
+					empty: !found
+				};
+			});
+		return [...trends, ...extras];
+	});
 
 	let saving: Promise<unknown> = Promise.resolve();
 	function setHoverValues(on: boolean) {
@@ -97,6 +156,18 @@
 		});
 	}
 </script>
+
+{#snippet rangeSwitch(card: string, title: string)}
+	<div class="seg" role="group" aria-label="{title} time range">
+		{#each ranges as [key, label] (key)}
+			<button
+				type="button"
+				aria-pressed={(cardRanges[card] ?? 'all') === key}
+				onclick={() => pickCardRange(card, key)}>{label}</button
+			>
+		{/each}
+	</div>
+{/snippet}
 
 <h1>Charts</h1>
 
@@ -128,21 +199,21 @@
 			onhover={setHoverValues}
 		/>
 
-		<!-- Kept on a narrowed range, so an empty one can be switched back. -->
-		{#if trendsRange !== 'all' || screen.chart_choices.some((c) => c.has_data)}
-			<div class="top">
-				<h2>Trends</h2>
-				<div class="seg" role="group" aria-label="Trends time range">
-					{#each ranges as [key, label] (key)}
-						<button
-							type="button"
-							aria-pressed={trendsRange === key}
-							onclick={() => pickTrendsRange(key)}>{label}</button
-						>
-					{/each}
-				</div>
-			</div>
-			<TrendCards trends={screen.trends} extra={screen.extra_charts} full />
+		{#if cards.length > 0}
+			<h2>Trends</h2>
+			{#each cards as card (card.key)}
+				{#if card.empty}
+					<div class="card" data-chart={card.key}>
+						<div class="head">
+							<h3>{card.title}</h3>
+							{@render rangeSwitch(card.key, card.title)}
+						</div>
+						<p class="muted">Nothing in this range.</p>
+					</div>
+				{:else}
+					<TrendCards trends={card.trends} extra={card.extra} tools={rangeSwitch} full />
+				{/if}
+			{/each}
 		{/if}
 	{/if}
 </div>
@@ -154,10 +225,16 @@
 		margin: 36px 0;
 	}
 	h2 {
-		margin: 0;
-	}
-	.top {
-		align-items: center;
 		margin: 24px 0 14px;
+	}
+	.head {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 12px;
+	}
+	h3 {
+		margin: 0 0 2px;
+		font-size: 16px;
 	}
 </style>

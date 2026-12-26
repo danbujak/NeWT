@@ -1,4 +1,5 @@
 <script lang="ts">
+	import type { Snippet } from 'svelte';
 	import type { DashboardScreen } from './bindings.ts';
 	import Chart from './Chart.svelte';
 	import { followClick } from './chartLinks.ts';
@@ -16,6 +17,8 @@
 	// `data-chart`, so one screen can lead to the same card on the other.
 
 	type Props = {
+		/** Controls beside a card's title (its time range on the Charts screen). */
+		tools?: Snippet<[key: string, title: string]>;
 		trends: DashboardScreen['trends'];
 		extra: DashboardScreen['extra_charts'];
 		/** Full size: tall charts with legends. */
@@ -24,7 +27,7 @@
 		href?: (key: string) => string;
 		goto?: (path: string) => void;
 	};
-	let { trends, extra, full = false, href, goto }: Props = $props();
+	let { tools, trends, extra, full = false, href, goto }: Props = $props();
 
 	const height = $derived(full ? 420 : 220);
 	const yoy = $derived(extra.yoy);
@@ -42,12 +45,15 @@
 </script>
 
 {#snippet title(key: string, text: string)}
-	{#if href}<a href={href(key)} title="Show full size">{text}</a>{:else}{text}{/if}
+	<div class="head">
+		<h3>{#if href}<a href={href(key)} title="Show full size">{text}</a>{:else}{text}{/if}</h3>
+		{@render tools?.(key, text)}
+	</div>
 {/snippet}
 
 {#each trends as t (t.key)}
 	<div {...card(t.key)}>
-		<h3>{@render title(t.key, t.title)}</h3>
+		{@render title(t.key, t.title)}
 		<div class="muted">
 			{#if t.latest}
 				{t.latest.text} {t.latest.currency} now
@@ -60,7 +66,7 @@
 {/each}
 {#if yoy}
 	<div {...card('yoy')}>
-		<h3>{@render title('yoy', 'Year-over-year growth')}</h3>
+		{@render title('yoy', 'Year-over-year growth')}
 		<div class="muted">{yoy.summary}</div>
 		<Chart
 			option={(r) => yoyOption(yoy, r)}
@@ -85,7 +91,7 @@
 {/if}
 {#if app}
 	<div {...card('appreciation')}>
-		<h3>{@render title('appreciation', 'Assets and appreciation')}</h3>
+		{@render title('appreciation', 'Assets and appreciation')}
 		<div class="muted">{app.summary}</div>
 		<Chart
 			option={(r) => appreciationOption(app, r)}
@@ -127,7 +133,9 @@
 {/if}
 {#if pie}
 	<div {...card('allocation-pie')}>
-		<h3>{@render title('allocation-pie', 'Allocation by class')}</h3>
+		<h3>
+			{#if href}<a href={href('allocation-pie')} title="Show full size">Allocation by class</a>{:else}Allocation by class{/if}
+		</h3>
 		{#if pie.missing_rate}
 			<p class="muted">{pie.missing_rate}</p>
 		{:else}
@@ -163,7 +171,7 @@
 {/if}
 {#if hist}
 	<div {...card('allocation-time')}>
-		<h3>{@render title('allocation-time', 'Allocation over time')}</h3>
+		{@render title('allocation-time', 'Allocation over time')}
 		<div class="muted">{hist.summary}</div>
 		<Chart
 			option={(r) => classHistoryOption(hist, r)}
@@ -209,6 +217,12 @@
 {/if}
 
 <style>
+	.head {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 12px;
+	}
 	h3 {
 		margin: 0 0 2px;
 		font-size: 16px;

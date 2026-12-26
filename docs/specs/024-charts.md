@@ -39,7 +39,7 @@ The Trends carousel keeps its order: one card per asset type, Total debt, Change
 
 ### The four new cards
 
-All use the display currency and the range of the Trends switch ([spec 011](011-dashboard.md): 1Y, 3Y, 5Y, All), except the pie.
+All use the display currency and the range of the Trends switch ([spec 011](011-dashboard.md): 1Y, 3Y, 5Y, All), except the pie. On the Charts screen each card has its own switch instead ([spec 030](030-projections.md)).
 
 1. **Year-over-year growth.** One bar per snapshot in the range that has a yearly percentage (spec 005: net worth against net worth a year before, `None` in the first year or when the year-earlier net worth was zero). Bars are green for zero or more and red below, as in Change at each snapshot. The hover shows the date, the percentage with one decimal ("+12.3%") and the change in amount over the year ("+45,000.00 CAD"). Summary: "12.3% over the year before the last snapshot" (the last bar's figure).
 2. **Assets and appreciation.** A stacked area over the same dates as the net worth chart ([spec 011](011-dashboard.md), Points) for the Trends range, in two series: **Book value** and **Appreciation**, from `Valuation::book_value()` and `Valuation::appreciation()` for each point, so it covers the assets that have a book value (property, vehicles), your share, after ownership. Appreciation can be negative (a car worth less than it cost) and then stacks below zero. The hover shows the date, book value, appreciation and their sum. Summary: "Worth 640,000.00 CAD now." (The split is in the hover and the table, so the small card stays uncluttered.) Loans against these assets are separate accounts and appear in Total debt, not here, as in the spreadsheet.

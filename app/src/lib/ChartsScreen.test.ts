@@ -47,14 +47,86 @@ test('every dashboard chart is here at full size', async () => {
 	});
 });
 
-test('a link sets the range, and the switch asks the core again', async () => {
+test('a link sets the range of its card only, and its switch asks the core again', async () => {
 	const calls = core();
 	render(Charts, { goto: vi.fn(), show: 'yoy', showRange: '3y' });
-	const range = await screen.findByRole('group', { name: 'Trends time range' });
+	const range = await screen.findByRole('group', { name: 'Year-over-year growth time range' });
+	const other = screen.getByRole('group', { name: 'Allocation over time time range' });
+	expect(within(range).getByRole('button', { name: '3Y' })).toHaveAttribute('aria-pressed', 'true');
+	expect(within(other).getByRole('button', { name: 'All' })).toHaveAttribute('aria-pressed', 'true');
+	// The pie is today only.
+	expect(
+		screen.queryByRole('group', { name: 'Allocation by class time range' })
+	).not.toBeInTheDocument();
 	const asked = () => calls.filter((c) => c.cmd === 'charts_screen').at(-1)?.args;
 	expect(asked()).toEqual({ range: 'all', trendsRange: '3y', displayCurrency: 'CAD' });
 	await fireEvent.click(within(range).getByRole('button', { name: '1Y' }));
 	await waitFor(() => expect(asked()?.trendsRange).toBe('1y'));
+});
+
+test('a card with nothing in its range stays, so it can be switched back', async () => {
+	fakeCore({
+		dashboard_currency: () => 'CAD',
+		charts_screen: (args: unknown) => {
+			const { trendsRange } = args as { trendsRange: string };
+			return trendsRange === 'all'
+				? dashboardScreen
+				: { ...dashboardScreen, extra_charts: { ...dashboardScreen.extra_charts, yoy: null } };
+		},
+		projection_screen: () => ({
+			input: { target: '', saving: '', growth: '', birth_year: '' },
+			display_currency: 'CAD',
+			today_value: null,
+			reach_saving: null,
+			reach_coast: null,
+			note: null,
+			chart: null
+		})
+	});
+	render(Charts, { goto: vi.fn() });
+	const name = 'Year-over-year growth time range';
+	const range = await screen.findByRole('group', { name });
+	await fireEvent.click(within(range).getByRole('button', { name: '1Y' }));
+	expect(await screen.findByText('Nothing in this range.')).toBeInTheDocument();
+	await fireEvent.click(
+		within(screen.getByRole('group', { name })).getByRole('button', { name: 'All' })
+	);
+	await waitFor(() =>
+		expect(screen.queryByText('Nothing in this range.')).not.toBeInTheDocument()
+	);
+});
+
+test('a card keeps its drawing while a new range is on the way, or fails', async () => {
+	fakeCore({
+		dashboard_currency: () => 'CAD',
+		charts_screen: (args: unknown) => {
+			const { trendsRange } = args as { trendsRange: string };
+			if (trendsRange === '1y') throw { kind: 'db', message: 'Could not read' };
+			return trendsRange === 'all'
+				? dashboardScreen
+				: { ...dashboardScreen, extra_charts: { ...dashboardScreen.extra_charts, yoy: null } };
+		},
+		projection_screen: () => ({
+			input: { target: '', saving: '', growth: '', birth_year: '' },
+			display_currency: 'CAD',
+			today_value: null,
+			reach_saving: null,
+			reach_coast: null,
+			note: null,
+			chart: null
+		})
+	});
+	render(Charts, { goto: vi.fn() });
+	const name = 'Year-over-year growth time range';
+	const pick = async (label: string) =>
+		fireEvent.click(
+			within(await screen.findByRole('group', { name })).getByRole('button', { name: label })
+		);
+	await pick('3Y');
+	expect(await screen.findByText('Nothing in this range.')).toBeInTheDocument();
+	await pick('1Y');
+	expect(await screen.findByRole('alert')).toBeInTheDocument();
+	expect(screen.getByText('Nothing in this range.')).toBeInTheDocument();
 });
 
 test('allocation over time says when a date is estimated', async () => {

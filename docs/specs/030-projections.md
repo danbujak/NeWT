@@ -27,11 +27,11 @@ Out: a target worked out from a retirement income (retirement levels, step 3); s
 The sidebar has **Charts**, after Targets (`/charts`). It holds the projection, then, under a horizontal rule, every dashboard chart at full size:
 
 1. **Net worth over time** as on the dashboard ([spec 011](011-dashboard.md)), with its own range and **Hover values** switch.
-2. Under the heading **Trends**, one card per Trends card ([spec 011](011-dashboard.md), [spec 024](024-charts.md)), full width and one below the other, in the dashboard's order, each with its title and summary line, and its table where the dashboard's card has one. One **1Y / 3Y / 5Y / All** switch (default All) sets the range of all of them. Every card with something to draw is shown, those hidden on the dashboard too. **Assets and appreciation** and the two allocation cards have a legend under the chart. The heading and switch are left out when there is no card and the range is All.
+2. Under the heading **Trends**, one card per Trends card ([spec 011](011-dashboard.md), [spec 024](024-charts.md)), full width and one below the other, in the dashboard's order, each with its title and summary line, and its table where the dashboard's card has one. Each card has its own **1Y / 3Y / 5Y / All** switch beside its title (default All), which changes that card alone; **Allocation by class** is today's only and has none. A card with nothing to draw in its chosen range stays in place with its switch and "Nothing in this range." The notes about left-out figures describe the All range. Every card with something to draw over All is shown, those hidden on the dashboard too. **Assets and appreciation** and the two allocation cards have a legend under the chart. The heading is left out when there is no card.
 
 The chart area is left out when there are no entries. The core's `charts_screen` returns what `dashboard_screen` does, with no card hidden.
 
-A link from a dashboard chart (`/charts?chart=<key>&range=<range>`) scrolls to that chart once the screen has loaded, with the chart's switch on the range it had on the dashboard. The keys are the card keys of spec 024 and `net-worth`. A key with nothing to draw leaves the screen at the top.
+A link from a dashboard chart (`/charts?chart=<key>&range=<range>`) scrolls to that chart once the screen has loaded, with that chart's own switch on the range it had on the dashboard; the other charts stay on All. The keys are the card keys of spec 024 and `net-worth`. A key with nothing to draw leaves the screen at the top.
 
 The projection is headed **Projection**, with the line "Your milestones and series from Targets, beside your net worth." Top to bottom:
 
