@@ -107,6 +107,9 @@
 		allocation_time: null
 	};
 
+	/** A chart goes back to the latest when this changes. */
+	const panKey = (range: string) => `${range} ${screen?.display_currency}`;
+
 	/** The large chart: all of history, opened on its range. */
 	const netWorth = $derived.by(() => {
 		const all = screen?.chart;
@@ -120,7 +123,7 @@
 				return i < 0 ? { amount: '0', currency: p.net_worth.currency, text: '0.00' } : p.by_type[i];
 			})
 		}));
-		const { points, pan } = panDates(all.points, [...first, ...ranged.points.slice(1)], shownRange);
+		const { points, pan } = panDates(all.points, [...first, ...ranged.points.slice(1)], panKey(shownRange));
 		return { chart: { ...all, points }, pan };
 	});
 
@@ -137,9 +140,9 @@
 			let pan: Pan | undefined;
 			if (found && range !== 'all') {
 				if (t.kind === 'bars') {
-					pan = panColumns(t.points.length, found.points.length, range);
+					pan = panColumns(t.points.length, found.points.length, panKey(range));
 				} else {
-					const dated = panDates(t.points, found.points, range);
+					const dated = panDates(t.points, found.points, panKey(range));
 					trend = { ...t, points: dated.points };
 					pan = dated.pan;
 				}
@@ -173,12 +176,12 @@
 				if (range !== 'all' && ranged[field]) {
 					const { yoy, appreciation, allocation_time } = all.extra_charts;
 					if (field === 'yoy' && yoy) {
-						pan = panColumns(yoy.bars.length, ranged.yoy!.bars.length, range);
+						pan = panColumns(yoy.bars.length, ranged.yoy!.bars.length, panKey(range));
 					} else if (field === 'allocation_time' && allocation_time) {
 						const shown = ranged.allocation_time!.columns.length;
-						pan = panColumns(allocation_time.columns.length, shown, range);
+						pan = panColumns(allocation_time.columns.length, shown, panKey(range));
 					} else if (field === 'appreciation' && appreciation) {
-						const dated = panDates(appreciation.points, ranged.appreciation!.points, range);
+						const dated = panDates(appreciation.points, ranged.appreciation!.points, panKey(range));
 						extra.appreciation = { ...appreciation, points: dated.points };
 						pan = dated.pan;
 					}

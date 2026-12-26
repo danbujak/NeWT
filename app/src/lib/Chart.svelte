@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { createChart, type ChartHandle, type EChartsOption } from './echarts.ts';
-	import { shifted, withPan, type Pan, type Zoom } from './pan.ts';
+	import { shifted, withPan, type Pan, type Place } from './pan.ts';
 
 	// Every chart in the app is one of these: a div that ECharts draws into.
 	// `option` is built by a function in charts.ts from the core's data. It
@@ -26,12 +26,15 @@
 	/** Bumped when the system switches between light and dark. */
 	let theme = $state(0);
 	/** Where the chart was moved to, so that drawing it again keeps the place. */
-	let held: (Zoom & { key: string }) | null = null;
+	let held: (Place & { key: string }) | null = null;
 
 	function remember() {
 		const zoom = chart?.getZoom();
 		// At the latest end there is nothing to hold: it follows new data.
-		held = pan && zoom && zoom.end < 99.9 ? { ...zoom, key: pan.key } : null;
+		held =
+			pan && zoom && zoom.end < 99.9
+				? { key: pan.key, startValue: zoom.startValue, endValue: zoom.endValue }
+				: null;
 	}
 
 	/** A sideways swipe or wheel moves the chart; up and down scrolls the page. */
@@ -73,9 +76,11 @@
 	$effect(() => {
 		theme;
 		let next = option(resolve);
+		// Another range or currency starts at the latest again.
+		if (held && held.key !== pan?.key) held = null;
 		if (pan) {
-			const zoom = held?.key === pan.key ? { start: held.start, end: held.end } : null;
-			next = withPan(next, pan, zoom);
+			const place = held && { startValue: held.startValue, endValue: held.endValue };
+			next = withPan(next, pan, place);
 		}
 		chart?.setOption(next, { notMerge: true });
 	});

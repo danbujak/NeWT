@@ -36,7 +36,7 @@ export type ChartHandle = {
 	/** Calls `handler` with the index of the data point that was clicked. */
 	onClick(handler: (dataIndex: number) => void): void;
 	/** The visible part of a chart that pans, in percent. */
-	getZoom(): { start: number; end: number } | null;
+	getZoom(): { start: number; end: number; startValue: number; endValue: number } | null;
 	setZoom(start: number, end: number): void;
 	/** Calls `handler` after the visible part moved. */
 	onZoom(handler: () => void): void;
@@ -46,8 +46,11 @@ export type ChartHandle = {
 export function createChart(el: HTMLElement): ChartHandle {
 	const chart = init(el, null, { renderer: 'svg' });
 	const getZoom = () => {
-		const zoom = (chart.getOption()?.dataZoom as { start: number; end: number }[])?.[0];
-		return zoom ? { start: zoom.start, end: zoom.end } : null;
+		type Held = { start: number; end: number; startValue: number; endValue: number };
+		const zoom = (chart.getOption()?.dataZoom as Held[])?.[0];
+		if (!zoom) return null;
+		const { start, end, startValue, endValue } = zoom;
+		return { start, end, startValue, endValue };
 	};
 	return {
 		getZoom,

@@ -15,8 +15,11 @@ export type Pan = {
 /** The visible part, in percent of the whole. */
 export type Zoom = { start: number; end: number };
 
+/** A place the chart was moved to, as axis values, so new data doesn't move it. */
+export type Place = { startValue: number; endValue: number };
+
 /** `option` opened on `pan`, draggable, with a scrollbar under it. */
-export function withPan(option: EChartsOption, pan: Pan, held: Zoom | null): EChartsOption {
+export function withPan(option: EChartsOption, pan: Pan, held: Place | null): EChartsOption {
 	const at = held ?? { startValue: pan.from, endValue: pan.to };
 	// `none` keeps the lines running off both edges, and the value axis still.
 	const both = { ...at, zoomLock: true, filterMode: 'none' };
@@ -73,7 +76,11 @@ export function panDates<P extends { date: string }>(
 	return { points, pan: { key, from: first.date, to: last.date } };
 }
 
-/** The same for a chart with one column per date: open on the last `shown`. */
+/**
+ * The same for a chart with one column per date: open on the last `shown`,
+ * or on two when the range has one, as a window of one column can't move.
+ */
 export function panColumns(total: number, shown: number, key: string): Pan | undefined {
-	return shown > 0 && shown < total ? { key, from: total - shown, to: total - 1 } : undefined;
+	const width = Math.max(shown, 2);
+	return shown > 0 && width < total ? { key, from: total - width, to: total - 1 } : undefined;
 }

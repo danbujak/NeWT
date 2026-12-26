@@ -22,6 +22,9 @@ test('there is nothing to move when the range holds all of history', () => {
 	expect(panDates(all, all, '5y').pan).toBeUndefined();
 	expect(panColumns(4, 4, '5y')).toBeUndefined();
 	expect(panColumns(10, 4, '1y')).toEqual({ key: '1y', from: 6, to: 9 });
+	// One column can't be moved, so a second comes with it.
+	expect(panColumns(10, 1, '1y')).toEqual({ key: '1y', from: 8, to: 9 });
+	expect(panColumns(2, 1, '1y')).toBeUndefined();
 });
 
 test('a move keeps the width and stops at either end', () => {
@@ -33,16 +36,16 @@ test('a move keeps the width and stops at either end', () => {
 
 test('a held place wins over the range', () => {
 	const pan = { key: '1y', from: 6, to: 9 };
-	const zooms = (held: { start: number; end: number } | null) =>
+	const zooms = (held: { startValue: number; endValue: number } | null) =>
 		withPan({ grid: { left: 8 } }, pan, held).dataZoom as object[];
 	expect(zooms(null)[0]).toMatchObject({
 		startValue: 6,
 		endValue: 9,
 		zoomLock: true,
 	});
-	expect(zooms({ start: 10, end: 20 })[1]).toMatchObject({
-		start: 10,
-		end: 20,
-		type: 'slider',
+	expect(zooms({ startValue: 1, endValue: 4 })[1]).toMatchObject({
+		startValue: 1,
+		endValue: 4,
+		type: 'slider'
 	});
 });
