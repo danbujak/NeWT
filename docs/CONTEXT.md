@@ -48,5 +48,5 @@ macOS and Windows, through Tauri 2. Ubuntu was dropped for now and may come back
 
 - Money is exact decimal with a currency, never floating point.
 - Data stays on the user's device unless they turn on sync, and sync only ever sends encrypted changes.
-- LLM features use the user's own API key, and the user sees what is sent.
+- LLM features use the user's own Claude plan or API key, and the user sees what is sent.
 - The original spreadsheet is read only. NeWT imports from it; nothing writes to it.

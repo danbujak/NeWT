@@ -152,7 +152,7 @@ The app also writes a small `freeze.log` in the platform's log folder (on macOS 
 
 **Later, not in phase 1:**
 - `newt-sync`: a small server that stores and forwards encrypted change-log rows between your devices. It never holds a readable copy of your data.
-- `newt-llm` (phase 5, being built): a `trait` for the LLM provider, implemented first for Claude through Anthropic's official Rust SDK (beta), with the lookup loop, a fake provider for tests and the key store. The lookups, instructions and draft checks are rules, so they live in `newt-core`; lookups take `&Db` and can't write. See [spec 039](specs/039-ai-chat.md).
+- `newt-llm` (phase 5, being built): a `trait` for the LLM provider, with two providers for Claude: the user's own Claude Code, so their plan pays, and Anthropic's official Rust SDK (beta) with the user's API key; plus a fake provider for tests and the key store. The lookups, instructions and draft checks are rules, so they live in `newt-core`; lookups take `&Db` and can't write. See [spec 039](specs/039-ai-chat.md).
 - A `newt serve` mode: the same core behind a small Axum web server on localhost, for a browser instead of the desktop window.
 - Phone: Tauri 2 can build iOS and Android apps from the same code once sync exists.
 

@@ -64,7 +64,7 @@ Phase numbers refer to the plan in the [README](../README.md).
 - **Should (phase 3):** Create any number of named series, typed as dated values (for example a benchmark or a friend's net worth) or worked out from a starting amount, yearly saving and growth (for example an old plan), and see them plotted beside net worth. They are only ever stored in your own database. Dated goals and series are kept together on **Targets**; the projection and other charts are on **Charts** (built, [spec 033](specs/033-series.md)).
 - **Could (phase 4):** Tracking of income, tax and savings rate: past years as typed, and new years worked out from one total per category, all of a year typed on one page ([spec 036](specs/036-income.md)).
 - **Could (phase 4):** A Sankey diagram for each year (how amounts flow from sources to uses), drawn from the same yearly totals.
-- **Could (phase 5):** A chat pane on every screen with a built-in LLM that answers questions about trends, using read-only queries over the user's data, and shows what was sent. Each user supplies their own API key ([spec 039](specs/039-ai-chat.md)).
+- **Could (phase 5):** A chat pane on every screen with a built-in LLM that answers questions about trends, using read-only queries over the user's data, and shows what was sent. Each user connects with their own Claude plan (through Claude Code) or API key ([spec 039](specs/039-ai-chat.md)).
 
 ## Data in and out
 
