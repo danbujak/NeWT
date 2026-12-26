@@ -376,6 +376,61 @@ async fn a_cut_off_reply_is_kept_without_its_unfinished_call() {
 }
 
 #[tokio::test]
+async fn what_the_api_would_refuse_is_not_sent_back() {
+    let unfinished = json!({"type": "thinking", "thinking": "", "signature": ""});
+    let mock = MockHttpClient::new();
+    reply(
+        &mock,
+        &[text("\n\n"), tool_use("a", "2026-01-31")],
+        "tool_use",
+    );
+    reply(
+        &mock,
+        &[thinking(), text("So far"), unfinished],
+        "model_context_window_exceeded",
+    );
+    reply(&mock, &[text("ok")], "end_turn");
+    let mut session = api(&mock).start(settings(OPUS));
+
+    let (end, ..) = turn(session.as_mut(), "one").await;
+    assert_eq!(end, Ok(TurnEnd::CutOff));
+    turn(session.as_mut(), "two").await.0.unwrap();
+    assert_eq!(
+        shape(&mock.last_request().json()),
+        [
+            "user:text",
+            "assistant:tool_use",
+            "user:tool_result",
+            "assistant:thinking+text",
+            "user:text",
+        ]
+    );
+}
+
+#[tokio::test]
+async fn an_unknown_stop_reason_is_an_error() {
+    let mock = MockHttpClient::new();
+    reply(&mock, &[text("Hm")], "something_new");
+    let mut session = api(&mock).start(settings(OPUS));
+    let (end, ..) = turn(session.as_mut(), "Hi").await;
+    assert!(matches!(end, Err(LlmError::Other(_))), "{end:?}");
+}
+
+#[tokio::test]
+async fn a_reached_spend_limit_is_not_reported_as_busy() {
+    let mock = MockHttpClient::new();
+    let body = json!({"type": "error", "error": {
+        "type": "rate_limit_error",
+        "message": "limit",
+        "details": {"error_code": "enforced_spend_limit_reached"},
+    }});
+    mock.push_json(429, body.to_string());
+    let mut session = api(&mock).start(settings(OPUS));
+    let (end, ..) = turn(session.as_mut(), "Hi").await;
+    assert!(matches!(end, Err(LlmError::OutOfCredit(_))), "{end:?}");
+}
+
+#[tokio::test]
 async fn a_declined_turn_is_forgotten_and_its_usage_still_counts() {
     let mock = MockHttpClient::new();
     reply(&mock, &[], "refusal");
@@ -555,11 +610,18 @@ async fn checking_a_key_reads_the_model_and_sends_nothing_else() {
         api.check_key(OPUS).await,
         Err(LlmError::KeyRefused(_))
     ));
+    mock.push_error(TransportError::io(std::io::Error::other("no route")));
+    assert!(matches!(
+        api.check_key(OPUS).await,
+        Err(LlmError::Network(_))
+    ));
 }
 
 #[test]
-fn an_empty_key_is_refused_without_a_request() {
-    assert!(matches!(ClaudeApi::new("  "), Err(LlmError::KeyRefused(_))));
+fn a_key_that_cannot_be_sent_is_refused_without_a_request() {
+    for key in ["  ", "sk-ant-two\nlines"] {
+        assert!(matches!(ClaudeApi::new(key), Err(LlmError::KeyRefused(_))));
+    }
 }
 
 #[test]

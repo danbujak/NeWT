@@ -47,8 +47,10 @@ impl ClaudeApi {
             let detail = Detail::new("No API key was given.", &[]);
             return Err(LlmError::KeyRefused(detail));
         }
-        let client =
-            Client::new(key).map_err(|e| LlmError::Other(Detail::new(&e.to_string(), &[key])))?;
+        // It fails only for a key that can't be a header, such as one pasted
+        // with a line break inside.
+        let client = Client::new(key)
+            .map_err(|e| LlmError::KeyRefused(Detail::new(&e.to_string(), &[key])))?;
         Ok(ClaudeApi {
             client,
             key: key.to_string(),
@@ -176,7 +178,7 @@ impl ApiSession {
                         return Ok(TurnEnd::TooManyLookups);
                     }
                     let results = look_up(&reply.content, &tools, &events, &self.key).await?;
-                    reply.content.retain(|block| !is_empty_text(block));
+                    reply.content.retain(|block| !is_blank_text(block));
                     messages.push(reply.into());
                     messages.push(BetaMessageParam::user(results));
                     continue;
@@ -194,7 +196,12 @@ impl ApiSession {
 
             reply
                 .content
-                .retain(|block| !is_empty_text(block) && !is_tool_use(block));
+                .retain(|block| !is_blank_text(block) && !is_tool_use(block));
+            if end == TurnEnd::CutOff {
+                // Thinking the limit interrupted has no signature, and the API
+                // would refuse it in every later request.
+                while reply.content.pop_if(|block| is_thinking(block)).is_some() {}
+            }
             let has_text = reply
                 .content
                 .iter()
@@ -276,7 +283,7 @@ fn blocks(message: Vec<Part>) -> Vec<BetaContentBlockParam> {
     message
         .into_iter()
         .filter_map(|part| match part {
-            Part::Text(words) => (!words.is_empty()).then(|| text(words)),
+            Part::Text(words) => (!words.trim().is_empty()).then(|| text(words)),
             Part::File { name, media, bytes } => Some(match media {
                 Media::Pdf => BetaRequestDocumentBlock::from_pdf_bytes(bytes)
                     .title(name)
@@ -293,8 +300,16 @@ fn image(bytes: Vec<u8>, media: BetaBase64ImageSourceMediaType) -> BetaContentBl
     BetaImageBlockParam::from_bytes(bytes, media).into()
 }
 
-fn is_empty_text(block: &BetaContentBlock) -> bool {
-    matches!(block, BetaContentBlock::Text(text) if text.text.is_empty())
+/// The API refuses a text block with nothing but white space in it.
+fn is_blank_text(block: &BetaContentBlock) -> bool {
+    matches!(block, BetaContentBlock::Text(text) if text.text.trim().is_empty())
+}
+
+fn is_thinking(block: &BetaContentBlock) -> bool {
+    matches!(
+        block,
+        BetaContentBlock::Thinking(_) | BetaContentBlock::RedactedThinking(_)
+    )
 }
 
 fn is_tool_use(block: &BetaContentBlock) -> bool {
@@ -405,9 +420,12 @@ fn failure(error: Error, key: &str) -> LlmError {
         ApiErrorKind::BadRequest if message.contains("prompt is too long") => {
             LlmError::TooLarge(detail)
         }
-        ApiErrorKind::RateLimit | ApiErrorKind::Overloaded | ApiErrorKind::ServiceUnavailable => {
-            LlmError::Busy(detail)
-        }
+        // Each of these has passed the SDK's retries and may work later.
+        ApiErrorKind::RateLimit
+        | ApiErrorKind::Overloaded
+        | ApiErrorKind::ServiceUnavailable
+        | ApiErrorKind::GatewayTimeout
+        | ApiErrorKind::RequestTimeout => LlmError::Busy(detail),
         _ => LlmError::Other(detail),
     }
 }

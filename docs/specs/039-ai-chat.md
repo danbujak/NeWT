@@ -95,7 +95,7 @@ With either connection the effort is `medium`. With the plan, the model is passe
 
 With an API key only. A plan chat shows no amount. The header shows roughly what the chat has cost: "About US$0.04", or "Under US$0.01". It is absent until the first reply, and New chat resets it. Under **Details…**: "An estimate from list prices. The Claude Console has the real bill."
 
-The core works it out with exact decimals from the token counts the API returns with each request, including every lookup round: input, output, cache writes and cache reads, each at the price of the model that answered (which differs from the chosen one after a fallback). Haiku's higher price applies to a request whose prompt is over 100K tokens. A stopped or failed request counts whatever the API reported before it ended, so the figure can be a little low.
+The core works it out with exact decimals from the token counts the API returns with each request, including every lookup round: input, output, cache writes and cache reads, each at the price of the model that answered (which differs from the chosen one after a fallback). Haiku's higher price applies to a request whose prompt is over 100K tokens. A stopped or failed request counts whatever the API reported before it ended, so the figure can be a little low. A model that declines before answering, when another then answers, is counted although Anthropic may not bill it.
 
 | Per million tokens (USD, 2026-12-26) | Input | Cache write | Cache read | Output |
 | --- | --- | --- | --- | --- |
@@ -138,6 +138,8 @@ Claude gets no figure except through these. Each reads the open database and wri
 | `targets` | Net worth milestones and series |
 | `income` | The yearly income figures between two years |
 | `retirement` | The retirement levels, how far each is covered, and the sources |
+
+Amounts are rounded to the cent. A split by type is the total of each account type, as the Accounts screen groups it; cash inside an investment account counts as Cash in `allocation`. No notes are part of any result. A date after today is refused.
 
 A result longer than 500 rows is cut to the newest 500 and says so. A missing exchange rate is returned as such; the chat never fetches one.
 

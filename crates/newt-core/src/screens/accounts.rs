@@ -715,7 +715,7 @@ pub struct HoldingRow {
 }
 
 /// The holdings of `entry` as screen rows, ordered by security name.
-pub(super) fn holding_rows(db: &Db, entry: &Entry) -> ScreenResult<Vec<HoldingRow>> {
+pub(crate) fn holding_rows(db: &Db, entry: &Entry) -> ScreenResult<Vec<HoldingRow>> {
     let classes = db.asset_classes()?;
     let general = db.general_securities()?;
     let mut rows = Vec::with_capacity(entry.holdings.len());

@@ -81,8 +81,16 @@ mod os {
         let store = apple_native_keyring_store::keychain::Store::new();
         #[cfg(target_os = "windows")]
         let store = windows_native_keyring_store::Store::new();
+        // Windows would otherwise let the key roam to the user's other
+        // computers on a domain account.
+        #[cfg(target_os = "windows")]
+        let local = std::collections::HashMap::from([("persistence", "Local")]);
+        #[cfg(target_os = "windows")]
+        let modifiers = Some(&local);
+        #[cfg(target_os = "macos")]
+        let modifiers = None;
         store
-            .and_then(|store| store.build(SERVICE, USER, None))
+            .and_then(|store| store.build(SERVICE, USER, modifiers))
             .map_err(|e| failed(&e, &[]))
     }
 
