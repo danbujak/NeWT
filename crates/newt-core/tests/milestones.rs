@@ -137,8 +137,8 @@ fn class_targets_add_up_to_their_parent_and_to_net_worth() {
 
     let column = &s.columns[0];
     assert_eq!(column.kind, MilestoneKind::Next);
-    // Short of the target never reads 100%.
-    assert_eq!(column.headline, "99% of target · 6 months left");
+    // The first milestone has no step to measure.
+    assert_eq!(column.headline, "$1 to go · 6 months left");
     assert!(s.rows[0].cells[0].gauge.is_some());
     assert!(s.rows.last().unwrap().cells[0].gauge.is_none());
 }
@@ -192,8 +192,71 @@ fn new_targets_change_coming_milestones_and_not_passed_ones() {
     let bars: Vec<bool> = s.rows[0].cells.iter().map(|c| c.gauge.is_some()).collect();
     assert_eq!(bars, [false, true, false]);
     assert_eq!(s.columns[2].source, "Snapshot of 2027-03-31");
-    assert_eq!(s.columns[2].headline, "100% of target");
-    assert_eq!(s.columns[0].headline, "100% of target · 2 years left");
+    assert_eq!(s.columns[2].headline, "Target reached");
+    assert_eq!(s.columns[0].headline, "Target reached · 2 years left");
+}
+
+#[test]
+fn progress_is_of_the_step_from_the_milestone_before() {
+    let mut db = example();
+    // The snapshot of 2027-03-31 leaves the first one at 1,000,000.
+    for (date, net_worth) in [("2027-05-31", "900000"), ("2027-12-31", "1200000")] {
+        save_milestone(&mut db, &edit("", date, net_worth)).unwrap();
+    }
+    let s = screen(&db);
+    assert_eq!(s.columns[1].headline, "$100,000 over target");
+    assert_eq!(s.columns[0].change, "+$200,000 from May 2027");
+    assert_eq!(s.columns[0].headline, "0% of goal · 6 months left");
+    assert_eq!(s.columns[0].progress.as_deref(), Some("0"));
+
+    // A target above where it starts, and then one below it.
+    for (target, headline) in [
+        ("1500000", "0% of goal · 6 months left"),
+        ("900000", "$100,000 over target · 6 months left"),
+    ] {
+        save_milestone(&mut db, &edit("2027-12-31", "2027-12-31", target)).unwrap();
+        assert_eq!(screen(&db).columns[0].headline, headline);
+    }
+
+    // A later one starts from the target before it, which isn't reached yet.
+    save_milestone(&mut db, &edit("2027-12-31", "2027-12-31", "1200000")).unwrap();
+    save_milestone(&mut db, &edit("", "2028-12-31", "1300000")).unwrap();
+    let s = screen(&db);
+    assert_eq!(s.columns[0].change, "+$100,000 from Dec 2027");
+    assert_eq!(s.columns[0].headline, "0% of goal · 18 months left");
+}
+
+#[test]
+fn beating_the_step_reads_over_100() {
+    let mut db = example();
+    // An old milestone with no snapshot leaves off at its target.
+    save_milestone(&mut db, &edit("", "2025-12-31", "500000")).unwrap();
+    save_milestone(&mut db, &edit("", "2027-12-31", "750000")).unwrap();
+    let s = screen(&db);
+    assert_eq!(s.columns[0].change, "+$250,000 from Dec 2025");
+    assert_eq!(s.columns[0].headline, "200% of goal · 6 months left");
+    assert_eq!(s.columns[0].progress.as_deref(), Some("1"));
+}
+
+#[test]
+fn a_goal_is_the_same_share_in_either_currency() {
+    let mut db = example();
+    for (date, rate) in [("2027-03-31", dec!(1.25)), ("2027-06-30", dec!(1.4))] {
+        let r = FxRate::new(
+            d(date),
+            Currency::USD,
+            Currency::CAD,
+            rate,
+            FxSource::Import,
+        );
+        db.write(|w| w.save_fx_rate(&r)).unwrap();
+    }
+    for (date, net_worth) in [("2027-05-31", "900000"), ("2027-12-31", "1100000")] {
+        save_milestone(&mut db, &edit("", date, net_worth)).unwrap();
+    }
+    let cad = screen(&db).columns[0].headline.clone();
+    set_dashboard_currency(&mut db, "USD").unwrap();
+    assert_eq!(screen(&db).columns[0].headline, cad);
 }
 
 #[test]
