@@ -5,8 +5,10 @@ use tempfile::TempDir;
 
 use super::*;
 use crate::db::Db;
+use crate::goals::goal_sets;
 use crate::model::{Account, Entry, EntryPart, FxRate, FxSource, PartKind};
-use crate::money::{Currency, Money};
+use crate::money::{Currency, Money, Ownership};
+use crate::retirement::sources;
 use crate::screens::{
     Amount, account_detail, allocation_screen, dashboard_screen, income_screen, milestones_screen,
     retirement_screen, series_screen,
@@ -111,12 +113,14 @@ fn accounts_history_and_holdings_match_the_account_screens() {
         assert_eq!(entries.len(), screen.entries.len());
         let newest = &screen.entries[0];
         assert_eq!(
-            entries.last().unwrap()["balance"]["amount"],
-            cents(newest.total.as_ref().unwrap())
+            decimal(&entries.last().unwrap()["balance"]).abs(),
+            decimal(&json!({ "amount": cents(newest.total.as_ref().unwrap()) }))
         );
         if account["closed_on"].is_null() {
-            let listed: Decimal = decimal(&account["balance"]).abs();
-            assert_eq!(listed, decimal(&entries.last().unwrap()["balance"]).abs());
+            assert_eq!(
+                decimal(&account["balance"]),
+                decimal(&entries.last().unwrap()["balance"])
+            );
         }
         let held = ok(&db, "holdings", json!({ "account_id": id }));
         let rows = held["holdings"].as_array().unwrap();
@@ -210,6 +214,19 @@ fn no_result_holds_account_digits_or_notes() {
         Ok(())
     })
     .unwrap();
+    let mut source = sources(&db).unwrap().remove(0);
+    source.note = Some("PRIVATE-NOTE".into());
+    let mut milestone = goal_sets(&db).unwrap().pop().unwrap();
+    milestone.notes = Some("PRIVATE-NOTE".into());
+    let mut targets = db.target_sets().unwrap().remove(0);
+    targets.notes = Some("PRIVATE-NOTE".into());
+    db.write(|w| {
+        w.save_source(&source)?;
+        w.save_goal_set(&milestone)?;
+        w.save_target_set(&targets)?;
+        Ok(())
+    })
+    .unwrap();
     let id = account_id(&db, "Chequing");
     for tool in tool_definitions() {
         let input = if tool.name == "account_history" {
@@ -219,7 +236,13 @@ fn no_result_holds_account_digits_or_notes() {
         };
         let outcome = run_tool(&db, tool.name, &input, today());
         assert!(!outcome.is_error, "{}", outcome.content);
-        for secret in ["PRIVATE-NOTE", "\"9876\"", "number_hint", "\"notes\""] {
+        for secret in [
+            "PRIVATE-NOTE",
+            "9876\"",
+            "\"9876",
+            "number_hint",
+            "\"notes\"",
+        ] {
             assert!(!outcome.content.contains(secret), "{}: {secret}", tool.name);
         }
     }
@@ -249,8 +272,8 @@ fn a_long_list_keeps_the_newest_500_and_says_so() {
     assert_eq!(entries[0]["balance"]["amount"], json!("100"));
     assert_eq!(entries[499]["balance"]["amount"], json!("599"));
     assert_eq!(
-        result["cut"],
-        json!("Only the newest 500 of 600 rows are here.")
+        result["entries_cut"],
+        json!("Only the newest 500 of 600 rows of entries are here.")
     );
 }
 
@@ -313,6 +336,17 @@ fn bad_input_is_an_outcome_that_says_what_was_wrong() {
             "after",
         ),
         ("account_history", json!({}), "needed"),
+        ("account_history", json!({ "to": "2027-01-01" }), "needed"),
+        (
+            "net_worth_history",
+            json!({ "to": "2027-01-01" }),
+            "after today",
+        ),
+        (
+            "net_worth_history",
+            json!({ "from": "+12000-01-01" }),
+            "YYYY-MM-DD",
+        ),
         (
             "account_history",
             json!({ "account_id": "nope" }),
@@ -343,4 +377,45 @@ fn definitions_and_instructions_hold_no_data() {
     let text = instructions(today(), Currency::USD);
     assert!(text.contains("2026-06-15") && text.contains("USD"));
     assert!(!text.contains('{'));
+}
+
+#[test]
+fn a_part_owned_debt_is_negative_and_earlier_dates_have_no_figures() {
+    let folder = tempfile::tempdir().unwrap();
+    let mut db = crate::files::create_new(&folder.path().join("new.db")).unwrap();
+    let mortgage = db
+        .account_types()
+        .unwrap()
+        .into_iter()
+        .find(|t| t.name == "Mortgage")
+        .unwrap();
+    let mut account = Account::new("Half a mortgage", mortgage.id, Currency::CAD);
+    account.default_ownership = Ownership::new(Decimal::new(5, 1)).unwrap();
+    db.write(|w| {
+        w.create_account(&account)?;
+        w.save_entry(&entry(&account, day(2026, 1, 31), 1000))?;
+        Ok(())
+    })
+    .unwrap();
+
+    let id = account.id.to_string();
+    let list = ok(&db, "list_accounts", json!({}));
+    assert_eq!(list["accounts"][0]["balance"]["amount"], json!("-1000"));
+    let history = ok(
+        &db,
+        "account_history",
+        json!({ "account_id": id.to_uppercase() }),
+    );
+    assert_eq!(history["entries"][0]["balance"]["amount"], json!("-1000"));
+    assert_eq!(history["entries"][0]["your_share"]["amount"], json!("-500"));
+    let worth = ok(&db, "net_worth", json!({}));
+    assert_eq!(worth["net_worth"]["amount"], json!("-500"));
+    let held = ok(&db, "holdings", json!({}));
+    assert!(held["note"].is_string());
+
+    for name in ["net_worth", "allocation"] {
+        let result = ok(&db, name, json!({ "date": "2025-12-31" }));
+        assert!(result["no_data"].as_str().unwrap().contains("2026-01-31"));
+        assert!(result.get("net_worth").is_none());
+    }
 }

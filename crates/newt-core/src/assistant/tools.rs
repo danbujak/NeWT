@@ -10,6 +10,7 @@ use super::MAX_ROWS;
 use crate::calc::{Ledger, RollupBy, RollupKey};
 use crate::db::Db;
 use crate::error::Error;
+use crate::model::Account;
 use crate::money::{Currency, Money};
 use crate::screens::{
     Amount, Grouping, IncomeTableRowKind, ScreenError, account_detail, accounts_overview_on,
@@ -70,7 +71,9 @@ pub fn tool_definitions() -> Vec<ToolDefinition> {
             "list_accounts",
             "Every account: ID, name, institution, type, category (asset or liability), tax \
              treatment, currency, ownership percent, whether it is closed, its latest balance \
-             and date, and whether it has holdings. A debt's balance is negative.",
+             and date, and whether it has holdings. The balance is the whole account, before the \
+             ownership share, in the account's own currency; a debt's is negative; a closed \
+             account has none.",
             object(json!({}), &[]),
         ),
         tool(
@@ -106,7 +109,8 @@ pub fn tool_definitions() -> Vec<ToolDefinition> {
         ),
         tool(
             "account_history",
-            "One account's entries: the date and balance of each, and the user's share.",
+            "One account's entries: the date, the whole balance in the account's currency and \
+             the user's share in the display currency. A debt's amounts are negative.",
             object(
                 json!({
                     "account_id": { "type": "string", "description": "An ID from list_accounts." },
@@ -119,7 +123,8 @@ pub fn tool_definitions() -> Vec<ToolDefinition> {
         tool(
             "holdings",
             "The securities and values held on a date, in each security's own currency, for \
-             one account or all. Values are the whole holding, before the ownership share.",
+             one account or all. Values are the whole holding, before the ownership share. Only \
+             itemised holdings are listed: an account that holds just a balance isn't here.",
             object(
                 json!({
                     "account_id": {
@@ -134,7 +139,8 @@ pub fn tool_definitions() -> Vec<ToolDefinition> {
         tool(
             "allocation",
             "Net worth by asset class on a date, with the targets in force then and the \
-             amount to move to reach each (positive means buy).",
+             amount to move to reach each (positive means buy). A row with \"within\" is part of \
+             that class, and its share and target share are of that class, not of net worth.",
             object(
                 json!({ "date": date_field("Defaults to today"), "currency": currency_field() }),
                 &[],
@@ -143,7 +149,8 @@ pub fn tool_definitions() -> Vec<ToolDefinition> {
         tool(
             "targets",
             "The net worth milestones (target and actual, by asset class) and the user's \
-             series of planned or compared figures. In the display currency.",
+             series of planned or compared figures. In the display currency. A milestone's date is \
+             when its target is for; actual_from says when its actual figures are from.",
             object(json!({}), &[]),
         ),
         tool(
@@ -169,15 +176,27 @@ pub fn tool_definitions() -> Vec<ToolDefinition> {
 /// Why a lookup gave nothing: a line for the model to act on.
 struct Failed(String);
 
+/// What the model is told when the database fails: the error's own text can
+/// hold paths and SQL.
+const UNREADABLE: &str = "NeWT couldn't read the database.";
+
 impl From<Error> for Failed {
     fn from(e: Error) -> Self {
-        Failed(e.to_string())
+        match e {
+            Error::Invalid { message, .. } => Failed(message.to_string()),
+            _ => Failed(UNREADABLE.to_string()),
+        }
     }
 }
 
 impl From<ScreenError> for Failed {
     fn from(e: ScreenError) -> Self {
-        Failed(e.message)
+        // The input is checked here first, so a screen reader only fails on
+        // what it reads; a message beside a field is one written for a person.
+        match e.field {
+            Some(_) => Failed(e.message),
+            None => Failed(UNREADABLE.to_string()),
+        }
     }
 }
 
@@ -255,7 +274,9 @@ impl<'a> Input<'a> {
         self.text(key)?
             .map(|t| {
                 NaiveDate::parse_from_str(t, "%Y-%m-%d")
-                    .map_err(|_| Failed(format!("\"{key}\" must be a date as YYYY-MM-DD.")))
+                    .ok()
+                    .filter(|d| (1..=9999).contains(&d.year()))
+                    .ok_or_else(|| Failed(format!("\"{key}\" must be a date as YYYY-MM-DD.")))
             })
             .transpose()
     }
@@ -269,8 +290,14 @@ impl<'a> Input<'a> {
         Ok(date)
     }
 
-    fn range(&self) -> Result<(Option<NaiveDate>, Option<NaiveDate>), Failed> {
+    /// `from` and `to`, neither of them after today.
+    fn range(&self, today: NaiveDate) -> Result<(Option<NaiveDate>, Option<NaiveDate>), Failed> {
         let (from, to) = (self.date("from")?, self.date("to")?);
+        for (key, date) in [("from", from), ("to", to)] {
+            if date.is_some_and(|d| d > today) {
+                return Err(Failed(format!("\"{key}\" can't be after today, {today}.")));
+            }
+        }
         if from.zip(to).is_some_and(|(f, t)| f > t) {
             return Err(Failed("\"from\" is after \"to\".".to_string()));
         }
@@ -341,11 +368,31 @@ fn put_rows(out: &mut Value, key: &str, mut rows: Vec<Value>) {
     let total = rows.len();
     if total > MAX_ROWS {
         rows.drain(..total - MAX_ROWS);
-        out["cut"] = json!(format!(
-            "Only the newest {MAX_ROWS} of {total} rows are here."
+        out[format!("{key}_cut")] = json!(format!(
+            "Only the newest {MAX_ROWS} of {total} rows of {key} are here."
         ));
     }
     out[key] = Value::Array(rows);
+}
+
+/// Says so when no balance was entered on or before `date`, so that a zero
+/// total doesn't read as a net worth of zero.
+fn no_data(ledger: &Ledger, date: NaiveDate) -> Option<String> {
+    match ledger.entry_dates().first() {
+        Some(first) if *first <= date => None,
+        Some(first) => Some(format!(
+            "No balances on or before {date}; the first is {first}."
+        )),
+        None => Some("No balances have been entered.".to_string()),
+    }
+}
+
+/// The account with this ID, however its letters are cased.
+fn find_account(db: &Db, id: &str) -> Result<Account, Failed> {
+    db.accounts()?
+        .into_iter()
+        .find(|a| a.id.to_string().eq_ignore_ascii_case(id))
+        .ok_or_else(|| Failed("There is no account with that ID. Use list_accounts.".to_string()))
 }
 
 fn span(from: Option<NaiveDate>, to: NaiveDate) -> String {
@@ -434,7 +481,12 @@ fn net_worth(db: &Db, input: &Input, today: NaiveDate) -> Looked {
     };
     let summary = format!("Net worth by {words} on {date}, {currency}");
     let mut out = json!({ "date": date.to_string(), "currency": currency.to_string() });
-    let valuation = match Ledger::load(db)?.net_worth(date, currency) {
+    let ledger = Ledger::load(db)?;
+    if let Some(why) = no_data(&ledger, date) {
+        out["no_data"] = json!(why);
+        return Ok((summary, out));
+    }
+    let valuation = match ledger.net_worth(date, currency) {
         Ok(v) => v,
         Err(Error::MissingFxRates { pairs, .. }) => {
             out["missing_rate"] = json!(missing_rate(&pairs, date));
@@ -480,8 +532,8 @@ fn net_worth(db: &Db, input: &Input, today: NaiveDate) -> Looked {
 }
 
 fn net_worth_history(db: &Db, input: &Input, today: NaiveDate) -> Looked {
-    let (from, to) = input.range()?;
-    let to = to.unwrap_or(today).min(today);
+    let (from, to) = input.range(today)?;
+    let to = to.unwrap_or(today);
     let currency = input.currency(db)?;
     let ledger = Ledger::load(db)?;
     let entry_dates = ledger.entry_dates();
@@ -529,12 +581,26 @@ fn account_history(db: &Db, input: &Input, today: NaiveDate) -> Looked {
     let id = input
         .text("account_id")?
         .ok_or_else(|| Failed("\"account_id\" is needed.".to_string()))?;
-    let (from, to) = input.range()?;
+    let (from, to) = input.range(today)?;
     let to = to.unwrap_or(today);
     let currency = display_currency(db)?;
-    let detail = account_detail(db, id, &currency.to_string(), today)
-        .map_err(|_| Failed("There is no account with that ID. Use list_accounts.".to_string()))?;
+    let id = find_account(db, id)?.id.to_string();
+    let detail = account_detail(db, &id, &currency.to_string(), today)?;
     let (first, last) = (from.map(|d| d.to_string()), to.to_string());
+    // A debt's balance is negative here, as it is everywhere else.
+    let owed = detail.category == "liability";
+    let signed = |a: &Amount| -> Result<Value, Failed> {
+        let mut value = shown(a)?;
+        if owed && let Some(text) = value["amount"].as_str() {
+            let negated = match text.strip_prefix('-') {
+                Some(rest) => rest.to_string(),
+                None if text == "0" => text.to_string(),
+                None => format!("-{text}"),
+            };
+            value["amount"] = json!(negated);
+        }
+        Ok(value)
+    };
     let rows = detail
         .entries
         .iter()
@@ -544,11 +610,11 @@ fn account_history(db: &Db, input: &Input, today: NaiveDate) -> Looked {
             let balances = e
                 .balances
                 .iter()
-                .map(|b| shown(&b.amount))
+                .map(|b| signed(&b.amount))
                 .collect::<Result<Vec<_>, Failed>>()?;
             let mut row = json!({
                 "date": e.date,
-                "balance": maybe(e.total.as_ref())?,
+                "balance": e.total.as_ref().map(&signed).transpose()?,
                 "ownership_percent": e.ownership_percent,
                 "your_share": maybe(e.share.as_ref())?,
             });
@@ -579,13 +645,9 @@ fn holdings(db: &Db, input: &Input, today: NaiveDate) -> Looked {
     let mut accounts = db.accounts()?;
     let mut whose = "all accounts".to_string();
     if let Some(id) = input.text("account_id")? {
-        accounts.retain(|a| a.id.to_string() == id);
-        let Some(account) = accounts.first() else {
-            return Err(Failed(
-                "There is no account with that ID. Use list_accounts.".to_string(),
-            ));
-        };
+        let account = find_account(db, id)?;
         whose.clone_from(&account.name);
+        accounts = vec![account];
     }
     let ledger = Ledger::load(db)?;
     // Oldest entry first, so a cut keeps the newest.
@@ -613,6 +675,12 @@ fn holdings(db: &Db, input: &Input, today: NaiveDate) -> Looked {
         }
     }
     let mut out = json!({ "date": date.to_string() });
+    if rows.is_empty() {
+        out["note"] = json!(
+            "No itemised holdings on this date. An account may still have a balance, or be \
+             closed: see account_history."
+        );
+    }
     put_rows(&mut out, "holdings", rows);
     Ok((format!("Holdings of {whose} on {date}"), out))
 }
@@ -620,6 +688,11 @@ fn holdings(db: &Db, input: &Input, today: NaiveDate) -> Looked {
 fn allocation(db: &Db, input: &Input, today: NaiveDate) -> Looked {
     let date = input.as_of(today)?;
     let currency = input.currency(db)?;
+    let summary = format!("Allocation by asset class on {date}, {currency}");
+    if let Some(why) = no_data(&Ledger::load(db)?, date) {
+        let out = json!({ "date": date.to_string(), "no_data": why });
+        return Ok((summary, out));
+    }
     let screen = allocation_screen(db, Some(&date.to_string()), &currency.to_string(), today)?;
     let rows = screen
         .rows
@@ -646,10 +719,7 @@ fn allocation(db: &Db, input: &Input, today: NaiveDate) -> Looked {
         out["missing_rate"] = json!(missing);
     }
     put_rows(&mut out, "classes", rows);
-    Ok((
-        format!("Allocation by asset class on {date}, {currency}"),
-        out,
-    ))
+    Ok((summary, out))
 }
 
 fn targets(db: &Db, today: NaiveDate) -> Looked {
@@ -675,15 +745,22 @@ fn targets(db: &Db, today: NaiveDate) -> Looked {
                     }))
                 })
                 .collect();
+            // A milestone still to come is measured with today's figures.
+            let actual_from = if c.date >= today.to_string() {
+                "today"
+            } else {
+                c.source.as_str()
+            };
             json!({
                 "date": c.date,
+                "actual_from": actual_from,
                 "target_net_worth": c.target,
                 "summary": c.headline,
                 "figures": classes,
             })
         })
         .collect();
-    let earlier: Vec<Value> = screen.earlier.iter().flat_map(|e| {
+    let mut earlier: Vec<Value> = screen.earlier.iter().flat_map(|e| {
         e.rows.iter().filter(|r| !r.heading).flat_map(|r| {
             e.dates.iter().zip(&r.cells).rev().map(|(date, cell)| {
                 json!({ "date": date, "row": r.label, "target": cell.target, "actual": cell.actual })
@@ -691,6 +768,8 @@ fn targets(db: &Db, today: NaiveDate) -> Looked {
         })
     })
     .collect();
+    // By date, so a cut drops the oldest and not whole buckets.
+    earlier.sort_by(|a, b| a["date"].as_str().cmp(&b["date"].as_str()));
     let series = series_screen(db, today)?;
     let mut points = Vec::new();
     for s in &series.series {
@@ -744,7 +823,12 @@ fn income(db: &Db, input: &Input, today: NaiveDate) -> Looked {
         let mut figures = Map::new();
         for row in &screen.rows {
             if row.kind == IncomeTableRowKind::Heading {
-                heading = &row.label;
+                // Each counts every year up to this one, whatever range was
+                // asked for.
+                heading = match row.label.as_str() {
+                    "Added up over all years shown" => "Total since the first year",
+                    other => other,
+                };
                 continue;
             }
             let Some(cell) = row.cells.get(i).filter(|c| !c.text.is_empty()) else {
@@ -781,14 +865,17 @@ fn income(db: &Db, input: &Input, today: NaiveDate) -> Looked {
 
 fn retirement(db: &Db, today: NaiveDate) -> Looked {
     let screen = retirement_screen(db, today)?;
+    // Without a rate the screen leaves typed amounts in their own currency,
+    // so they can't be given as the display currency.
+    let converted = screen.missing_rate.is_none();
     let levels: Vec<Value> = screen
         .levels
         .iter()
         .map(|l| {
             json!({
                 "name": l.name,
-                "income_a_year": l.income,
-                "income_a_month": l.monthly,
+                "income_a_year": converted.then_some(&l.income),
+                "income_a_month": l.monthly.as_ref().filter(|_| converted),
                 "status": l.status,
             })
         })
@@ -802,9 +889,8 @@ fn retirement(db: &Db, today: NaiveDate) -> Looked {
                 "detail": s.detail,
                 "pays_a_year": s.total,
                 "more_than_the_way_before": s.added,
-                "percent_of_desired_income": s.total_pct,
                 "net_worth_required": s.required,
-                "net_worth_used": s.used,
+                "desired_income_as_percent_of_this_pay": s.used,
             })
         })
         .collect();
@@ -830,7 +916,8 @@ fn retirement(db: &Db, today: NaiveDate) -> Looked {
     let mut out = json!({
         "currency": screen.currency,
         "net_worth": screen.net_worth,
-        "desired_income_a_year": screen.desired_income,
+        "desired_income_a_year": converted.then_some(&screen.desired_income),
+        "net_worth_in_no_source": screen.unplaced,
         "income_from_sources": steps,
         "milestones": milestones,
     });
