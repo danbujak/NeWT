@@ -201,3 +201,70 @@ fn a_missing_rate_is_named() {
     );
     assert_eq!(s.change, None);
 }
+
+#[test]
+fn selling_something_held_in_units_is_money_not_a_loss() {
+    let mut f = fixture();
+    let usd_cash = ensure_cash(&mut f.db, Currency::USD);
+    let a = make_security(
+        &mut f.db,
+        SecurityKind::Invested,
+        "EXA",
+        Currency::USD,
+        "US equity",
+    );
+    let b = make_security(
+        &mut f.db,
+        SecurityKind::Invested,
+        "EXB",
+        Currency::USD,
+        "US equity",
+    );
+    let mut units = holding(&a, dec!(1000));
+    units.quantity = Some(dec!(10));
+    let broker = f.broker.clone();
+    for (date, holdings) in [
+        ("2026-09-30", vec![units, holding(&b, dec!(500))]),
+        (
+            "2026-12-01",
+            vec![holding(&b, dec!(500)), holding(&usd_cash, dec!(1000))],
+        ),
+    ] {
+        let mut e = Entry::new(&broker, d(date), Vec::new());
+        e.holdings = holdings;
+        f.db.write(|w| w.save_entry(&e)).unwrap();
+    }
+    let s = why(&f);
+    assert_eq!(texts(&s), []);
+    assert_eq!(s.change.unwrap().text, "0.00");
+}
+
+#[test]
+fn only_the_other_part_of_a_mixed_account_is_removed() {
+    let mut f = fixture();
+    let broker = f.broker.clone();
+    let save = |f: &mut Fixture, date: &str, parts: Vec<EntryPart>| {
+        f.db.write(|w| w.save_entry(&Entry::new(&broker, d(date), parts)))
+            .unwrap();
+    };
+    save(
+        &mut f,
+        "2026-09-30",
+        vec![
+            EntryPart::new(PartKind::Invested, usd(dec!(900))),
+            EntryPart::new(PartKind::Other, usd(dec!(100))),
+        ],
+    );
+    save(
+        &mut f,
+        "2026-12-01",
+        vec![EntryPart::new(PartKind::Invested, usd(dec!(1500)))],
+    );
+    assert_eq!(
+        texts(&why(&f)),
+        [
+            ("Sold or removed", "-130.00"),
+            ("Investments without units", "+780.00"),
+        ]
+    );
+}

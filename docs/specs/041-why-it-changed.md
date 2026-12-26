@@ -28,7 +28,7 @@ Out:
 
 ### Dates
 
-**From** is a snapshot date before today. **To** is today or a snapshot date. Without a choice, To is today and From is the last snapshot before To. Opened from a Snapshots row, they are the snapshot before it and that snapshot. From must be before To. With no earlier snapshot the screen says "No earlier snapshot to compare with." With a missing exchange rate on either date it names the pair and date and shows no figures.
+**From** is a snapshot date before today. **To** is today or a snapshot date. Without a choice, To is today and From is the last snapshot before To. Opened from a Snapshots row, they are the snapshot before it and that snapshot. From must be before To. The dashboard's link starts at its last snapshot, and is not shown when that snapshot is today. With no earlier snapshot the screen says "No earlier snapshot to compare with." With a missing exchange rate on either date it names the pair and date and shows no figures.
 
 Net worth on each date is [spec 005](005-calculations.md)'s, in the display currency, so the screen's change matches the dashboard and Snapshots.
 
@@ -37,12 +37,12 @@ Net worth on each date is [spec 005](005-calculations.md)'s, in the display curr
 Each account's change is split in this order. **Money in and out** is always what is left, so the causes add up to the change exactly.
 
 1. **Exchange rate:** what was held on From, in another currency than the display one, valued at To's rate minus at From's. The detail line names the rates. Money that arrived later is counted at To's rate and has no exchange effect.
-2. **Sold or removed:** an asset account with property or vehicle value (parts of kind `other`) on From and none on To, closed accounts included. Loans that were netted against its asset type ([spec 022](022-allocation-tab.md)) and are gone on To go with it. The sale money is not known to be sale money, so it is in Money in and out.
+2. **Sold or removed:** an asset account's property or vehicle value (parts of kind `other`) on From with none on To, closed accounts included. Only that value counts here; any cash or investments in the same account go through the steps below. Loans that were netted against its asset type ([spec 022](022-allocation-tab.md)) and are gone on To go with it. The sale money is not known to be sale money, so it is in Money in and out.
 3. **Bought or added:** the same the other way round, which includes an account first entered in NeWT.
 4. **Everything else about a liability** is Money in and out: a card balance, or a mortgage payment (which cancels the cash that paid it).
 5. **Property and vehicle values:** the change in the `other` value of an asset account.
 6. **Market prices (estimate):** for each invested security with units on both dates, units on From times the change in price per unit (value ÷ units), times ownership, at To's rate. Money market funds are cash and have no price effect.
-7. **Investments without units:** when an account's invested value on either date is not all covered by units, the change in the uncovered value: its growth and new money can't be told apart. If the account had nothing invested on one of the dates, it is a purchase or sale and counts as money.
+7. **Investments without units:** when an account's invested value on either date is not all covered by units, the change in the uncovered value: its growth and new money can't be told apart. Something with units that was bought or sold outright is covered. If the account had nothing invested on one of the dates, it is a purchase or sale and counts as money.
 8. **Money in and out:** the rest: pay, sale money, dividends and interest, less spending, and buying or selling with units known. Moving money between two accounts raises one and lowers the other, so it cancels.
 
 Known limits: a stock split between the two dates reads as a price fall offset by money in; dividends reinvested count as money in; the price movement of something bought or sold between the dates is not measured.
@@ -50,7 +50,7 @@ Known limits: a stock split between the two dates reads as a price fall offset b
 ### The screen
 
 - From and To selects, then net worth on each date and the change with its currency.
-- One row for each cause that moved at least a cent: name, one line saying what it is, a bar and the signed amount, green up and red down. Bars form a waterfall: each starts where the one above ended, with a dashed line at zero. Market prices is tagged "estimate".
+- One row for each cause whose total is at least a cent: name, one line saying what it is, a bar and the signed amount, green up and red down. Bars form a waterfall: each starts where the one above ended, with a dashed line at zero. Market prices is tagged "estimate".
 - A row opens to its accounts, largest first, each linking to the account.
 - A Details line: "NeWT stores balances, not each payment. Exchange rate, property and market prices are worked out first; money in and out is what is left."
 - A narrow window drops the bars.

@@ -197,9 +197,15 @@ fn units(
     invested: &HashSet<SecurityId>,
 ) -> BTreeMap<SecurityId, (Decimal, Decimal)> {
     let mut held: BTreeMap<SecurityId, (Decimal, Decimal)> = BTreeMap::new();
+    let without: HashSet<SecurityId> = entry
+        .iter()
+        .flat_map(|e| &e.holdings)
+        .filter(|h| h.quantity.is_none_or(|q| q <= Decimal::ZERO))
+        .map(|h| h.security_id)
+        .collect();
     for h in entry.iter().flat_map(|e| &e.holdings) {
         if let Some(q) = h.quantity
-            && q > Decimal::ZERO
+            && !without.contains(&h.security_id)
             && invested.contains(&h.security_id)
         {
             let at = held.entry(h.security_id).or_default();
@@ -252,6 +258,13 @@ fn split_change(
      -> ScreenResult<HashSet<AccountId>> {
         let types: HashSet<_> = assets
             .iter()
+            // Not an account that only has some such value among its money.
+            .filter(|id| {
+                old.get(id)
+                    .into_iter()
+                    .chain(new.get(id))
+                    .all(|s| s.lines.iter().all(|l| l.kind == PartKind::Other))
+            })
             .filter_map(|id| accounts.get(id).map(|a| a.type_id))
             .collect();
         Ok(ledger
@@ -295,11 +308,11 @@ fn split_change(
         add(Kind::Exchange, exchange);
         rest -= exchange;
 
-        if removed.contains(&id) || paid_off.contains(&id) {
+        if paid_off.contains(&id) {
             add(Kind::Removed, rest);
             continue;
         }
-        if added.contains(&id) || taken_out.contains(&id) {
+        if taken_out.contains(&id) {
             add(Kind::Added, rest);
             continue;
         }
@@ -320,7 +333,14 @@ fn split_change(
                     .filter_map(|l| Some(at_end(l)? - l.net.amount))
                     .sum::<Decimal>()
             });
-        add(Kind::Values, values.round_dp(6));
+        let values_kind = if removed.contains(&id) {
+            Kind::Removed
+        } else if added.contains(&id) {
+            Kind::Added
+        } else {
+            Kind::Values
+        };
+        add(values_kind, values.round_dp(6));
         rest -= values.round_dp(6);
 
         // Price moves of what is held in units on both dates.
@@ -335,40 +355,45 @@ fn split_change(
                 .map_or(Decimal::ZERO, |m| m.amount)
         };
         let mut market = Decimal::ZERO;
-        let mut matched_old = Decimal::ZERO;
-        let mut matched_new = Decimal::ZERO;
         for (security, (q0, v0)) in &was {
             let Some((q1, v1)) = is.get(security) else {
                 continue;
             };
             let price_change = *v1 / *q1 - *v0 / *q0;
             market += in_display(after.date, *q0 * price_change * own, security);
-            matched_old += in_display(after.date, *v0 * own, security);
-            matched_new += in_display(after.date, *v1 * own_new, security);
         }
         add(Kind::Market, market.round_dp(6));
         rest -= market.round_dp(6);
 
-        // The other investments. With units for every one of them, the change
-        // is buying and selling. Without, price and new money can't be told
-        // apart, unless there were none on one of the dates.
-        let unit_value = |held: &BTreeMap<SecurityId, (Decimal, Decimal)>, date, own: Decimal| {
+        // What units account for on one date: securities held in units on
+        // both, or bought or sold outright. One held on both but with units on
+        // only one is not covered.
+        let covered = |held: &BTreeMap<SecurityId, (Decimal, Decimal)>,
+                       other: &BTreeMap<SecurityId, (Decimal, Decimal)>,
+                       other_entry: Option<&Entry>,
+                       own: Decimal| {
             held.iter()
-                .map(|(s, (_, v))| in_display(date, *v * own, s))
+                .filter(|(s, _)| {
+                    other.contains_key(s)
+                        || !other_entry
+                            .is_some_and(|e| e.holdings.iter().any(|h| h.security_id == **s))
+                })
+                .map(|(s, (_, v))| in_display(after.date, *v * own, s))
                 .sum::<Decimal>()
         };
-        let old_invested = a.of(PartKind::Invested);
+        // The other investments: price and new money can't be told apart,
+        // unless there were none on one of the dates.
         let new_invested = b.of(PartKind::Invested);
-        let all_units = (old_invested - unit_value(&was, before.date, own)).abs() < Decimal::ONE
-            && (new_invested - unit_value(&is, after.date, own_new)).abs() < Decimal::ONE;
-        if !all_units && !old_invested.is_zero() && !new_invested.is_zero() {
+        if !a.of(PartKind::Invested).is_zero() && !new_invested.is_zero() {
             let old_at_end: Decimal = a
                 .lines
                 .iter()
                 .filter(|l| l.kind == PartKind::Invested)
                 .filter_map(|l| at_end(l))
                 .sum();
-            let unsplit = ((new_invested - matched_new) - (old_at_end - matched_old)).round_dp(6);
+            let unsplit = ((new_invested - covered(&is, &was, a.entry, own_new))
+                - (old_at_end - covered(&was, &is, b.entry, own)))
+            .round_dp(6);
             add(Kind::Unsplit, unsplit);
             rest -= unsplit;
         }
@@ -417,11 +442,11 @@ fn causes(
     let mut found: Vec<Found> = Vec::new();
     for (kind, by_account) in split {
         let total: Decimal = by_account.values().copied().sum();
-        let mut each: Vec<(AccountId, Decimal)> =
-            by_account.into_iter().filter(|(_, v)| shown(v)).collect();
-        if each.is_empty() {
+        if !shown(&total) {
             continue;
         }
+        let mut each: Vec<(AccountId, Decimal)> =
+            by_account.into_iter().filter(|(_, v)| shown(v)).collect();
         each.sort_by(|x, y| {
             y.1.abs()
                 .cmp(&x.1.abs())

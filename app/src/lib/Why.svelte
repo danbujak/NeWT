@@ -72,7 +72,7 @@
 
 		{#if screen.note}<p class="muted">{screen.note}</p>{/if}
 
-		{#if screen.start && screen.end && screen.change && screen.from}
+		{#if !loadError && screen.start && screen.end && screen.change && screen.from}
 			<dl class="ends">
 				<div>
 					<dt>{label(screen.from)}</dt>

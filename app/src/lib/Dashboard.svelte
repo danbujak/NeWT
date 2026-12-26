@@ -210,7 +210,9 @@
 							>{screen.since_last_snapshot.text} {screen.since_last_snapshot.currency}</span
 						>
 						since the last snapshot ({screen.last_snapshot}).
-						<a href="/why">Why?</a>
+						{#if screen.last_snapshot !== screen.today}
+							<a href="/why?from={screen.last_snapshot}">Why?</a>
+						{/if}
 					</p>
 				{/if}
 				{#if screen.growth}
