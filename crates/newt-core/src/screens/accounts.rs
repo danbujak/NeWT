@@ -7,11 +7,13 @@ use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 
 use super::*;
+use crate::beneficiaries::{Beneficiary, all_beneficiaries};
 use crate::calc::{AccountValue, Ledger};
 use crate::db::Db;
 use crate::error::Error;
 use crate::ids::{AccountId, AccountTypeId, EntryId};
 use crate::model::{Account, AccountGroup, AccountType, Category, Entry, PartKind, TaxTreatment};
+use crate::money::parse_decimal;
 use crate::store::Queries;
 
 // ---------------------------------------------------------------------------
@@ -674,6 +676,7 @@ pub struct AccountDetail {
     pub entries: Vec<EntryRow>,
     /// Only for a property (spec 038).
     pub assessed: Option<super::AssessedCard>,
+    pub beneficiaries: Vec<BeneficiaryInput>,
 }
 
 /// One entry on the account screen.
@@ -898,6 +901,7 @@ pub fn account_detail(
         holdings_classed,
         entries: rows,
         assessed: super::assessed::assessed_card(db, &account, currency, today)?,
+        beneficiaries: beneficiary_inputs(db, account.id)?,
     })
 }
 
@@ -1015,6 +1019,52 @@ pub struct AccountInput {
     /// there is no entry to keep it on, or the account is a debt: saving then
     /// leaves every entry alone.
     pub cost_basis: Option<String>,
+    /// Who the account goes to (spec 042). Rows left wholly empty are dropped.
+    pub beneficiaries: Vec<BeneficiaryInput>,
+}
+
+/// One beneficiary as typed, or as the account screen shows it.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct BeneficiaryInput {
+    pub name: String,
+    pub relationship: String,
+    /// Out of 100, without the sign.
+    pub percent: String,
+}
+
+fn beneficiary_inputs(db: &Db, id: AccountId) -> ScreenResult<Vec<BeneficiaryInput>> {
+    Ok(all_beneficiaries(db)?
+        .remove(&id)
+        .unwrap_or_default()
+        .into_iter()
+        .map(|b| BeneficiaryInput {
+            name: b.name,
+            relationship: b.relationship,
+            percent: b.percent.normalize().to_string(),
+        })
+        .collect())
+}
+
+fn parse_beneficiaries(typed: &[BeneficiaryInput]) -> ScreenResult<Vec<Beneficiary>> {
+    typed
+        .iter()
+        .filter(|b| {
+            [&b.name, &b.relationship, &b.percent]
+                .iter()
+                .any(|t| !t.trim().is_empty())
+        })
+        .map(|b| {
+            let percent = b.percent.trim().trim_end_matches('%').trim_end();
+            Ok(Beneficiary {
+                name: b.name.trim().to_string(),
+                relationship: b.relationship.trim().to_string(),
+                percent: parse_decimal("percent", percent).map_err(|_| {
+                    ScreenError::field("beneficiaries", "each beneficiary needs a percentage")
+                })?,
+            })
+        })
+        .collect()
 }
 
 impl Default for AccountInput {
@@ -1035,6 +1085,7 @@ impl Default for AccountInput {
             asset_class_id: String::new(),
             classify_by_holdings: true,
             cost_basis: None,
+            beneficiaries: Vec::new(),
         }
     }
 }
@@ -1129,6 +1180,7 @@ pub fn account_form(db: &Db, id: Option<&str>) -> ScreenResult<AccountInput> {
     };
     Ok(AccountInput {
         cost_basis,
+        beneficiaries: beneficiary_inputs(db, a.id)?,
         id: a.id.to_string(),
         name: a.name,
         institution: a.institution.unwrap_or_default(),
@@ -1214,6 +1266,7 @@ pub fn save_account(db: &mut Db, input: &AccountInput) -> ScreenResult<String> {
             changed_entry = Some(entry);
         }
     }
+    let beneficiaries = parse_beneficiaries(&input.beneficiaries)?;
     let is_new = existing.is_none();
     db.write(|w| {
         if is_new {
@@ -1221,6 +1274,7 @@ pub fn save_account(db: &mut Db, input: &AccountInput) -> ScreenResult<String> {
         } else {
             w.update_account(&account)?;
         }
+        w.set_beneficiaries(account.id, &beneficiaries)?;
         if let Some(entry) = &changed_entry {
             w.save_entry(entry)?;
         }

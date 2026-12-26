@@ -216,6 +216,8 @@ export const commands = {
 	exportJson: (path: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("export_json", { path }, options),
 	/** Exports every record as CSV files into a new folder inside `parent`. */
 	exportCsv: (parent: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("export_csv", { parent }, options),
+	/** Saves the estate summary (spec 042) as a PDF at `path`. */
+	exportEstateSummary: (path: string, displayCurrency: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("export_estate_summary", { path, displayCurrency }, options),
 	/** Which database file is open. */
 	databaseInfo: (options?: InvokeOptions) => __TAURI_INVOKE<DatabaseInfo>("database_info", undefined, options),
 	/** Opens a NeWT database file the user picked. */
@@ -368,6 +370,7 @@ export type AccountDetail = {
 	entries: EntryRow[],
 	/**  Only for a property (spec 038). */
 	assessed?: AssessedCard | null,
+	beneficiaries: BeneficiaryInput[],
 };
 
 /**
@@ -407,6 +410,8 @@ export type AccountInput = {
 	 *  leaves every entry alone.
 	 */
 	cost_basis?: string | null,
+	/**  Who the account goes to (spec 042). Rows left wholly empty are dropped. */
+	beneficiaries: BeneficiaryInput[],
 };
 
 /**  One account in the accounts list. */
@@ -699,6 +704,14 @@ export type BalanceRow = {
 	/**  `cash`, `invested` or `other`. */
 	kind: string,
 	amount: Amount,
+};
+
+/**  One beneficiary as typed, or as the account screen shows it. */
+export type BeneficiaryInput = {
+	name: string,
+	relationship: string,
+	/**  Out of 100, without the sign. */
+	percent: string,
 };
 
 /**  Where a draft card stands. */

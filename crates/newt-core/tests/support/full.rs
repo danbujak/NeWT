@@ -77,6 +77,14 @@ pub fn full_db(path: &Path) -> newt_core::Db {
             .into_iter()
             .find(|c| c.name == "Cash")
             .unwrap();
+        w.set_beneficiaries(
+            fixture.chequing.id,
+            &[newt_core::beneficiaries::Beneficiary {
+                name: "Alex Example".into(),
+                relationship: "Spouse".into(),
+                percent: rust_decimal::Decimal::ONE_HUNDRED,
+            }],
+        )?;
         w.replace_past_mix(&[newt_core::past_mix::PastMixPeriod {
             from: d("2020-01-01"),
             to: d("2020-06-30"),

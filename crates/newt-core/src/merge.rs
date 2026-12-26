@@ -311,6 +311,7 @@ pub fn merge_accounts(
         });
     }
     w.move_assessments(source, target)?;
+    w.move_beneficiaries(source, target)?;
     if merged.group_id.is_none() {
         merged.group_id = source_account.group_id;
     }

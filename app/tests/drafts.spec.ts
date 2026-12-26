@@ -43,7 +43,7 @@ const script = `
 	handlers.account_detail = () => ({ id: 'acc-1', name: 'Example Chequing', institution: 'Example Bank', type_name: 'Cash',
 		category: 'asset', tax_treatment: null, group: null, currency: 'CAD', default_ownership_percent: '100', credit_limit: null,
 		number_hint: null, opened_on: null, closed_on: null, notes: null, display_currency: 'CAD', today: '2026-12-20',
-		missing_rates: [], asset_class: null, holdings_classed: false, entries: [] });
+		missing_rates: [], asset_class: null, holdings_classed: false, beneficiaries: [], entries: [] });
 	handlers.account_chart = () => ({ currency: 'CAD', owed: false, has_book_value: false, points: [] });
 `;
 

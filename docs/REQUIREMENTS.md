@@ -17,7 +17,8 @@ Phase numbers refer to the plan in the [README](../README.md).
 - **Must:** The type and tax treatment lists can be edited. They start with the spreadsheet's lists.
 - **Must:** Related accounts can be grouped, for example a property and its mortgage, so they show as one item.
 - **Should:** Tags (for example emergency fund, house fund, joint) for grouping beyond type.
-- **Could:** Beneficiary and estate notes on each account.
+- **Should:** Optional beneficiaries on each account (name, relationship, percentage), and a PDF summary of every open account for estate planning ([spec 042](specs/042-estate-summary.md)).
+- **Could:** Estate notes on each account.
 
 ## Balance entries
 

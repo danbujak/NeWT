@@ -33,10 +33,12 @@
 pub mod assessments;
 pub mod assistant;
 pub mod backup;
+pub mod beneficiaries;
 pub mod calc;
 mod convert;
 pub mod db;
 pub mod error;
+pub mod estate;
 pub mod export;
 pub mod files;
 pub mod fx;
