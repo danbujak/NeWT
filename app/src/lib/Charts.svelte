@@ -128,7 +128,8 @@
 			onhover={setHoverValues}
 		/>
 
-		{#if screen.chart_choices.some((c) => c.has_data)}
+		<!-- Kept on a narrowed range, so an empty one can be switched back. -->
+		{#if trendsRange !== 'all' || screen.chart_choices.some((c) => c.has_data)}
 			<div class="top">
 				<h2>Trends</h2>
 				<div class="seg" role="group" aria-label="Trends time range">

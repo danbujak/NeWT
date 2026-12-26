@@ -137,13 +137,13 @@
 				label="Allocation by asset class today"
 				{height}
 			/>
-				{#if full}
-					<div class="legend">
-						{#each pie.slices as s, i (i)}
-							<span><i class="dot" style="background:{classColor(s.color_index)}"></i>{s.label}</span>
-						{/each}
-					</div>
-				{/if}
+			{#if full}
+				<div class="legend">
+					{#each pie.slices as s, i (i)}
+						<span><i class="dot" style="background:{classColor(s.color_index)}"></i>{s.label}</span>
+					{/each}
+				</div>
+			{/if}
 			<details>
 				<summary>Show as a table</summary>
 				<table>
@@ -170,13 +170,13 @@
 			label="Allocation by asset class at each snapshot"
 			{height}
 		/>
-			{#if full}
-				<div class="legend">
-					{#each hist.classes as c, i (i)}
-						<span><i class="dot" style="background:{classColor(c.color_index)}"></i>{c.label}</span>
-					{/each}
-				</div>
-			{/if}
+		{#if full}
+			<div class="legend">
+				{#each hist.classes as c, i (i)}
+					<span><i class="dot" style="background:{classColor(c.color_index)}"></i>{c.label}</span>
+				{/each}
+			</div>
+		{/if}
 		<details>
 			<summary>Show as a table</summary>
 			<div class="scroll">

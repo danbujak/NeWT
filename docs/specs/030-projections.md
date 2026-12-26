@@ -27,7 +27,7 @@ Out: a target worked out from a retirement income (retirement levels, step 3); s
 The sidebar has **Charts**, after Targets (`/charts`). It holds the projection, then, under a horizontal rule, every dashboard chart at full size:
 
 1. **Net worth over time** as on the dashboard ([spec 011](011-dashboard.md)), with its own range and **Hover values** switch.
-2. Under the heading **Trends**, one card per Trends card ([spec 011](011-dashboard.md), [spec 024](024-charts.md)), full width and one below the other, in the dashboard's order, each with its title, summary line and table. One **1Y / 3Y / 5Y / All** switch (default All) sets the range of all of them. Every card with something to draw is shown, those hidden on the dashboard too. **Assets and appreciation** and the two allocation cards have a legend under the chart. The heading and switch are left out when there is no card.
+2. Under the heading **Trends**, one card per Trends card ([spec 011](011-dashboard.md), [spec 024](024-charts.md)), full width and one below the other, in the dashboard's order, each with its title and summary line, and its table where the dashboard's card has one. One **1Y / 3Y / 5Y / All** switch (default All) sets the range of all of them. Every card with something to draw is shown, those hidden on the dashboard too. **Assets and appreciation** and the two allocation cards have a legend under the chart. The heading and switch are left out when there is no card and the range is All.
 
 The chart area is left out when there are no entries. The core's `charts_screen` returns what `dashboard_screen` does, with no card hidden.
 
