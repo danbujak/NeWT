@@ -32,6 +32,14 @@ test('three columns a milestone, with bars on the next one only', async () => {
 	expect(screen.getByRole('table', { name: 'Earlier typed targets' })).toHaveTextContent('Bonds');
 });
 
+test('being over a milestone target is green', async () => {
+	const { table } = await opened({});
+	const row = within(table).getByRole('row', { name: /US equity/ });
+	const bar = within(row).getByRole('img', { name: '120% of target, over' });
+	expect(bar).toHaveClass('over', 'good');
+	expect(bar.closest('td')).toHaveClass('up');
+});
+
 test('a milestone is added with a date and a net worth', async () => {
 	const { calls } = await opened({ save_milestone: null });
 	await fireEvent.click(screen.getByRole('button', { name: 'Add milestone' }));
