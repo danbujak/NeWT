@@ -6,7 +6,7 @@ import type { ProjectionScreen } from './bindings.ts';
 import { amount, fakeCore } from './testing.ts';
 
 vi.mock('./echarts.ts', () => ({
-	createChart: () => ({ setOption: () => {}, resize: () => {}, dispose: () => {}, onClick: () => {}, onZoom: () => {} })
+	createChart: () => ({ setOption: () => {}, resize: () => {}, dispose: () => {}, onClick: () => {}, onZoom: () => {}, setEnds: () => {} })
 }));
 
 afterEach(() => clearMocks());
@@ -89,9 +89,12 @@ test('an emptied field keeps the chart on its saved figure', async () => {
 	const growth = await screen.findByLabelText('Growth per year');
 
 	await fireEvent.input(growth, { target: { value: '' } });
-	await vi.waitFor(() =>
-		expect(calls.filter((c) => c.cmd === 'projection_screen')).toHaveLength(2)
-	);
+	// Each load asks for the picked years and for the most, to pan through.
+	const picked = () =>
+		calls.filter(
+			(c) => c.cmd === 'projection_screen' && (c.args as { range: string }).range === '5'
+		);
+	await vi.waitFor(() => expect(picked()).toHaveLength(2));
 	expect(calls.at(-1)?.args).toMatchObject({ typed: { growth: '6' } });
 	await fireEvent.change(growth);
 	expect(growth).toHaveValue('6');
