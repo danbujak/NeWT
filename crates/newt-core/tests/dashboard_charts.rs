@@ -696,4 +696,27 @@ fn allocation_over_time_uses_the_past_mix_and_marks_those_dates() {
     for (was, is) in before.columns.iter().zip(&after.columns) {
         assert_eq!(total(was), total(is));
     }
+
+    // The summary marks the share when the last snapshot is estimated too.
+    assert!(!after.summary.contains('≈'));
+    let mix = newt_core::past_mix::PastMixPeriod {
+        from: d("2026-01-01"),
+        to: d("2026-06-30"),
+        shares: vec![(class(&db, "Equities").id, dec!(1))],
+    };
+    let more = Entry::new(
+        &broker,
+        d("2026-06-01"),
+        vec![EntryPart::new(PartKind::Invested, cad(dec!(900000)))],
+    );
+    db.write(|w| {
+        w.save_entry(&more)?;
+        w.replace_past_mix(&[mix])
+    })
+    .unwrap();
+    let last = screen(&db, "all", "CAD")
+        .extra_charts
+        .allocation_time
+        .unwrap();
+    assert!(last.summary.contains("Equities ≈ "), "{}", last.summary);
 }

@@ -1,7 +1,8 @@
 //! Net worth milestones (spec 037): a date and a net worth, with what each
 //! asset class should then hold worked out from the target allocation.
 //!
-//! The arithmetic is [`Ledger::allocation`]'s for what there is, and the target
+//! The arithmetic is [`Ledger::allocation`]'s for what there is (with the past
+//! mix for passed milestones, spec 040), and the target
 //! set's shares for what there should be, so this screen and Allocation agree.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
