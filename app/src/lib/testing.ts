@@ -8,6 +8,7 @@ import type {
 	AccountsOverview,
 	AllocationScreen,
 	Amount,
+	AssistantStatus,
 	DashboardScreen,
 	EntryForm,
 	DeleteCheck,
@@ -439,6 +440,26 @@ export const securitiesScreen: SecuritiesScreen = {
 	cash_class_id: 'cl-cash'
 };
 
+// --- Chat (spec 039) --------------------------------------------------------
+
+export function assistantStatus(over: Partial<AssistantStatus> = {}): AssistantStatus {
+	return {
+		provider: 'plan',
+		api_key: false,
+		key_problem: null,
+		claude: 'ready',
+		claude_path: '/opt/example/claude',
+		chosen_claude_path: null,
+		model: 'claude-opus-5-6',
+		models: [
+			{ id: 'claude-opus-5-6', name: 'Claude Opus 5.6', price: 'US$4 in, US$20 out' },
+			{ id: 'claude-haiku-5-5', name: 'Claude Haiku 5.5', price: 'US$0.10 in, US$0.50 out' }
+		],
+		prices_date: '2026-12-26',
+		...over
+	};
+}
+
 export type Call = { cmd: string; args: Record<string, unknown> };
 
 /**
@@ -456,6 +477,9 @@ export function fakeCore(
 		type_colours: [],
 		dashboard_currency: 'CAD',
 		fetch_income_rates: { saved: false, error: null },
+		assistant_status: assistantStatus(),
+		assistant_check: assistantStatus(),
+		assistant_new_chat: null,
 		...given
 	};
 	const calls: Call[] = [];

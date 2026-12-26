@@ -2343,6 +2343,8 @@ name = "newt-app"
 version = "0.1.0"
 dependencies = [
  "newt-core",
+ "newt-llm",
+ "rust_decimal",
  "serde",
  "serde_json",
  "specta",
@@ -2352,6 +2354,7 @@ dependencies = [
  "tauri-plugin-dialog",
  "tauri-specta",
  "tempfile",
+ "tokio",
 ]
 
 [[package]]

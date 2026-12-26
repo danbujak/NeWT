@@ -5,6 +5,8 @@
 //! `&Db`, so a lookup can't write. Each figure comes from the same code the
 //! screens use. Account digits and notes are never part of a result.
 
+mod choices;
+mod cost;
 mod tools;
 
 #[cfg(test)]
@@ -14,7 +16,12 @@ use chrono::NaiveDate;
 
 use crate::money::Currency;
 
-pub use tools::{ToolDefinition, ToolOutcome, run_tool, tool_definitions};
+pub use choices::{
+    Connection, MODELS, Model, PRICES_DATE, claude_path, connection, model, set_claude_path,
+    set_connection, set_model,
+};
+pub use cost::{Tokens, about_usd, request_cost};
+pub use tools::{ToolDefinition, ToolOutcome, looking_line, run_tool, tool_definitions};
 
 /// A list in a result is cut to this many rows, the newest kept.
 pub const MAX_ROWS: usize = 500;

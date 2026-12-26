@@ -17,6 +17,11 @@ tauri-build.workspace = true
 
 [dependencies]
 newt-core = { workspace = true, features = ["specta"] }
+newt-llm = { path = "../../crates/newt-llm" }
+# Exact decimals for the chat's cost.
+rust_decimal = "1.43.0"
+# Waits for a chat reply and for Stop.
+tokio = { version = "1", features = ["sync", "macros"] }
 tauri.workspace = true
 tauri-plugin-dialog = "2"
 serde.workspace = true
@@ -26,4 +31,6 @@ specta-typescript.workspace = true
 tauri-specta.workspace = true
 
 [dev-dependencies]
+newt-llm = { path = "../../crates/newt-llm", features = ["fake"] }
+tokio = { version = "1", features = ["macros", "rt", "time"] }
 tempfile = "3.27.0"
