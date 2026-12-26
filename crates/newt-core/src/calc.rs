@@ -15,6 +15,7 @@ use crate::error::{Error, Result};
 use crate::ids::*;
 use crate::model::*;
 use crate::money::{Currency, Money};
+use crate::past_mix::PastMixPeriod;
 use crate::store::Queries;
 
 /// Growth "per month" means per 30 days, as in the spreadsheet's History tab.
@@ -428,6 +429,8 @@ pub struct ClassAmount {
     /// Share of net worth (top level) or of the parent's amount (second
     /// level). `None` when that base is zero or negative.
     pub share: Option<Decimal>,
+    /// Some of the amount comes from the past mix (spec 040).
+    pub estimated: bool,
 }
 
 /// One top-level class (or Unclassified) with the classes below it.
@@ -450,7 +453,13 @@ pub struct AllocationSource {
     pub security_id: Option<SecurityId>,
     /// Signed, in the valuation currency.
     pub amount: Money,
+    /// Some of the amount comes from the past mix (spec 040).
+    pub estimated: bool,
 }
+
+/// What is placed on each class, by account and security: the amount, and
+/// whether any of it is estimated.
+type Sources = BTreeMap<(Option<AssetClassId>, AccountId, Option<SecurityId>), (Decimal, bool)>;
 
 /// Net worth on a date split by asset class.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -606,12 +615,16 @@ pub struct Ledger {
     general: HashMap<SecurityId, (PartKind, Currency)>,
     /// The live cash security of each currency, by currency.
     currency_securities: HashMap<Currency, Security>,
+    /// The past asset mix (spec 040).
+    past_mix: Vec<PastMixPeriod>,
 }
 
 impl Ledger {
     /// Reads accounts, lists, entries, check-ins and FX rates.
     pub fn load(q: &impl Queries) -> Result<Ledger> {
-        Ledger::with_entries(q, q.entries()?)
+        let mut ledger = Ledger::with_entries(q, q.entries()?)?;
+        ledger.past_mix = q.past_mix()?;
+        Ok(ledger)
     }
 
     /// [`Ledger::load`] with the entries already read, for the conversion's
@@ -646,7 +659,15 @@ impl Ledger {
             securities: securities.into_iter().map(|s| (s.id, s)).collect(),
             general: q.general_securities()?,
             currency_securities,
+            past_mix: Vec::new(),
         })
+    }
+
+    /// The same ledger as if `periods` were the past mix. Nothing is written.
+    /// Used to preview an import.
+    pub fn with_past_mix(mut self, periods: Vec<PastMixPeriod>) -> Ledger {
+        self.past_mix = periods;
+        self
     }
 
     /// The same ledger as if `entries` and `rates` were saved: an entry
@@ -810,36 +831,72 @@ impl Ledger {
     /// account, or by its cash currency, so the classes add up to net worth
     /// exactly. A missing FX rate is reported, as for [`Ledger::net_worth`].
     pub fn allocation(&self, date: NaiveDate, currency: Currency) -> Result<Allocation> {
+        self.split_by_class(date, currency, None)
+    }
+
+    /// [`Ledger::allocation`], with the Unclassified money of a date before
+    /// `today` shared out by the past mix in force then (spec 040). Only that
+    /// money moves, and what it reaches is marked as estimated.
+    pub fn allocation_with_past_mix(
+        &self,
+        date: NaiveDate,
+        currency: Currency,
+        today: NaiveDate,
+    ) -> Result<Allocation> {
+        let mix = self
+            .past_mix
+            .iter()
+            .find(|p| date < today && p.from <= date && date <= p.to);
+        self.split_by_class(date, currency, mix)
+    }
+
+    fn split_by_class(
+        &self,
+        date: NaiveDate,
+        currency: Currency,
+        mix: Option<&PastMixPeriod>,
+    ) -> Result<Allocation> {
         let valuation = self.net_worth(date, currency)?;
-        let mut placed: BTreeMap<Option<AssetClassId>, Decimal> = BTreeMap::new();
-        let mut by_source: BTreeMap<
-            (Option<AssetClassId>, AccountId, Option<SecurityId>),
-            Decimal,
-        > = BTreeMap::new();
+        let mut by_source: Sources = BTreeMap::new();
         for line in &valuation.lines {
             for (class, security, amount) in self.place_line(line, date)? {
-                *placed.entry(class).or_default() += amount;
                 // A class that is not in the tree counts as no class.
                 let class = class.filter(|id| self.classes.iter().any(|c| c.id == *id));
-                *by_source
+                by_source
                     .entry((class, line.account_id, security))
-                    .or_default() += amount;
+                    .or_default()
+                    .0 += amount;
+            }
+        }
+        let net_worth = valuation.net_worth.amount;
+        if let Some(mix) = mix
+            && net_worth > Decimal::ZERO
+        {
+            self.fill_unclassified(mix, net_worth, &mut by_source);
+        }
+        let mut placed: BTreeMap<AssetClassId, (Decimal, bool)> = BTreeMap::new();
+        for ((class, ..), (amount, estimated)) in &by_source {
+            if let Some(class) = class {
+                let total = placed.entry(*class).or_default();
+                total.0 += amount;
+                total.1 |= estimated;
             }
         }
         let sources = by_source
             .into_iter()
-            .filter(|(_, amount)| !amount.is_zero())
+            .filter(|(_, (amount, _))| !amount.is_zero())
             .map(
-                |((class, account_id, security_id), amount)| AllocationSource {
+                |((class, account_id, security_id), (amount, estimated))| AllocationSource {
                     class: class.map_or(AllocationClass::Unclassified, AllocationClass::Class),
                     account_id,
                     security_id,
                     amount: Money::new(amount, currency),
+                    estimated,
                 },
             )
             .collect();
-        let own = |id: AssetClassId| placed.get(&Some(id)).copied().unwrap_or(Decimal::ZERO);
-        let net_worth = valuation.net_worth.amount;
+        let own = |id: AssetClassId| placed.get(&id).map_or(Decimal::ZERO, |p| p.0);
+        let estimated = |id: AssetClassId| placed.get(&id).is_some_and(|p| p.1);
         let share = |amount: Decimal, base: Decimal| {
             if base > Decimal::ZERO {
                 amount.checked_div(base)
@@ -866,6 +923,7 @@ impl Ledger {
                     class: AllocationClass::Class(k.id),
                     amount: Money::new(own(k.id), currency),
                     share: share(own(k.id), total),
+                    estimated: estimated(k.id),
                 })
                 .collect();
             if !top_own.is_zero() && !kids.is_empty() {
@@ -873,6 +931,7 @@ impl Ledger {
                     class: AllocationClass::NotSplit(top.id),
                     amount: Money::new(top_own, currency),
                     share: share(top_own, total),
+                    estimated: estimated(top.id),
                 });
             }
             rows.push(AllocationRow {
@@ -880,6 +939,7 @@ impl Ledger {
                     class: AllocationClass::Class(top.id),
                     amount: Money::new(total, currency),
                     share: share(total, net_worth),
+                    estimated: estimated(top.id) || kids.iter().any(|k| estimated(k.id)),
                 },
                 children,
             });
@@ -894,6 +954,7 @@ impl Ledger {
                     class: AllocationClass::Unclassified,
                     amount: Money::new(unclassified, currency),
                     share: share(unclassified, net_worth),
+                    estimated: false,
                 },
                 children: Vec::new(),
             });
@@ -906,6 +967,102 @@ impl Ledger {
             classes: self.classes.clone(),
             sources,
         })
+    }
+
+    /// Shares the Unclassified sources among the classes of `mix`, in
+    /// proportion to how far each is below its share of `net_worth` (spec 040,
+    /// "Filling Unclassified"). Both the sources' amounts and each class's
+    /// total stay exact.
+    fn fill_unclassified(&self, mix: &PastMixPeriod, net_worth: Decimal, by_source: &mut Sources) {
+        let unclassified: Vec<(AccountId, Option<SecurityId>, Decimal)> = by_source
+            .iter()
+            .filter(|((class, ..), _)| class.is_none())
+            .map(|(&(_, account, security), &(amount, _))| (account, security, amount))
+            .collect();
+        let to_share: Decimal = unclassified.iter().map(|u| u.2).sum();
+        let mix_total: Decimal = mix.shares.iter().map(|s| s.1).sum();
+        if to_share <= Decimal::ZERO || mix_total <= Decimal::ZERO {
+            return;
+        }
+        let own = |id: AssetClassId| -> Decimal {
+            by_source
+                .iter()
+                .filter(|((class, ..), _)| *class == Some(id))
+                .map(|(_, (amount, _))| *amount)
+                .sum()
+        };
+        let named = |id: AssetClassId| mix.shares.iter().any(|s| s.0 == id);
+        // Each named class's gap: its wanted amount less what it has.
+        let mut gaps: Vec<(&AssetClass, Decimal)> = self
+            .classes
+            .iter()
+            .filter_map(|class| {
+                let share = mix.shares.iter().find(|s| s.0 == class.id)?.1;
+                let wanted = rounded(share * net_worth / mix_total);
+                let has = own(class.id)
+                    + self
+                        .classes
+                        .iter()
+                        .filter(|c| c.parent_id == Some(class.id) && !named(c.id))
+                        .map(|c| own(c.id))
+                        .sum::<Decimal>();
+                Some((class, (wanted - has).max(Decimal::ZERO)))
+            })
+            .collect();
+        // Money on a parent itself counts towards the named classes below it.
+        for parent in self.classes.iter().filter(|c| !named(c.id)) {
+            let below = |g: &(&AssetClass, Decimal)| g.0.parent_id == Some(parent.id);
+            let total: Decimal = gaps.iter().filter(|g| below(g)).map(|g| g.1).sum();
+            let cut = own(parent.id).min(total);
+            if cut > Decimal::ZERO {
+                for gap in gaps.iter_mut().filter(|g| below(g)) {
+                    gap.1 = rounded(gap.1 * (total - cut) / total);
+                }
+            }
+        }
+        gaps.retain(|g| !g.1.is_zero());
+        let gap_total: Decimal = gaps.iter().map(|g| g.1).sum();
+        // The class with the largest gap and the largest source take what
+        // rounding leaves over.
+        let Some(big_class) = (0..gaps.len()).max_by_key(|&i| gaps[i].1) else {
+            return;
+        };
+        let Some(big_source) = (0..unclassified.len()).max_by_key(|&i| unclassified[i].2.abs())
+        else {
+            return;
+        };
+        let mut fills: Vec<Decimal> = gaps
+            .iter()
+            .map(|g| rounded(to_share * g.1 / gap_total))
+            .collect();
+        let rest = to_share - fills.iter().sum::<Decimal>();
+        fills[big_class] += rest;
+        // What the other sources have not yet taken of each class.
+        let mut left = fills.clone();
+        let others = (0..unclassified.len()).filter(|&i| i != big_source);
+        for i in others.chain([big_source]) {
+            let (account, security, amount) = unclassified[i];
+            let mut pieces: Vec<Decimal> = if i == big_source {
+                left.clone()
+            } else {
+                gaps.iter()
+                    .map(|g| rounded(amount * g.1 / gap_total))
+                    .collect()
+            };
+            let rest = amount - pieces.iter().sum::<Decimal>();
+            pieces[big_class] += rest;
+            for ((class, _), (piece, left)) in gaps.iter().zip(pieces.iter().zip(&mut left)) {
+                *left -= piece;
+                if !piece.is_zero() {
+                    let source = by_source
+                        .entry((Some(class.id), account, security))
+                        .or_default();
+                    source.0 += piece;
+                    source.1 = true;
+                }
+            }
+            by_source.remove(&(None, account, security));
+        }
     }
 
     /// The debts that What it's made of takes off assets (spec 011), by the

@@ -74,7 +74,8 @@ test('a negative amount is red and a missing share is a dash', async () => {
 				target_amount: null,
 				gauge: null,
 				to_move: null,
-				parts: []
+				parts: [],
+				estimated: false
 			}
 		]
 	};
@@ -200,8 +201,8 @@ test('opens in the currency saved for the dashboard', async () => {
 test('clicking a class lists the accounts behind it, and again hides them', async () => {
 	const base = allocationIn('CAD');
 	base.rows[0].parts = [
-		{ account_id: 'a2', account: 'Brokerage', holding: 'EXA', amount: amount('750.00') },
-		{ account_id: 'a9', account: 'Margin loan', holding: null, amount: amount('-50.00') }
+		{ account_id: 'a2', account: 'Brokerage', holding: 'EXA', amount: amount('750.00'), estimated: false },
+		{ account_id: 'a9', account: 'Margin loan', holding: null, amount: amount('-50.00'), estimated: false }
 	];
 	core({ allocation_screen: base });
 	render(Allocation);
@@ -326,4 +327,32 @@ test('deleting a set asks first, then deletes and reloads', async () => {
 	await fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
 	await waitFor(() => expect(screen.queryByText('Equities 100%')).not.toBeInTheDocument());
 	expect(calls.find((c) => c.cmd === 'delete_targets')!.args).toEqual({ id: 'set-1' });
+});
+
+test('estimated amounts read with ≈, down to the accounts behind them', async () => {
+	const base = allocationIn('CAD');
+	const rows = base.rows.map((row, i) =>
+		i === 0
+			? {
+					...row,
+					estimated: true,
+					parts: [
+						{
+							account_id: 'a1',
+							account: 'Brokerage',
+							holding: null,
+							amount: amount('700.00'),
+							estimated: true
+						}
+					]
+				}
+			: row
+	);
+	core({ allocation_screen: () => ({ ...base, rows }) });
+	render(Allocation);
+	const row = (await screen.findByRole('cell', { name: 'Equities' })).closest('tr')!;
+	expect(row).toHaveTextContent('≈ 700.00 CAD');
+	expect(screen.getByText('≈ Estimate')).toBeInTheDocument();
+	await fireEvent.click(within(row).getByRole('button', { name: 'Equities' }));
+	expect(screen.getByRole('link', { name: 'Brokerage' }).closest('tr')).toHaveTextContent('≈');
 });

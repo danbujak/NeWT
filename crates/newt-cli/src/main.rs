@@ -10,13 +10,15 @@ use chrono::NaiveDate;
 use clap::{Parser, Subcommand};
 use newt_core::calc::RollupBy;
 use newt_core::calc::RollupKey;
+use newt_core::calc::{Allocation, AllocationClass};
 use newt_core::fx::{
     BankOfCanada, FetchOutcome, bank_rate_for, dates_without_rate, fetch_usd_cad, save_bank_rates,
 };
 use newt_core::import::{
     ImportMap, compare_with_history, import_workbook, propose_map, read_workbook,
 };
-use newt_core::model::{FxRate, FxSource, PartKind};
+use newt_core::model::{AssetClass, FxRate, FxSource, PartKind};
+use newt_core::past_mix::PastMixPeriod;
 use newt_core::restate::{Selection, dates_to_restate, preview_restate, restate};
 use newt_core::screens::{IncomeRatesWanted, fetch_income_rates, save_income_rates};
 use newt_core::{Currency, Db, Decimal, Ledger, Money, Queries};
@@ -735,13 +737,13 @@ fn allocation(
     with_targets: bool,
     db: &DbArg,
 ) -> Result<(), String> {
-    use newt_core::calc::{AllocationClass, ClassAmount, compare_with_targets};
+    use newt_core::calc::{ClassAmount, compare_with_targets};
     let currency = currency(code)?;
     let date = as_of.unwrap_or_else(today);
     let db = db.open()?;
     let ledger = Ledger::load(&db).map_err(|e| e.to_string())?;
     let alloc = ledger
-        .allocation(date, currency)
+        .allocation_with_past_mix(date, currency, today())
         .map_err(|e| e.to_string())?;
     let set = if with_targets {
         db.target_set_in_force(date).map_err(|e| e.to_string())?
@@ -749,21 +751,7 @@ fn allocation(
         None
     };
     let comparison = compare_with_targets(&alloc, set.as_ref());
-    let name = |c: AllocationClass| match c {
-        AllocationClass::Class(id) | AllocationClass::NotSplit(id) => {
-            let n = alloc
-                .classes
-                .iter()
-                .find(|x| x.id == id)
-                .map_or("?".to_string(), |x| x.name.clone());
-            if matches!(c, AllocationClass::NotSplit(_)) {
-                format!("{n} (not split)")
-            } else {
-                n
-            }
-        }
-        AllocationClass::Unclassified => "Unclassified".to_string(),
-    };
+    let name = |c: AllocationClass| class_label(&alloc.classes, c);
     let share = |s: Option<Decimal>| s.map_or(String::new(), percent_text);
     let line = |indent: &str, c: &ClassAmount| {
         let target = match c.class {
@@ -773,12 +761,15 @@ fn allocation(
         println!(
             "{:<28} {:>16} {:>7} {:>7} {:>16}",
             format!("{indent}{}", name(c.class)),
-            money_text(c.amount.amount),
+            marked(c.estimated, money_text(c.amount.amount)),
             share(c.share),
             target.map_or(String::new(), |t| percent_text(t.target_share.value())),
             target
                 .and_then(|t| t.to_move)
-                .map_or(String::new(), |m| signed_text(m.amount))
+                .map_or(String::new(), |m| marked(
+                    c.estimated,
+                    signed_text(m.amount)
+                ))
         );
     };
     if with_targets && set.is_none() {
@@ -826,6 +817,93 @@ fn allocation(
         "Net worth",
         money_text(alloc.net_worth.amount)
     );
+    if alloc.rows.iter().any(|r| r.top.estimated) {
+        println!("≈ Estimate");
+    }
+    Ok(())
+}
+
+fn class_label(classes: &[AssetClass], class: AllocationClass) -> String {
+    let name_of = |id| {
+        classes
+            .iter()
+            .find(|c| c.id == id)
+            .map_or("?", |c| c.name.as_str())
+    };
+    match class {
+        AllocationClass::Class(id) => name_of(id).to_string(),
+        AllocationClass::NotSplit(id) => format!("{} (not split)", name_of(id)),
+        AllocationClass::Unclassified => "Unclassified".to_string(),
+    }
+}
+
+/// "≈ " before an amount that includes money placed by the past mix.
+fn marked(estimated: bool, amount: String) -> String {
+    if estimated {
+        format!("≈ {amount}")
+    } else {
+        amount
+    }
+}
+
+/// Each snapshot date in a range, split as it is now and as the file's mix
+/// would make it.
+fn preview_past_mix(db: &Db, periods: &[PastMixPeriod]) -> Result<(), String> {
+    let today = today();
+    let ledger = Ledger::load(db)
+        .map_err(|e| e.to_string())?
+        .with_past_mix(periods.to_vec());
+    let dates = ledger
+        .checkin_dates()
+        .iter()
+        .filter(|&&d| d < today && periods.iter().any(|p| p.from <= d && d <= p.to));
+    for &date in dates {
+        let split = ledger.allocation(date, Currency::CAD).and_then(|before| {
+            let after = ledger.allocation_with_past_mix(date, Currency::CAD, today)?;
+            Ok((before, after))
+        });
+        let (before, after) = match split {
+            Ok(split) => split,
+            Err(e) => {
+                println!("\n{date}: {e}");
+                continue;
+            }
+        };
+        println!(
+            "\n{date}  net worth {} CAD",
+            money_text(after.net_worth.amount)
+        );
+        println!("{:<28} {:>16} {:>18}", "Class", "Before", "After");
+        let lines = |a: &Allocation| -> Vec<(AllocationClass, bool, Decimal, bool)> {
+            a.rows
+                .iter()
+                .flat_map(|r| {
+                    std::iter::once((&r.top, false)).chain(r.children.iter().map(|c| (c, true)))
+                })
+                .map(|(c, below)| (c.class, below, c.amount.amount, c.estimated))
+                .collect()
+        };
+        let (old, new) = (lines(&before), lines(&after));
+        // The new lines, then any class that no longer has money.
+        let gone = old.iter().filter(|o| new.iter().all(|n| n.0 != o.0));
+        for &(class, below, ..) in new.iter().chain(gone) {
+            let was = old.iter().find(|l| l.0 == class);
+            let is = new.iter().find(|l| l.0 == class);
+            println!(
+                "{:<28} {:>16} {:>18}",
+                format!(
+                    "{}{}",
+                    if below { "  " } else { "" },
+                    class_label(&after.classes, class)
+                ),
+                money_text(was.map_or(Decimal::ZERO, |l| l.2)),
+                is.map_or_else(
+                    || money_text(Decimal::ZERO),
+                    |l| marked(l.3, money_text(l.2))
+                )
+            );
+        }
+    }
     Ok(())
 }
 
@@ -1094,6 +1172,9 @@ fn import_past_mix(file: &Path, dry_run: bool, db: &DbArg) -> Result<(), String>
                 (share * Decimal::ONE_HUNDRED).normalize()
             );
         }
+    }
+    if dry_run {
+        preview_past_mix(&db, &plan.periods)?;
     }
     println!(
         "{} ranges in the file, {} stored now.",

@@ -87,6 +87,11 @@
 		return JSON.stringify([row.parent_label, row.label]);
 	}
 
+	/** An amount that includes money placed by the past asset mix reads "≈ 1,200". */
+	function marked(estimated: boolean, text: string): string {
+		return estimated ? `≈ ${text}` : text;
+	}
+
 	function negative(text: string): boolean {
 		// A sign check on the core's text, not arithmetic.
 		return text.startsWith('-');
@@ -183,7 +188,7 @@
 								{/if}
 							</td>
 							<td class={["n", { down: negative(row.amount.text) }]}
-								>{row.amount.text} {row.amount.currency}</td
+								>{marked(row.estimated, `${row.amount.text} ${row.amount.currency}`)}</td
 							>
 							<td
 								class="n"
@@ -216,7 +221,7 @@
 									{#if row.to_move}
 										{const direction = $derived(moveDirection(row.to_move.text))}
 										{#if direction}<span aria-hidden="true">{MOVE_ICONS[direction]}</span>{/if}
-										{moveText(row.to_move.text)} {row.to_move.currency}
+										{marked(row.estimated, `${moveText(row.to_move.text)} ${row.to_move.currency}`)}
 									{/if}
 								</td>
 							{/if}
@@ -229,7 +234,7 @@
 										{#if part.holding}<span class="muted">· {part.holding}</span>{/if}
 									</td>
 									<td class={["n", { down: negative(part.amount.text) }]}
-										>{part.amount.text} {part.amount.currency}</td
+										>{marked(part.estimated, `${part.amount.text} ${part.amount.currency}`)}</td
 									>
 									<td colspan={screen.targets ? 4 : 1}></td>
 								</tr>
@@ -248,6 +253,9 @@
 					{/if}
 				</tbody>
 			</table>
+			{#if screen.rows.some((r) => r.estimated)}
+				<p class="muted">≈ Estimate</p>
+			{/if}
 		</div>
 		{#if screen.has_untargeted_value}
 			<div class="note" role="status">

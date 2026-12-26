@@ -1,6 +1,7 @@
 //! The past asset mix (spec 040): for a date range, the share of net worth in
-//! each of some asset classes. Ranges don't overlap. It is stored only; the
-//! file it comes from is read in [`crate::past_mix_import`].
+//! each of some asset classes. Ranges don't overlap. [`crate::calc::Ledger`]
+//! fills past Unclassified money from it, and the file it comes from is read in
+//! [`crate::past_mix_import`].
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
@@ -30,7 +31,11 @@ const MOST_TOTAL: Decimal = Decimal::from_parts(103, 0, 0, false, 2);
 
 /// Every range, oldest first.
 pub fn past_mix(db: &Db) -> Result<Vec<PastMixPeriod>> {
-    Ok(periods_of(stored(db.conn())?))
+    periods(db.conn())
+}
+
+pub(crate) fn periods(conn: &rusqlite::Connection) -> Result<Vec<PastMixPeriod>> {
+    Ok(periods_of(stored(conn)?))
 }
 
 /// One stored row.
