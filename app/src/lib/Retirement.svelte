@@ -133,66 +133,34 @@
 	<div class="top">
 		<h1>Retirement</h1>
 		<span class="muted">{screen.currency}</span>
-		<button
-			class="btn add"
-			type="button"
-			aria-label="Add level"
-			title="Add level"
-			disabled={!!screen.missing_rate}
-			onclick={() => edit({ id: '', name: '', income: '', monthly: '' })}>+</button
-		>
 	</div>
 
 	{#if screen.missing_rate}<p class="note" role="status">{screen.missing_rate}</p>{/if}
 
-	<ul class="levels" aria-label="Levels">
-		{#each screen.levels as level (level.id)}
-			{#if editing?.id === level.id}
-				<li>{@render levelForm()}</li>
-			{:else}
-				<li class={['level', { covered: level.status && level.rank < 4 }]} aria-label={level.name}>
-					<div class="icons">
-						<button
-							type="button"
-							aria-label={`Edit ${level.name}`}
-							title="Edit"
-							disabled={!!screen.missing_rate}
-							onclick={() => edit(level.form)}>
-							<svg viewBox="0 0 24 24" aria-hidden="true"
-								><path d="M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4" /></svg
-							>
-						</button>
-						<button
-							type="button"
-							aria-label={`Delete ${level.name}`}
-							title="Delete"
-							onclick={() => (deleting = level.id)}
-						>
-							<svg viewBox="0 0 24 24" aria-hidden="true"
-								><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13" /></svg
-							>
-						</button>
-					</div>
-					<div class="name">{level.name}</div>
-					<div class="big">{level.income}</div>
-					{#if level.monthly}<div class="muted">{level.monthly} a month after tax</div>{/if}
-					{#if level.status}<div class={['status', chip(level.rank)]}>{level.status}</div>{/if}
-					{#if deleting === level.id}
-						<div class="confirm">
-							<span>Delete this level?</span>
-							<button class="btn danger" type="button" onclick={() => remove(level.id)}>Delete</button>
-							<button class="btn cancel" type="button" onclick={() => (deleting = null)}>Cancel</button>
+	{#if screen.current}
+		<div class="pair">
+			<section class="card now" aria-label="Current retirement income">
+				<h2>Current retirement income</h2>
+				<div class="hero">{screen.current.yearly}<span> a year</span></div>
+				<div class="permonth">{screen.current.monthly} a month before tax</div>
+				<p class="muted">From investments and real estate, keeping your home.</p>
+				<p class="muted">Cash income only: {screen.current.cash} a year</p>
+			</section>
+			<section class="card" aria-label="Next Milestones">
+				<h2>Next Milestones</h2>
+				{#if screen.net_worth}<div class="muted">Today {screen.net_worth}</div>{/if}
+				{#each screen.milestones as m (m.name)}
+					<div class="milestone">
+						<div><b>{m.name}</b><span>{m.required}</span></div>
+						<div class="meter" role="img" aria-label={`${m.pct}% of the way`}>
+							<div style="width:{m.pct}%"></div>
 						</div>
-					{/if}
-				</li>
-			{/if}
-		{:else}
-			{#if !editing}<li class="muted">No levels yet.</li>{/if}
-		{/each}
-		{#if editing && !editing.id}<li>{@render levelForm()}</li>{/if}
-	</ul>
-
-	{#if screen.steps.length > 0}
+					</div>
+				{:else}
+					<p class="muted">{screen.milestone_note}</p>
+				{/each}
+			</section>
+		</div>
 		<section class="card" aria-label="What your money pays a year">
 			<h2>What your money pays a year</h2>
 			<div class="chart">
@@ -230,48 +198,112 @@
 				</ul>
 			</div>
 		</section>
+	{/if}
 
-		<div class="pair">
-			<section class="card" aria-label="Required net worth">
-				<h2>
-					<label for="desired-income">Required NW for a desired income of</label>
-					<span class="money">
-						<input
-							id="desired-income"
-							type="text"
-							inputmode="decimal"
-							aria-invalid={incomeError ? 'true' : undefined}
-							bind:value={income}
-							onchange={saveIncome}
-						/>
-					</span>
-				</h2>
-				{#if incomeError}<p class="err" role="alert">{incomeError}</p>{/if}
-				<dl class="required">
-					{#each screen.steps as step, i (step.name)}
-						<div style="border-color:{wayColor(i)}">
-							<dt>{step.name}</dt>
-							<dd class="big">{step.required ?? '—'}</dd>
-							{#if step.used}<dd class="muted">{step.used} used</dd>{/if}
-						</div>
-					{/each}
-				</dl>
-			</section>
-			<section class="card" aria-label="Next Milestones">
-				<h2>Next Milestones</h2>
-				{#if screen.net_worth}<div class="muted">Today {screen.net_worth}</div>{/if}
-				{#each screen.milestones as m (m.name)}
-					<div class="milestone">
-						<div><b>{m.name}</b><span>{m.required}</span></div>
-						<div class="meter" role="img" aria-label={`${m.pct}% of the way`}>
-							<div style="width:{m.pct}%"></div>
-						</div>
-					</div>
-				{:else}
-					<p class="muted">{screen.milestone_note}</p>
-				{/each}
-			</section>
+	<section class="card" aria-label="Income levels">
+		<div class="head">
+			<h2>Income levels</h2>
+			<button
+				class="btn add"
+				type="button"
+				aria-label="Add level"
+				title="Add level"
+				disabled={!!screen.missing_rate}
+				onclick={() => edit({ id: '', name: '', income: '', monthly: '' })}>+</button
+			>
 		</div>
+		<ul class="levels" aria-label="Levels">
+			{#each screen.levels as level (level.id)}
+				{#if editing?.id === level.id}
+					<li>{@render levelForm()}</li>
+				{:else}
+					<li class={['level', { covered: level.status && level.rank < 4 }]} aria-label={level.name}>
+						<div class="icons">
+							<button
+								type="button"
+								aria-label={`Edit ${level.name}`}
+								title="Edit"
+								disabled={!!screen.missing_rate}
+								onclick={() => edit(level.form)}>
+								<svg viewBox="0 0 24 24" aria-hidden="true"
+									><path d="M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4" /></svg
+								>
+							</button>
+							<button
+								type="button"
+								aria-label={`Delete ${level.name}`}
+								title="Delete"
+								onclick={() => (deleting = level.id)}
+							>
+								<svg viewBox="0 0 24 24" aria-hidden="true"
+									><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13" /></svg
+								>
+							</button>
+						</div>
+						<div class="name">{level.name}</div>
+						<div class="yearly">{level.income} <span>a year</span></div>
+						{#if level.monthly}<div class="muted">{level.monthly} a month after tax</div>{/if}
+						{#if level.status}<span class={['status', chip(level.rank)]}>{level.status}</span>{/if}
+						{#if level.progress.length > 0}
+							<div class="ways">
+								{#each level.progress as way, i (way.name)}
+									<span>{way.name}</span>
+									<div
+										class="meter"
+										role="meter"
+										aria-label={way.name}
+										aria-valuemin="0"
+										aria-valuemax="100"
+										aria-valuenow={Number(way.pct)}
+									>
+										<div style="width:{way.pct}%;background:{wayColor(i)}"></div>
+									</div>
+									<span class="pct">{way.pct}%</span>
+								{/each}
+							</div>
+						{/if}
+						{#if deleting === level.id}
+							<div class="confirm">
+								<span>Delete this level?</span>
+								<button class="btn danger" type="button" onclick={() => remove(level.id)}>Delete</button>
+								<button class="btn cancel" type="button" onclick={() => (deleting = null)}>Cancel</button>
+							</div>
+						{/if}
+					</li>
+				{/if}
+			{:else}
+				{#if !editing}<li class="muted">No levels yet.</li>{/if}
+			{/each}
+			{#if editing && !editing.id}<li>{@render levelForm()}</li>{/if}
+		</ul>
+	</section>
+
+	{#if screen.steps.length > 0}
+		<section class="card" aria-label="Required net worth">
+			<h2>
+				<label for="desired-income">Required NW for a desired income of</label>
+				<span class="money">
+					<input
+						id="desired-income"
+						type="text"
+						inputmode="decimal"
+						aria-invalid={incomeError ? 'true' : undefined}
+						bind:value={income}
+						onchange={saveIncome}
+					/>
+				</span>
+			</h2>
+			{#if incomeError}<p class="err" role="alert">{incomeError}</p>{/if}
+			<dl class="required">
+				{#each screen.steps as step, i (step.name)}
+					<div style="border-color:{wayColor(i)}">
+						<dt>{step.name}</dt>
+						<dd class="big">{step.required ?? '—'}</dd>
+						{#if step.used}<dd class="muted">{step.used} used</dd>{/if}
+					</div>
+				{/each}
+			</dl>
+		</section>
 	{/if}
 
 	<section class="card" aria-label="Sources">
@@ -357,18 +389,21 @@
 	}
 	.levels {
 		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+		grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
 		gap: 10px;
 		list-style: none;
 		padding: 0;
-		margin: 0 0 20px;
+		margin: 0;
 	}
 	.level {
 		position: relative;
+		display: flex;
+		flex-direction: column;
+		align-items: flex-start;
 		height: 100%;
 		border: 1px solid var(--line);
 		border-radius: 14px;
-		padding: 14px 16px;
+		padding: 12px 14px;
 	}
 	.level.covered {
 		background: var(--ok-bg);
@@ -378,15 +413,64 @@
 		font-weight: 700;
 		overflow-wrap: anywhere;
 	}
+	.yearly {
+		font-size: 19px;
+		font-weight: 800;
+	}
+	.yearly span {
+		font-size: 13px;
+		font-weight: 600;
+		color: var(--ink2);
+	}
+	/* The bars sit at the bottom of every card in a row. */
+	.ways {
+		display: grid;
+		grid-template-columns: auto 1fr auto;
+		gap: 2px 8px;
+		align-items: center;
+		align-self: stretch;
+		margin-top: auto;
+		padding-top: 10px;
+		font-size: 11px;
+		color: var(--ink2);
+	}
+	.ways .meter {
+		height: 6px;
+		margin: 0;
+		background: var(--before);
+	}
+	.pct {
+		text-align: right;
+		font-variant-numeric: tabular-nums;
+	}
 	.big {
-		font-size: 26px;
+		font-size: 20px;
 		font-weight: 800;
 		margin: 2px 0;
 	}
+	.now .hero {
+		font-size: 44px;
+		font-weight: 800;
+		line-height: 1.1;
+	}
+	.now .hero span {
+		font-size: 18px;
+		font-weight: 600;
+		color: var(--ink2);
+		margin-left: 8px;
+	}
+	.permonth {
+		font-size: 18px;
+		font-weight: 700;
+		margin-top: 4px;
+	}
+	.now p {
+		margin: 8px 0 0;
+	}
 	.status {
 		display: inline-block;
-		margin-top: 10px;
-		padding: 3px 10px;
+		margin-top: 6px;
+		padding: 2px 10px;
 		border-radius: 99px;
 		font-size: 13px;
 		font-weight: 700;
@@ -516,7 +600,7 @@
 		grid-template-columns: var(--label) 1fr;
 		gap: 18px;
 		align-items: center;
-		min-height: 92px;
+		min-height: 64px;
 	}
 	.way {
 		font-weight: 700;
@@ -556,7 +640,7 @@
 	}
 	.pair {
 		display: grid;
-		grid-template-columns: 3fr 2fr;
+		grid-template-columns: 2fr 3fr;
 		gap: 14px;
 	}
 	@media (max-width: 1100px) {

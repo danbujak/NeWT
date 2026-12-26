@@ -125,6 +125,15 @@ fn counts_four_ways_and_judges_each_level() {
     let totals: Vec<&str> = screen.steps.iter().map(|s| s.total.as_str()).collect();
     assert_eq!(totals, ["$16,000", "$20,000", "$30,000", "$42,000"]);
     assert_eq!(screen.steps[1].added, "+$4,000");
+    let current = screen.current.as_ref().unwrap();
+    assert_eq!(
+        (&*current.yearly, &*current.monthly, &*current.cash),
+        ("$30,000", "$2,500", "$16,000")
+    );
+    // D, 42,000: 16,000, 20,000, 30,000 and 42,000 of it, rounded down.
+    let d = screen.levels.iter().find(|l| l.name == "D").unwrap();
+    let bars: Vec<&str> = d.progress.iter().map(|p| p.pct.as_str()).collect();
+    assert_eq!(bars, ["38", "47", "71", "100"]);
     let status: Vec<&str> = screen
         .levels
         .iter()
