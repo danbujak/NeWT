@@ -19,7 +19,14 @@ test('lists snapshots newest first with net worth, change, notes and the import 
 	for (const name of ['Cash', 'Investment', 'Loans & cards'])
 		expect(screen.getByRole('columnheader', { name })).toBeInTheDocument();
 	const cells = within(newest).getAllByRole('cell');
-	expect(cells.slice(3, 6).map((c) => c.textContent)).toEqual(['-100.00', '+300.00', '+50.00']);
+	expect(cells.slice(3, 6).map((c) => c.textContent?.replace(/\s+/g, ' ').trim())).toEqual([
+		'▼ -100.00',
+		'▲ +300.00',
+		'▲ +50.00'
+	]);
+	expect(cells.slice(3, 5).map((c) => c.className.split(' ')[1])).toEqual(['down', 'up']);
+	expect(cells.at(-1)).toHaveTextContent('year end');
+	expect(screen.getAllByRole('columnheader').at(-1)).toHaveTextContent('Notes');
 	expect(newest).not.toHaveTextContent('Imported');
 	expect(within(await rowOf('2026-09-30')).getByText('Imported')).toHaveAttribute(
 		'title',
