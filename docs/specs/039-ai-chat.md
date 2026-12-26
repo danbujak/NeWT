@@ -184,9 +184,11 @@ One short line in the pane, with **Details…** for the API's own text (never th
 | Request too large | "This chat is too large to send. Start a new chat." |
 | Declined | "Claude declined to answer that." |
 | Reply cut off at `max_tokens` | The text so far and "The reply was cut off." |
-| More than 10 lookup rounds | "Stopped after too many lookups." |
+| More than 10 lookup rounds (Claude plan: more than 30 lookups) | "Stopped after too many lookups." |
+| The chosen model isn't offered | "This model isn't available. Choose another in Settings." |
+| Anything else | "Something went wrong with the chat." |
 
-A failed or stopped turn is taken out of the conversation that is sent next, and the typed text goes back in the box.
+A failed or stopped turn is taken out of the conversation that is sent next, and the typed text goes back in the box. A declined turn and one that ran out of lookup rounds are taken out too; a reply that was cut off stays.
 
 ### Shape of the code
 
