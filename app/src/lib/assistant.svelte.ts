@@ -53,6 +53,7 @@ export const sending = () => chat.turns.length > 0 && !chat.turns[chat.turns.len
 
 /** Whether a message can be sent with the chosen connection. */
 export function ready(status: AssistantStatus | null): boolean {
+	if (status?.provider === 'api_key') return status.api_key;
 	return status?.provider === 'plan' && status.claude === 'ready';
 }
 
@@ -62,9 +63,9 @@ export function claudeLine(status: AssistantStatus): string | null {
 		case 'checking':
 			return 'Looking for Claude Code…';
 		case 'not_installed':
-			return "Claude Code isn't installed. Install it to use your Claude plan.";
+			return "Claude Code isn't installed. Install it to use your Claude plan, or set up an API key.";
 		case 'signed_out':
-			return 'Claude Code is installed but not signed in with a Claude plan. Sign in there.';
+			return 'Claude Code is installed but not signed in with a Claude plan. Sign in there, or set up an API key.';
 		default:
 			return null;
 	}
@@ -124,6 +125,24 @@ async function choose(run: () => Promise<AssistantStatus>) {
 
 export const setProvider = (provider: string) =>
 	choose(() => commands.assistantSetProvider(provider));
+/**
+ * Saves an API key after the core has checked it. Returns why it wasn't saved,
+ * or `null`. The UI never gets the key back.
+ */
+export async function saveKey(key: string): Promise<string | null> {
+	try {
+		const status = await commands.assistantSaveKey(key);
+		forget();
+		chat.status = status;
+		chat.problem = null;
+		return null;
+	} catch (e) {
+		return screenError(e).message;
+	}
+}
+
+export const removeKey = () => choose(() => commands.assistantRemoveKey());
+
 export const setModel = (model: string) => choose(() => commands.assistantSetModel(model));
 export const setClaudePath = (path: string | null) =>
 	choose(() => commands.assistantSetClaudePath(path));

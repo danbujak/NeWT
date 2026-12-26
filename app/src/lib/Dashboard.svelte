@@ -621,6 +621,13 @@
 		margin: 0 0 2px;
 		font-size: 16px;
 	}
+	/* With the chat pane in a column of its own (spec 039) the screen is too
+	   narrow for two cards side by side. */
+	@media (min-width: 1280px) and (max-width: 1599px) {
+		:global(.app.chatting) .hero {
+			grid-template-columns: minmax(0, 1fr);
+		}
+	}
 	@media (max-width: 860px) {
 		.hero {
 			grid-template-columns: minmax(0, 1fr);

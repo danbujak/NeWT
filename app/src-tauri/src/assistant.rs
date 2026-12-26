@@ -8,10 +8,12 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use newt_core::assistant as core;
 use newt_core::screens::{self, ScreenError, ScreenResult};
+use newt_llm::claude_api::ClaudeApi;
 use newt_llm::claude_code::{ClaudeCodeProvider, Found};
+use newt_llm::keys::{self, KeyStore};
 use newt_llm::{
-    ChatSettings, Event, LlmError, Part, Provider, Session, Tool, ToolAnswer, ToolCall, ToolRunner,
-    TurnEnd, unbounded_channel,
+    ChatSettings, Detail, Event, LlmError, Part, Provider, Session, Tool, ToolAnswer, ToolCall,
+    ToolRunner, TurnEnd, unbounded_channel,
 };
 use rust_decimal::Decimal;
 use serde::Serialize;
@@ -54,8 +56,12 @@ pub struct ModelChoice {
 /// What the pane and Settings show about the connection.
 #[derive(Clone, Debug, Serialize, specta::Type)]
 pub struct AssistantStatus {
-    /// `plan`, or `None` before the user has chosen.
+    /// `plan` or `api_key`, or `None` before the user has chosen.
     pub provider: Option<String>,
+    /// Whether an API key is saved. The key itself never leaves the core.
+    pub api_key: bool,
+    /// Why the saved key couldn't be read.
+    pub key_problem: Option<String>,
     pub claude: ClaudeState,
     /// Where Claude Code was found.
     pub claude_path: Option<String>,
@@ -150,12 +156,36 @@ struct Inner {
     running: Option<u64>,
 }
 
-#[derive(Default)]
 pub(crate) struct Assistant {
     inner: Mutex<Inner>,
+    keys: Box<dyn KeyStore>,
+    /// The saved key once it has been read, so that the keychain isn't asked
+    /// (and perhaps the user) again and again.
+    key: Mutex<Option<Option<String>>>,
     /// Stands in for every provider in tests.
     #[cfg(test)]
     provider: Option<Box<dyn Provider>>,
+    /// Stands in for Anthropic's answer to a new key in tests.
+    #[cfg(test)]
+    key_answer: Result<(), LlmError>,
+}
+
+impl Default for Assistant {
+    fn default() -> Self {
+        Assistant {
+            inner: Mutex::default(),
+            #[cfg(not(test))]
+            keys: keys::os_store(),
+            // Tests never touch the computer's keychain.
+            #[cfg(test)]
+            keys: Box::new(keys::MemoryStore::default()),
+            key: Mutex::default(),
+            #[cfg(test)]
+            provider: None,
+            #[cfg(test)]
+            key_answer: Ok(()),
+        }
+    }
 }
 
 /// Marks its turn as no longer running, however it ends.
@@ -218,6 +248,60 @@ impl Assistant {
         self.inner.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
+    /// The saved API key, if any.
+    fn saved_key(&self) -> Result<Option<String>, keys::KeyError> {
+        let mut key = self.key.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(known) = &*key {
+            return Ok(known.clone());
+        }
+        let read = self.keys.get()?;
+        *key = Some(read.clone());
+        Ok(read)
+    }
+
+    /// Checks `key` with Anthropic, with a request that carries no user data,
+    /// and saves it when it works. A change of key starts a new chat.
+    pub(crate) async fn save_key(&self, database: &Database, key: &str) -> ScreenResult<()> {
+        let key = key.trim();
+        if key.is_empty() {
+            return Err(ScreenError::general("Type the API key first."));
+        }
+        let model = database.with(|db| Ok(core::model(db)?))?;
+        self.check_key(key, model.id)
+            .await
+            .map_err(|error| match error {
+                LlmError::Network(_) => {
+                    ScreenError::general("Couldn't reach Anthropic. The key wasn't saved.")
+                }
+                other => ScreenError::general(other.to_string()),
+            })?;
+        self.keys
+            .set(key)
+            .map_err(|e| ScreenError::general(e.to_string()))?;
+        *self.key.lock().unwrap_or_else(PoisonError::into_inner) = Some(Some(key.to_string()));
+        self.end_chat();
+        Ok(())
+    }
+
+    async fn check_key(&self, key: &str, model: &str) -> Result<(), LlmError> {
+        #[cfg(test)]
+        {
+            let _ = (key, model);
+            self.key_answer.clone()
+        }
+        #[cfg(not(test))]
+        newt_llm::claude_api::check_key(key, model).await
+    }
+
+    pub(crate) fn remove_key(&self) -> ScreenResult<()> {
+        self.keys
+            .delete()
+            .map_err(|e| ScreenError::general(e.to_string()))?;
+        *self.key.lock().unwrap_or_else(PoisonError::into_inner) = Some(None);
+        self.end_chat();
+        Ok(())
+    }
+
     /// Asks Claude Code whether it is there and signed in. Blocks while it
     /// runs, so call it off the UI thread.
     pub(crate) fn check(&self, database: &Database) {
@@ -259,8 +343,14 @@ impl Assistant {
             Some(Found::NotSignedIn(path)) => (ClaudeState::SignedOut, Some(path.clone())),
             Some(Found::Ready(path)) => (ClaudeState::Ready, Some(path.clone())),
         };
+        let (api_key, key_problem) = match self.saved_key() {
+            Ok(key) => (key.is_some(), None),
+            Err(error) => (false, Some(error.to_string())),
+        };
         Ok(AssistantStatus {
             provider: provider.map(|p| p.key().to_string()),
+            api_key,
+            key_problem,
             claude,
             claude_path: path.map(|p| p.display().to_string()),
             chosen_claude_path: chosen,
@@ -319,12 +409,20 @@ impl Assistant {
             return Ok(provider.start(settings));
         }
         match connection {
+            core::Connection::ApiKey => match self.saved_key() {
+                Ok(Some(key)) => Ok(ClaudeApi::new(&key)?.start(settings)),
+                Ok(None) => Err(LlmError::KeyRefused(Detail::new(
+                    "No API key is saved.",
+                    &[],
+                ))),
+                Err(error) => Err(LlmError::Other(error.0)),
+            },
             core::Connection::Plan => match found {
                 Some(Found::Ready(path)) => {
                     Ok(ClaudeCodeProvider::new(path.clone()).start(settings))
                 }
-                Some(Found::NotSignedIn(_)) => Err(LlmError::ClaudeSignedOut(Default::default())),
-                _ => Err(LlmError::ClaudeNotFound(Default::default())),
+                Some(Found::NotSignedIn(_)) => Err(LlmError::ClaudeSignedOut(Detail::default())),
+                _ => Err(LlmError::ClaudeNotFound(Detail::default())),
             },
         }
     }
@@ -502,46 +600,68 @@ async fn check_now(app: AppHandle) {
     .await;
 }
 
+/// The status, read off the window's thread: the keychain may ask the user.
+async fn status_of(app: AppHandle) -> Result<AssistantStatus, ScreenError> {
+    tauri::async_runtime::spawn_blocking(move || app.state::<Assistant>().status(app.database()))
+        .await
+        .map_err(|_| ScreenError::general("Something went wrong with the chat."))?
+}
+
 /// The connection, the model and what the last check of Claude Code found.
 #[tauri::command]
-pub(crate) fn assistant_status(
-    db: State<'_, Database>,
-    assistant: State<'_, Assistant>,
-) -> Result<AssistantStatus, ScreenError> {
-    assistant.status(&db)
+pub(crate) async fn assistant_status(app: AppHandle) -> Result<AssistantStatus, ScreenError> {
+    status_of(app).await
 }
 
 /// Checks Claude Code again and returns the new status.
 #[tauri::command]
 pub(crate) async fn assistant_check(app: AppHandle) -> Result<AssistantStatus, ScreenError> {
     check_now(app.clone()).await;
-    app.state::<Assistant>().status(app.database())
+    status_of(app).await
 }
 
 /// Chooses how to connect. A change starts a new chat.
 #[tauri::command]
-pub(crate) fn assistant_set_provider(
-    db: State<'_, Database>,
-    assistant: State<'_, Assistant>,
+pub(crate) async fn assistant_set_provider(
+    app: AppHandle,
     provider: String,
 ) -> Result<AssistantStatus, ScreenError> {
     let connection = core::Connection::from_key(&provider)
         .ok_or_else(|| ScreenError::general("This connection isn't offered."))?;
-    db.with(|db| Ok(core::set_connection(db, connection)?))?;
-    assistant.end_chat();
-    assistant.status(&db)
+    app.database()
+        .with(|db| Ok(core::set_connection(db, connection)?))?;
+    app.state::<Assistant>().end_chat();
+    status_of(app).await
+}
+
+/// Checks an API key with Anthropic and saves it in the keychain.
+#[tauri::command]
+pub(crate) async fn assistant_save_key(
+    app: AppHandle,
+    key: String,
+) -> Result<AssistantStatus, ScreenError> {
+    app.state::<Assistant>()
+        .save_key(app.database(), &key)
+        .await?;
+    status_of(app).await
+}
+
+/// Removes the saved API key.
+#[tauri::command]
+pub(crate) async fn assistant_remove_key(app: AppHandle) -> Result<AssistantStatus, ScreenError> {
+    app.state::<Assistant>().remove_key()?;
+    status_of(app).await
 }
 
 /// Chooses the model. A change starts a new chat.
 #[tauri::command]
-pub(crate) fn assistant_set_model(
-    db: State<'_, Database>,
-    assistant: State<'_, Assistant>,
+pub(crate) async fn assistant_set_model(
+    app: AppHandle,
     model: String,
 ) -> Result<AssistantStatus, ScreenError> {
-    db.with(|db| Ok(core::set_model(db, &model)?))?;
-    assistant.end_chat();
-    assistant.status(&db)
+    app.database().with(|db| Ok(core::set_model(db, &model)?))?;
+    app.state::<Assistant>().end_chat();
+    status_of(app).await
 }
 
 /// Uses the Claude Code file the user picked, or searches again with `None`.
@@ -559,7 +679,7 @@ pub(crate) async fn assistant_set_claude_path(
         .with(|db| Ok(core::set_claude_path(db, path.as_deref())?))?;
     app.state::<Assistant>().end_chat();
     check_now(app.clone()).await;
-    app.state::<Assistant>().status(app.database())
+    status_of(app).await
 }
 
 /// Sends a message; the reply arrives on `on_event`.

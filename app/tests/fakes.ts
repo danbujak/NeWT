@@ -29,6 +29,7 @@ export const defaultFakes: Fakes = {
 	assistant_new_chat: null,
 	assistant_status: {
 		provider: null,
+		api_key: false,
 		claude: 'not_installed',
 		model: 'claude-opus-5-6',
 		models: [],
@@ -36,6 +37,7 @@ export const defaultFakes: Fakes = {
 	},
 	assistant_check: {
 		provider: null,
+		api_key: false,
 		claude: 'not_installed',
 		model: 'claude-opus-5-6',
 		models: [],

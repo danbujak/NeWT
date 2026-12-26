@@ -252,6 +252,10 @@ export const commands = {
 	assistantCheck: (options?: InvokeOptions) => __TAURI_INVOKE<AssistantStatus>("assistant_check", undefined, options),
 	/** Chooses how to connect. A change starts a new chat. */
 	assistantSetProvider: (provider: string, options?: InvokeOptions) => __TAURI_INVOKE<AssistantStatus>("assistant_set_provider", { provider }, options),
+	/** Checks an API key with Anthropic and saves it in the keychain. */
+	assistantSaveKey: (key: string, options?: InvokeOptions) => __TAURI_INVOKE<AssistantStatus>("assistant_save_key", { key }, options),
+	/** Removes the saved API key. */
+	assistantRemoveKey: (options?: InvokeOptions) => __TAURI_INVOKE<AssistantStatus>("assistant_remove_key", undefined, options),
 	/** Chooses the model. A change starts a new chat. */
 	assistantSetModel: (model: string, options?: InvokeOptions) => __TAURI_INVOKE<AssistantStatus>("assistant_set_model", { model }, options),
 	/** Uses the Claude Code file the user picked, or searches again with `None`. */
@@ -632,8 +636,12 @@ export type AssessedTotals = {
 
 /**  What the pane and Settings show about the connection. */
 export type AssistantStatus = {
-	/**  `plan`, or `None` before the user has chosen. */
+	/**  `plan` or `api_key`, or `None` before the user has chosen. */
 	provider?: string | null,
+	/**  Whether an API key is saved. The key itself never leaves the core. */
+	api_key: boolean,
+	/**  Why the saved key couldn't be read. */
+	key_problem?: string | null,
 	claude: ClaudeState,
 	/**  Where Claude Code was found. */
 	claude_path?: string | null,

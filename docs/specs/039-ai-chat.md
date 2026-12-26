@@ -41,6 +41,7 @@ Out (in [BACKLOG.md](../BACKLOG.md) where marked):
 - Every screen with an open database has a round button with a speech-bubble icon, fixed at the bottom right, labelled "Chat" for screen readers and on hover. The start screen has none.
 - Pressing it opens the pane on the right, 360px wide, the full height of the window, and hides the button. The pane's close button (✕), or Escape while the focus is inside the pane, closes it.
 - In a window 1280px or wider the pane takes its own column and the screen beside it narrows. In a narrower window it lies over the right side of the screen.
+- Beside the pane's column, a window narrower than 1600px stacks the Dashboard's two top cards.
 - The pane belongs to the app's layout, not to a screen: changing tabs leaves it open with the same messages, the same typed text and a reply still arriving.
 - Top to bottom: a header ("Chat", the cost so far with an API key, **New chat**, ✕), the messages, then the input box with an **Attach** button and **Send**. Enter sends; Shift+Enter starts a new line.
 - While a reply is on its way the pane shows "Thinking…" or "Looking up …", text appears as it arrives, and Send becomes **Stop**. Stop ends the request; the unfinished turn is shown as "Stopped" and is not part of the conversation sent next.
@@ -64,7 +65,7 @@ The two problem rows have **Check again**, and the API key choice stays beside t
 - **Claude plan**: "Uses your Pro or Max plan through Claude Code on this computer. Counts toward the plan's usage limits." Under **Details…**: how to install Claude Code and sign in (in Claude Code, by the user; NeWT never does it), what is sent (below), and that Anthropic's use and retention of it follow the account's privacy settings at `claude.ai/settings/data-privacy-controls`, including whether it may be used for training.
 - **API key**: "Billed per use to your Claude Console account, apart from any Claude plan." A password box and **Save**. NeWT checks the key with one request that carries no user data (it reads the chosen model's details). A refused key is reported under the box and not saved. If Anthropic can't be reached, the key isn't saved and the message says so. Under **Details…**: where to make a key and add credit (`platform.claude.com`), what is sent, and that Anthropic keeps API requests for a limited time under its policy.
 - The key is kept in the macOS Keychain or Windows Credential Manager. It is never written to the database, a backup, an export or a log, and the UI never reads it back: it only learns whether one is saved. On other systems it is kept in memory until NeWT quits. An ad-hoc signed macOS build may be asked to allow keychain access again after an update.
-- The Settings screen has a **Chat** section: **Connect with** (Claude plan or API key), the state of each (Claude Code found and signed in, or what is missing; a key saved, with **Replace key** and **Remove key**), and the **Model**. The choice is kept per computer (`local_settings`, key `assistant_provider`). Changing it starts a new chat. NeWT never switches from one to the other by itself.
+- The Settings screen has a **Chat** section: **Connect with** (Claude plan or API key), the state of each (Claude Code found and signed in, or what is missing; a key saved, with **Replace key** and **Remove key**), and the **Model**. The choice is kept per computer (`local_settings`, key `assistant_provider`). Changing it starts a new chat, and so does changing the model or the Claude Code file. Saving a key in Settings doesn't change the choice; saving one in the pane's set-up chooses it. NeWT never switches from one to the other by itself.
 
 ### The Claude plan connection
 
@@ -116,12 +117,12 @@ Nothing is sent before a connection is chosen, and then only when the user press
 
 | Sent | When |
 | --- | --- |
-| Fixed instructions, the lookup definitions, today's date and the display currency. No figures, no names | Every request |
+| Fixed instructions, the lookup definitions, today's date and the display currency (those at the chat's start; a later switch of currency adds a line saying so to the next message). No figures, no names | Every request |
 | What the user typed | From that message on, in every request of the chat |
 | Attached files, whole and unchanged | From that message on, in every request of the chat |
 | The results of lookups Claude asked for | From that lookup on, in every request of the chat |
 
-**New chat** drops all of it. Opening, closing or switching databases, changing the connection or removing the key does the same. NeWT saves no chat to disk, and tells Claude Code not to.
+**New chat** drops all of it. Opening, closing or switching databases, restoring a backup, changing the connection or the model, or replacing or removing the key does the same. NeWT saves no chat to disk, and tells Claude Code not to.
 
 Under each reply that used lookups, a closed line "Sent: 2 lookups" opens to one line per lookup in words ("Net worth by type on 2026-01-31, CAD") and, under each, the exact text sent. A message with attachments lists the file names and sizes.
 

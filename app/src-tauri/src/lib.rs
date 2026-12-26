@@ -1470,6 +1470,8 @@ fn specta_builder() -> Builder<tauri::Wry> {
             assistant::assistant_status,
             assistant::assistant_check,
             assistant::assistant_set_provider,
+            assistant::assistant_save_key,
+            assistant::assistant_remove_key,
             assistant::assistant_set_model,
             assistant::assistant_set_claude_path,
             assistant::assistant_send,

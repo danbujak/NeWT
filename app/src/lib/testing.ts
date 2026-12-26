@@ -445,6 +445,8 @@ export const securitiesScreen: SecuritiesScreen = {
 export function assistantStatus(over: Partial<AssistantStatus> = {}): AssistantStatus {
 	return {
 		provider: 'plan',
+		api_key: false,
+		key_problem: null,
 		claude: 'ready',
 		claude_path: '/opt/example/claude',
 		chosen_claude_path: null,

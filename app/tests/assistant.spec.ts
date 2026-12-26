@@ -7,7 +7,7 @@ import { fakeTauri } from './fakes';
 
 const script = `
 	const status = (provider) => ({
-		provider, claude: 'ready', claude_path: '/opt/example/claude',
+		provider, api_key: false, claude: 'ready', claude_path: '/opt/example/claude',
 		model: 'claude-opus-5-6', models: [], prices_date: '2026-12-26'
 	});
 	state.provider = null;

@@ -3,8 +3,8 @@
 
 use std::time::Duration;
 
+use newt_llm::Usage;
 use newt_llm::fake::{FakeProvider, Item, Reply, Step};
-use newt_llm::{Detail, Usage};
 use serde_json::json;
 
 use super::*;
@@ -401,4 +401,85 @@ fn the_status_shows_the_choices_and_what_the_check_found() {
     let status = setup.assistant.status(&setup.database).unwrap();
     assert_eq!(status.claude, ClaudeState::Ready);
     assert_eq!(status.claude_path.as_deref(), Some("/opt/example/claude"));
+}
+
+#[tokio::test]
+async fn a_key_is_saved_only_when_anthropic_accepts_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let database = Database::new(Some(dir.path().to_path_buf()));
+    database.new_file(&path(&dir, "Own.db")).unwrap();
+    let refused = Assistant {
+        key_answer: Err(LlmError::KeyRefused(Detail::default())),
+        ..Assistant::default()
+    };
+    let error = refused
+        .save_key(&database, "made-up-key")
+        .await
+        .unwrap_err();
+    assert_eq!(error.message, "Anthropic refused the API key.");
+    assert!(!refused.status(&database).unwrap().api_key);
+
+    let offline = Assistant {
+        key_answer: Err(LlmError::Network(Detail::default())),
+        ..Assistant::default()
+    };
+    let error = offline
+        .save_key(&database, "made-up-key")
+        .await
+        .unwrap_err();
+    assert_eq!(
+        error.message,
+        "Couldn't reach Anthropic. The key wasn't saved."
+    );
+    assert_eq!(offline.saved_key(), Ok(None));
+}
+
+#[tokio::test]
+async fn the_key_is_kept_out_of_the_status_and_can_be_removed() {
+    let dir = tempfile::tempdir().unwrap();
+    let database = Database::new(Some(dir.path().to_path_buf()));
+    database.new_file(&path(&dir, "Own.db")).unwrap();
+    let assistant = Assistant::default();
+    assistant
+        .save_key(&database, "  made-up-key  ")
+        .await
+        .unwrap();
+    assert_eq!(assistant.saved_key(), Ok(Some("made-up-key".to_string())));
+    let status = assistant.status(&database).unwrap();
+    assert!(status.api_key);
+    // Saving a key doesn't switch the connection by itself.
+    assert_eq!(status.provider, None);
+    let shown = serde_json::to_string(&status).unwrap();
+    assert!(!shown.contains("made-up-key"));
+    // Nor is it in the database file.
+    let bytes = std::fs::read(dir.path().join("Own.db")).unwrap();
+    assert!(!bytes.windows(11).any(|w| w == b"made-up-key"));
+
+    assistant.remove_key().unwrap();
+    assert!(!assistant.status(&database).unwrap().api_key);
+}
+
+#[tokio::test]
+async fn with_no_key_saved_the_api_connection_sends_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let database = Arc::new(Database::new(Some(dir.path().to_path_buf())));
+    database.new_file(&path(&dir, "Own.db")).unwrap();
+    database
+        .with(|db| Ok(core::set_connection(db, core::Connection::ApiKey)?))
+        .unwrap();
+    let events: Arc<Mutex<Vec<ChatEvent>>> = Arc::default();
+    let kept = events.clone();
+    Assistant::default()
+        .send(
+            database,
+            "Hello".to_string(),
+            Arc::new(move |event| kept.lock().unwrap().push(event)),
+        )
+        .await
+        .unwrap();
+    let events = events.lock().unwrap();
+    let [ChatEvent::Failed { error, .. }] = events.as_slice() else {
+        panic!("{events:?}");
+    };
+    assert_eq!(error, "key_refused");
 }

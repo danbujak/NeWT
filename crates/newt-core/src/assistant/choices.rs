@@ -45,18 +45,22 @@ pub const MODELS: [Model; 3] = [
 pub enum Connection {
     /// The user's Claude plan, through their own Claude Code.
     Plan,
+    /// The user's own API key.
+    ApiKey,
 }
 
 impl Connection {
     pub fn key(self) -> &'static str {
         match self {
             Connection::Plan => "plan",
+            Connection::ApiKey => "api_key",
         }
     }
 
     pub fn from_key(key: &str) -> Option<Connection> {
         match key {
             "plan" => Some(Connection::Plan),
+            "api_key" => Some(Connection::ApiKey),
             _ => None,
         }
     }
@@ -117,6 +121,8 @@ mod tests {
         set_model(&mut db, "claude-haiku-5-5").unwrap();
         set_claude_path(&mut db, Some("/opt/example/claude")).unwrap();
         assert_eq!(connection(&db).unwrap(), Some(Connection::Plan));
+        set_connection(&mut db, Connection::ApiKey).unwrap();
+        assert_eq!(connection(&db).unwrap(), Some(Connection::ApiKey));
         assert_eq!(model(&db).unwrap().id, "claude-haiku-5-5");
         assert_eq!(
             claude_path(&db).unwrap().as_deref(),

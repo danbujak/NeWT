@@ -65,7 +65,7 @@ test('says so when Claude Code is not installed, and checks again', async () => 
 	const { calls } = core(missing);
 	show();
 	expect(
-		await screen.findByText("Claude Code isn't installed. Install it to use your Claude plan.")
+		await screen.findByText("Claude Code isn't installed. Install it to use your Claude plan, or set up an API key.")
 	).toBeInTheDocument();
 	expect(screen.queryByRole('button', { name: 'Use Claude plan' })).not.toBeInTheDocument();
 	const before = calls.filter((c) => c.cmd === 'assistant_check').length;
@@ -78,7 +78,7 @@ test('says so when Claude Code is signed out, and Send is off', async () => {
 	show();
 	expect(
 		await screen.findByText(
-			'Claude Code is installed but not signed in with a Claude plan. Sign in there.'
+			'Claude Code is installed but not signed in with a Claude plan. Sign in there, or set up an API key.'
 		)
 	).toBeInTheDocument();
 	await type('Hello');
@@ -171,4 +171,43 @@ test('Escape closes the pane and goes no further', async () => {
 	window.removeEventListener('keydown', count);
 	expect(chat.open).toBe(false);
 	expect(outside).toBe(0);
+});
+
+test('an API key is checked and saved, then chosen', async () => {
+	const saved = assistantStatus({ provider: 'api_key', api_key: true });
+	const { calls } = core(none, {
+		assistant_save_key: assistantStatus({ provider: null, api_key: true }),
+		assistant_set_provider: saved
+	});
+	show();
+	const box = await screen.findByLabelText('API key');
+	await fireEvent.input(box, { target: { value: 'made-up-key' } });
+	await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+	expect(await screen.findByRole('textbox', { name: 'Message' })).toBeInTheDocument();
+	expect(calls).toContainEqual({ cmd: 'assistant_save_key', args: { key: 'made-up-key' } });
+	expect(calls).toContainEqual({ cmd: 'assistant_set_provider', args: { provider: 'api_key' } });
+});
+
+test('a refused key is reported under the box and nothing is chosen', async () => {
+	const { calls } = core(none, {
+		assistant_save_key: () => {
+			throw { field: null, message: 'Anthropic refused the API key.' };
+		}
+	});
+	show();
+	await fireEvent.input(await screen.findByLabelText('API key'), {
+		target: { value: 'made-up-key' }
+	});
+	await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+	expect(await screen.findByText('Anthropic refused the API key.')).toBeInTheDocument();
+	expect(calls.some((c) => c.cmd === 'assistant_set_provider')).toBe(false);
+});
+
+test('with the plan in trouble and a key saved, the key can be used instead', async () => {
+	const { calls } = core(assistantStatus({ claude: 'signed_out', api_key: true }), {
+		assistant_set_provider: assistantStatus({ provider: 'api_key', api_key: true })
+	});
+	show();
+	await fireEvent.click(await screen.findByRole('button', { name: 'Use API key' }));
+	expect(calls).toContainEqual({ cmd: 'assistant_set_provider', args: { provider: 'api_key' } });
 });

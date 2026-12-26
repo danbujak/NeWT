@@ -2,6 +2,7 @@
 	import { tick } from 'svelte';
 	import Details from './Details.svelte';
 	import AssistantSetup from './AssistantSetup.svelte';
+	import ApiKeyForm from './ApiKeyForm.svelte';
 	import {
 		chat,
 		check,
@@ -11,6 +12,7 @@
 		ready,
 		send,
 		sending,
+		setProvider,
 		stop,
 		type Turn
 	} from './assistant.svelte.ts';
@@ -23,8 +25,9 @@
 	const busy = $derived(sending());
 	// The pane keeps the last answer while a new check runs.
 	const trouble = $derived(
-		status && chosen && status.claude !== 'ready' ? claudeLine(status) : null
+		status?.provider === 'plan' && status.claude !== 'ready' ? claudeLine(status) : null
 	);
+	const noKey = $derived(status?.provider === 'api_key' && !status.api_key);
 
 	let box = $state<HTMLTextAreaElement>();
 	let list = $state<HTMLDivElement>();
@@ -139,9 +142,24 @@
 		{#if trouble}
 			<div class="note" role="status">
 				<p>{trouble}</p>
-				{#if status?.claude !== 'checking'}
-					<button class="btn" type="button" onclick={check}>Check again</button>
-				{/if}
+				<div class="actions">
+					{#if status?.claude !== 'checking'}
+						<button class="btn" type="button" onclick={check}>Check again</button>
+					{/if}
+					{#if status?.api_key}
+						<button class="btn" type="button" onclick={() => setProvider('api_key')}
+							>Use API key</button
+						>
+					{:else}
+						<a class="btn" href="/settings">Set up an API key</a>
+					{/if}
+				</div>
+			</div>
+		{/if}
+		{#if noKey}
+			<div class="note">
+				<p role="status">{status?.key_problem ?? 'No API key is saved.'}</p>
+				<ApiKeyForm />
 			</div>
 		{/if}
 		<form

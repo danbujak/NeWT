@@ -1,6 +1,7 @@
 <script lang="ts">
 	import Details from './Details.svelte';
 	import { chat, check, claudeLine, setProvider } from './assistant.svelte.ts';
+	import ApiKeyForm from './ApiKeyForm.svelte';
 
 	// Shown in the pane until a connection is chosen (spec 039). Until then
 	// NeWT sends nothing to Anthropic.
@@ -42,8 +43,20 @@
 	</Details>
 </section>
 
+<section class="choice">
+	<h3>API key</h3>
+	<p class="muted">Billed per use to your Claude Console account, apart from any Claude plan.</p>
+	{#if status.api_key}
+		<button class="btn pri" type="button" onclick={() => setProvider('api_key')}>Use API key</button>
+	{:else}
+		<ApiKeyForm onsaved={() => setProvider('api_key')} />
+	{/if}
+	{#if status.key_problem}<p class="err" role="alert">{status.key_problem}</p>{/if}
+</section>
+
 <style>
 	.choice {
+		margin-bottom: 12px;
 		border: 1px solid var(--line);
 		border-radius: 12px;
 		padding: 14px;
