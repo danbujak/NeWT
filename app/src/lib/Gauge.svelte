@@ -2,14 +2,15 @@
 	import type { TargetGauge } from './bindings.ts';
 
 	// Allocation's bar: how close an amount is to its target (spec 022).
+	// Milestones use it too, where being over is good (spec 037).
 
-	let { gauge }: { gauge: TargetGauge } = $props();
+	let { gauge, overIsGood = false }: { gauge: TargetGauge; overIsGood?: boolean } = $props();
 
 	const STATUS = { far: 'far under', near: 'a little under', on: 'on target', over: 'over' };
 	const label = $derived(`${gauge.text}, ${STATUS[gauge.status]}`);
 </script>
 
-<span class={['bar', gauge.status]} role="img" aria-label={label} title={label}
+<span class={['bar', gauge.status, { good: overIsGood }]} role="img" aria-label={label} title={label}
 	><i style="--s:{gauge.fill}"></i></span
 >
 
@@ -50,5 +51,8 @@
 	.over i {
 		background: repeating-linear-gradient(-45deg, var(--down) 0 4px, transparent 4px 6px)
 			var(--down-soft);
+	}
+	.over.good i {
+		background: var(--up);
 	}
 </style>

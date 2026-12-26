@@ -57,13 +57,16 @@ pub struct MilestoneColumn {
     pub kind: MilestoneKind,
     /// The net worth target, as "$1,234,567"; empty without one.
     pub target: String,
-    /// What it adds to the milestone before it: "+$50,000 from Dec 2026".
-    /// Empty for the earliest, or when either has no target.
+    /// The goal: what the target adds to the net worth reached at the
+    /// milestone before it (its target, while still to come): "+$50,000 from
+    /// Dec 2026". Empty for the earliest, or when there is nothing to add to.
     pub change: String,
-    /// "53% of target · 4 years left", or "103% of target"; for a passed one
-    /// with nothing to compare, the source.
+    /// "53% of goal · 4 years left", or "200% of goal", where the goal is
+    /// the step up from the milestone before. Without such a step, "$500 to
+    /// go" or "$500 over target"; for a passed one with nothing to compare,
+    /// the source.
     pub headline: String,
-    /// The share of the target reached, 0 to 1, for a bar.
+    /// The share of the goal reached, 0 to 1, for a bar.
     pub progress: Option<String>,
     /// For a passed one, where its actuals come from.
     pub source: String,
@@ -194,16 +197,47 @@ fn dollars(text: &str) -> String {
     }
 }
 
-/// How much `goal` adds to the milestone before the one on `date`, from those
-/// in `sets` (oldest first).
-fn change_from_previous(sets: &[GoalSet], date: NaiveDate, goal: Option<Decimal>) -> String {
-    let previous = sets.iter().rev().find(|g| g.date < date);
-    previous
-        .and_then(|p| Some((p.date, goal? - p.net_worth_goal()?)))
-        .map(|(from, change)| {
+/// How far `actual` has got towards `goal`: the share of the step up from
+/// `start`, where the milestone before left off (never below zero), and that as
+/// words. A first
+/// milestone, or one that doesn't go up, has no step, so the words are the
+/// amount still to go or over, and the share is of the whole target.
+fn towards(
+    actual: Decimal,
+    at_today: Decimal,
+    goal: Decimal,
+    start: Option<Decimal>,
+    past: bool,
+) -> Option<(Decimal, String)> {
+    if let Some(start) = start.filter(|s| *s < goal) {
+        let share = (at_today - start)
+            .checked_div(goal - start)?
+            .max(Decimal::ZERO);
+        return Some((share, format!("{} of goal", reached(share))));
+    }
+    let share = actual.checked_div(goal)?;
+    let gap = dollars(&whole((actual - goal).abs()));
+    let words = if actual > goal {
+        format!("{gap} over target")
+    } else if actual == goal {
+        "Target reached".to_string()
+    } else if past {
+        format!("{gap} short")
+    } else {
+        format!("{gap} to go")
+    };
+    Some((share, words))
+}
+
+/// What `goal` adds to where the milestone before it left off: "+$50,000 from
+/// Dec 2026".
+fn change_from(start: Option<(NaiveDate, Decimal)>, goal: Option<Decimal>) -> String {
+    start
+        .zip(goal)
+        .map(|((from, start), goal)| {
             format!(
                 "{} from {}",
-                dollars(&signed_whole(change)),
+                dollars(&signed_whole(goal - start)),
                 from.format("%b %Y")
             )
         })
@@ -293,6 +327,8 @@ struct Actuals {
     net_worth: Option<Decimal>,
     /// The classes whose amount includes money placed by the past mix.
     estimated: HashSet<AllocationClass>,
+    /// The date whose exchange rate the amounts were converted at.
+    rate_date: NaiveDate,
 }
 
 impl Actuals {
@@ -314,7 +350,29 @@ impl Actuals {
             classes: Some(classes),
             net_worth: Some(allocation.net_worth.amount),
             estimated,
+            rate_date: allocation.date,
         }
+    }
+
+    /// The net worth at today's rate, as targets are converted, so a goal is
+    /// the same share in either currency.
+    fn net_worth_at_today(
+        &self,
+        ledger: &Ledger,
+        currency: Currency,
+        today: NaiveDate,
+    ) -> Option<Decimal> {
+        let shown = self.net_worth?;
+        let home = figure_in(
+            ledger,
+            Money::new(shown, currency),
+            Currency::CAD,
+            self.rate_date,
+            today,
+        );
+        let now = home
+            .and_then(|h| figure_in(ledger, Money::new(h, Currency::CAD), currency, today, today));
+        Some(now.unwrap_or(shown))
     }
 
     fn class(&self, class: AllocationClass) -> Option<Decimal> {
@@ -374,6 +432,7 @@ fn past_actuals(
             .filter_map(|f| f.actual)
             .reduce(|a, b| a + b),
         estimated: HashSet::new(),
+        rate_date: set.date,
     };
     let start = set.date.checked_sub_months(Months::new(12));
     let snapshot = snapshots
@@ -482,8 +541,9 @@ fn screen_of(db: &Db, today: NaiveDate, stored: Vec<GoalSet>) -> ScreenResult<Mi
     let snapshots: Vec<NaiveDate> = db.checkins()?.into_iter().map(|c| c.date).collect();
     let next = sets.iter().map(|g| g.date).filter(|d| *d >= today).min();
 
+    // What each milestone has, before any is measured from the one before it.
+    let mut found_sets = Vec::new();
     // Newest first.
-    let mut figures: Vec<Figures> = Vec::new();
     for set in sets.iter().rev() {
         let kind = if set.date < today {
             MilestoneKind::Past
@@ -508,6 +568,7 @@ fn screen_of(db: &Db, today: NaiveDate, stored: Vec<GoalSet>) -> ScreenResult<Mi
                     )
                 }),
                 estimated: HashSet::new(),
+                rate_date: set.date,
             };
             (actuals, String::new(), None)
         } else if kind == MilestoneKind::Past {
@@ -518,16 +579,40 @@ fn screen_of(db: &Db, today: NaiveDate, stored: Vec<GoalSet>) -> ScreenResult<Mi
                 classes: now.classes.clone(),
                 net_worth: now.net_worth,
                 estimated: HashSet::new(),
+                rate_date: today,
             };
             (actuals, String::new(), force.clone())
         };
-        let ratio = actuals
+        found_sets.push((set, kind, goal, recorded, actuals, source, then));
+    }
+    // A passed milestone leaves off at what it reached, or else at its target;
+    // one still to come can only be its target.
+    let left_off: Vec<Option<(NaiveDate, Decimal)>> = found_sets
+        .iter()
+        .map(|(set, kind, goal, _, actuals, ..)| {
+            let reached = (*kind == MilestoneKind::Past)
+                .then(|| actuals.net_worth_at_today(&ledger, currency, today))
+                .flatten();
+            Some((set.date, reached.or(*goal)?))
+        })
+        .collect();
+
+    let mut figures: Vec<Figures> = Vec::new();
+    for (i, (set, kind, goal, recorded, actuals, source, then)) in
+        found_sets.into_iter().enumerate()
+    {
+        let start = left_off.get(i + 1).copied().flatten();
+        let found = actuals
             .net_worth
             .zip(goal.filter(|g| *g > Decimal::ZERO))
-            .and_then(|(a, g)| a.checked_div(g));
-        let share_reached = ratio.map(|r| format!("{} of target", reached(r)));
+            .and_then(|(a, g)| {
+                let at_today = actuals.net_worth_at_today(&ledger, currency, today)?;
+                let past = kind == MilestoneKind::Past;
+                towards(a, at_today, g, start.map(|(_, s)| s), past)
+            });
+        let (ratio, words) = found.unzip();
         let headline = if kind == MilestoneKind::Past {
-            share_reached.unwrap_or_else(|| {
+            words.unwrap_or_else(|| {
                 if source.is_empty() {
                     "Nothing to compare".to_string()
                 } else {
@@ -536,7 +621,7 @@ fn screen_of(db: &Db, today: NaiveDate, stored: Vec<GoalSet>) -> ScreenResult<Mi
             })
         } else {
             let left = time_left(today, set.date);
-            share_reached.map_or_else(|| left.clone(), |r| format!("{r} · {left}"))
+            words.map_or_else(|| left.clone(), |w| format!("{w} · {left}"))
         };
         let progress = ratio.map(|r| r.clamp(Decimal::ZERO, Decimal::ONE).normalize().to_string());
         let targets = goal
@@ -547,7 +632,7 @@ fn screen_of(db: &Db, today: NaiveDate, stored: Vec<GoalSet>) -> ScreenResult<Mi
             date: set.date.to_string(),
             kind,
             target: goal.map(|g| dollars(&whole(g))).unwrap_or_default(),
-            change: change_from_previous(&sets, set.date, goal),
+            change: change_from(start, goal),
             headline,
             progress,
             source,

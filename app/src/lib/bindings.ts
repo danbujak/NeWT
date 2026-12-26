@@ -1726,16 +1726,19 @@ export type MilestoneColumn = {
 	/**  The net worth target, as "$1,234,567"; empty without one. */
 	target: string,
 	/**
-	 *  What it adds to the milestone before it: "+$50,000 from Dec 2026".
-	 *  Empty for the earliest, or when either has no target.
+	 *  The goal: what the target adds to the net worth reached at the
+	 *  milestone before it (its target, while still to come): "+$50,000 from
+	 *  Dec 2026". Empty for the earliest, or when there is nothing to add to.
 	 */
 	change: string,
 	/**
-	 *  "53% of target · 4 years left", or "103% of target"; for a passed one
-	 *  with nothing to compare, the source.
+	 *  "53% of goal · 4 years left", or "200% of goal", where the goal is
+	 *  the step up from the milestone before. Without such a step, "$500 to
+	 *  go" or "$500 over target"; for a passed one with nothing to compare,
+	 *  the source.
 	 */
 	headline: string,
-	/**  The share of the target reached, 0 to 1, for a bar. */
+	/**  The share of the goal reached, 0 to 1, for a bar. */
 	progress?: string | null,
 	/**  For a passed one, where its actuals come from. */
 	source: string,
