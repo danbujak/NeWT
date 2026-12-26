@@ -162,14 +162,17 @@
 	const columns = $derived(screen?.columns ?? []);
 	const noted = $derived(columns.some((c) => c.notes || isDraft(c)));
 
-	const STATUS_CLASS = { far: 'down', near: 'near', on: 'up', over: 'down' } as const;
+	// Over a milestone's target is beating it, so it is green (unlike Allocation,
+	// where it means there is something to sell).
+	const STATUS_CLASS = { far: 'down', near: 'near', on: 'up', over: 'up' } as const;
 	/** Coloured only where it matters: the next milestone's classes, and what a
 	 * passed one reached. */
 	function gapClass(row: MilestoneRow, c: MilestoneColumn, cell: MilestoneCell) {
 		if (!cell.gap) return '';
 		if (cell.gauge) return ['gapped', STATUS_CLASS[cell.gauge.status]];
 		if (row.kind === 'net_worth') {
-			if (c.kind === 'past') return cell.gap.startsWith('-') ? 'down' : 'up';
+			if (!cell.gap.startsWith('-')) return 'up';
+			if (c.kind === 'past') return 'down';
 			if (c.kind === 'next') return '';
 		}
 		return 'quiet';
@@ -372,7 +375,7 @@
 										>
 										<td class={['n', c.kind, gapClass(row, c, cell)]}>
 											{#if cell.gauge}
-												<span class="gauge"><Gauge gauge={cell.gauge} /></span>
+												<span class="gauge"><Gauge gauge={cell.gauge} overIsGood /></span>
 											{/if}
 											{#if cell.gauge}
 												<span class="amount">{figure(cell.gap, cell.estimated)}</span>
