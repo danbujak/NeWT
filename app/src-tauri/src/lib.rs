@@ -18,17 +18,17 @@ use newt_core::Db;
 use newt_core::fx::BankOfCanada;
 use newt_core::recent::RecentEntry;
 use newt_core::screens::{
-    self, AccountChart, AccountDetail, AccountInput, AccountsOverview, AllocationScreen,
-    ClassInput, DashboardScreen, DatabaseInfo, DeleteCheck, EntryForm, EntryInput, FormChoices,
-    GroupInput, GroupRow, Grouping, HistoryScreen, HoldingInput, HoldingsPreview,
-    IncomeCategoryInput, IncomeEditor, IncomeLineInput, IncomeLinesScreen, IncomeRates,
-    IncomeScreen, IncomeSectionTotal, IncomeYearInput, InlineSaved, LevelInput, ListsScreen,
-    MarkedUnchanged, MilestoneEdit, MilestonesScreen, PasteApplied, PasteApply, PasteReview,
-    ProjectionInput, ProjectionScreen, RateBox, RateView, RestorePreview, RetirementScreen,
-    RowUndo, ScreenError, ScreenResult, SecuritiesScreen, SecurityChoice, SecurityInput,
-    SeriesInput, SettingsScreen, SnapshotCheck, SnapshotInput, SnapshotRecorded, SnapshotsScreen,
-    SourcesEdit, StatementCheck, SuggestedPaths, TargetEditor, TargetsCheck, TargetsInput,
-    TaxTreatmentInput, TypeColour, TypeInput, WhyScreen,
+    self, AccountChart, AccountDetail, AccountInput, AccountSort, AccountsOverview,
+    AllocationScreen, ClassInput, DashboardScreen, DatabaseInfo, DeleteCheck, EntryForm,
+    EntryInput, FormChoices, GroupInput, GroupRow, Grouping, HistoryScreen, HoldingInput,
+    HoldingsPreview, IncomeCategoryInput, IncomeEditor, IncomeLineInput, IncomeLinesScreen,
+    IncomeRates, IncomeScreen, IncomeSectionTotal, IncomeYearInput, InlineSaved, LevelInput,
+    ListsScreen, MarkedUnchanged, MilestoneEdit, MilestonesScreen, PasteApplied, PasteApply,
+    PasteReview, ProjectionInput, ProjectionScreen, RateBox, RateView, RestorePreview,
+    RetirementScreen, RowUndo, ScreenError, ScreenResult, SecuritiesScreen, SecurityChoice,
+    SecurityInput, SeriesInput, SettingsScreen, SnapshotCheck, SnapshotInput, SnapshotRecorded,
+    SnapshotsScreen, SourcesEdit, StatementCheck, SuggestedPaths, TargetEditor, TargetsCheck,
+    TargetsInput, TaxTreatmentInput, TypeColour, TypeInput, WhyScreen,
 };
 use specta_typescript::Typescript;
 use tauri::{Manager, State};
@@ -418,9 +418,10 @@ fn accounts_overview(
     show_closed: bool,
     type_name: Option<String>,
     less_loans: bool,
+    sort: Option<AccountSort>,
 ) -> Result<AccountsOverview, ScreenError> {
     db.with(|db| {
-        screens::accounts_overview_of_type(
+        screens::accounts_overview_sorted(
             db,
             screens::today(),
             &display_currency,
@@ -428,6 +429,7 @@ fn accounts_overview(
             show_closed,
             type_name.as_deref(),
             less_loans,
+            sort,
         )
     })
 }

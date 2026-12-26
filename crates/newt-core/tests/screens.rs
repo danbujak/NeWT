@@ -954,3 +954,63 @@ fn the_cost_basis_is_typed_on_the_account_and_kept_by_later_entries() {
     set_cost_basis(&mut app.db, &house, "");
     assert_eq!(books(&app.db)[..2], [None, text("400,000.00")]);
 }
+
+#[test]
+fn a_sorted_list_is_flat_with_empty_values_last_either_way() {
+    let app = household();
+    let sorted = |column, descending| {
+        let o = accounts_overview_sorted(
+            &app.db,
+            d(TODAY),
+            "CAD",
+            Grouping::TypeInstitution,
+            false,
+            None,
+            false,
+            Some(AccountSort { column, descending }),
+        )
+        .unwrap();
+        assert!(o.sections.is_empty());
+        o.sorted.into_iter().map(|a| a.name).collect::<Vec<_>>()
+    };
+
+    // The broker's 1,000 USD counts as 1,400, above the chequing account's
+    // 1,000; the card has no balance and stays last.
+    assert_eq!(
+        sorted(SortColumn::Balance, true),
+        [
+            "12 Main St.",
+            "Savings",
+            "Brokerage",
+            "Chequing",
+            "Wallet",
+            "Mortgage",
+            "Card"
+        ]
+    );
+    assert_eq!(
+        sorted(SortColumn::Balance, false),
+        [
+            "Mortgage",
+            "Wallet",
+            "Chequing",
+            "Brokerage",
+            "Savings",
+            "12 Main St.",
+            "Card"
+        ]
+    );
+    // No institution goes last; equal ones are in name order.
+    assert_eq!(
+        sorted(SortColumn::Institution, true),
+        [
+            "Brokerage",
+            "Card",
+            "Chequing",
+            "Mortgage",
+            "Savings",
+            "12 Main St.",
+            "Wallet"
+        ]
+    );
+}
