@@ -32,6 +32,32 @@ pub enum Grouping {
     Group,
 }
 
+/// The column a flat accounts list is sorted by.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(rename_all = "snake_case")]
+pub enum SortColumn {
+    Account,
+    Institution,
+    Type,
+    TaxTreatment,
+    Currency,
+    /// The ownership percentage.
+    Yours,
+    /// Compared in the display currency.
+    Balance,
+    Share,
+    Updated,
+}
+
+/// How a flat accounts list is sorted.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct AccountSort {
+    pub column: SortColumn,
+    pub descending: bool,
+}
+
 /// Everything the accounts list shows.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
@@ -45,10 +71,12 @@ pub struct AccountsOverview {
     pub net_worth: Option<Amount>,
     /// Pairs with no stored rate on or before `as_of`, such as "USD to CAD".
     pub missing_rates: Vec<String>,
-    /// The open accounts, grouped.
+    /// The open accounts, grouped; empty when the list is sorted by a column.
     pub sections: Vec<AccountSection>,
-    /// The closed accounts as one flat list in name order; empty unless asked
-    /// for.
+    /// The open accounts as one flat list, when sorted by a column.
+    pub sorted: Vec<AccountRow>,
+    /// The closed accounts as one flat list, in name order or by the sorted
+    /// column; empty unless asked for.
     pub closed: Vec<AccountRow>,
     /// The types that have an account, open or closed, in list order: what the
     /// list can be narrowed to.
@@ -259,6 +287,32 @@ pub fn accounts_overview_of_type(
         grouping,
         show_closed,
         type_name.map(|name| (name, less_loans)),
+        None,
+    )
+}
+
+/// [`accounts_overview_of_type`] as one flat list sorted by a column, when
+/// `sort` is set.
+#[allow(clippy::too_many_arguments)]
+pub fn accounts_overview_sorted(
+    db: &Db,
+    as_of: NaiveDate,
+    display_currency: &str,
+    grouping: Grouping,
+    show_closed: bool,
+    type_name: Option<&str>,
+    less_loans: bool,
+    sort: Option<AccountSort>,
+) -> ScreenResult<AccountsOverview> {
+    overview(
+        db,
+        as_of,
+        today(),
+        display_currency,
+        grouping,
+        show_closed,
+        type_name.map(|name| (name, less_loans)),
+        sort,
     )
 }
 
@@ -279,9 +333,11 @@ pub fn accounts_overview_on(
         grouping,
         show_closed,
         None,
+        None,
     )
 }
 
+#[allow(clippy::too_many_arguments)]
 fn overview(
     db: &Db,
     as_of: NaiveDate,
@@ -291,6 +347,7 @@ fn overview(
     show_closed: bool,
     // The type to list, and whether to add the loans taken off it.
     only: Option<(&str, bool)>,
+    sort: Option<AccountSort>,
 ) -> ScreenResult<AccountsOverview> {
     let currency = parse_currency("display_currency", display_currency)?;
     let ledger = Ledger::load(db)?;
@@ -489,17 +546,97 @@ fn overview(
 
     closed_rows.sort_by_cached_key(|r| (r.name.to_lowercase(), r.id.clone()));
 
+    let (sections, sorted) = match sort {
+        Some(sort) => {
+            let mut sorted = rows.into_iter().map(|(_, row, _)| row).collect();
+            sort_rows(&mut sorted, sort, &ledger, as_of, currency)?;
+            sort_rows(&mut closed_rows, sort, &ledger, as_of, currency)?;
+            (Vec::new(), sorted)
+        }
+        None => (
+            group_rows(rows, &lists, grouping, currency, values.is_some()),
+            Vec::new(),
+        ),
+    };
+
     Ok(AccountsOverview {
         as_of: as_of.to_string(),
         display_currency: currency.to_string(),
         open_count,
         net_worth,
         missing_rates: pair_texts(&missing.into_iter().collect::<Vec<_>>()),
-        sections: group_rows(rows, &lists, grouping, currency, values.is_some()),
+        sections,
+        sorted,
         closed: closed_rows,
         type_names,
         filtered,
     })
+}
+
+/// A row's value in the sorted column.
+#[derive(PartialEq, Eq, PartialOrd, Ord)]
+enum SortValue {
+    Text(String),
+    Number(Decimal),
+}
+
+/// Sorts by one column. Rows with nothing in it go last in either direction,
+/// and equal rows stay in name order.
+fn sort_rows(
+    rows: &mut Vec<AccountRow>,
+    sort: AccountSort,
+    ledger: &Ledger,
+    as_of: NaiveDate,
+    display: Currency,
+) -> ScreenResult<()> {
+    let text = |s: &Option<String>| {
+        s.as_ref()
+            .filter(|s| !s.is_empty())
+            .map(|s| SortValue::Text(s.to_lowercase()))
+    };
+    let number = |a: &Option<Amount>| -> ScreenResult<Option<SortValue>> {
+        let Some(a) = a else { return Ok(None) };
+        let money = Money::new(
+            parse_decimal("amount", &a.amount)?,
+            parse_currency("currency", &a.currency)?,
+        );
+        // A balance in another currency compares by what it is worth; without
+        // a rate it has no place among the others.
+        Ok(ledger
+            .convert(as_of, money, display)
+            .map(|m| SortValue::Number(m.amount)))
+    };
+
+    let mut keyed = Vec::with_capacity(rows.len());
+    for row in rows.drain(..) {
+        let key = match sort.column {
+            SortColumn::Account => Some(SortValue::Text(row.name.to_lowercase())),
+            SortColumn::Institution => text(&row.institution),
+            SortColumn::Type => Some(SortValue::Text(row.type_name.to_lowercase())),
+            SortColumn::TaxTreatment => text(&row.tax_treatment),
+            SortColumn::Currency => Some(SortValue::Text(row.currency.clone())),
+            SortColumn::Yours => Some(SortValue::Number(parse_decimal(
+                "ownership",
+                &row.ownership_percent,
+            )?)),
+            SortColumn::Balance => number(&row.balance)?,
+            SortColumn::Share => number(&row.share)?,
+            SortColumn::Updated => text(&row.updated_on),
+        };
+        keyed.push((key, row));
+    }
+    keyed.sort_by(|(a, ra), (b, rb)| {
+        let by_column = match (a, b) {
+            (Some(a), Some(b)) if sort.descending => b.cmp(a),
+            (Some(a), Some(b)) => a.cmp(b),
+            (a, b) => a.is_none().cmp(&b.is_none()),
+        };
+        by_column
+            .then_with(|| ra.name.to_lowercase().cmp(&rb.name.to_lowercase()))
+            .then_with(|| ra.id.cmp(&rb.id))
+    });
+    rows.extend(keyed.into_iter().map(|(_, row)| row));
+    Ok(())
 }
 
 const NO_INSTITUTION: &str = "No institution";

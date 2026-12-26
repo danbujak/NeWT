@@ -37,6 +37,7 @@ export const overview: AccountsOverview = {
 	open_count: 3,
 	net_worth: amount('201,400.00'),
 	missing_rates: [],
+	sorted: [],
 	closed: [],
 	type_names: ['Cash', 'Mortgage'],
 	filtered: null,

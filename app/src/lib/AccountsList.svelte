@@ -1,6 +1,15 @@
 <script lang="ts">
 	import Details from './Details.svelte';
-	import { commands, type AccountRow, type AccountsOverview, type Grouping, type RowUndo } from './bindings.ts';
+	import {
+		commands,
+		type AccountRow,
+		type AccountSort,
+		type AccountsOverview,
+		type Grouping,
+		type RowUndo,
+		type SortColumn
+	} from './bindings.ts';
+	import { accountsView } from './accountsView.svelte.ts';
 	import { accountsOfType, screenError, typeColor } from './api.ts';
 	import Amount from './Amount.svelte';
 	import InlineBalance from './InlineBalance.svelte';
@@ -13,7 +22,9 @@
 	// The accounts list (spec 007): every account grouped by type, institution
 	// or account group, with section subtotals. The second level (institution
 	// or type) is a column on each row, not a separator row.
-	// The grouping, sorting and totals all come from the core.
+	// A click on a column heading makes it one flat list sorted by that column;
+	// a Group by button brings the grouping back. The grouping, sorting and
+	// totals all come from the core.
 
 	const groupings: { value: Grouping; label: string }[] = [
 		{ value: 'type_institution', label: 'Type, then institution' },
@@ -36,13 +47,28 @@
 		});
 	}
 
-	let grouping = $state<Grouping>('type_institution');
+	const grouping = $derived(accountsView.grouping);
+	const sort = $derived(accountsView.sort);
+	/** Columns whose first click sorts the biggest or newest first. */
+	const largestFirst: SortColumn[] = ['yours', 'balance', 'share', 'updated'];
+
+	function sortBy(column: SortColumn) {
+		accountsView.sort = {
+			column,
+			descending: sort?.column === column ? !sort.descending : largestFirst.includes(column)
+		};
+	}
+
+	function groupBy(value: Grouping) {
+		accountsView.sort = null;
+		accountsView.grouping = value;
+	}
 	let showClosed = $state(false);
 	let overview = $state<AccountsOverview | null>(null);
 	let error = $state<string | null>(null);
 
 	$effect(() => {
-		load(grouping, showClosed, type, lessLoans);
+		load(grouping, showClosed, type, lessLoans, sort);
 	});
 	onDataChanged(() => load(grouping, showClosed));
 
@@ -56,9 +82,10 @@
 		g: Grouping,
 		closed: boolean,
 		only: string | null = type,
-		loans: boolean = lessLoans
+		loans: boolean = lessLoans,
+		by: AccountSort | null = sort
 	): Promise<void> {
-		return (latest = fetchAccounts(g, closed, only, loans, ++loads));
+		return (latest = fetchAccounts(g, closed, only, loans, by, ++loads));
 	}
 
 	async function fetchAccounts(
@@ -66,23 +93,31 @@
 		closed: boolean,
 		only: string | null,
 		loans: boolean,
+		by: AccountSort | null,
 		mine: number
 	) {
+		const current = () =>
+			mine === loads &&
+			g === grouping &&
+			closed === showClosed &&
+			only === type &&
+			by === sort;
 		try {
 			const result = await commands.accountsOverview(
 				await commands.dashboardCurrency(),
 				g,
 				closed,
 				only,
-				loans
+				loans,
+				by && { column: by.column, descending: by.descending }
 			);
 			// Ignore an answer for settings that changed while it was coming.
-			if (mine === loads && g === grouping && closed === showClosed && only === type) {
+			if (current()) {
 				overview = result;
 				error = null;
 			}
 		} catch (e) {
-			if (mine === loads && g === grouping && closed === showClosed && only === type) error = screenError(e).message;
+			if (current()) error = screenError(e).message;
 		}
 		if (mine !== loads) await latest;
 	}
@@ -97,9 +132,13 @@
 	let confirming = $state(false);
 	let table = $state<HTMLTableElement>();
 
-	const accounts = $derived(
-		(overview?.sections ?? []).flatMap((s) => s.subsections).flatMap((s) => s.accounts)
-	);
+	const accounts = $derived([
+		...(overview?.sections ?? []).flatMap((s) => s.subsections).flatMap((s) => s.accounts),
+		...(overview?.sorted ?? [])
+	]);
+	// The columns follow what the core answered, so they change with the rows.
+	const flat = $derived((overview?.sorted.length ?? 0) > 0 || (sort !== null && overview?.sections.length === 0));
+	const columns = $derived(flat ? 9 : grouping === 'group' ? 7 : 8);
 
 	function hasBox(a: AccountRow) {
 		return updateMode.on && !a.closed_on && a.inline_editable && !updateMode.closed[a.id];
@@ -276,7 +315,10 @@
 	}
 
 	const isEmpty = $derived(
-		overview !== null && overview.sections.length === 0 && overview.closed.length === 0
+		overview !== null &&
+			overview.sections.length === 0 &&
+			overview.sorted.length === 0 &&
+			overview.closed.length === 0
 	);
 </script>
 
@@ -286,14 +328,20 @@
 			<a href="/accounts/{a.id}"><b>{a.name}</b></a>
 			{#if a.number_hint}<span class="muted"> ({a.number_hint})</span>{/if}
 			{#if a.partial}<span class="part">{a.partial.cash_only ? 'Cash only' : 'Without cash'}</span>{/if}
-			{#if grouping === 'group' && a.institution}<span class="muted">
+			{#if !flat && grouping === 'group' && a.institution}<span class="muted">
 					· {a.institution}</span
 				>{/if}
 			{#if a.closed_on}<span class="muted"> closed {a.closed_on}</span>{/if}
 		</td>
-		{#if grouping === 'type_institution'}<td>{a.institution ?? ''}</td>{/if}
-		{#if grouping === 'institution_type'}<td>{a.type_name}</td>{/if}
-		<td>{grouping === 'group' ? a.type_name : (a.tax_treatment ?? '')}</td>
+		{#if flat}
+			<td>{a.institution ?? ''}</td>
+			<td>{a.type_name}</td>
+			<td>{a.tax_treatment ?? ''}</td>
+		{:else}
+			{#if grouping === 'type_institution'}<td>{a.institution ?? ''}</td>{/if}
+			{#if grouping === 'institution_type'}<td>{a.type_name}</td>{/if}
+			<td>{grouping === 'group' ? a.type_name : (a.tax_treatment ?? '')}</td>
+		{/if}
 		<td>{a.currency}</td>
 		<td class="n">{a.ownership_percent}%</td>
 		<td class="n">
@@ -377,6 +425,19 @@
 			</td>
 		{/if}
 	</tr>
+{/snippet}
+
+{#snippet heading(column: SortColumn, label: string, cls: string = '')}
+	<th
+		class={cls}
+		aria-sort={sort?.column === column ? (sort.descending ? 'descending' : 'ascending') : undefined}
+	>
+		<button type="button" class="sort" onclick={() => sortBy(column)}
+			>{label}{#if sort?.column === column}<span aria-hidden="true"
+					>{sort.descending ? ' ▼' : ' ▲'}</span
+				>{/if}</button
+		>
+	</th>
 {/snippet}
 
 <h1>Accounts</h1>
@@ -472,8 +533,8 @@
 					{#each groupings as g (g.value)}
 						<button
 							type="button"
-							aria-pressed={grouping === g.value}
-							onclick={() => (grouping = g.value)}>{g.label}</button
+							aria-pressed={!sort && grouping === g.value}
+							onclick={() => groupBy(g.value)}>{g.label}</button
 						>
 					{/each}
 				</div>
@@ -509,22 +570,31 @@
 			<p>{overview.filtered ? 'No accounts of this type.' : 'No accounts yet.'}</p>
 		{:else}
 			<div class="scroll">
-				<table bind:this={table}>
+				<table bind:this={table} class={{ flat }}>
 					<thead>
 						<tr>
-							<th>Account</th>
-							{#if grouping === 'type_institution'}<th>Institution</th>{/if}
-							{#if grouping === 'institution_type'}<th>Type</th>{/if}
-							<th>{grouping === 'group' ? 'Type' : 'Tax treatment'}</th>
-							<th>Currency</th>
-							<th class="n">Yours</th>
-							<th class="n">Balance</th>
-							<th class="n">Your share ({overview.display_currency})</th>
-							<th class="nowrap">Updated</th>
+							{@render heading('account', 'Account')}
+							{#if flat || grouping === 'type_institution'}
+								{@render heading('institution', 'Institution')}
+							{/if}
+							{#if flat || grouping !== 'type_institution'}
+								{@render heading('type', 'Type')}
+							{/if}
+							{#if flat || grouping !== 'group'}
+								{@render heading('tax_treatment', 'Tax treatment')}
+							{/if}
+							{@render heading('currency', 'Currency')}
+							{@render heading('yours', 'Yours', 'n')}
+							{@render heading('balance', 'Balance', 'n')}
+							{@render heading('share', `Your share (${overview.display_currency})`, 'n')}
+							{@render heading('updated', 'Updated', 'nowrap')}
 							{#if updateMode.on}<th></th>{/if}
 						</tr>
 					</thead>
 					<tbody>
+						{#each overview.sorted as a (a.id)}
+							{@render row(a)}
+						{/each}
 						{#each overview.sections as section, s (s)}
 							<tr class="grp" style:--c={typeColor(section.type_name)}>
 								<td colspan={grouping === 'group' ? 5 : 6}>{section.title}</td>
@@ -540,7 +610,7 @@
 						{/each}
 						{#if overview.closed.length > 0}
 							<tr class="grp">
-								<td colspan={(grouping === 'group' ? 7 : 8) + (updateMode.on ? 1 : 0)}
+								<td colspan={columns + (updateMode.on ? 1 : 0)}
 									>Closed accounts</td
 								>
 							</tr>
@@ -584,6 +654,31 @@
 		stroke-width: 1.8;
 		stroke-linecap: round;
 		stroke-linejoin: round;
+	}
+	/* The flat list has a column more than the grouped ones: keep it in view. */
+	table.flat {
+		font-size: 14px;
+	}
+	table.flat th,
+	table.flat td {
+		padding-left: 5px;
+		padding-right: 5px;
+	}
+	.sort {
+		border: 0;
+		padding: 0;
+		background: none;
+		font: inherit;
+		color: inherit;
+		text-transform: inherit;
+		letter-spacing: inherit;
+		text-align: inherit;
+		white-space: nowrap;
+		cursor: pointer;
+	}
+	.sort:hover {
+		color: var(--ink);
+		text-decoration: underline;
 	}
 	.view {
 		align-items: center;
