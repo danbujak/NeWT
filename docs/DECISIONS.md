@@ -4,6 +4,7 @@ Newest first. Each entry records what was decided and why. To change a decision,
 
 | Date | Decision | Why |
 | --- | --- | --- |
+| 2026-12-26 | Snapshots splits each change by asset account type, plus one **Loans & cards** column for all debts, with brokerage cash counted as Cash and debts not netted against assets ([spec 014](specs/014-snapshots-list.md)). | The columns add up to the change, and use the same categories as What it's made of while keeping debts visible on their own. |
 | 2026-12-26 | The chat has two providers behind one trait, chosen in Settings: the user's **Claude plan**, by running their own unmodified Claude Code with only NeWT's lookups, or their own **API key**. Each is its own build step. NeWT never handles the plan sign-in ([spec 039](specs/039-ai-chat.md)). Supersedes the API key only entry below, and the API being the only route in the 2026-12-19 LLM entry. | The owner wants their plan to be able to pay, without giving up the pay-per-use key. |
 | 2026-12-26 | The chat uses the user's own API key only. Running the user's installed Claude Code, so that a Pro or Max plan pays, is left to the backlog. The pane shows roughly what the chat has cost ([spec 039](specs/039-ai-chat.md)). | The owner chose the API key. It is billed per use, so the cost should be in view. |
 | 2026-12-26 | The built-in AI is a chat pane opened by a button at the bottom right of every screen ([spec 039](specs/039-ai-chat.md)). Supersedes the sidebar "Assistant" item of spec 002. | The owner wants the same experience on every tab. |

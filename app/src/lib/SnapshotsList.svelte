@@ -4,7 +4,6 @@
 	import { onDataChanged } from './dataChanged.svelte.ts';
 	import { commands, type SnapshotInput, type SnapshotRow, type SnapshotsScreen } from './bindings.ts';
 	import { fieldErrors, screenError } from './api.ts';
-	import Amount from './Amount.svelte';
 
 	// The Snapshots list (spec 014): every snapshot with its net worth and
 	// change, edited in place or deleted. Every rule is in the core.
@@ -86,17 +85,19 @@
 {#if rowError}<p class="alert" role="alert">{rowError}</p>{/if}
 
 {#if screen}
-	<div class="card">
+	<div class="card scroll">
 		{#if screen.rows.length === 0}
 			<p class="muted">No snapshots yet.</p>
 		{:else}
-			<table>
+			<table class="snapshots">
 				<thead>
 					<tr>
 						<th>Date</th>
-						<th class="n">Net worth</th>
+						<th class="n">Net worth ({screen.display_currency})</th>
 						<th class="n">Change</th>
-						<th>Notes</th>
+						{#each screen.categories as category (category)}
+							<th class="n">{category}</th>
+						{/each}
 						<th></th>
 					</tr>
 				</thead>
@@ -104,7 +105,7 @@
 					{#each screen.rows as row (row.id)}
 						{#if editing && editing.id === row.id}
 							<tr>
-								<td colspan="5">
+								<td colspan={4 + screen.categories.length}>
 									<form class="form" onsubmit={save} aria-label="Edit snapshot">
 										<div class="field">
 											<label class="f"
@@ -131,14 +132,21 @@
 						{:else}
 							<tr>
 								<td>
-									<b>{row.date}</b>
+									<b class="nowrap">{row.date}</b>
 									{#if row.linked_balances > 0}
-										<div class="muted">From the import · {balances(row.linked_balances)}</div>
+										<div class="muted" title="From the import · {balances(row.linked_balances)}">
+											Imported
+										</div>
 									{/if}
+									{#if row.notes}<div class="note">{row.notes}</div>{/if}
 								</td>
-								<td class="n"><Amount value={row.net_worth} empty="No rate" /></td>
-								<td class="n"><Amount value={row.change} empty="" /></td>
-								<td>{row.notes ?? ''}</td>
+								<td class="n">
+									{#if row.net_worth}{row.net_worth.text}{:else}<span class="muted">No rate</span>{/if}
+								</td>
+								<td class="n">{row.change?.text ?? ''}</td>
+								{#each screen.categories as category, i (category)}
+									<td class="n part">{row.category_changes[i]?.text ?? ''}</td>
+								{/each}
 								<td style="white-space: nowrap">
 									{#if confirming === row.id}
 										<span class="confirm">
@@ -171,3 +179,29 @@
 		{/if}
 	</div>
 {/if}
+
+<style>
+	/* Every column has to fit the app's usual window. */
+	.snapshots {
+		font-size: 13px;
+	}
+	.snapshots th,
+	.snapshots td {
+		padding-left: 6px;
+		padding-right: 6px;
+	}
+	.n,
+	.nowrap {
+		white-space: nowrap;
+	}
+	.part {
+		color: var(--ink2);
+	}
+	.note {
+		max-width: 16ch;
+		overflow-wrap: anywhere;
+	}
+	.scroll {
+		overflow-x: auto;
+	}
+</style>

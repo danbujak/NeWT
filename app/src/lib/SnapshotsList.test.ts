@@ -12,11 +12,19 @@ test('lists snapshots newest first with net worth, change, notes and the import 
 	fakeCore({ snapshots_screen: snapshotsScreen });
 	render(SnapshotsList);
 	const newest = await rowOf('2026-12-01');
-	expect(newest).toHaveTextContent('302,550.00 CAD');
-	expect(newest).toHaveTextContent('+250.00 CAD');
+	expect(newest).toHaveTextContent('302,550.00');
+	expect(screen.getByRole('columnheader', { name: 'Net worth (CAD)' })).toBeInTheDocument();
+	expect(newest).toHaveTextContent('+250.00');
 	expect(newest).toHaveTextContent('year end');
-	expect(newest).not.toHaveTextContent('From the import');
-	expect(await rowOf('2026-09-30')).toHaveTextContent('From the import · 2 balances');
+	for (const name of ['Cash', 'Investment', 'Loans & cards'])
+		expect(screen.getByRole('columnheader', { name })).toBeInTheDocument();
+	const cells = within(newest).getAllByRole('cell');
+	expect(cells.slice(3, 6).map((c) => c.textContent)).toEqual(['-100.00', '+300.00', '+50.00']);
+	expect(newest).not.toHaveTextContent('Imported');
+	expect(within(await rowOf('2026-09-30')).getByText('Imported')).toHaveAttribute(
+		'title',
+		'From the import · 2 balances'
+	);
 	expect(await rowOf('2026-06-30')).toHaveTextContent('No rate');
 	expect(screen.getByText(/rate is missing: USD to CAD/)).toBeInTheDocument();
 	const dates = screen

@@ -6,10 +6,10 @@ import { fakeTauri } from './fakes';
 // stateful list; all data is made up.
 const core = `
 state.rows = [
-  { id: 'c3', date: '2026-12-01', notes: null, net_worth: { amount: '302550', currency: 'CAD', text: '302,550.00' }, change: { amount: '250', currency: 'CAD', text: '+250.00' }, linked_balances: 0, date_locked: false },
-  { id: 'c2', date: '2026-09-30', notes: null, net_worth: { amount: '302300', currency: 'CAD', text: '302,300.00' }, change: null, linked_balances: 2, date_locked: true }
+  { id: 'c3', date: '2026-12-01', notes: null, net_worth: { amount: '302550', currency: 'CAD', text: '302,550.00' }, change: { amount: '250', currency: 'CAD', text: '+250.00' }, category_changes: [{ amount: '250', currency: 'CAD', text: '+250.00' }], linked_balances: 0, date_locked: false },
+  { id: 'c2', date: '2026-09-30', notes: null, net_worth: { amount: '302300', currency: 'CAD', text: '302,300.00' }, change: null, category_changes: [], linked_balances: 2, date_locked: true }
 ];
-const screenNow = () => ({ display_currency: 'CAD', today: '2026-12-20', missing_rates: [], rows: state.rows });
+const screenNow = () => ({ display_currency: 'CAD', today: '2026-12-20', missing_rates: [], categories: ['Cash'], rows: state.rows });
 handlers.snapshots_screen = screenNow;
 handlers.update_snapshot = ({ input }) => {
   const row = state.rows.find((r) => r.id === input.id);

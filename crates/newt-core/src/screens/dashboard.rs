@@ -364,7 +364,10 @@ fn types_with_value<'a>(
 
 /// Each point's totals by type, with the cash in other accounts counted as
 /// Cash, as in What it's made of.
-fn rollups_of(ledger: &Ledger, points: &[(NaiveDate, Valuation)]) -> Vec<Vec<(RollupKey, Money)>> {
+pub(super) fn rollups_of(
+    ledger: &Ledger,
+    points: &[(NaiveDate, Valuation)],
+) -> Vec<Vec<(RollupKey, Money)>> {
     points
         .iter()
         .map(|(_, v)| {
