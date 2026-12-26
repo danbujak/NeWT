@@ -64,3 +64,31 @@ test('the pane lies over a narrow window and takes a column in a wide one', asyn
 	await page.getByRole('button', { name: 'Chat', exact: true }).click();
 	await expect(pane).toHaveCSS('position', 'sticky');
 });
+
+test('a picked file is listed with the notice and goes with the message', async ({ page }) => {
+	const files = `
+		state.picks = 0;
+		handlers['plugin:dialog|open'] = () => ['/made-up/example-statement.pdf'];
+		handlers.assistant_attach = (args) =>
+			args.paths.map((path) => ({ path, name: path.split('/').pop(), size: '84 KB' }));
+		handlers.assistant_send = (args) => {
+			state.sentFiles = args.files;
+			args.onEvent.onmessage({ kind: 'text', text: 'Read it.' });
+			args.onEvent.onmessage({ kind: 'done', kept: true });
+			return null;
+		};
+		state.provider = 'plan';
+	`;
+	await fakeTauri(page, {}, dashboardCore + script + files);
+	await page.goto('/dashboard');
+	await page.getByRole('button', { name: 'Chat', exact: true }).click();
+	const pane = page.getByRole('complementary', { name: 'Chat' });
+	await pane.getByRole('button', { name: 'Attach' }).click();
+	await expect(pane.getByRole('list', { name: 'Files to send' })).toContainText(
+		'example-statement.pdf'
+	);
+	await expect(pane.getByText('The whole file is sent to Claude')).toBeVisible();
+	await pane.getByRole('button', { name: 'Send' }).click();
+	await expect(pane.getByRole('list', { name: 'Attached files' })).toContainText('84 KB');
+	await expect(pane.getByRole('list', { name: 'Files to send' })).toBeHidden();
+});

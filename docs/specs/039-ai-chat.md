@@ -1,6 +1,6 @@
 # 039: AI chat pane
 
-Status: Ready
+Status: Done
 Phase: 5
 Depends on: [001 data model](001-data-model.md), [005 calculations](005-calculations.md), [019 holdings screens](019-holdings-screens.md), [020 paste holdings](020-paste-holdings.md), [032 display currency](032-display-currency.md)
 Last updated: 2026-12-26
@@ -150,7 +150,14 @@ The instructions tell Claude to answer only from lookup results, to say when the
 
 ### Attachments
 
-**Attach** opens the system file picker: `.pdf`, `.csv`, `.txt`, `.png`, `.jpg`, `.jpeg`. At most 5 files and 10 MB together per message; a PDF is checked by the API for its page limit. Files are read once when sent and never copied to disk by NeWT.
+**Attach** opens the system file picker: `.pdf`, `.csv`, `.txt`, `.png`, `.jpg`, `.jpeg`. At most 5 files and 10 MB together per message; a PDF is checked by the API for its page limit. Files are read once when sent and never copied to disk by NeWT. 10 MB is 10,000,000 bytes.
+
+- A message can be files alone, with nothing typed.
+- A file is refused, with one line naming it, when it is empty, can't be read, is of another kind, or isn't what its name says (a PDF, PNG or JPEG without that format's first bytes, or a "text" file holding zero bytes, as binary and UTF-16 files do). Picking files that would pass a limit attaches none of them and keeps the ones already listed. The same checks run again on Send.
+- Only the file's name is sent and shown, never its folder.
+- A turn that fails or is stopped puts its text and files back, each if its place in the box is still empty.
+- Stop, New chat or a change of connection or model while the files are being read sends nothing.
+- A CSV or text file that isn't UTF-8 is read as Western European (Latin-1) text.
 
 Before Send, each file shows as a chip that can be removed, above one visible line: "The whole file is sent to Claude, including any names and account numbers on it."
 
@@ -235,7 +242,7 @@ The UI makes no network request and computes no figure; the content security pol
 
 None. The choices and their reasons are in [DECISIONS.md](../DECISIONS.md). The owner has confirmed the two that decide what happens to their data: the figures a question needs are sent to Claude, and the chat saves only what the owner reviews and OKs.
 
-One thing is not yet verified: that Claude Code accepts attached PDFs and images from NeWT. The build step for it checks that first; if it doesn't, attachments work with an API key only, and this spec is updated to say so.
+One thing is not yet verified: that a signed-in Claude plan reads attached PDFs and images. Claude Code passes them on to the API unchanged (checked against a stand-in for the API), so **Attach** is offered with both connections. If a real check shows otherwise, it is hidden for the plan connection, with one line saying why, and this spec is updated.
 
 ## Lesson
 

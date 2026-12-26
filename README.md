@@ -21,7 +21,7 @@ NeWT is a personal, local-first net worth tracker that replaces Dan's NetWorthTr
 | 2. Holdings | Holdings per brokerage account (cash included) entered as values from statements, asset classes for the whole net worth, an allocation tab with dated targets, more charts. Plan: [docs/PHASE_2_PLAN.md](docs/PHASE_2_PLAN.md) |
 | 3. Planning | Goals by bucket and year, projections and coast curve, retirement levels, and your own typed or calculated series on the projection chart. Plan: [docs/PHASE_3_PLAN.md](docs/PHASE_3_PLAN.md) |
 | 4. Income | Income, tax and savings rate, with the import of the annual Sankey diagram |
-| 5. Built-in AI | Statement upload parsed by an LLM into entries you confirm, and answers to questions about trends |
+| 5. Built-in AI | A chat on every screen: answers questions about your figures, and reads pasted or attached statements into entries you confirm. It uses your own Claude plan or API key. [Spec](docs/specs/039-ai-chat.md) |
 
 ## Install
 

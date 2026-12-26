@@ -262,8 +262,13 @@ export const commands = {
 	assistantSetModel: (model: string, options?: InvokeOptions) => __TAURI_INVOKE<AssistantStatus>("assistant_set_model", { model }, options),
 	/** Uses the Claude Code file the user picked, or searches again with `None`. */
 	assistantSetClaudePath: (path: string | null, options?: InvokeOptions) => __TAURI_INVOKE<AssistantStatus>("assistant_set_claude_path", { path }, options),
-	/** Sends a message; the reply arrives on `on_event`. */
-	assistantSend: (text: string, onEvent: Channel<ChatEvent>, options?: InvokeOptions) => __TAURI_INVOKE<null>("assistant_send", { text, onEvent }, options),
+	/**
+	 * Checks the files of the next message against the limits. They are read only
+	 * when it is sent.
+	 */
+	assistantAttach: (paths: string[], options?: InvokeOptions) => __TAURI_INVOKE<AttachedFile[]>("assistant_attach", { paths }, options),
+	/** Sends a message with the files at `files`; the reply arrives on `on_event`. */
+	assistantSend: (text: string, files: string[], onEvent: Channel<ChatEvent>, options?: InvokeOptions) => __TAURI_INVOKE<null>("assistant_send", { text, files, onEvent }, options),
 	assistantStop: (options?: InvokeOptions) => __TAURI_INVOKE<void>("assistant_stop", undefined, options),
 	assistantNewChat: (options?: InvokeOptions) => __TAURI_INVOKE<void>("assistant_new_chat", undefined, options),
 	/** Saves the rows the user ticked on a draft card. */
@@ -660,6 +665,14 @@ export type AssistantStatus = {
 	model: string,
 	models: ModelChoice[],
 	prices_date: string,
+};
+
+/**  A file waiting to be sent, as the pane lists it. */
+export type AttachedFile = {
+	path: string,
+	name: string,
+	/**  The size in words. */
+	size: string,
 };
 
 /**  What a database holds, for the restore preview. */
