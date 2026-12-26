@@ -5,7 +5,7 @@ use std::collections::VecDeque;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use crate::{
-    ChatSettings, Detail, Event, LlmError, MAX_LOOKUP_ROUNDS, Part, Provider, Session, ToolAnswer,
+    CUT_OFF_PLACEHOLDER, ChatSettings, Detail, Event, LlmError, MAX_LOOKUP_ROUNDS, Part, Provider, Session, ToolAnswer,
     ToolCall, ToolRunner, TurnEnd, TurnFuture, UnboundedSender, Usage,
 };
 
@@ -162,6 +162,9 @@ impl FakeSession {
 
         let end = reply.end?;
         if end.is_kept() {
+            if end == TurnEnd::CutOff && text.is_empty() {
+                text = CUT_OFF_PLACEHOLDER.to_string();
+            }
             turn.push(Item::Reply(text));
             self.conversation.extend(turn);
         }
@@ -316,6 +319,24 @@ mod tests {
                 Item::Reply("part".to_string()),
                 Item::User(ask("last")),
             ]
+        );
+    }
+
+    #[test]
+    fn a_reply_cut_off_before_any_text_is_not_kept_empty() {
+        let fake = FakeProvider::new([
+            Reply {
+                steps: Vec::new(),
+                end: Ok(TurnEnd::CutOff),
+            },
+            Reply::text("ok"),
+        ]);
+        let mut session = fake.start(settings());
+        turn(session.as_mut(), "first").0.unwrap();
+        turn(session.as_mut(), "second").0.unwrap();
+        assert_eq!(
+            fake.requests()[1].conversation[1],
+            Item::Reply(CUT_OFF_PLACEHOLDER.to_string())
         );
     }
 
