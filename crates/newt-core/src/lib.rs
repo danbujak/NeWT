@@ -8,6 +8,7 @@
 //! - [`db`]: opening `newt.db`, migrations, and the single write path that
 //!   logs every write in the `changes` table.
 //! - `convert`: moving an older database's balances into holdings (spec 027).
+//! - [`assistant`]: what the AI chat may look up (spec 039).
 //! - [`backup`]: backups, restore and the daily backup (spec 008).
 //! - [`calc`]: net worth as of a date, rollups, appreciation and growth
 //!   metrics.
@@ -28,6 +29,7 @@
 //! - [`screens`]: what the app's screens read and its forms send (spec 007).
 
 pub mod assessments;
+pub mod assistant;
 pub mod backup;
 pub mod calc;
 mod convert;
