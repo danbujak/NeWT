@@ -1639,6 +1639,7 @@ export type LessLoans = {
 	owed: Amount,
 };
 
+/**  One level card. */
 export type LevelCard = {
 	id: string,
 	name: string,
@@ -2610,10 +2611,7 @@ export type TypeRow = {
 	last: boolean,
 };
 
-/**
- *  One level card.
- *  How far one way of counting pays a level.
- */
+/**  How far one way of counting pays a level. */
 export type WayProgress = {
 	/**  The status a level gets when this is the first way to pay it. */
 	name: string,

@@ -161,44 +161,43 @@
 				{/each}
 			</section>
 		</div>
-	<section class="card" aria-label="What your money pays a year">
-		<h2>What your money pays a year</h2>
-		<div class="chart">
-			<div class="marks" aria-hidden="true">
-				{#each screen.marks as mark, i (i)}
-					<div class={['mark', { low: i % 2 }]} style="left:{mark.pct}%">
-						<span><b>{mark.name}</b><br />{mark.amount}</span>
-					</div>
-				{/each}
-			</div>
-			<ul class="bars">
-				{#each screen.steps as step, i (step.name)}
-					<li aria-label={step.name}>
-						<div>
-							<div class="way">{step.name}</div>
-							<div class="detail">{step.detail}</div>
+		<section class="card" aria-label="What your money pays a year">
+			<h2>What your money pays a year</h2>
+			<div class="chart">
+				<div class="marks" aria-hidden="true">
+					{#each screen.marks as mark, i (i)}
+						<div class={['mark', { low: i % 2 }]} style="left:{mark.pct}%">
+							<span><b>{mark.name}</b><br />{mark.amount}</span>
 						</div>
-						<div class="plot">
-							<div class="track">
-								<div
-									class="bar"
-									style="width:{step.total_pct}%;background:linear-gradient(to right, var(--before) 0 {step.total_pct ===
-									'0'
-										? 0
-										: (Number(step.before_pct) / Number(step.total_pct)) * 100}%, {wayColor(i)} 0)"
-								></div>
-								<div class="amount" style="left:{step.total_pct}%">
-									<b>{step.total}</b>
-									{#if step.added}<span>{step.added}</span>{/if}
+					{/each}
+				</div>
+				<ul class="bars">
+					{#each screen.steps as step, i (step.name)}
+						<li aria-label={step.name}>
+							<div>
+								<div class="way">{step.name}</div>
+								<div class="detail">{step.detail}</div>
+							</div>
+							<div class="plot">
+								<div class="track">
+									<div
+										class="bar"
+										style="width:{step.total_pct}%;background:linear-gradient(to right, var(--before) 0 {step.total_pct ===
+										'0'
+											? 0
+											: (Number(step.before_pct) / Number(step.total_pct)) * 100}%, {wayColor(i)} 0)"
+									></div>
+									<div class="amount" style="left:{step.total_pct}%">
+										<b>{step.total}</b>
+										{#if step.added}<span>{step.added}</span>{/if}
+									</div>
 								</div>
 							</div>
-						</div>
-					</li>
-				{/each}
-			</ul>
-		</div>
-	</section>
-
+						</li>
+					{/each}
+				</ul>
+			</div>
+		</section>
 	{/if}
 
 	<section class="card" aria-label="Income levels">

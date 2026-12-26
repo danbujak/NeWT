@@ -36,7 +36,6 @@ const STATUSES: [&str; 5] = [
     "Not Started",
 ];
 
-/// One level card.
 /// How far one way of counting pays a level.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
@@ -47,6 +46,7 @@ pub struct WayProgress {
     pub pct: String,
 }
 
+/// One level card.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct LevelCard {
