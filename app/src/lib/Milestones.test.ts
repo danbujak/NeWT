@@ -25,6 +25,7 @@ test('three columns a milestone, with bars on the next one only', async () => {
 	expect(within(table).getByText('Pay off the car')).toBeInTheDocument();
 	expect(within(table).getByRole('row', { name: /US equity/ })).toHaveTextContent('≈ 300');
 	expect(screen.getByText('≈ Estimate')).toBeInTheDocument();
+	expect(within(table).getByRole('row', { name: /US equity/ })).toHaveTextContent('≈ -50');
 	expect(within(table).getByTitle('Snapshot of 2025-12-01')).toBeInTheDocument();
 	expect(screen.getByRole('table', { name: 'Earlier typed targets' })).toHaveTextContent('Bonds');
 });

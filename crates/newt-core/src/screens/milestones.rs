@@ -4,7 +4,7 @@
 //! The arithmetic is [`Ledger::allocation`]'s for what there is, and the target
 //! set's shares for what there should be, so this screen and Allocation agree.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use chrono::{Datelike, Months, NaiveDate};
 use rust_decimal::{Decimal, RoundingStrategy};
@@ -87,8 +87,11 @@ pub struct MilestoneCell {
     pub gap: String,
     /// Allocation's bar, for a class of the next milestone.
     pub gauge: Option<TargetGauge>,
-    /// A recorded figure that was estimated.
+    /// The actual (and so the gap) is an estimate: recorded as one, or
+    /// including money placed by the past asset mix (spec 040).
     pub estimated: bool,
+    /// The target was recorded as an estimate.
+    pub target_estimated: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -287,6 +290,8 @@ struct Actuals {
     /// isn't listed is unknown rather than empty.
     classes: Option<HashMap<AllocationClass, Decimal>>,
     net_worth: Option<Decimal>,
+    /// The classes whose amount includes money placed by the past mix.
+    estimated: HashSet<AllocationClass>,
 }
 
 impl Actuals {
@@ -297,9 +302,17 @@ impl Actuals {
             .flat_map(|r| std::iter::once(&r.top).chain(&r.children))
             .map(|c| (c.class, c.amount.amount))
             .collect();
+        let estimated = allocation
+            .rows
+            .iter()
+            .flat_map(|r| std::iter::once(&r.top).chain(&r.children))
+            .filter(|c| c.estimated)
+            .map(|c| c.class)
+            .collect();
         Actuals {
             classes: Some(classes),
             net_worth: Some(allocation.net_worth.amount),
+            estimated,
         }
     }
 
@@ -337,17 +350,20 @@ fn cell(
         gap: both.map(|(a, t)| signed_whole(a - t)).unwrap_or_default(),
         gauge: both.filter(|_| bar).map(|(a, t)| gauge(a, t)),
         estimated,
+        target_estimated: false,
     }
 }
 
 /// A passed milestone's classes come from the last snapshot in the twelve
-/// months up to its date; its net worth from that, or else from the stored
-/// bucket actuals. Also says which.
+/// months up to its date, with the past mix filling what is Unclassified
+/// (spec 040); its net worth from that, or else from the stored bucket
+/// actuals. Also says which.
 fn past_actuals(
     ledger: &Ledger,
     set: &GoalSet,
     snapshots: &[NaiveDate],
     currency: Currency,
+    today: NaiveDate,
 ) -> Result<(Actuals, String), Error> {
     let stored = Actuals {
         classes: None,
@@ -356,6 +372,7 @@ fn past_actuals(
             .values()
             .filter_map(|f| f.actual)
             .reduce(|a, b| a + b),
+        estimated: HashSet::new(),
     };
     let start = set.date.checked_sub_months(Months::new(12));
     let snapshot = snapshots
@@ -366,7 +383,7 @@ fn past_actuals(
     let Some(date) = snapshot else {
         return Ok((stored, "No snapshot".to_string()));
     };
-    match ledger.allocation(date, currency) {
+    match ledger.allocation_with_past_mix(date, currency, today) {
         Ok(a) => Ok((Actuals::of(&a), format!("Snapshot of {date}"))),
         Err(Error::MissingFxRates { date, pairs }) => Ok((stored, missing_rate_note(&pairs, date))),
         Err(e) => Err(e),
@@ -489,15 +506,17 @@ fn screen_of(db: &Db, today: NaiveDate, stored: Vec<GoalSet>) -> ScreenResult<Mi
                             .filter_map(|c| recorded.get(&c.id)?.actual),
                     )
                 }),
+                estimated: HashSet::new(),
             };
             (actuals, String::new(), None)
         } else if kind == MilestoneKind::Past {
-            let (actuals, source) = past_actuals(&ledger, set, &snapshots, currency)?;
+            let (actuals, source) = past_actuals(&ledger, set, &snapshots, currency, today)?;
             (actuals, source, db.target_set_in_force(set.date)?)
         } else {
             let actuals = Actuals {
                 classes: now.classes.clone(),
                 net_worth: now.net_worth,
+                estimated: HashSet::new(),
             };
             (actuals, String::new(), force.clone())
         };
@@ -571,13 +590,16 @@ fn screen_of(db: &Db, today: NaiveDate, stored: Vec<GoalSet>) -> ScreenResult<Mi
                 .map(|f| match &f.recorded {
                     Some(r) => {
                         let found = id.and_then(|id| r.get(&id).copied()).unwrap_or_default();
-                        cell(found.target, found.actual, false, found.estimated)
+                        MilestoneCell {
+                            target_estimated: found.estimated,
+                            ..cell(found.target, found.actual, false, found.estimated)
+                        }
                     }
                     None => cell(
                         id.and_then(|id| f.targets.get(&id).copied()),
                         f.actuals.class(class),
                         f.kind == MilestoneKind::Next,
-                        false,
+                        f.actuals.estimated.contains(&class),
                     ),
                 })
                 .collect(),
@@ -647,7 +669,9 @@ fn screen_of(db: &Db, today: NaiveDate, stored: Vec<GoalSet>) -> ScreenResult<Mi
                     .map(|(a, g)| signed_whole(a - g))
                     .unwrap_or_default(),
                 gauge: None,
+                // The mix never changes net worth.
                 estimated: false,
+                target_estimated: false,
             })
             .collect(),
     });

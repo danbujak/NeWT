@@ -177,6 +177,9 @@
 				{/each}
 			</div>
 		{/if}
+		{#if hist.columns.some((c) => c.estimated)}
+			<div class="muted">≈ Estimate</div>
+		{/if}
 		<details>
 			<summary>Show as a table</summary>
 			<div class="scroll">
@@ -192,7 +195,7 @@
 					<tbody>
 						{#each [...hist.columns].reverse() as col (col.date)}
 							<tr>
-								<td>{col.date}</td>
+								<td>{col.estimated ? '≈ ' : ''}{col.date}</td>
 								{#each col.share_texts as t, i (i)}<td class="n"
 								>{t} <span class="muted">{col.amounts[i].text} {col.amounts[i].currency}</span></td
 							>{/each}

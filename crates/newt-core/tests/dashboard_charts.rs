@@ -646,3 +646,54 @@ fn the_charts_screen_shows_the_cards_hidden_on_the_dashboard() {
     assert_eq!(charts.extra_charts, every.extra_charts);
     assert_eq!(charts.notes, every.notes);
 }
+
+#[test]
+fn allocation_over_time_uses_the_past_mix_and_marks_those_dates() {
+    let mut db = build();
+    // Money NeWT can't place: invested, with no holdings and no class.
+    let broker = Account::new("Brokerage", type_id(&db, "Investment"), Currency::CAD);
+    let entry = Entry::new(
+        &broker,
+        d("2024-01-01"),
+        vec![EntryPart::new(PartKind::Invested, cad(dec!(5000)))],
+    );
+    let emptied = Entry::new(
+        &broker,
+        d("2025-01-01"),
+        vec![EntryPart::new(PartKind::Invested, cad(dec!(0)))],
+    );
+    db.write(|w| {
+        w.create_account(&broker)?;
+        w.save_entry(&entry)?;
+        w.save_entry(&emptied)
+    })
+    .unwrap();
+    let before = screen(&db, "all", "CAD")
+        .extra_charts
+        .allocation_time
+        .unwrap();
+    assert!(before.columns.iter().all(|c| !c.estimated));
+
+    let mix = newt_core::past_mix::PastMixPeriod {
+        from: d("2024-01-01"),
+        to: d("2024-06-30"),
+        shares: vec![(class(&db, "Equities").id, dec!(1))],
+    };
+    db.write(|w| w.replace_past_mix(&[mix])).unwrap();
+    let after = screen(&db, "all", "CAD")
+        .extra_charts
+        .allocation_time
+        .unwrap();
+    let marked: Vec<bool> = after.columns.iter().map(|c| c.estimated).collect();
+    assert_eq!(marked, [true, false, false]);
+    assert!(after.classes.iter().any(|c| c.label == "Equities"));
+    let total = |c: &HistoryColumn| {
+        c.amounts
+            .iter()
+            .map(|a| a.amount.parse::<rust_decimal::Decimal>().unwrap())
+            .sum::<rust_decimal::Decimal>()
+    };
+    for (was, is) in before.columns.iter().zip(&after.columns) {
+        assert_eq!(total(was), total(is));
+    }
+}

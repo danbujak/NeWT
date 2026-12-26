@@ -472,7 +472,7 @@ export function classHistoryOption(card: ClassHistory, _resolve: Resolve): EChar
 							`${esc(c.label)} ${esc(col.share_texts[i])} (${esc(col.amounts[i].text)} ${esc(col.amounts[i].currency)})`
 					)
 					.join('<br>');
-				return `<b>${esc(col.date)}</b><br>${rows}`;
+				return `<b>${col.estimated ? '≈ ' : ''}${esc(col.date)}</b><br>${rows}`;
 			}
 		},
 		series: card.classes.map((c, i) => ({

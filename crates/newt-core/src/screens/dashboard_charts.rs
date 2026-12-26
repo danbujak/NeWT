@@ -120,6 +120,8 @@ pub struct HistoryColumn {
     /// `62.5%`, in the same order.
     pub share_texts: Vec<String>,
     pub amounts: Vec<Amount>,
+    /// Some of it was placed by the past asset mix (spec 040).
+    pub estimated: bool,
 }
 
 fn percent_text(fraction: Decimal) -> (String, String) {
@@ -325,7 +327,8 @@ pub(super) fn class_pie(
     }))
 }
 
-/// The allocation at each snapshot in `[start, today]`, as stacked columns.
+/// The allocation at each snapshot in `[start, today]`, as stacked columns,
+/// with past dates filled from the past mix (spec 040).
 /// The note for dates left out (if any) goes to `notes`.
 pub(super) fn class_history(
     ledger: &Ledger,
@@ -342,7 +345,7 @@ pub(super) fn class_history(
         .iter()
         .filter(|d| **d <= today && start.is_none_or(|s| **d >= s))
     {
-        match ledger.allocation(d, currency) {
+        match ledger.allocation_with_past_mix(d, currency, today) {
             Ok(a) => {
                 if a.net_worth.amount > Decimal::ZERO && !a.rows.is_empty() {
                     allocations.push(a);
@@ -411,6 +414,7 @@ pub(super) fn class_history(
                 shares,
                 share_texts,
                 amounts,
+                estimated: a.rows.iter().any(|r| r.top.estimated),
             }
         })
         .collect();
@@ -420,12 +424,14 @@ pub(super) fn class_history(
         .iter()
         .filter(|r| !r.top.amount.amount.is_zero())
         .map(|r| {
+            let share = r.top.share.unwrap_or(Decimal::ZERO);
+            let mark = if r.top.estimated { "≈ " } else { "" };
             (
-                r.top.share.unwrap_or(Decimal::ZERO),
+                share,
                 format!(
-                    "{} {}",
+                    "{} {mark}{}",
                     class_name(&last.classes, r.top.class),
-                    share_text(r.top.share.unwrap_or(Decimal::ZERO))
+                    share_text(share)
                 ),
             )
         })

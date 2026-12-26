@@ -5,6 +5,7 @@ mod support;
 
 use newt_core::goals::{Bucket, BucketFigures, ClassFigures, GoalSet, goal_sets};
 use newt_core::model::*;
+use newt_core::past_mix::PastMixPeriod;
 use newt_core::screens::*;
 use newt_core::{Currency, Db, Queries};
 use rust_decimal::{Decimal, dec};
@@ -375,4 +376,61 @@ fn the_sample_shows_income_stocks_inside_equities() {
     let labels: Vec<&str> = s.rows.iter().map(|r| r.label.as_str()).collect();
     assert!(labels.contains(&"Income stocks") && labels.contains(&"Bonds"));
     assert!(s.earlier.is_some());
+}
+
+#[test]
+fn a_passed_milestone_fills_the_unknown_from_the_past_mix() {
+    let mut db = Db::open_in_memory().unwrap();
+    let broker = Account::new("Brokerage", type_id(&db, "Investment"), Currency::CAD);
+    let entry = Entry::new(
+        &broker,
+        d("2025-12-01"),
+        vec![EntryPart::new(PartKind::Invested, cad(dec!(1000)))],
+    );
+    db.write(|w| {
+        w.create_account(&broker)?;
+        w.save_entry(&entry)?;
+        w.create_checkin(&Checkin::new(d("2025-12-01")))
+    })
+    .unwrap();
+    targets(&mut db, "2025-01-01", &[("Equities", dec!(1))]);
+    let mut goal = GoalSet::new(d("2025-12-31"));
+    goal.net_worth_target = Some(dec!(900));
+    db.write(|w| w.save_goal_set(&goal)).unwrap();
+    let before = screen(&db);
+    assert_eq!(row(&before, "Equities"), [["900", "0", "-900"]]);
+    assert_eq!(row(&before, "Unclassified"), [["", "1,000", ""]]);
+
+    let mix = PastMixPeriod {
+        from: d("2025-07-01"),
+        to: d("2025-12-31"),
+        shares: vec![
+            (class(&db, "Equities").id, dec!(0.6)),
+            (class(&db, "Cash").id, dec!(0.4)),
+        ],
+    };
+    db.write(|w| w.replace_past_mix(&[mix])).unwrap();
+    let after = screen(&db);
+    assert_eq!(row(&after, "Equities"), [["900", "600", "-300"]]);
+    assert_eq!(row(&after, "Cash"), [["", "400", ""]]);
+    assert_eq!(row(&after, "Net worth"), [["900", "1,000", "+100"]]);
+    for r in &after.rows {
+        let c = &r.cells[0];
+        assert_eq!(c.estimated, r.label != "Net worth", "{}", r.label);
+        assert!(!c.target_estimated);
+    }
+
+    // What the milestone recorded wins, and the mix leaves it alone.
+    goal.classes.insert(
+        class(&db, "Equities").id,
+        ClassFigures {
+            target: Some(dec!(700)),
+            actual: Some(dec!(710)),
+            estimated: false,
+        },
+    );
+    db.write(|w| w.save_goal_set(&goal)).unwrap();
+    let recorded = screen(&db);
+    assert_eq!(row(&recorded, "Equities"), [["700", "710", "+10"]]);
+    assert!(recorded.rows.iter().all(|r| !r.cells[0].estimated));
 }

@@ -672,8 +672,8 @@ function dashboardIn(currency: string): DashboardScreen {
 					{ label: 'Unclassified', color_index: null }
 				],
 				columns: [
-					{ date: '2025-12-01', shares: ['0.99', '0.01'], share_texts: ['99.0%', '1.0%'], amounts: [a('440,000.00'), a('1,000.00')] },
-					{ date: '2026-12-01', shares: ['0.9978', '0.0022'], share_texts: ['99.8%', '0.2%'], amounts: [a('450,000.00'), a('1,000.00')] }
+					{ date: '2025-12-01', shares: ['0.99', '0.01'], share_texts: ['99.0%', '1.0%'], amounts: [a('440,000.00'), a('1,000.00')], estimated: false },
+					{ date: '2026-12-01', shares: ['0.9978', '0.0022'], share_texts: ['99.8%', '0.2%'], amounts: [a('450,000.00'), a('1,000.00')], estimated: false }
 				],
 				left_out: 0,
 				summary: 'Largest at the last snapshot, 2026-12-01: Real estate 99.8%'
@@ -967,7 +967,7 @@ const gauge = (fill: string, status: 'far' | 'near' | 'on' | 'over') => ({
 	status,
 	text: `${Math.round(Number(fill) * 100)}% of target`
 });
-const cell = (target: string, actual: string, gap: string) => ({ target, actual, gap, gauge: null, estimated: false });
+const cell = (target: string, actual: string, gap: string) => ({ target, actual, gap, gauge: null, estimated: false, target_estimated: false });
 
 /** A later, the next and a passed milestone, newest first. */
 export const milestones: MilestonesScreen = {
@@ -981,7 +981,7 @@ export const milestones: MilestonesScreen = {
 	],
 	rows: [
 		{ id: 'eq', kind: 'class', label: 'Equities', share: '60%', cells: [cell('2,400', '1,300', '-1,100'), { ...cell('1,500', '1,300', '-200'), gauge: gauge('0.87', 'near') }, cell('600', '500', '-100')] },
-		{ id: 'us', kind: 'part', label: 'US equity', share: '50% of Equities', cells: [cell('1,200', '900', '-300'), { ...cell('750', '900', '+150'), gauge: gauge('1.2', 'over') }, { ...cell('300', '250', '-50'), estimated: true }] },
+		{ id: 'us', kind: 'part', label: 'US equity', share: '50% of Equities', cells: [cell('1,200', '900', '-300'), { ...cell('750', '900', '+150'), gauge: gauge('1.2', 'over') }, { ...cell('300', '250', '-50'), estimated: true, target_estimated: true }] },
 		{ id: 'net_worth', kind: 'net_worth', label: 'Net worth', share: null, cells: [cell('4,000', '2,000', '-2,000'), cell('2,500', '2,000', '-500'), cell('1,000', '900', '-100')] }
 	],
 	earlier: {
