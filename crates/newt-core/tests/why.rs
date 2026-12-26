@@ -160,9 +160,16 @@ fn a_sold_property_takes_its_loan_with_it() {
     assert_eq!(s.causes[0].accounts.len(), 2);
     // Bars: zero is at the right end of a fall, and each starts where the
     // one above ended.
-    assert_eq!(s.zero, "100");
-    assert_eq!(s.causes[0].bar_left, "0");
-    assert_eq!(s.causes[0].bar_width, "100");
+    let ticks: Vec<&str> = s.ticks.iter().map(|t| t.label.as_str()).collect();
+    assert_eq!(ticks, ["$0", "$50k", "$100k", "$150k", "$200k", "$250k"]);
+    // 202,300 down to 2,300, then up to 2,800, on a 0 to 250k scale.
+    assert_eq!(s.start_at, "80.92");
+    assert_eq!(s.end_at, "1.12");
+    assert_eq!(s.causes[0].bar_from, s.start_at);
+    assert_eq!(s.causes[0].bar_to, "0.92");
+    assert_eq!(s.causes[0].bar_width, "80");
+    assert_eq!(s.causes[1].bar_from, s.causes[0].bar_to);
+    assert_eq!(s.causes[1].bar_to, s.end_at);
 }
 
 #[test]

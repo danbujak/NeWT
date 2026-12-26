@@ -732,6 +732,12 @@ export type Cause = {
 	 */
 	bar_left: string,
 	bar_width: string,
+	/**
+	 *  The running total before and after this cause, where the lines joining
+	 *  the bars go.
+	 */
+	bar_from: string,
+	bar_to: string,
 	/**  What each account added, largest first. */
 	accounts: CauseAccount[],
 };
@@ -2514,6 +2520,13 @@ export type TaxTreatmentRow = {
 	last: boolean,
 };
 
+/**  A round net worth marked on the scale. */
+export type Tick = {
+	/**  Percentage from the left. */
+	at: string,
+	label: string,
+};
+
 export type Trend = {
 	/**  `type:<account type id>`, `debt` or `snapshot-changes`. */
 	key: string,
@@ -2602,8 +2615,14 @@ export type WhyScreen = {
 	change?: Amount | null,
 	/**  Only causes that moved something. Their amounts add up to `change`. */
 	causes: Cause[],
-	/**  Where zero sits along the bars, as a percentage from the left. */
-	zero: string,
+	/**
+	 *  Where net worth on `from` and on `to` sit along the bars, as
+	 *  percentages from the left.
+	 */
+	start_at: string,
+	end_at: string,
+	/**  The scale under the bars. */
+	ticks: Tick[],
 	/**  Why nothing can be shown, such as a missing exchange rate. */
 	note?: string | null,
 };
