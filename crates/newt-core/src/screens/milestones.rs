@@ -204,12 +204,13 @@ fn dollars(text: &str) -> String {
 /// amount still to go or over, and the share is of the whole target.
 fn towards(
     actual: Decimal,
+    at_today: Decimal,
     goal: Decimal,
     start: Option<Decimal>,
     past: bool,
 ) -> Option<(Decimal, String)> {
     if let Some(start) = start.filter(|s| *s < goal) {
-        let share = (actual - start)
+        let share = (at_today - start)
             .checked_div(goal - start)?
             .max(Decimal::ZERO);
         return Some((share, format!("{} of goal", reached(share))));
@@ -326,6 +327,8 @@ struct Actuals {
     net_worth: Option<Decimal>,
     /// The classes whose amount includes money placed by the past mix.
     estimated: HashSet<AllocationClass>,
+    /// The date whose exchange rate the amounts were converted at.
+    rate_date: NaiveDate,
 }
 
 impl Actuals {
@@ -347,7 +350,29 @@ impl Actuals {
             classes: Some(classes),
             net_worth: Some(allocation.net_worth.amount),
             estimated,
+            rate_date: allocation.date,
         }
+    }
+
+    /// The net worth at today's rate, as targets are converted, so a goal is
+    /// the same share in either currency.
+    fn net_worth_at_today(
+        &self,
+        ledger: &Ledger,
+        currency: Currency,
+        today: NaiveDate,
+    ) -> Option<Decimal> {
+        let shown = self.net_worth?;
+        let home = figure_in(
+            ledger,
+            Money::new(shown, currency),
+            Currency::CAD,
+            self.rate_date,
+            today,
+        );
+        let now = home
+            .and_then(|h| figure_in(ledger, Money::new(h, Currency::CAD), currency, today, today));
+        Some(now.unwrap_or(shown))
     }
 
     fn class(&self, class: AllocationClass) -> Option<Decimal> {
@@ -407,6 +432,7 @@ fn past_actuals(
             .filter_map(|f| f.actual)
             .reduce(|a, b| a + b),
         estimated: HashSet::new(),
+        rate_date: set.date,
     };
     let start = set.date.checked_sub_months(Months::new(12));
     let snapshot = snapshots
@@ -542,6 +568,7 @@ fn screen_of(db: &Db, today: NaiveDate, stored: Vec<GoalSet>) -> ScreenResult<Mi
                     )
                 }),
                 estimated: HashSet::new(),
+                rate_date: set.date,
             };
             (actuals, String::new(), None)
         } else if kind == MilestoneKind::Past {
@@ -552,6 +579,7 @@ fn screen_of(db: &Db, today: NaiveDate, stored: Vec<GoalSet>) -> ScreenResult<Mi
                 classes: now.classes.clone(),
                 net_worth: now.net_worth,
                 estimated: HashSet::new(),
+                rate_date: today,
             };
             (actuals, String::new(), force.clone())
         };
@@ -562,7 +590,9 @@ fn screen_of(db: &Db, today: NaiveDate, stored: Vec<GoalSet>) -> ScreenResult<Mi
     let left_off: Vec<Option<(NaiveDate, Decimal)>> = found_sets
         .iter()
         .map(|(set, kind, goal, _, actuals, ..)| {
-            let reached = actuals.net_worth.filter(|_| *kind == MilestoneKind::Past);
+            let reached = (*kind == MilestoneKind::Past)
+                .then(|| actuals.net_worth_at_today(&ledger, currency, today))
+                .flatten();
             Some((set.date, reached.or(*goal)?))
         })
         .collect();
@@ -575,7 +605,11 @@ fn screen_of(db: &Db, today: NaiveDate, stored: Vec<GoalSet>) -> ScreenResult<Mi
         let found = actuals
             .net_worth
             .zip(goal.filter(|g| *g > Decimal::ZERO))
-            .and_then(|(a, g)| towards(a, g, start.map(|(_, s)| s), kind == MilestoneKind::Past));
+            .and_then(|(a, g)| {
+                let at_today = actuals.net_worth_at_today(&ledger, currency, today)?;
+                let past = kind == MilestoneKind::Past;
+                towards(a, at_today, g, start.map(|(_, s)| s), past)
+            });
         let (ratio, words) = found.unzip();
         let headline = if kind == MilestoneKind::Past {
             words.unwrap_or_else(|| {

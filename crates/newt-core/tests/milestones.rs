@@ -209,7 +209,7 @@ fn progress_is_of_the_step_from_the_milestone_before() {
     assert_eq!(s.columns[0].headline, "0% of goal · 6 months left");
     assert_eq!(s.columns[0].progress.as_deref(), Some("0"));
 
-    // Halfway up, and then twice the step: 500,000 to a target of 750,000.
+    // A target above where it starts, and then one below it.
     for (target, headline) in [
         ("1500000", "0% of goal · 6 months left"),
         ("900000", "$100,000 over target · 6 months left"),
@@ -236,6 +236,27 @@ fn beating_the_step_reads_over_100() {
     assert_eq!(s.columns[0].change, "+$250,000 from Dec 2025");
     assert_eq!(s.columns[0].headline, "200% of goal · 6 months left");
     assert_eq!(s.columns[0].progress.as_deref(), Some("1"));
+}
+
+#[test]
+fn a_goal_is_the_same_share_in_either_currency() {
+    let mut db = example();
+    for (date, rate) in [("2027-03-31", dec!(1.25)), ("2027-06-30", dec!(1.4))] {
+        let r = FxRate::new(
+            d(date),
+            Currency::USD,
+            Currency::CAD,
+            rate,
+            FxSource::Import,
+        );
+        db.write(|w| w.save_fx_rate(&r)).unwrap();
+    }
+    for (date, net_worth) in [("2027-05-31", "900000"), ("2027-12-31", "1100000")] {
+        save_milestone(&mut db, &edit("", date, net_worth)).unwrap();
+    }
+    let cad = screen(&db).columns[0].headline.clone();
+    set_dashboard_currency(&mut db, "USD").unwrap();
+    assert_eq!(screen(&db).columns[0].headline, cad);
 }
 
 #[test]
