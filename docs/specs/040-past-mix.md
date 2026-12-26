@@ -43,7 +43,7 @@ Only the Unclassified amount moves. Everything NeWT can already place stays wher
 1. Scale the range's shares so they add up to 1. Each named class's **wanted** amount is its share of net worth.
 2. Its **gap** is wanted minus what is already in it and in the classes below it that the mix doesn't name, and never below zero.
 3. Money sitting on a parent itself ("(not split)") where the mix names classes below it comes off those gaps, in proportion, up to their total.
-4. Unclassified is shared among the classes in proportion to their gaps. The gaps always add up to at least the Unclassified amount, so no class is filled past its wanted amount.
+4. Unclassified is shared among the classes in proportion to their gaps. The gaps add up to at least the Unclassified amount, so no class is filled past its wanted amount, except when money already placed is negative (a debt in a class the mix doesn't name, or on a parent it names classes below). The Unclassified money is still shared in the same proportions then, so classes go past their wanted amounts and net worth is unchanged. If every gap is zero, nothing moves.
 
 Each account's and holding's Unclassified part is split in the same proportions, so the list behind a class still adds up to its amount. Amounts are exact: any remainder of a division goes to the largest part. The classes add up to net worth, and net worth is the same with or without a mix.
 

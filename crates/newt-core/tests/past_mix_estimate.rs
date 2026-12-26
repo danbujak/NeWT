@@ -313,3 +313,56 @@ fn the_allocation_screen_marks_a_past_date_only() {
     mix(&mut db, &[("Cash", dec!(1))]);
     assert_eq!(read(&db, None), now);
 }
+
+#[test]
+fn a_debt_in_a_class_the_mix_does_not_name_pushes_the_others_past_their_share() {
+    let mut db = Db::open_in_memory().unwrap();
+    let broker = account(&mut db, "Brokerage", "Investment", None);
+    let loan = account(&mut db, "Example Loan", "Loan", Some("Real estate"));
+    balance(&mut db, &broker, DATE, PartKind::Invested, dec!(1200));
+    balance(&mut db, &loan, DATE, PartKind::Other, dec!(200));
+    mix(
+        &mut db,
+        &[("US equity", dec!(0.5)), ("Fixed income", dec!(0.5))],
+    );
+    let a = estimate(&db);
+    assert_eq!(of(&db, &a, "US equity"), (dec!(600), true));
+    assert_eq!(of(&db, &a, "Fixed income"), (dec!(600), true));
+    assert_eq!(of(&db, &a, "Real estate"), (dec!(-200), false));
+    assert_eq!(a.net_worth.amount, dec!(1000));
+    assert_adds_up(&a);
+}
+
+#[test]
+fn net_worth_is_the_same_in_each_currency_with_foreign_accounts() {
+    let mut db = example(dec!(100000), dec!(250000), dec!(650000));
+    let investment = type_id(&db, "Investment");
+    let usd = Account::new("US Brokerage", investment, Currency::USD);
+    let value = Money::new(dec!(1234.57), Currency::USD);
+    let e = Entry::new(
+        &usd,
+        d(DATE),
+        vec![EntryPart::new(PartKind::Invested, value)],
+    );
+    db.write(|w| {
+        w.create_account(&usd)?;
+        w.save_entry(&e)?;
+        w.save_fx_rate(&FxRate::new(
+            d(DATE),
+            Currency::USD,
+            Currency::CAD,
+            dec!(1.3579),
+            FxSource::Manual,
+        ))
+    })
+    .unwrap();
+    let ledger = Ledger::load(&db).unwrap();
+    for currency in [Currency::CAD, Currency::USD] {
+        let plain = ledger.allocation(d(DATE), currency).unwrap();
+        let filled = ledger
+            .allocation_with_past_mix(d(DATE), currency, d(TODAY))
+            .unwrap();
+        assert_eq!(filled.net_worth, plain.net_worth);
+        assert_adds_up(&filled);
+    }
+}

@@ -142,7 +142,7 @@ Claude gets no figure except through these. Each reads the open database and wri
 | `income` | The yearly income figures between two years |
 | `retirement` | The retirement levels, how far each is covered, and the sources |
 
-Amounts are rounded to the cent. A split by type is the total of each account type, as the Accounts screen groups it; cash inside an investment account counts as Cash in `allocation`. No notes are part of any result. A date after today is refused.
+Amounts are rounded to the cent. A split by type is the total of each account type, as the Accounts screen groups it; cash inside an investment account counts as Cash in `allocation`. Each `allocation` row says whether it is estimated from the past mix ([spec 040](040-past-mix.md)). No notes are part of any result. A date after today is refused.
 
 A result longer than 500 rows is cut to the newest 500 and says so. A missing exchange rate is returned as such; the chat never fetches one.
 

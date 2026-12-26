@@ -1,6 +1,7 @@
 //! The past asset mix (spec 040): for a date range, the share of net worth in
-//! each of some asset classes. Ranges don't overlap. It is stored only; the
-//! file it comes from is read in [`crate::past_mix_import`].
+//! each of some asset classes. Ranges don't overlap. [`crate::calc::Ledger`]
+//! fills past Unclassified money from it, and the file it comes from is read in
+//! [`crate::past_mix_import`].
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 

@@ -766,7 +766,10 @@ fn allocation(
             target.map_or(String::new(), |t| percent_text(t.target_share.value())),
             target
                 .and_then(|t| t.to_move)
-                .map_or(String::new(), |m| signed_text(m.amount))
+                .map_or(String::new(), |m| marked(
+                    c.estimated,
+                    signed_text(m.amount)
+                ))
         );
     };
     if with_targets && set.is_none() {

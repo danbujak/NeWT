@@ -104,7 +104,7 @@ pub struct ClassPart {
 }
 ```
 
-It calls `Ledger::load` and `Ledger::allocation(date, currency)` (whose `sources` give each account's and holding's part of each class) and flattens each `AllocationRow` into lines (the top amount, then its children). A missing rate is not an error: the screen comes back with `missing_rate` set to the dashboard's wording, `net_worth` empty and no rows, so `dates` stays on offer and another date can be picked. Shares are rounded half away from zero to one decimal place only for `share_text`. No float anywhere, and the UI does no arithmetic.
+It calls `Ledger::load` and `Ledger::allocation_with_past_mix(date, currency, today)` (whose `sources` give each account's and holding's part of each class) and flattens each `AllocationRow` into lines (the top amount, then its children). A missing rate is not an error: the screen comes back with `missing_rate` set to the dashboard's wording, `net_worth` empty and no rows, so `dates` stays on offer and another date can be picked. Shares are rounded half away from zero to one decimal place only for `share_text`. No float anywhere, and the UI does no arithmetic.
 
 A Tauri command `allocation_screen(date: Option<String>, display_currency: String)` wraps it and the currency read/save reuse the dashboard's commands. Bindings are regenerated.
 

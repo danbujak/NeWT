@@ -1045,9 +1045,8 @@ impl Ledger {
             let mut pieces: Vec<Decimal> = if i == big_source {
                 left.clone()
             } else {
-                fills
-                    .iter()
-                    .map(|fill| rounded(amount * fill / to_share))
+                gaps.iter()
+                    .map(|g| rounded(amount * g.1 / gap_total))
                     .collect()
             };
             let rest = amount - pieces.iter().sum::<Decimal>();
