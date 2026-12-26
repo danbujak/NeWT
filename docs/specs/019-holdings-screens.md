@@ -63,7 +63,7 @@ The securities screen is separate from the Lists screen because securities are a
 | Column | Shows |
 | --- | --- |
 | Name | The class name, children indented |
-| Used by | A short count text such as "2 securities, 1 account" or "Nothing" (securities, accounts, account types and target lines all count; target lines show as "in your targets") |
+| Used by | A short count text such as "2 securities, 1 account" or "Nothing" (securities, accounts, account types and target lines all count; target lines show as "in your targets"; class figures of a net worth milestone as "in your milestones", and the past mix of [spec 040](040-past-mix.md) as "in the past mix"; each also stops a delete and says so) |
 | Actions | Up, Down, Edit, Delete |
 
 Under it, **Add a class**: Name, **Under** (a choice: "Top level", or one of the top-level classes), Add. A new class goes last among its siblings.

@@ -5,7 +5,7 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use chrono::NaiveDate;
-use rust_decimal::{Decimal, dec};
+use rust_decimal::Decimal;
 
 use crate::db::{Columns, Db, Val, Writer};
 use crate::error::{Error, Result};
@@ -25,8 +25,8 @@ pub struct PastMixPeriod {
 }
 
 /// Shares are rounded figures, so they need not add up to exactly 1.
-const LEAST_TOTAL: Decimal = dec!(0.97);
-const MOST_TOTAL: Decimal = dec!(1.03);
+const LEAST_TOTAL: Decimal = Decimal::from_parts(97, 0, 0, false, 2);
+const MOST_TOTAL: Decimal = Decimal::from_parts(103, 0, 0, false, 2);
 
 /// Every range, oldest first.
 pub fn past_mix(db: &Db) -> Result<Vec<PastMixPeriod>> {

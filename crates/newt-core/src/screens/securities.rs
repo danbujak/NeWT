@@ -8,8 +8,10 @@ use serde::{Deserialize, Serialize};
 use super::*;
 use crate::db::Db;
 use crate::error::Result;
+use crate::goals::goal_sets;
 use crate::ids::{AssetClassId, SecurityId};
 use crate::model::{AssetClass, Security, SecurityKind};
+use crate::past_mix::past_mix;
 use crate::store::Queries;
 
 /// Everything the screen shows, with the choices its forms need.
@@ -130,6 +132,8 @@ struct ClassUse {
     accounts: usize,
     types: usize,
     in_targets: bool,
+    in_milestones: bool,
+    in_past_mix: bool,
     children: usize,
 }
 
@@ -154,6 +158,10 @@ fn class_use(db: &Db, classes: &[AssetClass], id: AssetClassId) -> Result<ClassU
             .target_sets()?
             .iter()
             .any(|t| t.lines.iter().any(|l| l.asset_class_id == id)),
+        in_milestones: goal_sets(db)?.iter().any(|g| g.classes.contains_key(&id)),
+        in_past_mix: past_mix(db)?
+            .iter()
+            .any(|p| p.shares.iter().any(|(class, _)| *class == id)),
         children: classes.iter().filter(|c| c.parent_id == Some(id)).count(),
     })
 }
@@ -172,6 +180,12 @@ impl ClassUse {
         }
         if self.in_targets {
             parts.push("in your targets".to_string());
+        }
+        if self.in_milestones {
+            parts.push("in your milestones".to_string());
+        }
+        if self.in_past_mix {
+            parts.push("in the past mix".to_string());
         }
         if parts.is_empty() {
             "Nothing".to_string()
@@ -213,6 +227,12 @@ impl ClassUse {
         }
         if self.in_targets {
             reasons.push("a target set has a line for it".to_string());
+        }
+        if self.in_milestones {
+            reasons.push("a net worth milestone has figures for it".to_string());
+        }
+        if self.in_past_mix {
+            reasons.push("the past mix names it".to_string());
         }
         if reasons.is_empty() {
             None

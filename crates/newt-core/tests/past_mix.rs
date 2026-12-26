@@ -5,6 +5,7 @@ mod support;
 
 use newt_core::past_mix::{PastMixPeriod, past_mix};
 use newt_core::past_mix_import::plan_past_mix;
+use newt_core::screens::{delete_asset_class, securities_screen};
 use newt_core::{Db, Error, Queries};
 use rust_decimal::dec;
 use support::fixture::{d, fixture};
@@ -153,6 +154,18 @@ fn a_class_the_mix_names_cant_be_deleted_or_moved() {
     import(&mut db, &one("2020-01-01", "2020-06-30", shares));
 
     rejected(&mut db, "id", |w| w.delete_asset_class(gold.id));
+    let screen = securities_screen(&db).unwrap();
+    let row = screen
+        .classes
+        .iter()
+        .find(|c| c.name == "Gold bars")
+        .unwrap();
+    assert_eq!(row.used_by, "in the past mix");
+    let refused = delete_asset_class(&mut db, &row.id).unwrap_err();
+    assert_eq!(
+        refused.message,
+        "Can't delete Gold bars: the past mix names it."
+    );
     gold.parent_id = Some(class(&db, "Equities").id);
     rejected(&mut db, "parent_id", |w| w.update_asset_class(&gold));
 
