@@ -84,6 +84,7 @@ pub trait Session: Send {
 
 ## 3. Claude plan provider (`newt-llm::claude_code`)
 
+- `check(path: Option<PathBuf>) -> Found { NotInstalled, NotSignedIn(path), Ready(path) }`, with a time limit of 10 seconds on each program it runs (the login shell too). Never on the UI thread. Test all three with stand-ins.
 - Find the program, check the sign-in, start it, speak stream-json, serve the lookups over local MCP (a small HTTP server such as `tiny_http`), as in the facts above and the spec.
 - At most 30 tool calls a turn; after that the server answers with an error and the turn ends as `TooManyLookups`.
 - Stop or a failure kills the process. The next message starts a new one, with the earlier messages and replies as text at its start (and the earlier attachments again).
@@ -102,6 +103,7 @@ pub trait Session: Send {
 - `assistant_send` is async. It locks the database only inside the `run_tool` closure, and stops the turn if the open database changed since the chat started. Opening, closing or switching databases ends the chat.
 - Cost: `newt-core::assistant::cost` holds the price table and adds up token counts with `Decimal`; the pane shows the string it returns. Prices are on the [pricing page](https://platform.claude.com/docs/en/about-claude/pricing); check them again when building.
 - Choices: core functions reading and writing the `local_settings` keys `assistant_provider`, `assistant_model` and `assistant_claude_path`, with the model list and prices in core.
+- Run the Claude Code check in the background from `setup`, after the window is up, and again when the pane opens or **Check again** is pressed; `assistant_status` returns the latest result, or "checking".
 - UI: `AssistantButton.svelte`, `AssistantPane.svelte`, `assistant.svelte.ts` (messages, typed text, open state), mounted in `routes/+layout.svelte` so it survives tab changes; a Chat section in `Settings.svelte`.
 - Check that the button covers nothing clickable at the bottom of long screens, and that Escape in the pane doesn't reach the Quit question or the Accounts editors.
 - Vitest for the pane's states; a Playwright flow with fake commands (extend `app/tests/fakes.ts` to drive a channel): open on two tabs, choose a connection, ask, see the reply and what was sent. A Rust test with the fake provider that what `ChatEvent::Sent` shows equals what the provider received.
