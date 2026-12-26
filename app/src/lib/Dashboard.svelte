@@ -9,15 +9,9 @@
 	import { onDataChanged } from './dataChanged.svelte.ts';
 	import ChartChooser from './ChartChooser.svelte';
 	import NetWorthChart from './NetWorthChart.svelte';
-	import {
-		appreciationOption,
-		classColor,
-		classHistoryOption,
-		classPieOption,
-		compositionOption,
-		trendOption,
-		yoyOption
-	} from './charts.ts';
+	import { compositionOption } from './charts.ts';
+	import TrendCards from './TrendCards.svelte';
+	import { chartHref, NET_WORTH } from './chartLinks.ts';
 
 	// The dashboard (spec 011): net worth today, what it is made of, how it
 	// got here, and the trends. The core works out everything shown; this
@@ -147,10 +141,6 @@
 	const composition = $derived(screen?.composition ?? null);
 	const chart = $derived(screen?.chart ?? null);
 	const extra = $derived(screen?.extra_charts ?? null);
-	const yoy = $derived(extra?.yoy ?? null);
-	const app = $derived(extra?.appreciation ?? null);
-	const pie = $derived(extra?.allocation_pie ?? null);
-	const hist = $derived(extra?.allocation_time ?? null);
 	/** Every card showing in the carousel, so an empty carousel can say so. */
 	const cardCount = $derived(
 		(screen?.trends.length ?? 0) +
@@ -303,6 +293,8 @@
 				onrange={pickRange}
 				hoverValues={screen.hover_values}
 				onhover={setHoverValues}
+				href={chartHref(NET_WORTH, range)}
+				{goto}
 			/>
 
 			{#if screen.chart_choices.length > 0}
@@ -351,145 +343,12 @@
 						aria-label="Trend charts"
 						onkeydown={onCarKey}
 					>
-						{#each screen.trends as t (t.key)}
-							<div class="card">
-								<h3>{t.title}</h3>
-								<div class="muted">
-									{#if t.latest}
-										{t.latest.text} {t.latest.currency} now
-									{:else}
-										Net worth change since the snapshot before
-									{/if}
-								</div>
-								<Chart option={(r) => trendOption(t, r)} label="{t.title} over time" height={220} />
-							</div>
-						{/each}
-						{#if yoy}
-							<div class="card">
-								<h3>Year-over-year growth</h3>
-								<div class="muted">{yoy.summary}</div>
-								<Chart
-									option={(r) => yoyOption(yoy, r)}
-									label="Year-over-year growth at each snapshot"
-									height={220}
-								/>
-								<details>
-									<summary>Show as a table</summary>
-									<table>
-										<tbody>
-											{#each [...yoy.bars].reverse() as b (b.date)}
-												<tr>
-													<td>{b.date}</td>
-													<td class="n">{b.text}</td>
-													<td class="n muted">{b.change.text} {b.change.currency}</td>
-												</tr>
-											{/each}
-										</tbody>
-									</table>
-								</details>
-							</div>
-						{/if}
-						{#if app}
-							<div class="card">
-								<h3>Assets and appreciation</h3>
-								<div class="muted">{app.summary}</div>
-								<Chart
-									option={(r) => appreciationOption(app, r)}
-									label="Cost basis and appreciation over time"
-									height={220}
-								/>
-								<details>
-									<summary>Show as a table</summary>
-									<div class="scroll">
-										<table>
-											<thead>
-												<tr>
-													<th>Date</th>
-													<th class="n">Cost basis</th>
-													<th class="n">Appreciation</th>
-													<th class="n">Together</th>
-												</tr>
-											</thead>
-											<tbody>
-												{#each [...app.points].reverse() as p (p.date)}
-													<tr>
-														<td>{p.date}</td>
-														<td class="n">{p.book_value.text}</td>
-														<td class="n">{p.appreciation.text}</td>
-														<td class="n">{p.total.text}</td>
-													</tr>
-												{/each}
-											</tbody>
-										</table>
-									</div>
-								</details>
-							</div>
-						{/if}
-						{#if pie}
-							<div class="card">
-								<h3>Allocation by class</h3>
-								{#if pie.missing_rate}
-									<p class="muted">{pie.missing_rate}</p>
-								{:else}
-									<div class="muted">{pie.excluded ?? 'Today, by top-level asset class'}</div>
-									<Chart
-										option={(r) => classPieOption(pie, r)}
-										label="Allocation by asset class today"
-										height={220}
-									/>
-									<details>
-										<summary>Show as a table</summary>
-										<table>
-											<tbody>
-												{#each pie.slices as s, i (i)}
-													<tr>
-														<td><i class="dot" style="background:{classColor(s.color_index)}"></i>{s.label}</td>
-														<td class="n">{s.amount.text} {s.amount.currency}</td>
-														<td class="n">{s.share_text}</td>
-													</tr>
-												{/each}
-											</tbody>
-										</table>
-									</details>
-								{/if}
-							</div>
-						{/if}
-						{#if hist}
-							<div class="card">
-								<h3>Allocation over time</h3>
-								<div class="muted">{hist.summary}</div>
-								<Chart
-									option={(r) => classHistoryOption(hist, r)}
-									label="Allocation by asset class at each snapshot"
-									height={220}
-								/>
-								<details>
-									<summary>Show as a table</summary>
-									<div class="scroll">
-										<table>
-											<thead>
-												<tr>
-													<th>Date</th>
-													{#each hist.classes as c, i (i)}<th class="n"
-														><i class="dot" style="background:{classColor(c.color_index)}"></i>{c.label}</th
-													>{/each}
-												</tr>
-											</thead>
-											<tbody>
-												{#each [...hist.columns].reverse() as col (col.date)}
-													<tr>
-														<td>{col.date}</td>
-														{#each col.share_texts as t, i (i)}<td class="n"
-														>{t} <span class="muted">{col.amounts[i].text} {col.amounts[i].currency}</span></td
-													>{/each}
-													</tr>
-												{/each}
-											</tbody>
-										</table>
-									</div>
-								</details>
-							</div>
-						{/if}
+						<TrendCards
+							trends={screen.trends}
+							extra={screen.extra_charts}
+							href={(key) => chartHref(key, trendsRange)}
+							{goto}
+						/>
 					</div>
 				{/if}
 			{/if}
@@ -604,22 +463,11 @@
 		scroll-snap-type: x mandatory;
 		padding-bottom: 6px;
 	}
-	.car > .card {
+	.car > :global(.card) {
 		flex: 0 0 calc((100% - 40px) / 3);
 		min-width: 260px;
 		scroll-snap-align: start;
 		margin-bottom: 0;
-	}
-	.dot {
-		display: inline-block;
-		width: 10px;
-		height: 10px;
-		border-radius: 3px;
-		margin-right: 8px;
-	}
-	h3 {
-		margin: 0 0 2px;
-		font-size: 16px;
 	}
 	/* With the chat pane in a column of its own (spec 039) the screen is too
 	   narrow for two cards side by side. */

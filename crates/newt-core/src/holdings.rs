@@ -424,6 +424,18 @@ impl Writer<'_> {
                     "this class is used by a target set, and moving it would change what that set means",
                 ));
             }
+            let mixed: i64 = self.conn().query_row(
+                "SELECT COUNT(*) FROM past_mix
+                 WHERE asset_class_id = ?1 AND deleted_at IS NULL",
+                [c.id.to_string()],
+                |row| row.get(0),
+            )?;
+            if mixed > 0 {
+                return Err(Error::invalid(
+                    "parent_id",
+                    "this class is used by the past mix, and moving it would change what that means",
+                ));
+            }
         }
         self.update_row(
             "asset_classes",
@@ -454,6 +466,7 @@ impl Writer<'_> {
             "asset class",
         )?;
         self.not_in_use("goal_classes", "asset_class_id", &key, "asset class")?;
+        self.not_in_use("past_mix", "asset_class_id", &key, "asset class")?;
         self.soft_delete_row("asset_classes", &key)
     }
 

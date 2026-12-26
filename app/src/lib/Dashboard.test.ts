@@ -28,6 +28,8 @@ vi.mock('./echarts.ts', () => ({
 }));
 
 import Dashboard from './Dashboard.svelte';
+import { goto } from '$app/navigation';
+vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
 import CurrencySwitch from './CurrencySwitch.svelte';
 import { dataChanged } from './dataChanged.svelte.ts';
 
@@ -180,11 +182,12 @@ test('a row with loans taken off shows both figures and links to them', async ()
 	core({ dashboard_screen: () => base });
 	render(Dashboard);
 	expect(await screen.findByText('600,000.00 less 150,000.00 owed')).toBeInTheDocument();
-	expect(screen.getByRole('link', { name: 'Property' })).toHaveAttribute(
+	const made = within(screen.getByRole('heading', { name: "What it's made of" }).parentElement!);
+	expect(made.getByRole('link', { name: 'Property' })).toHaveAttribute(
 		'href',
 		'/accounts?type=Property&loans=1'
 	);
-	expect(screen.getByRole('link', { name: 'Cash' })).toHaveAttribute('href', '/accounts?type=Cash');
+	expect(made.getByRole('link', { name: 'Cash' })).toHaveAttribute('href', '/accounts?type=Cash');
 });
 
 test('changing the range asks the core again and redraws the charts', async () => {
@@ -575,4 +578,23 @@ test('the CAD / USD switch changes the new cards', async () => {
 	expect(
 		within(screen.getByLabelText('Trend charts')).getByText(/\(-12,000.00 USD\)/)
 	).toBeInTheDocument();
+});
+
+test('a chart and its title lead to the same chart on the Charts screen', async () => {
+	core();
+	render(Dashboard);
+	const cards = await screen.findByRole('group', { name: 'Trend charts' });
+	expect(within(cards).getByRole('link', { name: 'Year-over-year growth' })).toHaveAttribute(
+		'href',
+		'/charts?chart=yoy&range=all'
+	);
+	vi.mocked(goto).mockClear();
+	await fireEvent.click(within(cards).getByRole('img', { name: 'Allocation by asset class today' }));
+	expect(goto).toHaveBeenLastCalledWith('/charts?chart=allocation-pie&range=all');
+	await fireEvent.click(screen.getByRole('img', { name: 'Net worth over time, stacked by type' }));
+	expect(goto).toHaveBeenLastCalledWith('/charts?chart=net-worth&range=all');
+	// Opening a card's table stays on the dashboard.
+	vi.mocked(goto).mockClear();
+	await fireEvent.click(within(cards).getAllByText('Show as a table')[0]);
+	expect(goto).not.toHaveBeenCalled();
 });

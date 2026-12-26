@@ -72,6 +72,16 @@ pub fn full_db(path: &Path) -> newt_core::Db {
             "Changed banks",
         ))?;
         w.set_setting("base_currency", "CAD")?;
+        let cash = w
+            .asset_classes()?
+            .into_iter()
+            .find(|c| c.name == "Cash")
+            .unwrap();
+        w.replace_past_mix(&[newt_core::past_mix::PastMixPeriod {
+            from: d("2020-01-01"),
+            to: d("2020-06-30"),
+            shares: vec![(cash.id, dec!(1))],
+        }])?;
         Ok(())
     })
     .unwrap();

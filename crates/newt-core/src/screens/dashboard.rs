@@ -398,6 +398,31 @@ pub fn dashboard_screen(
     display_currency: &str,
     today: NaiveDate,
 ) -> ScreenResult<DashboardScreen> {
+    let hidden = hidden_charts(db)?;
+    screen(db, range, trends_range, display_currency, today, &hidden)
+}
+
+/// What the Charts screen draws under the projection: as [`dashboard_screen`],
+/// with every card, the ones hidden on the dashboard too.
+pub fn charts_screen(
+    db: &Db,
+    range: &str,
+    trends_range: &str,
+    display_currency: &str,
+    today: NaiveDate,
+) -> ScreenResult<DashboardScreen> {
+    let none = BTreeSet::new();
+    screen(db, range, trends_range, display_currency, today, &none)
+}
+
+fn screen(
+    db: &Db,
+    range: &str,
+    trends_range: &str,
+    display_currency: &str,
+    today: NaiveDate,
+    hidden: &BTreeSet<String>,
+) -> ScreenResult<DashboardScreen> {
     let currency = dashboard_currency_code("display_currency", display_currency)?;
     let range_years = parse_range("range", range)?;
     let trends_years = parse_range("trends_range", trends_range)?;
@@ -614,8 +639,7 @@ pub fn dashboard_screen(
         });
     }
 
-    // The four extra cards, then which cards the owner has hidden.
-    let hidden = hidden_charts(db)?;
+    // The four extra cards, then without the hidden ones.
     let mut chart_notes: Vec<String> = Vec::new();
     let mut extra = ExtraCharts {
         yoy: yoy_chart(&ledger, currency, range_start, today, &mut chart_notes)?,
