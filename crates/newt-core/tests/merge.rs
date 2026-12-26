@@ -307,6 +307,35 @@ fn notes_checkins_groups_and_account_notes_are_carried_over() {
 }
 
 #[test]
+fn beneficiaries_move_only_to_a_target_without_any() {
+    let beneficiary = |name: &str| newt_core::beneficiaries::Beneficiary {
+        name: name.into(),
+        relationship: "Child".into(),
+        percent: dec!(100),
+    };
+    for target_has_own in [false, true] {
+        let (mut db, main, cash) = crypto();
+        db.write(|w| {
+            w.set_beneficiaries(cash.id, &[beneficiary("Sam Example")])?;
+            if target_has_own {
+                w.set_beneficiaries(main.id, &[beneficiary("Kit Example")])?;
+            }
+            Ok(())
+        })
+        .unwrap();
+        db.write(|w| merge_accounts(w, cash.id, main.id)).unwrap();
+        let all = newt_core::beneficiaries::all_beneficiaries(&db).unwrap();
+        let kept = if target_has_own {
+            "Kit Example"
+        } else {
+            "Sam Example"
+        };
+        assert_eq!(all.len(), 1);
+        assert_eq!(all[&main.id], [beneficiary(kept)]);
+    }
+}
+
+#[test]
 fn refusals_write_nothing() {
     // Different categories.
     let (mut db, main, _) = crypto();

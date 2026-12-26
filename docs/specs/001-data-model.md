@@ -387,7 +387,7 @@ An entry's parts then equal the value of its holdings: [spec 017](017-holdings-m
 
 Targets are versioned by date, not edited in place: changing them adds a new set with a new `effective_on`, so the targets in force on any date are those of the latest live set dated on or before it. Past allocation comparisons use the targets in force on their own date. A set entered by mistake is soft deleted, like any other row. The spreadsheet's Portfolio tab turned out to hold only one set of targets (its half-yearly columns are actual allocation), so there is no target history to import. Targets are for the whole net worth; per account or group targets are [BACKLOG.md](../BACKLOG.md) #31.
 
-**Beneficiaries and estate document (Could).** An `account_beneficiaries` table (account, beneficiary name, share as a fraction, designation such as primary or contingent, note), plus a free-text estate note on each account. Nothing above changes. The estate planning document (backlog item 11 in [BACKLOG.md](../BACKLOG.md)) reads these with each account's owners and latest value.
+**Beneficiaries and the estate summary.** Built in [spec 042](042-estate-summary.md): a `beneficiaries` table (account, name, relationship, percentage). Primary or contingent designations and a free-text estate note would be further columns.
 
 **Tags (Should).** A `tags` table and an `account_tags` join table. Nothing above changes.
 

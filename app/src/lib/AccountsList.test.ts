@@ -215,10 +215,11 @@ test('the buttons run from the regular steps to the occasional ones, all in one 
 	expect(buttons.map((b) => b.textContent?.trim())).toEqual([
 		'Update',
 		'Manage groups',
-		'Add account'
+		'Add account',
+		'Export estate summary'
 	]);
 	expect(buttons.map((b) => b.className.replace(/svelte-\S+/, '').trim())).toEqual(
-		Array(3).fill('btn')
+		Array(4).fill('btn')
 	);
 });
 
@@ -527,4 +528,18 @@ test('a row that shows part of an account says which part, and of how much', asy
 
 	expect(await screen.findByText('Cash only')).toBeTruthy();
 	expect(screen.getByText('of 5,000.00')).toBeTruthy();
+});
+
+test('Export estate summary asks where to save and shows the path', async () => {
+	const calls = fakeCore({
+		accounts_overview: overview,
+		dashboard_currency: 'CAD',
+		'plugin:dialog|save': '/usb/summary.pdf',
+		export_estate_summary: '/usb/summary.pdf'
+	});
+	render(AccountsList);
+	await fireEvent.click(await screen.findByRole('button', { name: 'Export estate summary' }));
+	expect(await screen.findByText('Saved to /usb/summary.pdf')).toBeInTheDocument();
+	const exported = calls.find((c) => c.cmd === 'export_estate_summary')!;
+	expect(exported.args).toEqual({ path: '/usb/summary.pdf', displayCurrency: 'CAD' });
 });

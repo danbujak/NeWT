@@ -201,6 +201,12 @@
 			</div>
 		{/if}
 	</div>
+	{#if detail.beneficiaries.length > 0}
+		<p>
+			<span class="muted">Beneficiaries:</span>
+			{detail.beneficiaries.map((b) => `${b.name} (${b.relationship}) ${b.percent}%`).join(', ')}
+		</p>
+	{/if}
 	{#if detail.notes}<p>{detail.notes}</p>{/if}
 
 	{#if closing}

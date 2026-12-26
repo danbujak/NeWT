@@ -9,6 +9,7 @@ use serde::Serialize;
 use super::*;
 use crate::backup::{self, BackupSummary};
 use crate::db::Db;
+use crate::estate;
 use crate::export;
 use crate::store::Queries;
 
@@ -163,6 +164,19 @@ pub fn restore_unopenable_backup(
 /// Exports every live record to a JSON file. Returns the path written.
 pub fn export_json(db: &Db, path: &str) -> ScreenResult<String> {
     export::write_json(db, Path::new(path), chrono::Utc::now())?;
+    Ok(path.to_string())
+}
+
+/// Saves the estate summary (spec 042) as a PDF. Returns the path written.
+pub fn export_estate_summary(
+    db: &Db,
+    path: &str,
+    display_currency: &str,
+    today: NaiveDate,
+) -> ScreenResult<String> {
+    let currency = parse_currency("display_currency", display_currency)?;
+    let summary = estate::summary(db, today, currency)?;
+    estate::write_pdf(&summary, Path::new(path))?;
     Ok(path.to_string())
 }
 

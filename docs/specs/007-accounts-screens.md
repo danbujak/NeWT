@@ -193,6 +193,8 @@ All buttons have one shape. The colour says what a button does, in light and dar
 
 Record snapshot in the sidebar is the exception and stays solid green. The accept, cancel and pencil icons on the Accounts list keep the colours of [spec 026](026-inline-balance-update.md).
 
+Beneficiaries on the account form and screen, and the list's "Export estate summary" button, are in [spec 042](042-estate-summary.md).
+
 ## Acceptance criteria
 
 - [x] The app opens `newt.db` from the app-data folder, the same file the CLI uses, and shows the error in place of the accounts list if it can't.

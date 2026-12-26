@@ -8,6 +8,7 @@
 	import { endUpdate, startUpdate, updateMode } from './updateMode.svelte.ts';
 	import { goto } from '$app/navigation';
 	import { tick } from 'svelte';
+	import { save } from '@tauri-apps/plugin-dialog';
 
 	// The accounts list (spec 007): every account grouped by type, institution
 	// or account group, with section subtotals. The second level (institution
@@ -249,6 +250,31 @@
 		}
 	}
 
+	// The estate summary (spec 042). The dialog only picks the path; the core
+	// makes the PDF.
+	let exporting = $state(false);
+	let exported = $state<string | null>(null);
+	let exportError = $state<string | null>(null);
+
+	async function exportSummary() {
+		exporting = true;
+		exported = null;
+		exportError = null;
+		try {
+			const path = await save({
+				defaultPath: 'Account summary.pdf',
+				filters: [{ name: 'PDF', extensions: ['pdf'] }]
+			});
+			if (typeof path === 'string') {
+				exported = await commands.exportEstateSummary(path, await commands.dashboardCurrency());
+			}
+		} catch (e) {
+			exportError = screenError(e).message;
+		} finally {
+			exporting = false;
+		}
+	}
+
 	const isEmpty = $derived(
 		overview !== null && overview.sections.length === 0 && overview.closed.length === 0
 	);
@@ -373,7 +399,20 @@
 	{/if}
 	<a class="btn" href="/groups">Manage groups</a>
 	<a class="btn" href="/accounts/new">Add account</a>
+	{#if overview && overview.open_count > 0}
+		<span class="estate"><button class="btn" type="button" onclick={exportSummary} disabled={exporting}>
+			<svg viewBox="0 0 24 24" aria-hidden="true"
+				><path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8z" /><path
+					d="M14 3v5h5M8.5 13h7M8.5 17h7"
+				/></svg
+			>
+			Export estate summary
+		</button></span>
+	{/if}
 </div>
+
+{#if exported}<p class="muted" role="status">Saved to {exported}</p>{/if}
+{#if exportError}<p class="alert" role="alert">{exportError}</p>{/if}
 
 {#if confirming && unsaved.length > 0}
 	<div class="note" role="alert">
@@ -528,6 +567,23 @@
 		flex-wrap: wrap;
 		gap: 8px;
 		margin-bottom: 18px;
+	}
+	.estate {
+		margin-left: auto;
+	}
+	.estate button {
+		display: inline-flex;
+		align-items: center;
+		gap: 8px;
+	}
+	.estate svg {
+		width: 16px;
+		height: 16px;
+		fill: none;
+		stroke: currentColor;
+		stroke-width: 1.8;
+		stroke-linecap: round;
+		stroke-linejoin: round;
 	}
 	.view {
 		align-items: center;

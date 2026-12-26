@@ -159,6 +159,7 @@ export const detail: AccountDetail = {
 	missing_rates: [],
 	asset_class: 'Equities',
 	holdings_classed: false,
+	beneficiaries: [],
 	entries: [
 		{
 			id: 'ent-2',
@@ -221,7 +222,8 @@ export const blankAccount: AccountInput = {
 	notes: '',
 	asset_class_id: '',
 	classify_by_holdings: true,
-	cost_basis: null
+	cost_basis: null,
+	beneficiaries: []
 };
 
 export const newEntry: EntryForm = {

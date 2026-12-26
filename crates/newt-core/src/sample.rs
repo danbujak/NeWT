@@ -7,6 +7,7 @@ use std::path::Path;
 use chrono::{Datelike, Duration, NaiveDate};
 use rust_decimal::Decimal;
 
+use crate::beneficiaries::Beneficiary;
 use crate::db::Db;
 use crate::error::Result;
 use crate::goals::{Bucket, BucketFigures, GoalSet, Income, Item};
@@ -423,6 +424,23 @@ pub fn fill(db: &mut Db, today: NaiveDate) -> Result<()> {
         ] {
             w.create_account(a)?;
         }
+        let beneficiary = |name: &str, relationship: &str, percent| Beneficiary {
+            name: name.into(),
+            relationship: relationship.into(),
+            percent,
+        };
+        w.set_beneficiaries(
+            tfsa_account.id,
+            &[beneficiary("Alex Example", "Spouse", Decimal::ONE_HUNDRED)],
+        )?;
+        w.set_beneficiaries(
+            rrsp_account.id,
+            &[
+                beneficiary("Alex Example", "Spouse", Decimal::from(50)),
+                beneficiary("Sam Example", "Child", Decimal::from(25)),
+                beneficiary("Kit Example", "Child", Decimal::from(25)),
+            ],
+        )?;
         for s in [
             &canadian, &dividend, &us_fund, &us_stock, &bonds, &world, &coin,
         ] {

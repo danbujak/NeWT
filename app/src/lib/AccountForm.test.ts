@@ -155,3 +155,29 @@ test('an open account form counts as unsaved, so Quit asks', async () => {
 	unmount();
 	await vi.waitFor(() => expect(unsavedHold.count).toBe(before));
 });
+
+test('the + button adds a beneficiary row, and rows can be removed', async () => {
+	const calls = fakeCore({
+		account_form: blankAccount,
+		form_choices: choices,
+		save_account: 'acc-new'
+	});
+	const onSaved = vi.fn();
+	render(AccountForm, { onSaved, onCancel: vi.fn() });
+	await screen.findByRole('form', { name: 'New account' });
+	expect(screen.queryByLabelText('Relationship')).toBeNull();
+
+	const add = screen.getByRole('button', { name: '+ Add beneficiary' });
+	await fireEvent.click(add);
+	await fireEvent.click(add);
+	const [first, second] = screen.getAllByLabelText('Relationship');
+	await fireEvent.input(first, { target: { value: 'Spouse' } });
+	await fireEvent.input(second, { target: { value: 'Child' } });
+	await fireEvent.input(screen.getAllByLabelText('%')[1], { target: { value: '40' } });
+	await fireEvent.click(screen.getByRole('button', { name: 'Remove beneficiary 1' }));
+	await fireEvent.click(screen.getByRole('button', { name: 'Add account' }));
+
+	await vi.waitFor(() => expect(onSaved).toHaveBeenCalled());
+	const saved = calls.find((c) => c.cmd === 'save_account')!.args.input as typeof blankAccount;
+	expect(saved.beneficiaries).toEqual([{ name: '', relationship: 'Child', percent: '40' }]);
+});

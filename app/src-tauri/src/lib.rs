@@ -1290,6 +1290,16 @@ fn export_csv(db: State<'_, Database>, parent: String) -> Result<String, ScreenE
     db.with(|db| screens::export_csv(db, &parent, screens::today()))
 }
 
+/// Saves the estate summary (spec 042) as a PDF at `path`.
+#[tauri::command(async)]
+fn export_estate_summary(
+    db: State<'_, Database>,
+    path: String,
+    display_currency: String,
+) -> Result<String, ScreenError> {
+    db.with(|db| screens::export_estate_summary(db, &path, &display_currency, screens::today()))
+}
+
 /// Which database file is open.
 #[tauri::command]
 fn database_info(db: State<'_, Database>) -> Result<DatabaseInfo, ScreenError> {
@@ -1500,6 +1510,7 @@ fn specta_builder() -> Builder<tauri::Wry> {
             restore_backup,
             export_json,
             export_csv,
+            export_estate_summary,
             database_info,
             open_database_file,
             new_database_file,

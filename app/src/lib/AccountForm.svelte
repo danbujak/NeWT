@@ -276,6 +276,36 @@
 				</Details>
 			</div>
 		{/if}
+		<fieldset class="wide beneficiaries">
+			<legend>Beneficiaries (optional)</legend>
+			{#each input.beneficiaries as b, i (b)}
+				<div class="ben">
+					<label class="f name">Name <input type="text" bind:value={b.name} /></label>
+					<label class="f"
+						>Relationship <input type="text" list="{formId}-relationships" bind:value={b.relationship} /></label
+					>
+					<label class="f percent">% <input type="text" inputmode="decimal" bind:value={b.percent} /></label>
+					<button
+						type="button"
+						class="btn remove"
+						aria-label="Remove beneficiary {i + 1}"
+						onclick={() => input!.beneficiaries.splice(i, 1)}>✕</button
+					>
+				</div>
+			{/each}
+			<datalist id="{formId}-relationships">
+				{#each ['Spouse', 'Partner', 'Child', 'Parent', 'Sibling', 'Estate', 'Charity'] as r (r)}
+					<option value={r}></option>
+				{/each}
+			</datalist>
+			<button
+				type="button"
+				class="btn add"
+				onclick={() => input!.beneficiaries.push({ name: '', relationship: '', percent: '' })}
+				>+ Add beneficiary</button
+			>
+			{#if errors.beneficiaries}<span class="err" role="alert">{errors.beneficiaries}</span>{/if}
+		</fieldset>
 		<label class="f wide"
 			>Notes
 			<textarea bind:value={input.notes}></textarea>
@@ -323,11 +353,36 @@
 		'cost_basis',
 		'number_hint',
 		'opened_on',
-		'asset_class_id'
+		'asset_class_id',
+		'beneficiaries'
 	];
 </script>
 
 <style>
+	.beneficiaries {
+		border: 0;
+		margin: 0;
+		padding: 0;
+		display: grid;
+		gap: 8px;
+		justify-items: start;
+	}
+	.beneficiaries legend {
+		padding: 0;
+		margin-bottom: 6px;
+	}
+	.ben {
+		display: grid;
+		grid-template-columns: minmax(0, 2fr) minmax(0, 1.3fr) 90px auto;
+		gap: 8px;
+		align-items: end;
+		width: 100%;
+	}
+	.ben input {
+		width: 100%;
+		min-width: 0;
+		box-sizing: border-box;
+	}
 	.danger-zone {
 		margin-top: 28px;
 	}

@@ -24,6 +24,7 @@ toml = "1.2.3"
 # Windows) and its trusted certificates, so no TLS library is compiled in.
 ureq = { version = "3.6.0", default-features = false, features = ["native-tls-no-default", "gzip"] }
 uuid = { version = "1.29.3", features = ["v7"] }
+pdf-writer = "0.16.0"
 
 [features]
 # Derives `specta::Type` on the `screens` structs (used by the desktop app).
