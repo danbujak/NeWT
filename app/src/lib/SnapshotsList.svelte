@@ -175,22 +175,24 @@
 								<td class="nowrap">{row.notes ?? ''}</td>
 							</tr>
 							{#if confirming === row.id}
-								<!-- Its own row, so the warning wraps where it can be read. -->
+								<!-- Its own row, held in view so the warning wraps where it can be read. -->
 								<tr aria-label="Confirm delete">
 									<td colspan={5 + screen.categories.length}>
-										<span class="confirm">
-											<span>
-												Delete the snapshot of {row.date}? It leaves history and charts. Balances are
-												kept.
-												{#if row.date_locked}Importing again restores it.{/if}
+										<div class="stay">
+											<span class="confirm">
+												<span>
+													Delete the snapshot of {row.date}? It leaves history and charts. Balances are
+													kept.
+													{#if row.date_locked}Importing again restores it.{/if}
+												</span>
+												<button class="btn danger" type="button" onclick={() => remove(row.id)}
+													>Delete</button
+												>
+												<button class="btn cancel" type="button" onclick={() => (confirming = null)}
+													>Cancel</button
+												>
 											</span>
-											<button class="btn danger" type="button" onclick={() => remove(row.id)}
-												>Delete</button
-											>
-											<button class="btn cancel" type="button" onclick={() => (confirming = null)}
-												>Cancel</button
-											>
-										</span>
+										</div>
 									</td>
 								</tr>
 							{/if}
@@ -247,7 +249,14 @@
 		width: 18px;
 		background: var(--bg);
 	}
+	/* A long note widens the table; the delete warning stays as wide as what shows. */
+	.stay {
+		position: sticky;
+		left: 0;
+		max-width: 100cqw;
+	}
 	.scroll {
+		container-type: inline-size;
 		overflow-x: auto;
 	}
 </style>
