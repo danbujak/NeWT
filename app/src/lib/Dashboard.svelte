@@ -306,7 +306,7 @@
 			<NetWorthChart
 				chart={netWorth?.chart ?? chart}
 				pan={netWorth?.pan}
-				rows={chart.points}
+				table={chart}
 				{range}
 				onrange={pickRange}
 				hoverValues={screen.hover_values}

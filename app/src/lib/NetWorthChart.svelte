@@ -17,7 +17,7 @@
 		href,
 		goto,
 		pan,
-		rows = chart.points
+		table = chart
 	}: {
 		chart: NetWorthChart;
 		range: string;
@@ -28,17 +28,17 @@
 		href?: string;
 		goto?: (path: string) => void;
 		pan?: Pan;
-		/** The table's points, when it lists other than what the chart can show. */
-		rows?: NetWorthChart['points'];
+		/** What the table lists, when it isn't everything the chart can show. */
+		table?: NetWorthChart;
 	} = $props();
 
 	/** Where the pointer went down, to tell a drag from a click. */
-	let downAt: number | null = null;
+	let downAt: { x: number; y: number } | null = null;
 
 	function openFull(e: MouseEvent) {
 		if (!href) return;
 		// A drag moves the chart, and the bar under it is not a way in.
-		if (downAt !== null && Math.abs(e.clientX - downAt) > 4) return;
+		if (downAt && Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y) > 4) return;
 		const box = (e.currentTarget as HTMLElement).getBoundingClientRect();
 		if (pan && e.clientY > box.bottom - 24) return;
 		goto?.(href);
@@ -75,7 +75,7 @@
 	<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 	<div
 		class={{ clickable: href }}
-		onpointerdowncapture={(e) => (downAt = e.clientX)}
+		onpointerdowncapture={(e) => (downAt = { x: e.clientX, y: e.clientY })}
 		onclick={openFull}
 	>
 		<Chart
@@ -99,11 +99,11 @@
 					<tr>
 						<th>Date</th>
 						<th class="n">Net worth</th>
-						{#each chart.types as t (t.name)}<th class="n">{t.name}</th>{/each}
+						{#each table.types as t (t.name)}<th class="n">{t.name}</th>{/each}
 					</tr>
 				</thead>
 				<tbody>
-					{#each [...rows].reverse() as p (p.date)}
+					{#each [...table.points].reverse() as p (p.date)}
 						<tr>
 							<td>{p.date}</td>
 							<td class="n">{p.net_worth.text}</td>
