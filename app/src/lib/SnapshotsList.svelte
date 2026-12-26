@@ -70,6 +70,14 @@
 		}
 	}
 
+	const ICONS = { up: '▲', down: '▼' };
+
+	/** Which way a signed amount moved; nothing when it reads as zero. */
+	function direction(text: string | undefined): 'up' | 'down' | null {
+		if (!text || !/[1-9]/.test(text)) return null;
+		return text.startsWith('-') ? 'down' : 'up';
+	}
+
 	function balances(n: number): string {
 		return `${n} ${n === 1 ? 'balance' : 'balances'}`;
 	}
@@ -80,6 +88,12 @@
 	Each snapshot marks a date your history and growth are measured at. Its net worth comes from each
 	account's latest balance on that date.
 </Details>
+
+{#snippet change(text: string | undefined)}
+	{const way = $derived(direction(text))}
+	{#if way}<span aria-hidden="true">{ICONS[way]}</span>{/if}
+	{text ?? ''}
+{/snippet}
 
 {#if loadError}<p class="alert" role="alert">{loadError}</p>{/if}
 {#if rowError}<p class="alert" role="alert">{rowError}</p>{/if}
@@ -92,20 +106,21 @@
 			<table class="snapshots">
 				<thead>
 					<tr>
-						<th>Date</th>
+						<th class="date">Date</th>
 						<th class="n">Net worth ({screen.display_currency})</th>
 						<th class="n">Change</th>
 						{#each screen.categories as category, i (i)}
 							<th class="n">{category}</th>
 						{/each}
 						<th></th>
+						<th>Notes</th>
 					</tr>
 				</thead>
 				<tbody>
 					{#each screen.rows as row (row.id)}
 						{#if editing && editing.id === row.id}
 							<tr>
-								<td colspan={4 + screen.categories.length}>
+								<td colspan={5 + screen.categories.length}>
 									<form class="form" onsubmit={save} aria-label="Edit snapshot">
 										<div class="field">
 											<label class="f"
@@ -131,21 +146,25 @@
 							</tr>
 						{:else}
 							<tr>
-								<td>
-									<b class="nowrap">{row.date}</b>
+								<td class="date nowrap">
+									<b>{row.date}</b>
 									{#if row.linked_balances > 0}
-										<div class="muted" title="From the import · {balances(row.linked_balances)}">
+										<span class="muted tag" title="From the import · {balances(row.linked_balances)}">
 											Imported
-										</div>
+										</span>
 									{/if}
-									{#if row.notes}<div class="note">{row.notes}</div>{/if}
 								</td>
 								<td class="n">
 									{#if row.net_worth}{row.net_worth.text}{:else}<span class="muted">No rate</span>{/if}
 								</td>
-								<td class="n">{row.change?.text ?? ''}</td>
+								<td class={['n', direction(row.change?.text)]}>
+									{@render change(row.change?.text)}
+								</td>
 								{#each screen.categories as category, i (i)}
-									<td class="n part" data-category={category}>{row.category_changes[i]?.text ?? ''}</td>
+									{const text = $derived(row.category_changes[i]?.text)}
+									<td class={['n', direction(text)]} data-category={category}>
+										{@render change(text)}
+									</td>
 								{/each}
 								<td class="nowrap">
 									{#if confirming !== row.id}
@@ -153,24 +172,27 @@
 										<button class="link" type="button" onclick={() => startDelete(row)}>Delete</button>
 									{/if}
 								</td>
+								<td class="nowrap">{row.notes ?? ''}</td>
 							</tr>
 							{#if confirming === row.id}
-								<!-- Its own row, so the warning wraps where it can be read. -->
+								<!-- Its own row, held in view so the warning wraps where it can be read. -->
 								<tr aria-label="Confirm delete">
-									<td colspan={4 + screen.categories.length}>
-										<span class="confirm">
-											<span>
-												Delete the snapshot of {row.date}? It leaves history and charts. Balances are
-												kept.
-												{#if row.date_locked}Importing again restores it.{/if}
+									<td colspan={5 + screen.categories.length}>
+										<div class="stay">
+											<span class="confirm">
+												<span>
+													Delete the snapshot of {row.date}? It leaves history and charts. Balances are
+													kept.
+													{#if row.date_locked}Importing again restores it.{/if}
+												</span>
+												<button class="btn danger" type="button" onclick={() => remove(row.id)}
+													>Delete</button
+												>
+												<button class="btn cancel" type="button" onclick={() => (confirming = null)}
+													>Cancel</button
+												>
 											</span>
-											<button class="btn danger" type="button" onclick={() => remove(row.id)}
-												>Delete</button
-											>
-											<button class="btn cancel" type="button" onclick={() => (confirming = null)}
-												>Cancel</button
-											>
-										</span>
+										</div>
 									</td>
 								</tr>
 							{/if}
@@ -188,27 +210,53 @@
 {/if}
 
 <style>
-	/* Every column has to fit the app's usual window. */
+	/* One line a row: a long note makes the table wider and it scrolls. */
 	.snapshots {
 		font-size: 13px;
 	}
 	.snapshots th,
 	.snapshots td {
-		padding-left: 6px;
-		padding-right: 6px;
+		padding: 6px;
+		vertical-align: baseline;
+	}
+	/* Edit and Delete must not make the row taller than its text. */
+	.snapshots .link {
+		min-height: 0;
+		padding: 0 4px;
+		font-size: inherit;
 	}
 	.n,
 	.nowrap {
 		white-space: nowrap;
 	}
-	.part {
-		color: var(--ink2);
+	.tag {
+		margin-left: 6px;
+		font-size: 0.85em;
 	}
-	.note {
-		max-width: 16ch;
-		overflow-wrap: anywhere;
+	/* The date stays in view while scrolling to the notes. */
+	.date {
+		position: sticky;
+		left: 0;
+		background: var(--bg);
+	}
+	/* Covers the card's padding, so nothing shows left of the date. */
+	.date::before {
+		content: '';
+		position: absolute;
+		top: 0;
+		bottom: 0;
+		right: 100%;
+		width: 18px;
+		background: var(--bg);
+	}
+	/* A long note widens the table; the delete warning stays as wide as what shows. */
+	.stay {
+		position: sticky;
+		left: 0;
+		max-width: 100cqw;
 	}
 	.scroll {
+		container-type: inline-size;
 		overflow-x: auto;
 	}
 </style>
