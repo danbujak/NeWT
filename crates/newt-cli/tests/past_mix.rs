@@ -4,8 +4,8 @@ use std::path::Path;
 
 use assert_cmd::Command;
 use newt_core::model::{Account, Checkin, Entry, EntryPart, PartKind};
-use newt_core::{Currency, Db, Money, Queries};
 use newt_core::past_mix::past_mix;
+use newt_core::{Currency, Db, Money, Queries};
 
 fn run(db: &Path, file: &Path, extra: &[&str]) -> (bool, String, String) {
     let output = Command::cargo_bin("newt-cli")
