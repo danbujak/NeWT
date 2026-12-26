@@ -8,10 +8,28 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+# Anthropic's official SDK, in beta: a minor release can break it, so pinned.
+# Without the default `log` feature, request bodies stay out of logs.
+anthropic = { version = "=0.5.0", default-features = false, features = ["native-tls"] }
 serde_json.workspace = true
 thiserror.workspace = true
-# Only the channel that carries a reply's events; no runtime.
-tokio = { version = "1", features = ["sync"] }
+# The channel that carries a reply's events, and `spawn_blocking` for lookups.
+tokio = { version = "1", features = ["rt", "sync"] }
+
+# The API key is kept in the system's keychain.
+[target.'cfg(target_os = "macos")'.dependencies]
+apple-native-keyring-store = { version = "1", features = ["keychain"] }
+keyring-core = "1"
+
+[target.'cfg(target_os = "windows")'.dependencies]
+keyring-core = "1"
+windows-native-keyring-store = { version = "1", default-features = false }
+
+[dev-dependencies]
+anthropic = { version = "=0.5.0", default-features = false, features = ["native-tls", "test-util"] }
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
+http = "1"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "time"] }
 
 [features]
 # The scripted provider other crates' tests use in place of a real one.

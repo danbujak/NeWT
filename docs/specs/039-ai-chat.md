@@ -89,7 +89,7 @@ Each user signs in to their own Claude Code with their own plan; NeWT never hand
 
 The list shows the names and, under Details, the prices with the date they were taken (2026-12-26). The choice is kept per computer (`local_settings`, key `assistant_model`).
 
-With either connection the effort is `medium`. With the plan, the model is passed to Claude Code, and one the plan doesn't offer is reported. With an API key, every request streams, with `max_tokens` 16,000, no thinking setting (the models think as needed) and automatic prompt caching. For Opus and Sonnet it asks for the API's default fallback, so a request one model declines can be answered by another. Opus 5.6 needs an API account with 30-day data retention, which is the default.
+With either connection the effort is `medium`. With the plan, the model is passed to Claude Code, and one the plan doesn't offer is reported. With an API key, every request streams, with `max_tokens` 16,000, no thinking setting (the models think as needed) and automatic prompt caching. For Opus and Sonnet it asks for the API's default fallback, so a request one model declines can be answered by another. Opus 5.6 needs an API account with 30-day data retention, which is the default. When a turn has lookups, the text of the reply before and after them is separated by a blank line.
 
 ### Cost
 
