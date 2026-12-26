@@ -8,6 +8,7 @@
 	import { onDataChanged } from './dataChanged.svelte.ts';
 	import TrendCards from './TrendCards.svelte';
 	import { NET_WORTH } from './chartLinks.ts';
+	import { panColumns, panDates, panNetWorth, type Pan } from './pan.ts';
 
 	// The Charts screen: the projection (spec 030) and, under a rule, every
 	// dashboard chart at full size (specs 011 and 024).
@@ -44,7 +45,10 @@
 	/** The cards' ranges as `answers` has them: a card keeps drawing these
 	 * until a newly picked range arrives. */
 	let shownRanges = $state<Record<string, string>>({});
-	/** The All answer: it has every card, and everything that isn't a card. */
+	/** The large chart's range as `answers` has it. */
+	let shownRange = $state('all');
+	/** The All answer: it has every card, all of history in each, and
+	 * everything that isn't a card. */
 	let screen = $state<DashboardScreen | null>(null);
 	let error = $state<string | null>(null);
 	let projectionReady = $state(false);
@@ -71,13 +75,13 @@
 		try {
 			const currency = await commands.dashboardCurrency();
 			const picked = { ...cardRanges };
-			const wanted = [...new Set(['all', ...Object.values(picked)])];
-			const next = await Promise.all(
-				wanted.map((r) => commands.chartsScreen(range, r, currency))
-			);
+			const large = range;
+			const wanted = [...new Set(['all', large, ...Object.values(picked)])];
+			const next = await Promise.all(wanted.map((r) => commands.chartsScreen(r, r, currency)));
 			if (mine !== sent) return;
 			answers = Object.fromEntries(wanted.map((r, i) => [r, next[i]]));
 			screen = next[0];
+			shownRange = large;
 			shownRanges = picked;
 			error = null;
 		} catch (e) {
@@ -103,18 +107,42 @@
 		allocation_time: null
 	};
 
-	/** The cards in order, each with what it draws over its own range. */
+	/** A chart goes back to the latest when this changes. */
+	const panKey = (range: string) => `${range} ${screen?.display_currency}`;
+
+	/** The large chart: all of history, opened on its range. */
+	const netWorth = $derived.by(() => {
+		const all = screen?.chart;
+		if (!all) return null;
+		return panNetWorth(all, answers[shownRange]?.chart ?? all, panKey(shownRange));
+	});
+
+	/** The cards in order, each with all of history and, when it has a range,
+	 * the part of it to open on. */
 	const cards = $derived.by(() => {
 		if (!screen) return [];
 		const all = screen;
 		const at = (key: string) => answers[shownRanges[key] ?? 'all'] ?? all;
 		const trends = all.trends.map((t) => {
+			const range = shownRanges[t.key] ?? 'all';
 			const found = at(t.key).trends.find((x) => x.key === t.key);
+			let trend = t;
+			let pan: Pan | undefined;
+			if (found && range !== 'all') {
+				if (t.kind === 'bars') {
+					pan = panColumns(t.points.length, found.points.length, panKey(range));
+				} else {
+					const dated = panDates(t.points, found.points, panKey(range));
+					trend = { ...t, points: dated.points };
+					pan = dated.pan;
+				}
+			}
 			return {
 				key: t.key,
 				title: t.title,
-				trends: found ? [found] : [],
+				trends: found ? [trend] : [],
 				extra: noExtra,
+				pans: { [t.key]: pan },
 				empty: !found
 			};
 		});
@@ -128,14 +156,27 @@
 		)
 			.filter(([, field]) => all.extra_charts[field])
 			.map(([key, field, title]) => {
-				const found = at(key).extra_charts[field];
-				return {
-					key,
-					title,
-					trends: [],
-					extra: { ...noExtra, [field]: found },
-					empty: !found
+				const range = shownRanges[key] ?? 'all';
+				const ranged = at(key).extra_charts;
+				const extra: DashboardScreen['extra_charts'] = {
+					...noExtra,
+					[field]: all.extra_charts[field]
 				};
+				let pan: Pan | undefined;
+				if (range !== 'all' && ranged[field]) {
+					const { yoy, appreciation, allocation_time } = all.extra_charts;
+					if (field === 'yoy' && yoy) {
+						pan = panColumns(yoy.bars.length, ranged.yoy!.bars.length, panKey(range));
+					} else if (field === 'allocation_time' && allocation_time) {
+						const shown = ranged.allocation_time!.columns.length;
+						pan = panColumns(allocation_time.columns.length, shown, panKey(range));
+					} else if (field === 'appreciation' && appreciation) {
+						const dated = panDates(appreciation.points, ranged.appreciation!.points, panKey(range));
+						extra.appreciation = { ...appreciation, points: dated.points };
+						pan = dated.pan;
+					}
+				}
+				return { key, title, trends: [], extra, pans: { [key]: pan }, empty: !ranged[field] };
 			});
 		return [...trends, ...extras];
 	});
@@ -190,9 +231,10 @@
 	</div>
 {/if}
 <div bind:this={charts}>
-	{#if screen?.chart && screen.has_entries}
+	{#if screen && netWorth && screen.has_entries}
 		<NetWorthChart
-			chart={screen.chart}
+			chart={netWorth.chart}
+			pan={netWorth.pan}
 			{range}
 			onrange={pickRange}
 			hoverValues={screen.hover_values}
@@ -211,7 +253,13 @@
 						<p class="muted">Nothing in this range.</p>
 					</div>
 				{:else}
-					<TrendCards trends={card.trends} extra={card.extra} tools={rangeSwitch} full />
+					<TrendCards
+						trends={card.trends}
+						extra={card.extra}
+						pans={card.pans}
+						tools={rangeSwitch}
+						full
+					/>
 				{/if}
 			{/each}
 		{/if}

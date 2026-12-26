@@ -23,8 +23,8 @@ handlers.delete_snapshot = ({ id }) => {
 handlers.why_screen = ({ from, to }) => ({
   display_currency: 'CAD', today: '2026-12-20', from, to, from_choices: [from], to_choices: ['2026-12-20', to],
   start: { amount: '302300', currency: 'CAD', text: '302,300.00' }, end: { amount: '302550', currency: 'CAD', text: '302,550.00' },
-  change: { amount: '250', currency: 'CAD', text: '+250.00' }, zero: '0', note: null,
-  causes: [{ label: 'Money in and out', detail: 'Pay, less spending', amount: { amount: '250', currency: 'CAD', text: '+250.00' }, estimated: false, bar_left: '0', bar_width: '100', accounts: [{ id: 'a', name: 'Chequing', amount: { amount: '250', currency: 'CAD', text: '+250.00' } }] }]
+  change: { amount: '250', currency: 'CAD', text: '+250.00' }, start_at: '0', end_at: '100', ticks: [], note: null,
+  causes: [{ label: 'Money in and out', detail: 'Pay, less spending', amount: { amount: '250', currency: 'CAD', text: '+250.00' }, estimated: false, bar_left: '0', bar_width: '100', bar_from: '0', bar_to: '100', accounts: [{ id: 'a', name: 'Chequing', amount: { amount: '250', currency: 'CAD', text: '+250.00' } }] }]
 });
 `;
 

@@ -49,9 +49,10 @@ Known limits: a stock split between the two dates reads as a price fall offset b
 
 ### The screen
 
-- From and To selects, then net worth on each date and the change with its currency.
-- One row for each cause whose total is at least a cent: name, one line saying what it is, a bar and the signed amount, green up and red down. Bars form a waterfall: each starts where the one above ended, with a dashed line at zero. Market prices is tagged "estimate".
-- A row opens to its accounts, largest first, each linking to the account.
+- The change and its currency sit on the line with the From and To selects.
+- One compact row for each cause whose total is at least a cent: its name, the signed amount beside it, then a bar, green up and red down. Market prices is tagged "estimate".
+- The bars form a waterfall between a first row, net worth on From, and a last row, net worth on To. A line joins the end of each bar to the start of the next. Under them a scale marks round net worths (steps of 1, 2 or 5 times a power of ten, at most five steps after rounding out; every other label is hidden where the bars are narrow), with a faint line up from each. The scale does not start at zero, so the changes are large enough to see.
+- A row opens to one line saying what the cause is (also its tooltip) and its accounts, largest first, each linking to the account.
 - A Details line: "NeWT stores balances, not each payment. Exchange rate, property and market prices are worked out first; money in and out is what is left."
 - A narrow window drops the bars.
 

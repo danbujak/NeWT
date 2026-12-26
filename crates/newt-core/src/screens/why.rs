@@ -38,8 +38,12 @@ pub struct WhyScreen {
     pub change: Option<Amount>,
     /// Only causes that moved something. Their amounts add up to `change`.
     pub causes: Vec<Cause>,
-    /// Where zero sits along the bars, as a percentage from the left.
-    pub zero: String,
+    /// Where net worth on `from` and on `to` sit along the bars, as
+    /// percentages from the left.
+    pub start_at: String,
+    pub end_at: String,
+    /// The scale under the bars.
+    pub ticks: Vec<Tick>,
     /// Why nothing can be shown, such as a missing exchange rate.
     pub note: Option<String>,
 }
@@ -57,8 +61,21 @@ pub struct Cause {
     /// the one above ended.
     pub bar_left: String,
     pub bar_width: String,
+    /// The running total before and after this cause, where the lines joining
+    /// the bars go.
+    pub bar_from: String,
+    pub bar_to: String,
     /// What each account added, largest first.
     pub accounts: Vec<CauseAccount>,
+}
+
+/// A round net worth marked on the scale.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct Tick {
+    /// Percentage from the left.
+    pub at: String,
+    pub label: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -82,9 +99,6 @@ enum Kind {
 }
 
 type Split = BTreeMap<Kind, BTreeMap<AccountId, Decimal>>;
-
-/// One cause, its total and what each account added.
-type Found = (Kind, Decimal, Vec<(AccountId, Decimal)>);
 
 /// Splits the change in net worth from `from` to `to`. With no `to`, today;
 /// with no `from`, the last snapshot before `to`.
@@ -127,7 +141,9 @@ pub fn why_screen(
         end: None,
         change: None,
         causes: Vec::new(),
-        zero: "0".to_string(),
+        start_at: "0".to_string(),
+        end_at: "0".to_string(),
+        ticks: Vec::new(),
         note: None,
     };
     let Some(from) = from else {
@@ -155,7 +171,12 @@ pub fn why_screen(
         db.accounts()?.into_iter().map(|a| (a.id, a)).collect();
     let split = split_change(db, &ledger, &accounts, &before, &after)?;
     let rates = rate_text(&ledger, &before, &after);
-    (screen.causes, screen.zero) = causes(split, &accounts, &rates, display);
+    draw(
+        &mut screen,
+        causes(split, &accounts, &rates),
+        before.net_worth,
+        after.net_worth,
+    );
     Ok(screen)
 }
 
@@ -426,20 +447,24 @@ fn rate_text(ledger: &Ledger, before: &Valuation, after: &Valuation) -> String {
         .join(", ")
 }
 
-/// The screen's rows, and where zero sits.
-fn causes(
-    split: Split,
-    accounts: &HashMap<AccountId, Account>,
-    rates: &str,
-    currency: Currency,
-) -> (Vec<Cause>, String) {
+/// A row before its bar is placed.
+struct Row {
+    kind: Kind,
+    label: &'static str,
+    detail: String,
+    total: Decimal,
+    accounts: Vec<(AccountId, String, Decimal)>,
+}
+
+/// The causes that moved something, in order.
+fn causes(split: Split, accounts: &HashMap<AccountId, Account>, rates: &str) -> Vec<Row> {
     let shown = |d: &Decimal| !d.round_dp(2).is_zero();
     let name = |id: &AccountId| {
         accounts
             .get(id)
             .map_or_else(String::new, |a| a.name.clone())
     };
-    let mut found: Vec<Found> = Vec::new();
+    let mut found: Vec<Row> = Vec::new();
     for (kind, by_account) in split {
         let total: Decimal = by_account.values().copied().sum();
         if !shown(&total) {
@@ -452,63 +477,119 @@ fn causes(
                 .cmp(&x.1.abs())
                 .then_with(|| name(&x.0).cmp(&name(&y.0)))
         });
-        found.push((kind, total, each));
+        let (label, detail) = match kind {
+            Kind::Market => ("Market prices", "From the units held on both dates"),
+            Kind::Exchange => ("Exchange rate", rates),
+            Kind::Removed => ("Sold or removed", "Property or vehicles, with their loans"),
+            Kind::Added => ("Bought or added", "Property or vehicles, with their loans"),
+            Kind::Values => ("Property and vehicle values", "As you updated them"),
+            Kind::Money => (
+                "Money in and out",
+                "Pay, sale money and dividends, less spending. Moves between accounts cancel",
+            ),
+            Kind::Unsplit => (
+                "Investments without units",
+                "Growth and new money can't be told apart",
+            ),
+        };
+        found.push(Row {
+            kind,
+            label,
+            detail: detail.to_string(),
+            total,
+            accounts: each.into_iter().map(|(id, v)| (id, name(&id), v)).collect(),
+        });
     }
 
-    // The running total's range, so the bars fit.
-    let (mut low, mut high, mut at) = (Decimal::ZERO, Decimal::ZERO, Decimal::ZERO);
-    for (_, total, _) in &found {
-        at += total;
+    found
+}
+
+/// The step between ticks: 1, 2 or 5 times a power of ten, the smallest that
+/// covers `span` in four.
+fn tick_step(span: Decimal) -> Decimal {
+    let mut unit = Decimal::ONE;
+    loop {
+        for times in [1, 2, 5] {
+            let step = unit * Decimal::from(times);
+            if step * Decimal::from(4) >= span {
+                return step;
+            }
+        }
+        unit *= Decimal::TEN;
+    }
+}
+
+/// "$3.95M", "$950k" or "$500", with as many places as the step needs.
+fn tick_label(value: Decimal, step: Decimal) -> String {
+    let sign = if value < Decimal::ZERO { "-" } else { "" };
+    let value = value.abs();
+    let (unit, suffix) = [(1_000_000, "M"), (1_000, "k")]
+        .into_iter()
+        .map(|(u, s)| (Decimal::from(u), s))
+        .find(|(unit, _)| value >= *unit)
+        .unwrap_or((Decimal::ONE, ""));
+    let places = (step / unit).normalize().scale();
+    let shown = value / unit;
+    format!("{sign}${shown:.0$}{suffix}", places as usize)
+}
+
+/// Places the bars and the scale. The scale runs between round net worths
+/// around everything the running total passes through.
+fn draw(screen: &mut WhyScreen, rows: Vec<Row>, start: Money, end: Money) {
+    let currency = start.currency;
+    let (start, end) = (start.amount, end.amount);
+    let (mut low, mut high, mut at) = (start.min(end), start.max(end), start);
+    for row in &rows {
+        at += row.total;
         low = low.min(at);
         high = high.max(at);
     }
-    let span = high - low;
-    let percent = |v: Decimal| {
-        if span.is_zero() {
-            Decimal::ZERO
-        } else {
-            (v * Decimal::ONE_HUNDRED / span).round_dp(2)
-        }
-    };
+    let step = tick_step(if high > low { high - low } else { Decimal::ONE });
+    let first = (low / step).floor() * step;
+    let mut last = (high / step).ceil() * step;
+    if last <= first {
+        last = first + step;
+    }
+    let span = last - first;
+    let percent = |v: Decimal| (v * Decimal::ONE_HUNDRED / span).round_dp(2).normalize();
+    let place = |v: Decimal| percent(v - first).to_string();
 
-    let mut at = Decimal::ZERO;
-    let rows = found
+    screen.start_at = place(start);
+    screen.end_at = place(end);
+    let mut tick = first;
+    while tick <= last {
+        screen.ticks.push(Tick {
+            at: place(tick),
+            label: tick_label(tick, step),
+        });
+        tick += step;
+    }
+    let signed = |v: Decimal| signed_amount(Money::new(v, currency));
+    let mut at = start;
+    screen.causes = rows
         .into_iter()
-        .map(|(kind, total, each)| {
-            let start = at;
-            at += total;
-            let (label, detail) = match kind {
-                Kind::Market => ("Market prices", "From the units held on both dates"),
-                Kind::Exchange => ("Exchange rate", rates),
-                Kind::Removed => ("Sold or removed", "Property or vehicles, with their loans"),
-                Kind::Added => ("Bought or added", "Property or vehicles, with their loans"),
-                Kind::Values => ("Property and vehicle values", "As you updated them"),
-                Kind::Money => (
-                    "Money in and out",
-                    "Pay, sale money and dividends, less spending. Moves between accounts cancel",
-                ),
-                Kind::Unsplit => (
-                    "Investments without units",
-                    "Growth and new money can't be told apart",
-                ),
-            };
+        .map(|row| {
+            let from = at;
+            at += row.total;
             Cause {
-                label: label.to_string(),
-                detail: detail.to_string(),
-                amount: signed_amount(Money::new(total, currency)),
-                estimated: kind == Kind::Market,
-                bar_left: percent(start.min(at) - low).to_string(),
-                bar_width: percent(total.abs()).to_string(),
-                accounts: each
+                label: row.label.to_string(),
+                detail: row.detail,
+                amount: signed(row.total),
+                estimated: row.kind == Kind::Market,
+                bar_left: place(from.min(at)),
+                bar_width: percent(row.total.abs()).to_string(),
+                bar_from: place(from),
+                bar_to: place(at),
+                accounts: row
+                    .accounts
                     .into_iter()
-                    .map(|(id, v)| CauseAccount {
+                    .map(|(id, name, v)| CauseAccount {
                         id: id.to_string(),
-                        name: name(&id),
-                        amount: signed_amount(Money::new(v, currency)),
+                        name,
+                        amount: signed(v),
                     })
                     .collect(),
             }
         })
         .collect();
-    (rows, percent(-low).to_string())
 }

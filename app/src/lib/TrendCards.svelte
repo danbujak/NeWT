@@ -11,6 +11,7 @@
 		trendOption,
 		yoyOption
 	} from './charts.ts';
+	import type { Pan } from './pan.ts';
 
 	// The Trends cards (specs 011 and 024): small in the dashboard's carousel,
 	// full size on the Charts screen (spec 030). Each card carries its key in
@@ -26,8 +27,10 @@
 		/** Where a card's title leads; a click on the card goes there too. */
 		href?: (key: string) => string;
 		goto?: (path: string) => void;
+		/** Which cards can be moved left and right, by card key. */
+		pans?: Record<string, Pan | undefined>;
 	};
-	let { tools, trends, extra, full = false, href, goto }: Props = $props();
+	let { tools, trends, extra, full = false, href, goto, pans = {} }: Props = $props();
 
 	const height = $derived(full ? 420 : 220);
 	const yoy = $derived(extra.yoy);
@@ -61,7 +64,7 @@
 				Net worth change since the snapshot before
 			{/if}
 		</div>
-		<Chart option={(r) => trendOption(t, r)} label="{t.title} over time" {height} />
+		<Chart option={(r) => trendOption(t, r)} label="{t.title} over time" {height} pan={pans[t.key]} />
 	</div>
 {/each}
 {#if yoy}
@@ -72,6 +75,7 @@
 			option={(r) => yoyOption(yoy, r)}
 			label="Year-over-year growth at each snapshot"
 			{height}
+			pan={pans.yoy}
 		/>
 		<details>
 			<summary>Show as a table</summary>
@@ -97,6 +101,7 @@
 			option={(r) => appreciationOption(app, r)}
 			label="Cost basis and appreciation over time"
 			{height}
+			pan={pans.appreciation}
 		/>
 		{#if full}
 			<div class="legend">
@@ -177,6 +182,7 @@
 			option={(r) => classHistoryOption(hist, r)}
 			label="Allocation by asset class at each snapshot"
 			{height}
+			pan={pans['allocation-time']}
 		/>
 		{#if full}
 			<div class="legend">

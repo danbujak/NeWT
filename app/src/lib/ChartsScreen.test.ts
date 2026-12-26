@@ -9,7 +9,10 @@ vi.mock('./echarts.ts', () => ({
 		setOption: () => {},
 		resize: () => {},
 		dispose: () => {},
-		onClick: () => {}
+		onClick: () => {},
+		onZoom: () => {},
+		getZoom: () => null,
+		setZoom: () => {}
 	})
 }));
 
@@ -60,7 +63,7 @@ test('a link sets the range of its card only, and its switch asks the core again
 		screen.queryByRole('group', { name: 'Allocation by class time range' })
 	).not.toBeInTheDocument();
 	const asked = () => calls.filter((c) => c.cmd === 'charts_screen').at(-1)?.args;
-	expect(asked()).toEqual({ range: 'all', trendsRange: '3y', displayCurrency: 'CAD' });
+	expect(asked()).toEqual({ range: '3y', trendsRange: '3y', displayCurrency: 'CAD' });
 	await fireEvent.click(within(range).getByRole('button', { name: '1Y' }));
 	await waitFor(() => expect(asked()?.trendsRange).toBe('1y'));
 });

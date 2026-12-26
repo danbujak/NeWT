@@ -139,3 +139,58 @@ test('clicking a dashboard chart opens the same chart on Charts', async ({ page 
 	await expect(chart.locator('svg')).toBeVisible();
 	await expect(page.locator('[data-chart="allocation-pie"]')).toBeInViewport({ ratio: 0.9 });
 });
+
+test('a range on the Charts tab can be dragged back through history', async ({ page }) => {
+	await fakeTauri(page, {}, core);
+	await page.goto('/charts');
+	const chart = page.getByRole('img', { name: 'Net worth over time, stacked by type' });
+	await page.getByRole('group', { name: 'Time range', exact: true }).getByRole('button', { name: '1Y' }).click();
+	// The year ends today, in December 2026, so it starts after January 2026.
+	await expect(chart.getByText('Sep', { exact: true })).toBeVisible();
+	await expect(chart.getByText('2026', { exact: true })).toHaveCount(0);
+	await chart.scrollIntoViewIfNeeded();
+	const box = (await chart.boundingBox())!;
+	await page.mouse.move(box.x + 100, box.y + 100);
+	await page.mouse.down();
+	await page.mouse.move(box.x + box.width - 50, box.y + 100, { steps: 10 });
+	await page.mouse.up();
+	await expect(chart.getByText('2026', { exact: true })).toBeVisible();
+});
+
+test('picking a range again starts at the latest', async ({ page }) => {
+	await fakeTauri(page, {}, core);
+	await page.goto('/charts');
+	const chart = page.getByRole('img', { name: 'Net worth over time, stacked by type' });
+	const ranges = page.getByRole('group', { name: 'Time range', exact: true });
+	await ranges.getByRole('button', { name: '1Y' }).click();
+	await chart.scrollIntoViewIfNeeded();
+	const box = (await chart.boundingBox())!;
+	await page.mouse.move(box.x + 100, box.y + 100);
+	await page.mouse.down();
+	await page.mouse.move(box.x + box.width - 50, box.y + 100, { steps: 10 });
+	await page.mouse.up();
+	const moved = chart.getByText('2026', { exact: true });
+	await expect(moved).toBeVisible();
+	await ranges.getByRole('button', { name: 'All' }).click();
+	await ranges.getByRole('button', { name: '1Y' }).click();
+	await expect(chart.getByText('Sep', { exact: true })).toBeVisible();
+	await expect(moved).toHaveCount(0);
+});
+
+test('dragging the large chart moves it, and only a click opens Charts', async ({ page }) => {
+	await fakeTauri(page, {}, core);
+	await page.goto('/dashboard');
+	const chart = page.getByRole('img', { name: 'Net worth over time, stacked by type' });
+	await page.getByRole('group', { name: 'Time range', exact: true }).getByRole('button', { name: '1Y' }).click();
+	await expect(chart.getByText('2026', { exact: true })).toHaveCount(0);
+	await chart.scrollIntoViewIfNeeded();
+	const box = (await chart.boundingBox())!;
+	await page.mouse.move(box.x + 100, box.y + 100);
+	await page.mouse.down();
+	await page.mouse.move(box.x + box.width - 50, box.y + 100, { steps: 10 });
+	await page.mouse.up();
+	await expect(chart.getByText('2026', { exact: true })).toBeVisible();
+	await expect(page).toHaveURL(/dashboard/);
+	await page.mouse.click(box.x + 100, box.y + 100);
+	await expect(page).toHaveURL(/charts/);
+});

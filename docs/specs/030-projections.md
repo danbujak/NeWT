@@ -31,6 +31,8 @@ The sidebar has **Charts**, after Targets (`/charts`). It holds the projection, 
 
 The chart area is left out when there are no entries. The core's `charts_screen` returns what `dashboard_screen` does, with no card hidden.
 
+**Panning.** When a chart's range is 1Y, 3Y or 5Y and history is longer than that, the chart can be moved left and right through all of history, keeping its width: by dragging it, by a sideways swipe or wheel over it, or with the scrollbar under it. Up and down scrolling still scrolls the page. It opens at the latest, on exactly the dates of its range, and moves alone. Picking another range, or switching currency, goes back to the latest; any other change on the screen leaves it where it was. A column chart with only one column in its range opens on two, so it can be moved. The amount axis fits all of history, so it stays still while the chart moves. The title's summary line still describes today, and the table lists all of history. All has nothing to move. The dashboard's large net worth chart pans too ([spec 011](011-dashboard.md)); its Trends cards don't, and neither does the projection, which has its own years ahead.
+
 A link from a dashboard chart (`/charts?chart=<key>&range=<range>`) scrolls to that chart once the screen has loaded, with that chart's own switch on the range it had on the dashboard; the other charts stay on All. The keys are the card keys of spec 024 and `net-worth`. A key with nothing to draw leaves the screen at the top.
 
 The projection is headed **Projection**, with the line "Your milestones and series from Targets, beside your net worth." Top to bottom:
@@ -74,6 +76,7 @@ The sample database has made-up values for every field.
 - [x] Core tests for the trend, the formula, reach years, saved fields, currency and refused values
 - [x] `cargo fmt`, `cargo clippy -- -D warnings` and `cargo test` pass
 - [x] Docs updated
+- [x] A 1Y, 3Y or 5Y chart on the Charts screen pans through history (component and flow tests)
 
 ## Open questions
 

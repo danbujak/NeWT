@@ -6,7 +6,7 @@ import type { ProjectionScreen } from './bindings.ts';
 import { amount, fakeCore } from './testing.ts';
 
 vi.mock('./echarts.ts', () => ({
-	createChart: () => ({ setOption: () => {}, resize: () => {}, dispose: () => {}, onClick: () => {} })
+	createChart: () => ({ setOption: () => {}, resize: () => {}, dispose: () => {}, onClick: () => {}, onZoom: () => {} })
 }));
 
 afterEach(() => clearMocks());

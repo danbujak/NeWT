@@ -1007,7 +1007,12 @@ export const whyScreen: WhyScreen = {
 	start: amount('200,000.00'),
 	end: amount('200,600.00'),
 	change: amount('+600.00'),
-	zero: '60',
+	start_at: '60',
+	end_at: '100',
+	ticks: [
+		{ at: '0', label: '$199k' },
+		{ at: '100', label: '$201k' }
+	],
 	note: null,
 	causes: [
 		{
@@ -1017,6 +1022,8 @@ export const whyScreen: WhyScreen = {
 			estimated: true,
 			bar_left: '0',
 			bar_width: '60',
+			bar_from: '60',
+			bar_to: '0',
 			accounts: [{ id: 'broker', name: 'Brokerage', amount: amount('-900.00') }]
 		},
 		{
@@ -1026,6 +1033,8 @@ export const whyScreen: WhyScreen = {
 			estimated: false,
 			bar_left: '0',
 			bar_width: '100',
+			bar_from: '0',
+			bar_to: '100',
 			accounts: [{ id: 'chequing', name: 'Chequing', amount: amount('+1,500.00') }]
 		}
 	]
