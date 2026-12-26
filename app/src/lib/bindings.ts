@@ -1173,6 +1173,8 @@ export type HistoryColumn = {
 	/**  `62.5%`, in the same order. */
 	share_texts: string[],
 	amounts: Amount[],
+	/**  Some of it was placed by the past asset mix (spec 040). */
+	estimated: boolean,
 };
 
 /**  One date. */
@@ -1582,8 +1584,13 @@ export type MilestoneCell = {
 	gap: string,
 	/**  Allocation's bar, for a class of the next milestone. */
 	gauge?: TargetGauge | null,
-	/**  A recorded figure that was estimated. */
+	/**
+	 *  The actual (and so the gap) is an estimate: recorded as one, or
+	 *  including money placed by the past asset mix (spec 040).
+	 */
 	estimated: boolean,
+	/**  The target was recorded as an estimate. */
+	target_estimated: boolean,
 };
 
 /**  One milestone's heading and typed fields. */

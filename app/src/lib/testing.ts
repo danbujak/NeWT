@@ -672,8 +672,8 @@ function dashboardIn(currency: string): DashboardScreen {
 					{ label: 'Unclassified', color_index: null }
 				],
 				columns: [
-					{ date: '2025-12-01', shares: ['0.99', '0.01'], share_texts: ['99.0%', '1.0%'], amounts: [a('440,000.00'), a('1,000.00')] },
-					{ date: '2026-12-01', shares: ['0.9978', '0.0022'], share_texts: ['99.8%', '0.2%'], amounts: [a('450,000.00'), a('1,000.00')] }
+					{ date: '2025-12-01', shares: ['0.99', '0.01'], share_texts: ['99.0%', '1.0%'], amounts: [a('440,000.00'), a('1,000.00')], estimated: false },
+					{ date: '2026-12-01', shares: ['0.9978', '0.0022'], share_texts: ['99.8%', '0.2%'], amounts: [a('450,000.00'), a('1,000.00')], estimated: false }
 				],
 				left_out: 0,
 				summary: 'Largest at the last snapshot, 2026-12-01: Real estate 99.8%'
@@ -967,7 +967,7 @@ const gauge = (fill: string, status: 'far' | 'near' | 'on' | 'over') => ({
 	status,
 	text: `${Math.round(Number(fill) * 100)}% of target`
 });
-const cell = (target: string, actual: string, gap: string) => ({ target, actual, gap, gauge: null, estimated: false });
+const cell = (target: string, actual: string, gap: string) => ({ target, actual, gap, gauge: null, estimated: false, target_estimated: false });
 
 /** A later, the next and a passed milestone, newest first. */
 export const milestones: MilestonesScreen = {
