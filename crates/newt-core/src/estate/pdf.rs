@@ -46,20 +46,43 @@ fn fill(c: &mut Content, ink: Ink) {
     };
 }
 
+/// The characters Windows-1252 keeps between 0x80 and 0x9F: the character, its
+/// byte, and its width in the regular and bold fonts.
+const EXTRA: [(char, u8, u16, u16); 27] = [
+    ('€', 0x80, 556, 556),
+    ('‚', 0x82, 222, 278),
+    ('ƒ', 0x83, 556, 556),
+    ('„', 0x84, 333, 500),
+    ('…', 0x85, 1000, 1000),
+    ('†', 0x86, 556, 556),
+    ('‡', 0x87, 556, 556),
+    ('ˆ', 0x88, 333, 333),
+    ('‰', 0x89, 1000, 1000),
+    ('Š', 0x8a, 667, 667),
+    ('‹', 0x8b, 333, 333),
+    ('Œ', 0x8c, 1000, 1000),
+    ('Ž', 0x8e, 611, 611),
+    ('‘', 0x91, 222, 278),
+    ('’', 0x92, 222, 278),
+    ('“', 0x93, 333, 500),
+    ('”', 0x94, 333, 500),
+    ('•', 0x95, 350, 350),
+    ('–', 0x96, 556, 556),
+    ('—', 0x97, 1000, 1000),
+    ('˜', 0x98, 333, 333),
+    ('™', 0x99, 1000, 1000),
+    ('š', 0x9a, 500, 556),
+    ('›', 0x9b, 333, 333),
+    ('œ', 0x9c, 944, 944),
+    ('ž', 0x9e, 500, 500),
+    ('Ÿ', 0x9f, 667, 667),
+];
+
 /// The byte for `c` in the fonts' WinAnsi encoding; `?` when it has none.
 fn win_ansi(c: char) -> u8 {
     match c {
         ' '..='~' | '\u{a0}'..='\u{ff}' => c as u8,
-        '‘' => 0x91,
-        '’' => 0x92,
-        '“' => 0x93,
-        '”' => 0x94,
-        '•' => 0x95,
-        '–' => 0x96,
-        '—' => 0x97,
-        '…' => 0x85,
-        '€' => 0x80,
-        _ => b'?',
+        _ => EXTRA.iter().find(|e| e.0 == c).map_or(b'?', |e| e.1),
     }
 }
 
@@ -76,11 +99,13 @@ fn width(text: &str, font: Font, size: u8) -> u32 {
             u32::from(match byte {
                 b' '..=b'~' => table[usize::from(byte - b' ')],
                 0xa0.. => table[usize::from(byte - 0xa0) + 95],
-                // Curly quotes are narrow; dashes and the like are wider.
-                0x91 | 0x92 => 222,
-                0x96 => 556,
-                0x97 | 0x85 => 1000,
-                _ => 556,
+                _ => EXTRA
+                    .iter()
+                    .find(|e| e.1 == byte)
+                    .map_or(556, |e| match font {
+                        Font::Regular => e.2,
+                        Font::Bold => e.3,
+                    }),
             })
         })
         .sum();
@@ -185,108 +210,112 @@ impl Sheet {
     }
 }
 
-/// An account's cells, each as lines of text.
-struct Cells {
-    name: Vec<String>,
-    number: Option<String>,
-    kind: Vec<String>,
-    tax: Vec<String>,
-    beneficiaries: Vec<String>,
+/// One line of text in a column.
+type Line = (String, Font, u8, Ink);
+
+fn lines(texts: Vec<String>, font: Font, size: u8, ink: Ink) -> impl Iterator<Item = Line> {
+    texts.into_iter().map(move |t| (t, font, size, ink))
 }
 
-impl Cells {
-    fn of(a: &EstateAccount) -> Cells {
-        let beneficiaries: Vec<String> = a
-            .beneficiaries
-            .iter()
-            .flat_map(|b| {
-                let text = format!("{} ({}) {}%", b.name, b.relationship, b.percent.normalize());
-                wrap(&text, Font::Regular, 9, VALUE_X - BENEFICIARY_X - 30)
-            })
-            .collect();
-        Cells {
-            name: wrap(&a.name, Font::Bold, 9, TYPE_X - LEFT - 10),
-            number: a.number_hint.as_ref().map(|n| format!("Ends {n}")),
-            kind: wrap(&a.type_name, Font::Regular, 9, OWNED_X - TYPE_X - 8),
-            tax: a
-                .tax_treatment
-                .iter()
-                .flat_map(|t| wrap(t, Font::Regular, 8, OWNED_X - TYPE_X - 8))
-                .collect(),
-            beneficiaries: if beneficiaries.is_empty() {
-                vec!["—".to_string()]
-            } else {
-                beneficiaries
-            },
-        }
+/// An account's row: where each column starts and its lines of text. The value
+/// column is ended at [`RIGHT`] instead.
+fn cells(a: &EstateAccount) -> [(i16, Vec<Line>); 5] {
+    let text = |t: &str, width: i16| wrap(t, Font::Regular, 9, width);
+    let mut beneficiaries: Vec<String> = a
+        .beneficiaries
+        .iter()
+        .flat_map(|b| {
+            let t = format!("{} ({}) {}%", b.name, b.relationship, b.percent.normalize());
+            text(&t, VALUE_X - BENEFICIARY_X - 30)
+        })
+        .collect();
+    if beneficiaries.is_empty() {
+        beneficiaries.push("—".to_string());
     }
-
-    fn lines(&self) -> usize {
-        (self.name.len() + usize::from(self.number.is_some()))
-            .max(self.kind.len() + self.tax.len())
-            .max(self.beneficiaries.len())
-    }
-}
-
-/// Lines of text in one column, 11 points apart, downwards from `y`.
-fn column<'a>(
-    c: &mut Content,
-    x: i16,
-    y: i16,
-    lines: impl IntoIterator<Item = (&'a String, Font, u8, Ink)>,
-) {
-    let mut y = y;
-    for (text, font, size, ink) in lines {
-        draw(c, x, y, font, size, ink, text);
-        y -= 11;
-    }
-}
-
-fn account(sheet: &mut Sheet, a: &EstateAccount) {
-    let cells = Cells::of(a);
-    let height = i16::try_from(cells.lines()).unwrap_or(60) * 11 + 9;
-    sheet.room(height);
-    let y = sheet.y - 14;
-    let c = sheet.page();
-    column(
-        c,
-        LEFT,
-        y,
-        cells
-            .name
-            .iter()
-            .map(|t| (t, Font::Bold, 9, Ink::Text))
-            .chain(
-                cells
-                    .number
-                    .iter()
-                    .map(|t| (t, Font::Regular, 8, Ink::Grey)),
-            ),
-    );
-    column(
-        c,
-        TYPE_X,
-        y,
-        cells
-            .kind
-            .iter()
-            .map(|t| (t, Font::Regular, 9, Ink::Text))
-            .chain(cells.tax.iter().map(|t| (t, Font::Regular, 8, Ink::Grey))),
-    );
-    let owned = format!("{}%", (a.ownership * Decimal::ONE_HUNDRED).normalize());
-    draw(c, OWNED_X, y, Font::Regular, 9, Ink::Text, &owned);
-    column(
-        c,
-        BENEFICIARY_X,
-        y,
-        cells
-            .beneficiaries
-            .iter()
-            .map(|t| (t, Font::Regular, 9, Ink::Text)),
-    );
+    let number = a.number_hint.iter().map(|n| format!("Ends {n}")).collect();
+    let tax = a
+        .tax_treatment
+        .iter()
+        .flat_map(|t| wrap(t, Font::Regular, 8, OWNED_X - TYPE_X - 8))
+        .collect();
+    let owned = (a.ownership * Decimal::ONE_HUNDRED).round_dp(2).normalize();
     let value = a.value.map_or("—".to_string(), |v| whole(v.amount));
-    draw_right(c, RIGHT, y, Font::Regular, 9, Ink::Text, &value);
-    sheet.y -= height;
+    [
+        (
+            LEFT,
+            lines(
+                wrap(&a.name, Font::Bold, 9, TYPE_X - LEFT - 10),
+                Font::Bold,
+                9,
+                Ink::Text,
+            )
+            .chain(lines(number, Font::Regular, 8, Ink::Grey))
+            .collect(),
+        ),
+        (
+            TYPE_X,
+            lines(
+                text(&a.type_name, OWNED_X - TYPE_X - 8),
+                Font::Regular,
+                9,
+                Ink::Text,
+            )
+            .chain(lines(tax, Font::Regular, 8, Ink::Grey))
+            .collect(),
+        ),
+        (
+            OWNED_X,
+            vec![(format!("{owned}%"), Font::Regular, 9, Ink::Text)],
+        ),
+        (
+            BENEFICIARY_X,
+            lines(beneficiaries, Font::Regular, 9, Ink::Text).collect(),
+        ),
+        (VALUE_X, vec![(value, Font::Regular, 9, Ink::Text)]),
+    ]
+}
+
+/// The height of a row of `count` lines.
+fn row_height(count: usize) -> i16 {
+    i16::try_from(count)
+        .unwrap_or(i16::MAX / 12)
+        .min(i16::MAX / 12)
+        * 11
+        + 9
+}
+
+/// The most lines one row can have on a page that starts with the column heads.
+const PAGE_LINES: usize = ((PAGE_HEIGHT - 52 - 7 - BOTTOM - 9) / 11) as usize;
+
+/// Draws an account's row. One too tall for a whole page carries on over the
+/// next ones, so nothing is left off.
+fn account(sheet: &mut Sheet, a: &EstateAccount) {
+    let cells = cells(a);
+    let total = cells.iter().map(|(_, l)| l.len()).max().unwrap_or(1);
+    // A row that fits on a page is kept whole.
+    let keep = if total <= PAGE_LINES { total } else { 3 };
+    sheet.room(row_height(keep));
+    let mut start = 0;
+    while start < total {
+        sheet.room(row_height((total - start).min(3)));
+        let free = usize::try_from((sheet.y - BOTTOM - 9) / 11).unwrap_or_default();
+        let count = (total - start).min(free);
+        let top = sheet.y - 14;
+        let c = sheet.page();
+        for (x, column) in &cells {
+            let mut y = top;
+            for (text, font, size, ink) in column.iter().skip(start).take(count) {
+                if *x == VALUE_X {
+                    draw_right(c, RIGHT, y, *font, *size, *ink, text);
+                } else {
+                    draw(c, *x, y, *font, *size, *ink, text);
+                }
+                y -= 11;
+            }
+        }
+        sheet.y -= row_height(count);
+        start += count;
+    }
     let line = sheet.y;
     block(sheet.page(), LEFT, line, RIGHT - LEFT, 1, Ink::Line);
 }
@@ -349,16 +378,23 @@ fn first_page(summary: &EstateSummary) -> Sheet {
 fn layout(summary: &EstateSummary) -> Vec<Content> {
     let mut sheet = first_page(summary);
     for institution in &summary.institutions {
-        let name = wrap(&institution.name, Font::Bold, 11, 340).join(" ");
+        let name = wrap(&institution.name, Font::Bold, 11, 340);
+        let extra = row_height(name.len().saturating_sub(1)) - 9;
         // A heading is never left alone at the foot of a page.
-        sheet.room(26 + 45);
+        let first = institution.accounts.first().map_or(1, |a| {
+            cells(a).iter().map(|(_, l)| l.len()).max().unwrap_or(1)
+        });
+        let keep = if first <= PAGE_LINES - 4 { first } else { 3 };
+        sheet.room(27 + extra + row_height(keep));
         let y = sheet.y - 20;
         let c = sheet.page();
-        draw(c, LEFT, y, Font::Bold, 11, Ink::Accent, &name);
         let total = whole(institution.total.amount);
         draw_right(c, RIGHT, y, Font::Bold, 11, Ink::Accent, &total);
-        block(c, LEFT, y - 7, RIGHT - LEFT, 1, Ink::Accent);
-        sheet.y = y - 7;
+        for (i, line) in (0i16..).zip(&name) {
+            draw(c, LEFT, y - i * 11, Font::Bold, 11, Ink::Accent, line);
+        }
+        block(c, LEFT, y - extra - 7, RIGHT - LEFT, 1, Ink::Accent);
+        sheet.y = y - extra - 7;
         for a in &institution.accounts {
             account(&mut sheet, a);
         }
@@ -431,4 +467,58 @@ pub(super) fn render(summary: &EstateSummary) -> Vec<u8> {
         pdf.stream(stream, &content.finish());
     }
     pdf.finish()
+}
+
+#[cfg(test)]
+mod tests {
+    use rust_decimal::dec;
+
+    use super::*;
+    use crate::beneficiaries::Beneficiary;
+    use crate::estate::EstateInstitution;
+    use crate::money::{Currency, Money};
+
+    #[test]
+    fn windows_1252_characters_are_kept() {
+        assert_eq!(win_ansi('œ'), 0x9c);
+        assert_eq!(win_ansi('Š'), 0x8a);
+        assert_eq!(win_ansi('é'), 0xe9);
+        assert_eq!(win_ansi('漢'), b'?');
+    }
+
+    #[test]
+    fn a_row_taller_than_a_page_keeps_every_beneficiary() {
+        let zero = Money::zero(Currency::CAD);
+        let summary = EstateSummary {
+            date: chrono::NaiveDate::default(),
+            currency: Currency::CAD,
+            assets: zero,
+            debts: zero,
+            net_worth: zero,
+            institutions: vec![EstateInstitution {
+                name: "Example Bank ".repeat(12),
+                total: zero,
+                accounts: vec![EstateAccount {
+                    name: "Savings".into(),
+                    number_hint: None,
+                    type_name: "Cash".into(),
+                    tax_treatment: None,
+                    ownership: dec!(0.333333333333),
+                    beneficiaries: (0..150)
+                        .map(|i| Beneficiary {
+                            name: format!("Person{i:03}"),
+                            relationship: "Child".into(),
+                            percent: dec!(0.5),
+                        })
+                        .collect(),
+                    value: None,
+                }],
+            }],
+        };
+        let bytes = render(&summary);
+        let text = String::from_utf8_lossy(&bytes);
+        assert!((0..150).all(|i| text.contains(&format!("Person{i:03}"))));
+        assert!(text.contains("33.33%"));
+        assert!(text.contains("Page 3 of 3"));
+    }
 }
