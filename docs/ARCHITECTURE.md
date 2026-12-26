@@ -153,7 +153,7 @@ The app also writes a small `freeze.log` in the platform's log folder (on macOS 
 
 **Later, not in phase 1:**
 - `newt-sync`: a small server that stores and forwards encrypted change-log rows between your devices. It never holds a readable copy of your data.
-- `newt-llm` (phase 5, being built): the provider interface is in place (`Provider` starts a `Session`, each turn runs lookups through a `ToolRunner` the caller passes in and reports `Event`s; a scripted fake, behind the `fake` feature, stands in for a model in tests). Still to come: two providers for Claude: the user's own Claude Code, so their plan pays, and Anthropic's official Rust SDK (beta) with the user's API key; and the key store. The lookups, instructions and draft checks are rules, so they live in `newt-core`; lookups take `&Db` and can't write. See [spec 039](specs/039-ai-chat.md).
+- `newt-llm` (phase 5, being built): the provider interface is in place (`Provider` starts a `Session`, each turn runs lookups through a `ToolRunner` the caller passes in and reports `Event`s; a scripted fake, behind the `fake` feature, stands in for a model in tests). The Claude plan provider (`claude_code`) runs the user's own Claude Code, one process per chat, and offers it the lookups through an MCP server on `127.0.0.1` with a token made for the chat. Still to come: a provider using Anthropic's official Rust SDK (beta) with the user's API key, and the key store. The lookups, instructions and draft checks are rules, so they live in `newt-core`; lookups take `&Db` and can't write. See [spec 039](specs/039-ai-chat.md).
 - A `newt serve` mode: the same core behind a small Axum web server on localhost, for a browser instead of the desktop window.
 - Phone: Tauri 2 can build iOS and Android apps from the same code once sync exists.
 
@@ -174,7 +174,7 @@ NeWT/
 │   ├── newt-core/          Library: types, math, storage, import, export
 │   │   ├── src/
 │   │   └── tests/          Integration tests, incl. the spreadsheet golden test
-│   ├── newt-llm/           Library: the chat's provider interface and its scripted fake; no rules about money, no network code yet
+│   ├── newt-llm/           Library: the chat's provider interface, the Claude plan provider and a scripted fake; no rules about money
 │   └── newt-cli/           Command-line tool: `newt-cli import-map`, `newt-cli import`, `newt-cli networth`, `newt-cli history`, `newt-cli accounts`, `newt-cli growth`, `newt-cli fx`, and the phase 2 commands `asset-classes`, `securities`, `holdings`, `allocation`, `targets`, `merge-accounts` and `restate-usd`
 ├── app/
 │   ├── src/                SvelteKit UI: routes/ (one folder per screen), lib/ (components, *.test.ts component tests); lib/bindings.ts is generated
