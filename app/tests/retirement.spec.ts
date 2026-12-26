@@ -10,14 +10,15 @@ const level = (name: string, income: string, rank: number) => ({
 	monthly: null,
 	form: { id: name, name, income, monthly: '' },
 	status: 'Not Started',
-	rank
+	rank,
+	progress: []
 });
 
 const core = `
 const level = ${level.toString()};
 state.levels = [level('Basics', '4,800', 4)];
 handlers.retirement_screen = () => ({
-  currency: 'CAD', missing_rate: null, levels: state.levels, steps: [], marks: [], desired_income: '',
+  currency: 'CAD', missing_rate: null, current: null, levels: state.levels, steps: [], marks: [], desired_income: '',
   milestones: [], milestone_note: '', net_worth: '$1,000', sources: [], unplaced: null, classes: [], moved: [], accounts: []
 });
 handlers.save_retirement_level = ({ input }) => {

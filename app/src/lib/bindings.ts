@@ -932,6 +932,18 @@ export type CompositionRow = {
 	in_ring: boolean,
 };
 
+/**
+ *  What the money would pay if the owner retired today without selling the
+ *  home: the "+ Real Estate" way.
+ */
+export type CurrentIncome = {
+	yearly: string,
+	/**  A twelfth of the year, before tax. */
+	monthly: string,
+	/**  What cash income alone pays a year. */
+	cash: string,
+};
+
 /**  Everything the dashboard shows. */
 export type DashboardScreen = {
 	today: string,
@@ -1627,7 +1639,6 @@ export type LessLoans = {
 	owed: Amount,
 };
 
-/**  One level card. */
 export type LevelCard = {
 	id: string,
 	name: string,
@@ -1640,6 +1651,8 @@ export type LevelCard = {
 	status?: string | null,
 	/**  0 (cash only) to 4 (not started), for its colour. */
 	rank: number,
+	/**  One per way; empty without sources or amounts. */
+	progress: WayProgress[],
 };
 
 /**  A level's fields, as typed. An empty ID adds a level. */
@@ -2078,6 +2091,8 @@ export type RetirementScreen = {
 	/**  Why there are no amounts, when a rate is missing. */
 	missing_rate?: string | null,
 	levels: LevelCard[],
+	/**  None without sources or amounts. */
+	current?: CurrentIncome | null,
 	/**  Empty without sources. */
 	steps: PayStep[],
 	marks: LevelMark[],
@@ -2593,6 +2608,17 @@ export type TypeRow = {
 	account_count: number,
 	first: boolean,
 	last: boolean,
+};
+
+/**
+ *  One level card.
+ *  How far one way of counting pays a level.
+ */
+export type WayProgress = {
+	/**  The status a level gets when this is the first way to pay it. */
+	name: string,
+	/**  Whole percent, from 0 to 100, rounded down. */
+	pct: string,
 };
 
 /**  The "Why it changed" screen. */

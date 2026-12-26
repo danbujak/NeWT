@@ -3,7 +3,7 @@
 Status: Done
 Phase: 3
 Depends on: [029 goals](029-goals.md) (built), [PHASE_3_PLAN.md](../PHASE_3_PLAN.md) (step 3)
-Last updated: 2026-12-24
+Last updated: 2026-12-26
 
 ## Goal
 
@@ -62,10 +62,13 @@ A level has a name, an income a year (above zero) and optionally an after-tax am
 
 The sidebar gains **Retirement**, after Charts (`/retirement`). Top to bottom:
 
-1. **Level cards:** name, income, after tax a month, status. A **+** at the top right adds one. Pointing at a card (or focusing it) shows edit and delete icons. Delete asks first.
+1. **Current retirement income** and **Next Milestones**, side by side. The income is what + Real Estate pays today (investments and real estate, the home not sold): a year, a twelfth of it as a month before tax, and what cash income only pays. Next Milestones shows how far net worth is toward each.
 2. **What your money pays a year:** one bar per way, each showing what the step before paid and what it adds, with a small line saying which rates and sources make it up, and a dashed line at each level's income.
-3. **Required NW for a desired income** (typed, saved), and **Next Milestones** with how far net worth is toward each.
-4. **Sources:** value, total rate, cash rate and which ways count it. **Edit** turns this into a form: sources (name, note, kind, rates, delete, add), which source each asset class is in, and which accounts are the home. One **Save**. Above the table, **Check the sources of: …** names classes to look at after [spec 037](037-milestones-from-allocation.md)'s change, until a save.
+3. **Income levels:** a small card per level: name, income, after tax a month, status, and at the bottom one progress bar per way (Cash Only, RE Bonus, With Real Estate, With Residence) showing how much of the level's income that way pays today, rounded down and at most 100%. A **+** at the top right adds one. Pointing at a card (or focusing it) shows edit and delete icons. Delete asks first.
+4. **Required NW for a desired income** (typed, saved).
+5. **Sources:** value, total rate, cash rate and which ways count it. **Edit** turns this into a form: sources (name, note, kind, rates, delete, add), which source each asset class is in, and which accounts are the home. One **Save**. Above the table, **Check the sources of: …** names classes to look at after [spec 037](037-milestones-from-allocation.md)'s change, until a save.
+
+Without sources, parts 1, 2 and 4 are left out.
 
 With a missing exchange rate the screen says which and shows the levels without status.
 

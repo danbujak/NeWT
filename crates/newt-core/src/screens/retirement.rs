@@ -37,6 +37,16 @@ const STATUSES: [&str; 5] = [
 ];
 
 /// One level card.
+/// How far one way of counting pays a level.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct WayProgress {
+    /// The status a level gets when this is the first way to pay it.
+    pub name: String,
+    /// Whole percent, from 0 to 100, rounded down.
+    pub pct: String,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct LevelCard {
@@ -51,6 +61,8 @@ pub struct LevelCard {
     pub status: Option<String>,
     /// 0 (cash only) to 4 (not started), for its colour.
     pub rank: u8,
+    /// One per way; empty without sources or amounts.
+    pub progress: Vec<WayProgress>,
 }
 
 /// A level's fields, as typed. An empty ID adds a level.
@@ -137,6 +149,18 @@ pub struct HomeChoice {
     pub is_home: bool,
 }
 
+/// What the money would pay if the owner retired today without selling the
+/// home: the "+ Real Estate" way.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct CurrentIncome {
+    pub yearly: String,
+    /// A twelfth of the year, before tax.
+    pub monthly: String,
+    /// What cash income alone pays a year.
+    pub cash: String,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct RetirementScreen {
@@ -145,6 +169,8 @@ pub struct RetirementScreen {
     /// Why there are no amounts, when a rate is missing.
     pub missing_rate: Option<String>,
     pub levels: Vec<LevelCard>,
+    /// None without sources or amounts.
+    pub current: Option<CurrentIncome>,
     /// Empty without sources.
     pub steps: Vec<PayStep>,
     pub marks: Vec<LevelMark>,
@@ -212,6 +238,18 @@ fn pct(part: Decimal, whole: Decimal) -> String {
         .checked_div(whole)
         .map_or(Decimal::ONE, |s| s.clamp(Decimal::ZERO, Decimal::ONE));
     round(share * Decimal::ONE_HUNDRED, 2)
+        .normalize()
+        .to_string()
+}
+
+/// `pays` as a whole percent of `income`, from 0 to 100. Rounded down, so
+/// only a level paid in full shows 100.
+fn progress(pays: Decimal, income: Decimal) -> String {
+    pays.max(Decimal::ZERO)
+        .checked_mul(Decimal::ONE_HUNDRED)
+        .and_then(|p| p.checked_div(income))
+        .map_or(Decimal::ONE_HUNDRED, |p| p.min(Decimal::ONE_HUNDRED))
+        .floor()
         .normalize()
         .to_string()
 }
@@ -365,6 +403,7 @@ fn level_card(l: &Level, rank: Option<usize>) -> LevelCard {
         },
         status: rank.map(|r| STATUSES[r].to_string()),
         rank: rank.map_or(4, |r| r as u8),
+        progress: Vec::new(),
     }
 }
 
@@ -421,6 +460,7 @@ pub fn retirement_screen(db: &Db, today: NaiveDate) -> ScreenResult<RetirementSc
         currency: currency.to_string(),
         missing_rate: None,
         levels: all_levels.iter().map(|l| level_card(l, None)).collect(),
+        current: None,
         steps: Vec::new(),
         marks: Vec::new(),
         desired_income: desired.map(whole).unwrap_or_default(),
@@ -470,7 +510,17 @@ pub fn retirement_screen(db: &Db, today: NaiveDate) -> ScreenResult<RetirementSc
                 let rank = now
                     .covers(&list, l.income.amount)
                     .map_or(4, |way| way as usize);
-                level_card(l, Some(rank))
+                LevelCard {
+                    progress: Way::ALL
+                        .iter()
+                        .zip(STATUSES)
+                        .map(|(way, name)| WayProgress {
+                            name: name.to_string(),
+                            pct: progress(now.pays(&list, *way), l.income.amount),
+                        })
+                        .collect(),
+                    ..level_card(l, Some(rank))
+                }
             })
             .collect();
     }
@@ -493,6 +543,12 @@ pub fn retirement_screen(db: &Db, today: NaiveDate) -> ScreenResult<RetirementSc
         })
         .collect();
     if !list.is_empty() {
+        let yearly = now.pays(&list, Way::RealEstate);
+        screen.current = Some(CurrentIncome {
+            yearly: dollars(yearly),
+            monthly: dollars(yearly / Decimal::from(12)),
+            cash: dollars(now.pays(&list, Way::CashIncome)),
+        });
         let mut before = Decimal::ZERO;
         for (i, way) in Way::ALL.into_iter().enumerate() {
             let total = pays[i];

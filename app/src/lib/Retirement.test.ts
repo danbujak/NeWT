@@ -13,8 +13,9 @@ const shown: RetirementScreen = {
 	currency: 'CAD',
 	missing_rate: null,
 	levels: [
-		{ id: 'l1', name: 'Basics', income: '$12,000', monthly: '$900', form, status: 'Cash Only', rank: 0 }
+		{ id: 'l1', name: 'Basics', income: '$12,000', monthly: '$900', form, status: 'Cash Only', rank: 0, progress: [{ name: 'RE Bonus', pct: '40' }] }
 	],
+	current: { yearly: '$17,000', monthly: '$1,417', cash: '$15,000' },
 	steps: [
 		{
 			name: 'Cash income only',
@@ -120,6 +121,16 @@ test('saves the sources, their classes and the desired income', async () => {
 			}
 		})
 	);
+});
+
+test('leads with the current retirement income', async () => {
+	core();
+	render(Retirement);
+	const now = await screen.findByRole('region', { name: 'Current retirement income' });
+	expect(now).toHaveTextContent('$17,000a year');
+	expect(now).toHaveTextContent('$1,417 a month before tax');
+	expect(now).toHaveTextContent('Cash income only: $15,000 a year');
+	expect(screen.getByRole('meter', { name: 'RE Bonus' })).toHaveAttribute('aria-valuenow', '40');
 });
 
 test('names the classes to check', async () => {
