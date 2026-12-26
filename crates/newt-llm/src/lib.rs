@@ -17,6 +17,7 @@ use std::sync::Arc;
 use serde_json::Value;
 pub use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 
+pub mod claude_code;
 mod error;
 #[cfg(any(test, feature = "fake"))]
 pub mod fake;
