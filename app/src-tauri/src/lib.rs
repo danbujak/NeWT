@@ -10,7 +10,7 @@ use std::panic::AssertUnwindSafe;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::sync::OnceLock;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::Sender;
 
 use assistant::Assistant;
@@ -31,6 +31,7 @@ use newt_core::screens::{
     TargetsInput, TaxTreatmentInput, TypeColour, TypeInput, WhyScreen,
 };
 use specta_typescript::Typescript;
+use tauri::webview::PageLoadEvent;
 use tauri::{Manager, State};
 use tauri_specta::{Builder, collect_commands};
 
@@ -399,8 +400,8 @@ impl Recorder {
 
 /// The page's once-a-second report to the freeze recorder (spec 035).
 #[tauri::command]
-fn freeze_beat(recorder: State<'_, Recorder>, beat: freeze::PageBeat) {
-    recorder.send(freeze::Event::Beat(beat));
+fn freeze_beat(window: tauri::Window, recorder: State<'_, Recorder>, beat: freeze::PageBeat) {
+    recorder.send(freeze::Event::Beat(beat, window.is_focused().ok()));
 }
 
 /// Returns NeWT's version, as reported by the core.
@@ -1611,6 +1612,18 @@ pub fn run() {
 
     let result = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .on_page_load(|webview, load| {
+            // macOS can put NeWT in front at launch before its window can take
+            // input, leaving it deaf until the user switches away and back
+            // (spec 003). Ask again once the first page is there, and only then:
+            // a reload must not pull focus from another app.
+            static FOCUSED: AtomicBool = AtomicBool::new(false);
+            if load.event() == PageLoadEvent::Finished && !FOCUSED.swap(true, Ordering::SeqCst) {
+                // Focus is a convenience: failing to get it stops nothing.
+                let _ = webview.window().set_focus();
+                let _ = webview.set_focus();
+            }
+        })
         .setup(|app| {
             // Recent databases are remembered in the OS app-data folder for
             // NeWT's identifier. Nothing is created until the user picks a file.
