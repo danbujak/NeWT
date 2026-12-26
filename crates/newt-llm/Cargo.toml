@@ -1,0 +1,18 @@
+[package]
+name = "newt-llm"
+description = "NeWT's connection to a language model: the provider interface the chat is built on"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde_json.workspace = true
+thiserror.workspace = true
+# Only the channel that carries a reply's events; no runtime.
+tokio = { version = "1", features = ["sync"] }
+
+[features]
+# The scripted provider other crates' tests use in place of a real one.
+fake = []
