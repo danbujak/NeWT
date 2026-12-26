@@ -39,6 +39,9 @@ test('the pane keeps its messages and typed text across tabs', async ({ page }) 
 
 	await box.fill('And last year?');
 	await page.getByRole('link', { name: 'Retirement', exact: true }).click();
+	// SvelteKit moves the focus to the body when the navigation ends. Waiting for
+	// that keeps it from taking the focus between the key press and what follows.
+	await expect(page.locator('body')).toBeFocused();
 	await expect(pane.locator('.reply')).toHaveText('Your net worth went up.');
 	await expect(box).toHaveValue('And last year?');
 

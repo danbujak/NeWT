@@ -107,6 +107,8 @@ pub struct AllocationLine {
     /// The accounts and holdings that make up `amount`, by account name and
     /// then largest first. A top-level class counts those of the classes below it.
     pub parts: Vec<ClassPart>,
+    /// The amount includes money placed by the past asset mix (spec 040).
+    pub estimated: bool,
 }
 
 /// One account's, or one of its holdings', part of a class.
@@ -119,6 +121,7 @@ pub struct ClassPart {
     /// that isn't listed as a holding.
     pub holding: Option<String>,
     pub amount: Amount,
+    pub estimated: bool,
 }
 
 /// Where a class stands against its target.
@@ -227,6 +230,7 @@ fn line(
         gauge: None,
         to_move: None,
         parts: Vec::new(),
+        estimated: item.estimated,
     }
 }
 
@@ -260,23 +264,25 @@ fn parts(
         _ => false,
     };
     // A top-level class can have one holding's value on two classes below it.
-    let mut totals: BTreeMap<(AccountId, Option<SecurityId>), Money> = BTreeMap::new();
+    let mut totals: BTreeMap<(AccountId, Option<SecurityId>), (Money, bool)> = BTreeMap::new();
     for source in allocation.sources.iter().filter(|s| belongs(s)) {
-        totals
+        let total = totals
             .entry((source.account_id, source.security_id))
-            .or_insert(Money::new(Decimal::ZERO, allocation.currency))
-            .amount += source.amount.amount;
+            .or_insert((Money::new(Decimal::ZERO, allocation.currency), false));
+        total.0.amount += source.amount.amount;
+        total.1 |= source.estimated;
     }
     let mut found: Vec<(Decimal, ClassPart)> = totals
         .into_iter()
         // Balances on two classes below can cancel out.
-        .filter(|(_, total)| !total.amount.is_zero())
-        .map(|((account_id, security_id), total)| {
+        .filter(|(_, (total, _))| !total.amount.is_zero())
+        .map(|((account_id, security_id), (total, estimated))| {
             let part = ClassPart {
                 account_id: account_id.to_string(),
                 account: accounts.get(&account_id).cloned().unwrap_or_default(),
                 holding: security_id.and_then(|id| securities.get(&id).cloned()),
                 amount: Amount::new(total),
+                estimated,
             };
             (total.amount, part)
         })
@@ -330,6 +336,7 @@ fn flatten(allocation: &Allocation, comparison: &TargetComparison) -> Vec<Keyed>
                 gauge: None,
                 to_move: None,
                 parts: Vec::new(),
+                estimated: false,
             },
         )
     };
@@ -461,7 +468,7 @@ pub fn allocation_screen(
                 label: d.to_string(),
             }),
     );
-    let allocation = match ledger.allocation(chosen, currency) {
+    let allocation = match ledger.allocation_with_past_mix(chosen, currency, today) {
         Ok(a) => a,
         Err(Error::MissingFxRates { pairs, .. }) => {
             // The dates stay on offer so another one can be picked.

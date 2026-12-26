@@ -423,3 +423,34 @@ fn a_part_owned_debt_is_negative_and_earlier_dates_have_no_figures() {
         assert!(result.get("net_worth").is_none());
     }
 }
+
+#[test]
+fn an_estimated_past_allocation_says_so() {
+    let mut db = Db::open_in_memory().unwrap();
+    let date = day(2024, 3, 31);
+    let types = db.account_types().unwrap();
+    let investment = types.iter().find(|t| t.name == "Investment").unwrap();
+    let account = Account::new("Brokerage", investment.id, Currency::CAD);
+    let value = Money::new(Decimal::from(1000), Currency::CAD);
+    let parts = vec![EntryPart::new(PartKind::Invested, value)];
+    let classes = db.asset_classes().unwrap();
+    let us = classes.iter().find(|c| c.name == "US equity").unwrap().id;
+    let mix = crate::past_mix::PastMixPeriod {
+        from: day(2024, 1, 1),
+        to: day(2024, 6, 30),
+        shares: vec![(us, Decimal::ONE)],
+    };
+    db.write(|w| {
+        w.create_account(&account)?;
+        w.save_entry(&Entry::new(&account, date, parts))?;
+        w.replace_past_mix(&[mix])
+    })
+    .unwrap();
+    let result = ok(&db, "allocation", json!({ "date": "2024-03-31" }));
+    let rows = result["classes"].as_array().unwrap();
+    assert!(!rows.is_empty());
+    assert!(
+        rows.iter().all(|r| r["estimated"] == json!(true)),
+        "{rows:?}"
+    );
+}

@@ -755,6 +755,8 @@ fn allocation(db: &Db, input: &Input, today: NaiveDate) -> Looked {
                 "target_share": r.target_share_text,
                 "target_amount": maybe(r.target_amount.as_ref())?,
                 "to_move": maybe(r.to_move.as_ref())?,
+                // Includes money placed by the past asset mix (spec 040).
+                "estimated": r.estimated,
             }))
         })
         .collect::<Result<Vec<_>, Failed>>()?;
