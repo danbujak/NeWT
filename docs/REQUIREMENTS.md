@@ -64,7 +64,7 @@ Phase numbers refer to the plan in the [README](../README.md).
 - **Should (phase 3):** Create any number of named series, typed as dated values (for example a benchmark or a friend's net worth) or worked out from a starting amount, yearly saving and growth (for example an old plan), and see them plotted beside net worth. They are only ever stored in your own database. Dated goals and series are kept together on **Targets**; the projection and other charts are on **Charts** (built, [spec 033](specs/033-series.md)).
 - **Could (phase 4):** Tracking of income, tax and savings rate: past years as typed, and new years worked out from one total per category, all of a year typed on one page ([spec 036](specs/036-income.md)).
 - **Could (phase 4):** A Sankey diagram for each year (how amounts flow from sources to uses), drawn from the same yearly totals.
-- **Could (phase 5):** A built-in LLM that answers questions about trends, using read-only queries over the user's data. Each user supplies their own API key.
+- **Could (phase 5):** A chat pane on every screen with a built-in LLM that answers questions about trends, using read-only queries over the user's data, and shows what was sent. Each user supplies their own API key ([spec 039](specs/039-ai-chat.md)).
 
 ## Data in and out
 
@@ -72,7 +72,7 @@ Phase numbers refer to the plan in the [README](../README.md).
 - **Must:** Export all data to a single backup file, and import that file to restore it, on the same device or a new one. Export then import gives back exactly the same data: every account, entry, part, FX rate, note, check-in and ID. The backup file is a copy of the database; restoring replaces all current data, after saving a safety copy of it.
 - **Should:** Treat databases as ordinary documents: open, close, make a new one, save under a new name, rename (each database stores its name, shown in the sidebar and window title), and pick from a recent list. **Load Sample** builds a database of made-up data at a file the user chooses; afterwards it is treated like any other database (no banner, no special rules). The last database is reopened at the next start. See [spec 025](specs/025-databases-as-documents.md).
 - **Must:** A backup is written automatically once a day to a folder the user picks, and old daily backups are pruned.
-- **Should (phase 5):** Upload statement exports and CSVs, which an LLM parses and checks before you confirm the resulting entries, including a brokerage account's holdings and their values.
+- **Should (phase 5):** Paste or attach statements and CSVs in the chat, which an LLM reads into draft entries you confirm, including a brokerage account's holdings and their values. It never saves by itself ([spec 039](specs/039-ai-chat.md)).
 - **Not planned:** Bank linking through an aggregator. Values come from manual entry or uploaded statements.
 
 ## Users, privacy and publishing

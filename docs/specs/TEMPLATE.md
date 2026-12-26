@@ -1,7 +1,7 @@
 # NNN: Title
 
 Status: Draft | Ready | In progress | Done | Superseded by NNN
-Phase: 1 | 2 | 3 | 4
+Phase: 1 | 2 | 3 | 4 | 5
 Depends on: specs or decisions this needs first (links)
 Last updated: YYYY-MM-DD
 
