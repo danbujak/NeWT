@@ -22,7 +22,8 @@ vi.mock('./echarts.ts', () => ({
 			},
 			resize: () => {},
 			dispose: () => {},
-			onClick: () => {}
+			onClick: () => {},
+			onZoom: () => {}
 		};
 	}
 }));

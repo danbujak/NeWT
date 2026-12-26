@@ -6,6 +6,7 @@ import { init, use } from 'echarts/core';
 import type { EChartsCoreOption } from 'echarts/core';
 import { BarChart, LineChart, PieChart, SankeyChart } from 'echarts/charts';
 import {
+	DataZoomComponent,
 	GraphicComponent,
 	GridComponent,
 	MarkLineComponent,
@@ -20,6 +21,7 @@ use([
 	SankeyChart,
 	GridComponent,
 	TooltipComponent,
+	DataZoomComponent,
 	GraphicComponent,
 	MarkLineComponent,
 	SVGRenderer
@@ -33,12 +35,29 @@ export type ChartHandle = {
 	dispose(): void;
 	/** Calls `handler` with the index of the data point that was clicked. */
 	onClick(handler: (dataIndex: number) => void): void;
+	/** The visible part of a chart that pans, in percent. */
+	getZoom(): { start: number; end: number; startValue: number; endValue: number } | null;
+	setZoom(start: number, end: number): void;
+	/** Calls `handler` after the visible part moved. */
+	onZoom(handler: () => void): void;
 };
 
 /** Starts a chart inside `el`, drawn as SVG. */
 export function createChart(el: HTMLElement): ChartHandle {
 	const chart = init(el, null, { renderer: 'svg' });
+	const getZoom = () => {
+		type Held = { start: number; end: number; startValue: number; endValue: number };
+		const zoom = (chart.getOption()?.dataZoom as Held[])?.[0];
+		if (!zoom) return null;
+		const { start, end, startValue, endValue } = zoom;
+		return { start, end, startValue, endValue };
+	};
 	return {
+		getZoom,
+		setZoom: (start, end) => chart.dispatchAction({ type: 'dataZoom', start, end }),
+		onZoom: (handler) => {
+			chart.on('datazoom', handler);
+		},
 		setOption: (option, opts) => chart.setOption(option, opts),
 		resize: () => chart.resize(),
 		dispose: () => chart.dispose(),
