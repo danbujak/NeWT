@@ -1974,7 +1974,7 @@ export type ProjectionChart = {
 	/**  Every line there is, switched on or not. */
 	legend: LegendEntry[],
 	actual: ProjectionPoint[],
-	/**  Today's figure carried on with the saving that history shows. */
+	/**  Today's figure carried along the curve fitted to history. */
 	trend: ProjectionPoint[],
 	saving: ProjectionPoint[],
 	coast: ProjectionPoint[],
@@ -2019,6 +2019,11 @@ export type ProjectionScreen = {
 	 */
 	reach_saving?: string | null,
 	reach_coast?: string | null,
+	/**
+	 *  The same along the trend line. "Under a year of history" when there is
+	 *  no trend.
+	 */
+	reach_trend?: string | null,
 	/**  `None` when there is nothing to draw. */
 	chart?: ProjectionChart | null,
 	note?: string | null,
