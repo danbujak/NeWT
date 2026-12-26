@@ -60,7 +60,7 @@ while IFS= read -r line; do
     *HANG*) say partial; exec sleep 60;;
     *DIE*) echo "boom $NEWT_MCP_TOKEN" >&2; exit 2;;
     *LOTS*) i=0; while [ $i -le 30 ]; do look; i=$((i+1)); done; exec sleep 60;;
-    *LOOK*) say "Looking."; look; between; say "Found."; done_line;;
+    *LOOK*) say "Looking."; look; between; say "Found."; printf '%s\n' '{"type":"stream_event","event":{"type":"message_stop"}}'; done_line;;
     *CUT*) say "Half"; printf '%s\n' '{"type":"assistant","error":"max_output_tokens"}' '{"type":"result","is_error":true}';;
     *) say "Hello."; done_line;;
     esac
