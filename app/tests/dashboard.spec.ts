@@ -176,3 +176,21 @@ test('picking a range again starts at the latest', async ({ page }) => {
 	await expect(chart.getByText('Sep', { exact: true })).toBeVisible();
 	await expect(moved).toHaveCount(0);
 });
+
+test('dragging the large chart moves it, and only a click opens Charts', async ({ page }) => {
+	await fakeTauri(page, {}, core);
+	await page.goto('/dashboard');
+	const chart = page.getByRole('img', { name: 'Net worth over time, stacked by type' });
+	await page.getByRole('group', { name: 'Time range', exact: true }).getByRole('button', { name: '1Y' }).click();
+	await expect(chart.getByText('2026', { exact: true })).toHaveCount(0);
+	await chart.scrollIntoViewIfNeeded();
+	const box = (await chart.boundingBox())!;
+	await page.mouse.move(box.x + 100, box.y + 100);
+	await page.mouse.down();
+	await page.mouse.move(box.x + box.width - 50, box.y + 100, { steps: 10 });
+	await page.mouse.up();
+	await expect(chart.getByText('2026', { exact: true })).toBeVisible();
+	await expect(page).toHaveURL(/dashboard/);
+	await page.mouse.click(box.x + 100, box.y + 100);
+	await expect(page).toHaveURL(/charts/);
+});

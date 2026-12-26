@@ -599,3 +599,26 @@ test('a chart and its title lead to the same chart on the Charts screen', async 
 	await fireEvent.click(within(cards).getAllByText('Show as a table')[0]);
 	expect(goto).not.toHaveBeenCalled();
 });
+
+test('a type gone before the range does not shift the table columns', async () => {
+	const ranged = dashboardScreen.chart!;
+	const gone = { name: 'Gone', category: 'asset' };
+	const all = {
+		...ranged,
+		types: [gone, ...ranged.types],
+		points: ranged.points.map((p) => ({ ...p, by_type: [p.net_worth, ...p.by_type] }))
+	};
+	fakeCore({
+		dashboard_currency: () => 'CAD',
+		dashboard_screen: (args: unknown) => {
+			const { range } = args as { range: string };
+			return { ...dashboardScreen, range, chart: range === 'all' ? all : ranged };
+		}
+	});
+	render(Dashboard);
+	const ranges = await screen.findByRole('group', { name: 'Time range' });
+	await fireEvent.click(within(ranges).getByRole('button', { name: '1Y' }));
+	await waitFor(() =>
+		expect(screen.queryByRole('columnheader', { name: 'Gone' })).not.toBeInTheDocument()
+	);
+});

@@ -2,6 +2,7 @@
 // shows the part its range covers, which can then be moved left and right.
 // Nothing here works with amounts.
 
+import type { NetWorthChart } from './bindings.ts';
 import type { EChartsOption } from './echarts.ts';
 
 /** The part a chart opens on: axis values (dates) or positions in the data. */
@@ -83,4 +84,22 @@ export function panDates<P extends { date: string }>(
 export function panColumns(total: number, shown: number, key: string): Pan | undefined {
 	const width = Math.max(shown, 2);
 	return shown > 0 && width < total ? { key, from: total - width, to: total - 1 } : undefined;
+}
+
+/** The large chart: all of history, opened on the dates of `ranged`. */
+export function panNetWorth(
+	all: NetWorthChart,
+	ranged: NetWorthChart,
+	key: string
+): { chart: NetWorthChart; pan: Pan | undefined } {
+	// The range has only the types it saw; its first point is read by name.
+	const first = ranged.points.slice(0, 1).map((p) => ({
+		...p,
+		by_type: all.types.map((t) => {
+			const i = ranged.types.findIndex((x) => x.name === t.name);
+			return i < 0 ? { amount: '0', currency: p.net_worth.currency, text: '0.00' } : p.by_type[i];
+		})
+	}));
+	const { points, pan } = panDates(all.points, [...first, ...ranged.points.slice(1)], key);
+	return { chart: { ...all, points }, pan };
 }
