@@ -23,7 +23,7 @@ A Snapshots screen that lists every snapshot (check-in) with its net worth and c
 
 In:
 - A **Snapshots** screen at `/snapshots`, with a sidebar link after Allocation.
-- Each snapshot, newest first: date, net worth in the display currency, change since the snapshot before it, notes, and a "From the import" label with the number of balances linked to it.
+- Each snapshot, newest first: date, net worth in the display currency, change since the snapshot before it, that change split by category, notes, and an "Imported" label when balances are linked to it.
 - Edit a snapshot in place: its notes always, its date only when no entries are linked to it.
 - Delete a snapshot, confirmed in the row.
 - New core functions in `newt_core::screens::snapshots` and a Tauri command for each.
@@ -48,6 +48,7 @@ Out (and where it goes instead):
 pub struct SnapshotsScreen {
     pub display_currency: String,
     pub today: String,
+    pub categories: Vec<String>,      // column names for `category_changes`
     pub rows: Vec<SnapshotRow>,       // newest first
     pub missing_rates: Vec<String>,   // pairs missing for any row, each once
 }
@@ -58,6 +59,7 @@ pub struct SnapshotRow {
     pub notes: Option<String>,
     pub net_worth: Option<Amount>,    // None when an FX rate is missing on that date
     pub change: Option<Amount>,       // net worth minus the next older row's; None for the oldest or when either is None
+    pub category_changes: Vec<Amount>, // in `categories` order; empty when `change` is None
     pub linked_balances: u32,
     pub date_locked: bool,            // linked_balances > 0
 }
@@ -70,6 +72,8 @@ pub struct SnapshotInput {
 ```
 
 `snapshots_screen(db, today, display_currency)` lists every live check-in. Two live check-ins on one date (possible in old data) are two rows with the same net worth; the change between them is 0. Rows on the same date are ordered by ID.
+
+**Change by category.** The columns are each asset account type (Cash, Investment, Property and so on, in list order), then **Loans & cards** for every liability type together. A column appears only if it has a value at some snapshot. Cash held in another account, such as a brokerage's, counts as Cash, as in What it's made of (spec 011). Debts are not taken off the assets they were borrowed against. Each cell is what the category added to the change since the next older snapshot: paying down a debt is positive, owing more is negative. The cells of a row add up to its change.
 
 `update_snapshot(db, input, today, display_currency)` in one write updates the check-in's date and notes:
 
@@ -94,9 +98,9 @@ Net worth on every date stays the same, because no entry is removed. The snapsho
 `app/src/routes/snapshots/+page.svelte` renders `app/src/lib/SnapshotsList.svelte`:
 
 - Title "Snapshots" and a Details that reads "Each snapshot marks a date your history and growth are measured at. Its net worth comes from each account's latest balance on that date."
-- A table: Date, Net worth, Change, Notes, and an actions column. An imported snapshot shows "From the import · 23 balances" under its date. A missing net worth shows "No rate" and the screen lists `missing_rates` once under the table, as the dashboard does.
+- A table: Date, Net worth with the currency in its header, Change, one column for each category, and an actions column. Under the date are "Imported" for an imported snapshot (hovering shows "From the import · 23 balances") and the notes. A table too wide for the window scrolls sideways. A missing net worth shows "No rate" and the screen lists `missing_rates` once under the table, as the dashboard does.
 - **Edit** turns the row into a form: Date (read only, with the hint "Its date comes from the import" when `date_locked`), Notes, Save, Cancel. Field errors show beside their field. One row is edited at a time.
-- **Delete** asks in the row: "Delete the snapshot of 2026-09-30? It leaves history and charts. Balances are kept." with Delete and Cancel. An imported snapshot adds: "Importing again restores it."
+- **Delete** asks in a full-width row under it: "Delete the snapshot of 2026-09-30? It leaves history and charts. Balances are kept." with Delete and Cancel. An imported snapshot adds: "Importing again restores it."
 - With no snapshots: "No snapshots yet."
 - The sidebar gets a **Snapshots** link after Allocation.
 
@@ -114,6 +118,7 @@ Each returning `Result<T, ScreenError>`: `snapshots_screen(display_currency)`, `
 ## Acceptance criteria
 
 - [x] `snapshots_screen` lists live check-ins newest first with net worth, change since the next older row, notes, `linked_balances` and `date_locked`; a date missing a rate shows no net worth and names the pair once (core tests with hand-worked numbers).
+- [x] Each row splits its change by category, with brokerage cash counted as Cash and all debts in one column, and the cells add up to the change (core and component tests).
 - [x] `update_snapshot` changes notes on any snapshot, changes the date of a snapshot with no linked balances, and refuses a date after today, a date that doesn't read, a date already used by another live snapshot, and a date change on a snapshot with linked balances, writing nothing when refused (core tests).
 - [x] `delete_snapshot` on a recorded snapshot soft deletes it with one logged change; on an imported one it unlinks every linked entry (one logged `checkin_id` change each, parts untouched) and deletes the check-in in the same write; net worth on every date is unchanged and `Ledger::history` no longer has the date; running the import again afterwards brings the snapshot back with its entries linked (core tests, the last with the import test workbook).
 - [x] Component tests for `SnapshotsList`: rows and labels, edit with a locked date, field errors, delete confirm and cancel, the empty state.

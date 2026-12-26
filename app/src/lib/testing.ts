@@ -745,6 +745,7 @@ export const snapshotsScreen: SnapshotsScreen = {
 	display_currency: 'CAD',
 	today: '2026-12-20',
 	missing_rates: ['USD to CAD'],
+	categories: ['Cash', 'Investment', 'Loans & cards'],
 	rows: [
 		{
 			id: 'ck3',
@@ -752,6 +753,7 @@ export const snapshotsScreen: SnapshotsScreen = {
 			notes: 'year end',
 			net_worth: amount('302,550.00'),
 			change: amount('+250.00'),
+			category_changes: [amount('-100.00'), amount('+300.00'), amount('+50.00')],
 			linked_balances: 0,
 			date_locked: false
 		},
@@ -761,6 +763,7 @@ export const snapshotsScreen: SnapshotsScreen = {
 			notes: null,
 			net_worth: amount('302,300.00'),
 			change: null,
+			category_changes: [],
 			linked_balances: 2,
 			date_locked: true
 		},
@@ -770,6 +773,7 @@ export const snapshotsScreen: SnapshotsScreen = {
 			notes: null,
 			net_worth: null,
 			change: null,
+			category_changes: [],
 			linked_balances: 0,
 			date_locked: false
 		}
