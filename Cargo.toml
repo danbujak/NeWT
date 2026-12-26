@@ -12,7 +12,6 @@ publish = false
 
 [workspace.dependencies]
 newt-core = { path = "crates/newt-core" }
-newt-llm = { path = "crates/newt-llm" }
 clap = { version = "4", features = ["derive"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["raw_value"] }
