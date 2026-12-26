@@ -48,10 +48,20 @@ Out (in [BACKLOG.md](../BACKLOG.md) where marked):
 
 ### Setting up
 
-Until the user chooses how to connect, the pane shows only the set-up, and NeWT sends nothing to Anthropic and starts no other program.
+NeWT looks for Claude Code when it starts and again each time the pane opens, so a new install or sign-in is noticed without a restart. The check finds the program and asks it whether it is signed in (`claude auth status`). It sends nothing to Anthropic, runs in the background and never delays startup or the pane; until it answers, the pane says "Looking for Claude Code…".
+
+Until the user chooses how to connect, the pane shows only the set-up, and NeWT sends nothing to Anthropic. What the set-up says about Claude Code follows the check:
+
+| The check finds | The pane shows |
+| --- | --- |
+| Signed in with a plan | **Claude plan**, ready to choose |
+| Not installed | "Claude Code isn't installed. Install it to use your Claude plan, or set up an API key." |
+| Installed, signed out or signed in without a plan | "Claude Code is installed but not signed in with a Claude plan. Sign in there, or set up an API key." |
+
+The two problem rows have **Check again**, and the API key choice stays beside them. If the user chose the plan earlier and a later check fails, the pane shows the same line above the messages and Send is off until a check passes or the user switches to an API key. Until the API key provider is built, the lines end before "or set up an API key"; until the plan provider is built, no check runs.
 
 - One line: "What you ask, and the figures needed to answer, are sent to Anthropic." Then two choices, **Claude plan** and **API key**. A choice that isn't built yet isn't shown.
-- **Claude plan**: "Uses your Pro or Max plan through Claude Code on this computer. Counts toward the plan's usage limits." Choosing it, NeWT looks for Claude Code and asks it whether it is signed in with a plan. Under **Details…**: how to install Claude Code and sign in (in Claude Code, by the user; NeWT never does it), what is sent (below), and that Anthropic's use and retention of it follow the account's privacy settings at `claude.ai/settings/data-privacy-controls`, including whether it may be used for training.
+- **Claude plan**: "Uses your Pro or Max plan through Claude Code on this computer. Counts toward the plan's usage limits." Under **Details…**: how to install Claude Code and sign in (in Claude Code, by the user; NeWT never does it), what is sent (below), and that Anthropic's use and retention of it follow the account's privacy settings at `claude.ai/settings/data-privacy-controls`, including whether it may be used for training.
 - **API key**: "Billed per use to your Claude Console account, apart from any Claude plan." A password box and **Save**. NeWT checks the key with one request that carries no user data (it reads the chosen model's details). A refused key is reported under the box and not saved. If Anthropic can't be reached, the key isn't saved and the message says so. Under **Details…**: where to make a key and add credit (`platform.claude.com`), what is sent, and that Anthropic keeps API requests for a limited time under its policy.
 - The key is kept in the macOS Keychain or Windows Credential Manager. It is never written to the database, a backup, an export or a log, and the UI never reads it back: it only learns whether one is saved. On other systems it is kept in memory until NeWT quits. An ad-hoc signed macOS build may be asked to allow keychain access again after an update.
 - The Settings screen has a **Chat** section: **Connect with** (Claude plan or API key), the state of each (Claude Code found and signed in, or what is missing; a key saved, with **Replace key** and **Remove key**), and the **Model**. The choice is kept per computer (`local_settings`, key `assistant_provider`). Changing it starts a new chat. NeWT never switches from one to the other by itself.
@@ -192,7 +202,8 @@ The UI makes no network request and computes no figure; the content security pol
 ## Acceptance criteria
 
 - [ ] The button is at the bottom right of every screen with an open database; the pane keeps its messages and typed text across tabs.
-- [ ] With no connection chosen, no request is made and no program started.
+- [ ] With no connection chosen, no request is made; the only program run is the Claude Code check.
+- [ ] Claude Code is checked at startup and when the pane opens, without delaying either, and each of the three results shows its message; an install or sign-in is noticed without a restart.
 - [ ] With the plan connection, Claude Code is offered only NeWT's tools and gets no Anthropic variables from the environment, checked with a stand-in program.
 - [ ] With no key saved, the API provider makes no request. The key is in no database, backup, export, log or command result.
 - [ ] Lookups match the screens' figures on the sample database, and can't write.
