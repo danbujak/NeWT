@@ -8,10 +8,22 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+base64 = "0.22"
+# Only to show the time a plan limit resets, in local time.
+chrono = { version = "0.4.46", default-features = false, features = ["std", "clock"] }
+# The token of the lookup server.
+getrandom = "0.3"
 serde_json.workspace = true
+# The empty folder Claude Code is started in.
+tempfile = "3"
 thiserror.workspace = true
-# Only the channel that carries a reply's events; no runtime.
+# The lookup server Claude Code connects to, on 127.0.0.1 only.
+tiny_http = "0.12"
+# Only channels, for a reply's events and Claude Code's output; no runtime.
 tokio = { version = "1", features = ["sync"] }
+
+[dev-dependencies]
+tokio = { version = "1", features = ["macros", "rt", "time"] }
 
 [features]
 # The scripted provider other crates' tests use in place of a real one.
