@@ -19,9 +19,11 @@ NeWT is a personal, local-first net worth tracker that replaces Dan's NetWorthTr
 | --- | --- |
 | 1. Core net worth | Accounts, dated balance entries (with parts such as cash and invested), multi-currency with stored FX rates, one Update button for all account balances, history imported from the spreadsheet, charts, growth metrics and export |
 | 2. Holdings | Holdings per brokerage account (cash included) entered as values from statements, asset classes for the whole net worth, an allocation tab with dated targets, more charts. Plan: [docs/PHASE_2_PLAN.md](docs/PHASE_2_PLAN.md) |
-| 3. Planning | Goals by bucket and year, projections and coast curve, retirement levels, and your own typed or calculated series on the projection chart. Plan: [docs/PHASE_3_PLAN.md](docs/PHASE_3_PLAN.md) |
+| 3. Planning | Net worth milestones, projections and coast curve, retirement levels, and your own typed or calculated series on the projection chart. Plan: [docs/PHASE_3_PLAN.md](docs/PHASE_3_PLAN.md) |
 | 4. Income | Income, tax and savings rate, with the import of the annual Sankey diagram |
 | 5. Built-in AI | A chat on every screen: answers questions about your figures, and reads pasted or attached statements into entries you confirm. It uses your own Claude plan or API key. [Spec](docs/specs/039-ai-chat.md) |
+| 6. Less typing, more insight | Filling in income and assessed values from statements, gathering each year's income and spending, notes and more charts. Items are in the [backlog](docs/BACKLOG.md) |
+| 7. More devices and people | Sync between your devices, encryption, a phone version, app lock and sharing with friends. Items are in the [backlog](docs/BACKLOG.md) |
 
 ## Install
 
@@ -75,6 +77,6 @@ The [lessons](docs/lessons/) explain how each part is built, and the [specs](doc
 
 ## Status
 
-Requirements are drafted and the tech stack is chosen: a local-first desktop app for macOS and Windows with a Rust core, SQLite and Tauri (see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)). The data model and UI mockups are agreed, and the phase 1 build is planned in [docs/PHASE_1_PLAN.md](docs/PHASE_1_PLAN.md). The repository scaffold is in place (spec 003): the desktop app opens and shows its version from the Rust core, and CI checks every PR on macOS and Windows. Build and run commands are in [AGENTS.md](AGENTS.md).
+Requirements are drafted and the tech stack is chosen: a local-first desktop app for macOS and Windows with a Rust core, SQLite and Tauri (see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)). The data model and UI mockups are agreed, and the phase 1 build is planned in [docs/PHASE_1_PLAN.md](docs/PHASE_1_PLAN.md). The repository scaffold is in place (spec 003): the desktop app opens and shows its version from the Rust core, and CI checks every PR, and builds the macOS app nightly (Windows checks are paused). Build and run commands are in [AGENTS.md](AGENTS.md).
 
 `NetWorthTracker.xlsx` in this folder is the original spreadsheet. NeWT only reads it.
