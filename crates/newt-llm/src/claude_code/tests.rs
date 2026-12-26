@@ -40,6 +40,10 @@ say() {
     printf '%s\n' '{"type":"stream_event","event":{"type":"content_block_start","content_block":{"type":"text"}}}'
     printf '%s\n' "{\"type\":\"stream_event\",\"event\":{\"type\":\"content_block_delta\",\"delta\":{\"type\":\"text_delta\",\"text\":\"$1\"}}}"
 }
+# The end of one message and the start of the next, as around a lookup.
+between() {
+    printf '%s\n' '{"type":"stream_event","event":{"type":"message_delta","delta":{"stop_reason":"tool_use"}}}' '{"type":"stream_event","event":{"type":"message_stop"}}' '{"type":"stream_event","event":{"type":"message_start","message":{"id":"m2"}}}'
+}
 look() {
     rpc '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"net_worth","arguments":{"date":"2026-01-31"}}}'
 }
@@ -56,7 +60,7 @@ while IFS= read -r line; do
     *HANG*) say partial; exec sleep 60;;
     *DIE*) echo "boom $NEWT_MCP_TOKEN" >&2; exit 2;;
     *LOTS*) i=0; while [ $i -le 30 ]; do look; i=$((i+1)); done; exec sleep 60;;
-    *LOOK*) say "Looking."; look; say "Found."; done_line;;
+    *LOOK*) say "Looking."; look; between; say "Found."; done_line;;
     *CUT*) say "Half"; printf '%s\n' '{"type":"assistant","error":"max_output_tokens"}' '{"type":"result","is_error":true}';;
     *) say "Hello."; done_line;;
     esac

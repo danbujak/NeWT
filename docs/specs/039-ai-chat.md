@@ -75,7 +75,7 @@ NeWT runs the user's own, unmodified Claude Code (`claude`) in its non-interacti
 - **Text can't run a command or open a file.** Claude Code treats `/name` at the start of a message as one of its own commands, and `@path` anywhere in it as a file of the computer to attach. NeWT turns both off, so a pasted statement is only text.
 - **One process per chat.** It is stopped by Stop, a failure, a declined turn, too many lookups or New chat. The next message starts a new one, which is given the earlier messages, replies and attachments as text and files; earlier lookup results are not sent again. The same happens after a cut off reply.
 - **Finding it.** An app opened from the Dock doesn't get the terminal's `PATH`, so NeWT looks in the usual install places, then asks the user's login shell. Settings shows the path found and lets the user pick the file.
-- Claude Code adds some details of its own to its requests: its version, an ID for this computer and for the account, a line saying it is an agent built on Claude, and the date. Before it reports a declined reply or one cut off at its length limit, it may retry or continue by itself.
+- Claude Code adds some details of its own to its requests: its version, an ID for this computer and for the account, a line saying it is an agent built on Claude, and the date. Before it reports a declined reply, one cut off at its length limit or a broken connection, it may retry or continue by itself. NeWT stops it from summarising a long chat: such a chat is reported as too large. A lookup answer over 400,000 characters is refused, so that Claude Code never writes one to disk.
 
 ### Sharing NeWT with others
 

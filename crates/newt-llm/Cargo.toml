@@ -22,6 +22,10 @@ tiny_http = "0.12"
 # Only channels, for a reply's events and Claude Code's output; no runtime.
 tokio = { version = "1", features = ["sync"] }
 
+[target.'cfg(unix)'.dependencies]
+# To stop Claude Code with anything it started.
+libc = "0.2"
+
 [dev-dependencies]
 tokio = { version = "1", features = ["macros", "rt", "time"] }
 

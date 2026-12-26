@@ -13,6 +13,9 @@ use crate::{Event, Tool, ToolCall, ToolRunner, UnboundedSender};
 
 /// The most lookups one turn may make.
 pub(super) const MAX_CALLS: usize = 30;
+/// The longest answer passed on. Claude Code writes a longer one to a file
+/// instead of giving it to the model.
+const ANSWER_LIMIT: usize = 400_000;
 /// The largest request read.
 const BODY_LIMIT: u64 = 8 * 1024 * 1024;
 /// How long a lookup waits for the check of Claude Code's first line.
@@ -206,6 +209,21 @@ fn answer(shared: &Shared, message: &Value) -> Result<Value, (i64, &'static str)
     }
 }
 
+/// Takes out the zero-width spaces put into messages (see `defuse`), which the
+/// model may copy into a name it gives back.
+fn without_marks(input: Value) -> Value {
+    match input {
+        Value::String(text) => Value::String(text.replace('\u{200B}', "")),
+        Value::Array(list) => list.into_iter().map(without_marks).collect(),
+        Value::Object(map) => Value::Object(
+            map.into_iter()
+                .map(|(name, value)| (name, without_marks(value)))
+                .collect(),
+        ),
+        other => other,
+    }
+}
+
 fn result(content: &str, is_error: bool) -> Value {
     json!({ "content": [{ "type": "text", "text": content }], "isError": is_error })
 }
@@ -233,7 +251,10 @@ fn call(shared: &Shared, name: &str, input: Value) -> Value {
     };
     let answer = tools.run(&ToolCall {
         name: name.to_string(),
-        input,
+        input: without_marks(input),
     });
+    if answer.content.len() > ANSWER_LIMIT {
+        return result("This answer is too large. Ask for less at once.", true);
+    }
     result(&answer.content, answer.is_error)
 }

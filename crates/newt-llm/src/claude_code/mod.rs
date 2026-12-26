@@ -34,6 +34,7 @@ mod testing;
 #[cfg(all(test, unix))]
 mod tests;
 
+use find::SignIn;
 pub use find::{Found, check};
 use server::LookupServer;
 use stream::Step;
@@ -177,8 +178,7 @@ struct Process {
 
 impl Drop for Process {
     fn drop(&mut self) {
-        let _ = self.child.kill();
-        let _ = self.child.wait();
+        find::kill(&mut self.child);
     }
 }
 
@@ -198,8 +198,7 @@ impl Process {
     }
 
     fn why_it_ended(&mut self) -> LlmError {
-        let _ = self.child.kill();
-        let _ = self.child.wait();
+        find::kill(&mut self.child);
         if let Some(reader) = self.errors_read.take() {
             // Something it started could hold the pipe open, so don't wait
             // long.
@@ -239,8 +238,14 @@ fn start_blocking(program: &Path, settings: ChatSettings) -> Result<Process, Llm
     }
     // Asked again before anything is sent, so that a sign-in that changed to a
     // key never turns into API billing.
-    if !find::signed_in_with_plan(program) {
-        return Err(LlmError::ClaudeSignedOut(Detail::default()));
+    match find::sign_in(program) {
+        SignIn::Plan => {}
+        SignIn::NoPlan => return Err(LlmError::ClaudeSignedOut(Detail::default())),
+        SignIn::NotUnderstood => return Err(LlmError::ClaudeTooOld(Detail::default())),
+        SignIn::NoAnswer => {
+            let why = "Claude Code didn't answer when asked about its sign-in";
+            return Err(LlmError::Other(Detail::new(why, &[])));
+        }
     }
     spawn(program, settings).map_err(|e| LlmError::Other(Detail::new(&e.to_string(), &[])))
 }

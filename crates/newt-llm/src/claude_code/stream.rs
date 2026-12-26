@@ -24,8 +24,15 @@ pub(super) struct Turn {
     limited: bool,
     /// The reply so far.
     pub(super) text: String,
+    /// Why the latest message stopped, once it says.
     stop_reason: Option<String>,
+    /// The same for the message before it.
+    before: Option<String>,
     error: Option<String>,
+    /// The messages that arrived as a stream.
+    streamed: Vec<String>,
+    /// Whether a streamed message has started and not finished.
+    open: bool,
     /// Set when the plan's limit refused a request, with when it resets.
     limit: Option<Option<i64>>,
 }
@@ -41,17 +48,13 @@ impl Turn {
         }
         match line["type"].as_str() {
             Some("system") if line["subtype"] == "init" => self.init(&line, token),
+            Some("system") if line["subtype"] == "api_retry" && self.open => broken(),
             // A version that doesn't say what it offers is not trusted.
             Some("stream_event" | "assistant") if !self.limited => Step::End(Err(
                 LlmError::ClaudeNotLimited(Detail::new("no list of tools was reported", &[])),
             )),
             Some("stream_event") => self.event(&line["event"]),
-            Some("assistant") => {
-                if let Some(error) = line["error"].as_str() {
-                    self.error = Some(error.to_string());
-                }
-                Step::None
-            }
+            Some("assistant") => self.assistant(&line),
             Some("rate_limit_event") => {
                 let info = &line["rate_limit_info"];
                 if info["status"] == "rejected" {
@@ -92,19 +95,64 @@ impl Turn {
         Step::Limited
     }
 
+    /// A whole message, printed beside its stream, or alone when Claude Code
+    /// didn't get it as one.
+    fn assistant(&mut self, line: &Value) -> Step {
+        if let Some(error) = line["error"].as_str() {
+            self.error = Some(error.to_string());
+            return Step::None;
+        }
+        let message = &line["message"];
+        let streamed = message["id"]
+            .as_str()
+            .is_some_and(|id| self.streamed.iter().any(|s| s == id));
+        if streamed || message["model"] == "<synthetic>" {
+            return Step::None;
+        }
+        let texts: Vec<&str> = message["content"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|block| block["text"].as_str())
+            .collect();
+        if texts.is_empty() {
+            return Step::None;
+        }
+        let apart = if self.text.is_empty() { "" } else { "\n\n" };
+        self.say(&format!("{apart}{}", texts.join("\n\n")))
+    }
+
     fn event(&mut self, event: &Value) -> Step {
         match event["type"].as_str() {
+            // The last message never finished: what it said can't be taken
+            // back from the reply, so the turn fails.
+            Some("message_start") if self.open => broken(),
+            Some("message_start") => {
+                self.open = true;
+                self.before = self.stop_reason.take();
+                if let Some(id) = event["message"]["id"].as_str() {
+                    self.streamed.push(id.to_string());
+                }
+                Step::None
+            }
+            Some("message_stop") => {
+                self.open = false;
+                Step::None
+            }
             Some("content_block_start") if event["content_block"]["type"] == "text" => {
                 // Sets apart what was said before and after a lookup. A reply
-                // Claude Code continues past its length limit is one text.
-                if self.text.is_empty() || self.stop_reason.as_deref() == Some("max_tokens") {
+                // Claude Code resumes, past its length limit or a broken
+                // stream, is one text.
+                let resumed = matches!(self.before.as_deref(), None | Some("max_tokens"));
+                if self.text.is_empty() || resumed {
                     return Step::None;
                 }
                 self.say("\n\n")
             }
             Some("content_block_delta") if event["delta"]["type"] == "text_delta" => {
                 match event["delta"]["text"].as_str() {
-                    Some(text) => self.say(text),
+                    // Without the zero-width spaces of `defuse`.
+                    Some(text) => self.say(&text.replace('\u{200B}', "")),
                     None => Step::None,
                 }
             }
@@ -132,6 +180,13 @@ impl Turn {
         }
         let failed = line["is_error"] != false;
         if !failed {
+            if self.open {
+                return Err(unfinished());
+            }
+            if self.text.is_empty() && !stopped("max_tokens") {
+                let why = Detail::new("the reply was empty", &[]);
+                return Err(LlmError::Other(why));
+            }
             return Ok(if stopped("max_tokens") {
                 TurnEnd::CutOff
             } else {
@@ -160,6 +215,14 @@ impl Turn {
             detail,
         ))
     }
+}
+
+fn unfinished() -> LlmError {
+    LlmError::Other(Detail::new("the reply broke off partway", &[]))
+}
+
+fn broken() -> Step {
+    Step::End(Err(unfinished()))
 }
 
 /// Which line a failed request gets.
@@ -355,6 +418,7 @@ mod tests {
         let warning = json!({"type": "rate_limit_event",
             "rate_limit_info": {"status": "allowed_warning"}});
         turn.read(&warning.to_string(), "");
+        turn.say("Hello.");
         let ok = json!({"type": "result", "is_error": false, "stop_reason": "end_turn"});
         assert_eq!(end(&mut turn, ok), Ok(TurnEnd::Done));
     }
@@ -367,6 +431,41 @@ mod tests {
         turn.read(&delta.to_string(), "");
         let result = json!({"type": "result", "is_error": true, "result": "flagged"});
         assert_eq!(end(&mut turn, result), Ok(TurnEnd::Refused));
+    }
+
+    fn event(event: Value) -> String {
+        json!({"type": "stream_event", "event": event}).to_string()
+    }
+
+    #[test]
+    fn a_broken_off_reply_is_never_done() {
+        let start = event(json!({"type": "message_start", "message": {"id": "m1"}}));
+        let retry = json!({"type": "system", "subtype": "api_retry"}).to_string();
+        for second in [&start, &retry] {
+            let mut turn = started();
+            turn.read(&start, "");
+            let step = turn.read(second, "");
+            assert!(matches!(step, Step::End(Err(LlmError::Other(_)))));
+        }
+        let mut turn = started();
+        let empty = json!({"type": "result", "is_error": false});
+        assert!(end(&mut turn, empty).is_err());
+    }
+
+    #[test]
+    fn a_message_that_was_not_streamed_is_still_the_reply() {
+        let mut turn = started();
+        turn.read(
+            &event(json!({"type": "message_start", "message": {"id": "m1"}})),
+            "",
+        );
+        let same = json!({"type": "assistant",
+            "message": {"id": "m1", "content": [{"type": "text", "text": "A"}]}});
+        assert_eq!(turn.read(&same.to_string(), ""), Step::None);
+        turn.read(&event(json!({"type": "message_stop"})), "");
+        let alone = json!({"type": "assistant",
+            "message": {"id": "m2", "content": [{"type": "text", "text": "B"}]}});
+        assert_eq!(turn.read(&alone.to_string(), ""), Step::Text("B".into()));
     }
 
     #[test]

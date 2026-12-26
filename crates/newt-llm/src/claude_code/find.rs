@@ -5,7 +5,7 @@ use std::ffi::OsString;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
-use std::sync::mpsc;
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 use std::{env, thread};
 
@@ -73,7 +73,7 @@ fn check_in(chosen: Option<PathBuf>, places: &Places) -> Found {
         .or_else(|| places.shell.as_deref().and_then(ask_shell));
     match program {
         None => Found::NotInstalled,
-        Some(program) if signed_in_with_plan(&program) => Found::Ready(program),
+        Some(program) if sign_in(&program) == SignIn::Plan => Found::Ready(program),
         Some(program) => Found::NotSignedIn(program),
     }
 }
@@ -90,21 +90,34 @@ fn ask_shell(shell: &Path) -> Option<PathBuf> {
         .find(|path| path.is_absolute() && path.is_file())
 }
 
-/// Whether `claude auth status` reports a Claude plan sign-in.
-pub(super) fn signed_in_with_plan(program: &Path) -> bool {
+/// What `claude auth status` says.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum SignIn {
+    Plan,
+    /// Signed out, or signed in some other way.
+    NoPlan,
+    /// It answered with something else, as an old version does.
+    NotUnderstood,
+    /// It couldn't be run, or took too long.
+    NoAnswer,
+}
+
+pub(super) fn sign_in(program: &Path) -> SignIn {
     let mut command = command(program);
     // Without the user's settings, as the chat runs, so that a key or another
     // provider set there doesn't count.
     command.args(["--setting-sources", "", "auth", "status", "--json"]);
     let Some(output) = run(command) else {
-        return false;
+        return SignIn::NoAnswer;
     };
-    let Ok(status) = serde_json::from_str::<Value>(&output) else {
-        return false;
-    };
-    status["loggedIn"] == true
+    let status = serde_json::from_str::<Value>(&output).unwrap_or_default();
+    if !status["loggedIn"].is_boolean() {
+        return SignIn::NotUnderstood;
+    }
+    let plan = status["loggedIn"] == true
         && status["authMethod"] == "claude.ai"
-        && matches!(status["apiProvider"].as_str(), None | Some("firstParty"))
+        && matches!(status["apiProvider"].as_str(), None | Some("firstParty"));
+    if plan { SignIn::Plan } else { SignIn::NoPlan }
 }
 
 /// Runs a program and returns what it printed, whatever its exit code, or
@@ -116,11 +129,17 @@ fn run(mut command: Command) -> Option<String> {
         .stderr(Stdio::null());
     let mut child = spawn(&mut command).ok()?;
     let mut stdout = child.stdout.take()?;
-    let (send, receive) = mpsc::channel();
-    thread::spawn(move || {
-        let mut output = Vec::new();
-        let _ = stdout.read_to_end(&mut output);
-        let _ = send.send(output);
+    let printed = Arc::new(Mutex::new(Vec::new()));
+    let kept = printed.clone();
+    let reader = thread::spawn(move || {
+        let mut chunk = [0u8; 1024];
+        while let Ok(read @ 1..) = stdout.read(&mut chunk) {
+            let mut kept = kept.lock().unwrap_or_else(PoisonError::into_inner);
+            // Far more than either command prints.
+            if kept.len() < 1 << 20 {
+                kept.extend_from_slice(&chunk[..read]);
+            }
+        }
     });
     let deadline = Instant::now() + TIME_LIMIT;
     loop {
@@ -128,15 +147,35 @@ fn run(mut command: Command) -> Option<String> {
             Ok(Some(_)) => break,
             Ok(None) if Instant::now() < deadline => thread::sleep(Duration::from_millis(20)),
             _ => {
-                let _ = child.kill();
-                let _ = child.wait();
+                kill(&mut child);
                 return None;
             }
         }
     }
-    // Something the program started may still hold the pipe open.
-    let output = receive.recv_timeout(Duration::from_secs(1)).ok()?;
-    Some(String::from_utf8_lossy(&output).into_owned())
+    // Something the program started may still hold the pipe open: don't wait
+    // for its end longer than this.
+    let patience = Instant::now() + Duration::from_secs(1);
+    while !reader.is_finished() && Instant::now() < patience {
+        thread::sleep(Duration::from_millis(10));
+    }
+    let printed = printed.lock().unwrap_or_else(PoisonError::into_inner);
+    Some(String::from_utf8_lossy(&printed).into_owned())
+}
+
+/// Kills a program started from [`command`], with anything it started: a
+/// `claude` that is a wrapper script would otherwise leave the real one
+/// running.
+pub(super) fn kill(child: &mut Child) {
+    #[cfg(unix)]
+    if matches!(child.try_wait(), Ok(None))
+        && let Ok(group) = libc::pid_t::try_from(child.id())
+    {
+        // SAFETY: `killpg` only sends a signal. The child leads its own group
+        // and hasn't been waited for, so the number is still its own.
+        unsafe { libc::killpg(group, libc::SIGKILL) };
+    }
+    let _ = child.kill();
+    let _ = child.wait();
 }
 
 /// Starts a program, trying again for a moment if its file is being written,
@@ -158,6 +197,11 @@ pub(super) fn spawn(command: &mut Command) -> std::io::Result<Child> {
 pub(super) fn command(program: &Path) -> Command {
     let mut command = Command::new(program);
     command.env_clear().envs(child_env(program, env::vars_os()));
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        command.process_group(0);
+    }
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
@@ -222,6 +266,13 @@ const SET: &[(&str, &str)] = &[
     ("ENABLE_TOOL_SEARCH", "false"),
     ("CLAUDE_CODE_MAX_MCP_DESCRIPTION_LENGTH", "100000"),
     ("MAX_MCP_OUTPUT_TOKENS", "200000"),
+    // A stream that fails is a failure: a retry without streaming can end a
+    // half reply as if it were whole.
+    ("CLAUDE_CODE_DISABLE_NONSTREAMING_FALLBACK", "1"),
+    // A chat too long to send is reported, never summarised without saying so.
+    ("DISABLE_AUTO_COMPACT", "1"),
+    // No log of what a lookup answered is left on disk.
+    ("CLAUDE_CODE_SKIP_MCP_DEBUG_LOG_FILES", "1"),
     // So that an unreachable network is reported in seconds.
     ("CLAUDE_CODE_MAX_RETRIES", "2"),
 ];
@@ -262,27 +313,24 @@ fn child_env(
         env.push(("PATH".into(), path));
     }
 
-    // The lookup server is on this computer: never through a proxy.
-    let local = "127.0.0.1,localhost";
-    let names: &[&str] = if cfg!(windows) {
-        &["NO_PROXY"]
-    } else {
-        &["NO_PROXY", "no_proxy"]
+    // The lookup server is on this computer: never through a proxy. Claude
+    // Code prefers the lower-case name, so both get the whole list.
+    let no_proxy = |name: &OsString| {
+        name.to_str()
+            .is_some_and(|name| name.eq_ignore_ascii_case("NO_PROXY"))
     };
-    for wanted in names {
-        let at = env.iter().position(|(name, _)| {
-            name.to_str().is_some_and(|name| {
-                name == *wanted || (cfg!(windows) && name.eq_ignore_ascii_case(wanted))
-            })
-        });
-        match at {
-            Some(at) if !env[at].1.is_empty() => {
-                env[at].1.push(",");
-                env[at].1.push(local);
-            }
-            Some(at) => env[at].1 = local.into(),
-            None => env.push((wanted.into(), local.into())),
+    let mut list: Vec<String> = Vec::new();
+    for (_, value) in env.iter().filter(|(name, _)| no_proxy(name)) {
+        let value = value.to_string_lossy();
+        if !value.is_empty() && !list.iter().any(|kept| *kept == value) {
+            list.push(value.into_owned());
         }
+    }
+    list.push("127.0.0.1,localhost".to_string());
+    env.retain(|(name, _)| !no_proxy(name));
+    env.push(("NO_PROXY".into(), list.join(",").into()));
+    if !cfg!(windows) {
+        env.push(("no_proxy".into(), list.join(",").into()));
     }
 
     env.extend(SET.iter().map(|(n, v)| (n.into(), v.into())));
@@ -336,7 +384,10 @@ mod tests {
                 value(&env, "NO_PROXY"),
                 Some("intranet.invalid,127.0.0.1,localhost")
             );
-            assert_eq!(value(&env, "no_proxy"), Some("127.0.0.1,localhost"));
+            assert_eq!(
+                value(&env, "no_proxy"),
+                Some("intranet.invalid,127.0.0.1,localhost")
+            );
             assert_eq!(value(&env, "PATH"), Some("/opt/tools"));
         }
         assert_eq!(value(&env, "CLAUDE_CODE_DISABLE_FILE_MENTIONS"), Some("1"));
