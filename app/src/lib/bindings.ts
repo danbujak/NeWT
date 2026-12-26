@@ -9,7 +9,7 @@ export const commands = {
 	/** Returns NeWT's version, as reported by the core. */
 	appVersion: (options?: InvokeOptions) => __TAURI_INVOKE<string>("app_version", undefined, options),
 	/** The accounts list as of today, with shares in `display_currency`. */
-	accountsOverview: (displayCurrency: string, grouping: Grouping, showClosed: boolean, typeName: string | null, lessLoans: boolean, options?: InvokeOptions) => __TAURI_INVOKE<AccountsOverview>("accounts_overview", { displayCurrency, grouping, showClosed, typeName, lessLoans }, options),
+	accountsOverview: (displayCurrency: string, grouping: Grouping, showClosed: boolean, typeName: string | null, lessLoans: boolean, sort: AccountSort | null, options?: InvokeOptions) => __TAURI_INVOKE<AccountsOverview>("accounts_overview", { displayCurrency, grouping, showClosed, typeName, lessLoans, sort }, options),
 	/** One account and its entries, newest first. */
 	accountDetail: (id: string, displayCurrency: string, options?: InvokeOptions) => __TAURI_INVOKE<AccountDetail>("account_detail", { id, displayCurrency }, options),
 	/** Records a property's assessed value. */
@@ -484,6 +484,12 @@ export type AccountSection = {
 	subsections: AccountSubsection[],
 };
 
+/**  How a flat accounts list is sorted. */
+export type AccountSort = {
+	column: SortColumn,
+	descending: boolean,
+};
+
 /**  A group inside a section, for example an institution. */
 export type AccountSubsection = {
 	/**  `None` when the section has no subsections (grouping by group). */
@@ -504,11 +510,13 @@ export type AccountsOverview = {
 	net_worth?: Amount | null,
 	/**  Pairs with no stored rate on or before `as_of`, such as "USD to CAD". */
 	missing_rates: string[],
-	/**  The open accounts, grouped. */
+	/**  The open accounts, grouped; empty when the list is sorted by a column. */
 	sections: AccountSection[],
+	/**  The open accounts as one flat list, when sorted by a column. */
+	sorted: AccountRow[],
 	/**
-	 *  The closed accounts as one flat list in name order; empty unless asked
-	 *  for.
+	 *  The closed accounts as one flat list, in name order or by the sorted
+	 *  column; empty unless asked for.
 	 */
 	closed: AccountRow[],
 	/**
@@ -2335,6 +2343,13 @@ export type SnapshotsScreen = {
 	/**  Pairs missing for any row, each once. */
 	missing_rates: string[],
 };
+
+/**  The column a flat accounts list is sorted by. */
+export type SortColumn = "account" | "institution" | "type" | "tax_treatment" | "currency" | 
+/**  The ownership percentage. */
+"yours" | 
+/**  Compared in the display currency. */
+"balance" | "share" | "updated";
 
 /**  A source's fields, as typed. */
 export type SourceForm = {

@@ -3,6 +3,7 @@ import { clearMocks } from '@tauri-apps/api/mocks';
 import { afterEach, expect, test, vi } from 'vitest';
 import AccountsList from './AccountsList.svelte';
 import { endUpdate } from './updateMode.svelte.ts';
+import { resetAccountsView } from './accountsView.svelte.ts';
 import { fakeCore, overview } from './testing.ts';
 
 const nav = vi.hoisted(() => ({ goto: vi.fn() }));
@@ -12,6 +13,7 @@ afterEach(() => {
 	nav.goto.mockClear();
 	clearMocks();
 	endUpdate();
+	resetAccountsView();
 });
 
 test('lists accounts by type then institution, with totals from the core', async () => {
@@ -26,7 +28,8 @@ test('lists accounts by type then institution, with totals from the core', async
 			grouping: 'type_institution',
 			showClosed: false,
 			typeName: null,
-			lessLoans: false
+			lessLoans: false,
+			sort: null
 		}
 	});
 	expect(screen.getByText(/3 open accounts/)).toHaveTextContent('Net worth 201,400.00 CAD');
@@ -77,8 +80,8 @@ test('the group-by switch and show closed ask the core again', async () => {
 	await screen.findByRole('columnheader', { name: 'Type' });
 
 	const asked = calls.filter((c) => c.cmd === 'accounts_overview').map((c) => c.args);
-	expect(asked).toContainEqual({ displayCurrency: 'CAD', grouping: 'group', showClosed: false, typeName: null, lessLoans: false });
-	expect(asked).toContainEqual({ displayCurrency: 'CAD', grouping: 'group', showClosed: true, typeName: null, lessLoans: false });
+	expect(asked).toContainEqual({ displayCurrency: 'CAD', grouping: 'group', showClosed: false, typeName: null, lessLoans: false, sort: null });
+	expect(asked).toContainEqual({ displayCurrency: 'CAD', grouping: 'group', showClosed: true, typeName: null, lessLoans: false, sort: null });
 });
 
 test('a missing FX rate is explained, not guessed', async () => {
@@ -230,7 +233,7 @@ test('one Update button opens a box on every open account that one amount descri
 	render(AccountsList);
 	await screen.findByText('Chequing');
 	expect(screen.queryByRole('textbox')).toBeNull();
-	expect(screen.getAllByRole('button', { name: /^Update/ })).toHaveLength(1);
+	expect(screen.getAllByRole('button', { name: /^Update\b/ })).toHaveLength(1);
 
 	await update();
 	expect(box('Chequing')).toHaveValue('1000');
@@ -542,4 +545,51 @@ test('Export estate summary asks where to save and shows the path', async () => 
 	expect(await screen.findByText('Saved to /usb/summary.pdf')).toBeInTheDocument();
 	const exported = calls.find((c) => c.cmd === 'export_estate_summary')!;
 	expect(exported.args).toEqual({ path: '/usb/summary.pdf', displayCurrency: 'CAD' });
+});
+
+test('a column heading makes one flat sorted list, and Group by brings the groups back', async () => {
+	const rows = overview.sections.flatMap((s) => s.subsections).flatMap((s) => s.accounts);
+	const calls = fakeCore({
+		accounts_overview: ({ sort }: { sort: unknown }) =>
+			sort ? { ...overview, sections: [], sorted: rows } : overview
+	});
+	const first = render(AccountsList);
+	await screen.findByText('Chequing');
+	const sorts = () => calls.filter((c) => c.cmd === 'accounts_overview').map((c) => c.args);
+
+	await fireEvent.click(screen.getByRole('button', { name: 'Balance' }));
+	const heading = () => screen.getByRole('columnheader', { name: 'Balance' });
+	await waitFor(() => expect(screen.getByRole('columnheader', { name: 'Type' })).toBeInTheDocument());
+	expect(sorts().at(-1)).toMatchObject({ sort: { column: 'balance', descending: true } });
+	expect(heading()).toHaveAttribute('aria-sort', 'descending');
+	expect(screen.getByRole('columnheader', { name: 'Institution' })).toBeInTheDocument();
+	expect(screen.getByRole('columnheader', { name: 'Tax treatment' })).toBeInTheDocument();
+	expect(document.querySelectorAll('tr.grp')).toHaveLength(0);
+	for (const b of within(screen.getByRole('group', { name: 'Group by' })).getAllByRole('button')) {
+		expect(b).toHaveAttribute('aria-pressed', 'false');
+	}
+
+	await fireEvent.click(screen.getByRole('button', { name: 'Balance' }));
+	await waitFor(() => expect(heading()).toHaveAttribute('aria-sort', 'ascending'));
+	await fireEvent.click(screen.getByRole('button', { name: 'Account' }));
+	await waitFor(() =>
+		expect(sorts().at(-1)).toMatchObject({ sort: { column: 'account', descending: false } })
+	);
+
+	// It is still sorted after a visit to an account.
+	first.unmount();
+	render(AccountsList);
+	await screen.findByText('Chequing');
+	expect(screen.getByRole('columnheader', { name: 'Account' })).toHaveAttribute(
+		'aria-sort',
+		'ascending'
+	);
+
+	await fireEvent.click(screen.getByRole('button', { name: 'Type, then institution' }));
+	await waitFor(() => expect(document.querySelectorAll('tr.grp').length).toBeGreaterThan(0));
+	expect(sorts().at(-1)).toMatchObject({ sort: null });
+	expect(screen.getByRole('button', { name: 'Type, then institution' })).toHaveAttribute(
+		'aria-pressed',
+		'true'
+	);
 });

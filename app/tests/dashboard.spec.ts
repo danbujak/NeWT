@@ -104,7 +104,7 @@ test('a slice or a row of What it is made of opens the accounts of that type', a
 		{},
 		core +
 			`handlers.accounts_overview = ({ typeName }) => ({ as_of: '2026-12-20', display_currency: 'CAD', open_count: 0,
-  net_worth: null, missing_rates: [], sections: [], closed: [], type_names: ['Cash', 'Property'],
+  net_worth: null, missing_rates: [], sections: [], sorted: [], closed: [], type_names: ['Cash', 'Property'],
   filtered: typeName ? { type_name: typeName, open_count: 0, total: null } : null });`
 	);
 	await page.goto('/dashboard');
