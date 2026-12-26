@@ -25,7 +25,7 @@ Out: a screen to type or edit a mix; any estimate for dates no range covers; cha
 
 ### What is stored
 
-A **past mix** is a date range (both ends included) with a share of net worth for each of some asset classes. Table `past_mix`, one row per range and class: `id` (UUIDv7), `from_date`, `to_date`, `asset_class_id`, `share` (decimal text, a fraction), `deleted_at`. Ranges don't overlap. A range names no class together with a class above or below it. Rows are written through the core's write path, are in the JSON and CSV exports (the format number goes up), and a class a mix names can't be deleted.
+A **past mix** is a date range (both ends included) with a share of net worth for each of some asset classes. Table `past_mix`, one row per range and class: `id` (UUIDv7), `from_date`, `to_date`, `asset_class_id`, `share` (decimal text, a fraction), `deleted_at`. Ranges don't overlap. A range names no class together with a class above or below it. Rows are written through the core's write path, are in the JSON and CSV exports (the format number goes up), and a class a mix names can't be deleted or moved under another class.
 
 ### When it applies
 

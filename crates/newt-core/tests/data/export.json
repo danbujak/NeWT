@@ -1,7 +1,7 @@
 {
   "format": "newt-export",
-  "format_version": 14,
-  "schema_version": 16,
+  "format_version": 15,
+  "schema_version": 17,
   "exported_at": "2026-12-20T14:30:00Z",
   "account_types": [
     {
@@ -128,9 +128,18 @@
   "goal_years": [],
   "goal_amounts": [],
   "goal_classes": [],
-  "accounts": [
+  "past_mix": [
     {
       "id": "id19",
+      "from_date": "2020-01-01",
+      "to_date": "2020-06-30",
+      "asset_class_id": "id2",
+      "share": "1"
+    }
+  ],
+  "accounts": [
+    {
+      "id": "id20",
       "name": "Chequing",
       "institution": "Example Bank",
       "type_id": "id1",
@@ -150,7 +159,7 @@
       "is_home": 0
     },
     {
-      "id": "id20",
+      "id": "id21",
       "name": "Brokerage",
       "institution": "Example Broker",
       "type_id": "id3",
@@ -170,7 +179,7 @@
       "is_home": 0
     },
     {
-      "id": "id21",
+      "id": "id22",
       "name": "12 Main St.",
       "institution": null,
       "type_id": "id4",
@@ -190,7 +199,7 @@
       "is_home": 0
     },
     {
-      "id": "id22",
+      "id": "id23",
       "name": "Visa",
       "institution": null,
       "type_id": "id12",
@@ -210,7 +219,7 @@
       "is_home": 0
     },
     {
-      "id": "id23",
+      "id": "id24",
       "name": "Old savings",
       "institution": null,
       "type_id": "id1",
@@ -230,7 +239,7 @@
       "is_home": 0
     },
     {
-      "id": "id24",
+      "id": "id25",
       "name": "Mortgage",
       "institution": null,
       "type_id": "id9",
@@ -252,26 +261,17 @@
   ],
   "checkins": [
     {
-      "id": "id25",
+      "id": "id26",
       "date": "2026-09-30",
       "notes": null
     }
   ],
   "entries": [
     {
-      "id": "id26",
-      "account_id": "id19",
-      "date": "2026-09-30",
-      "checkin_id": "id25",
-      "ownership": "1",
-      "book_value": null,
-      "notes": null
-    },
-    {
       "id": "id27",
       "account_id": "id20",
       "date": "2026-09-30",
-      "checkin_id": "id25",
+      "checkin_id": "id26",
       "ownership": "1",
       "book_value": null,
       "notes": null
@@ -280,14 +280,23 @@
       "id": "id28",
       "account_id": "id21",
       "date": "2026-09-30",
-      "checkin_id": "id25",
+      "checkin_id": "id26",
+      "ownership": "1",
+      "book_value": null,
+      "notes": null
+    },
+    {
+      "id": "id29",
+      "account_id": "id22",
+      "date": "2026-09-30",
+      "checkin_id": "id26",
       "ownership": "0.5",
       "book_value": "400000",
       "notes": null
     },
     {
-      "id": "id29",
-      "account_id": "id19",
+      "id": "id30",
+      "account_id": "id20",
       "date": "2026-10-31",
       "checkin_id": null,
       "ownership": "1",
@@ -298,35 +307,35 @@
   "assessments": [],
   "asset_classes": [
     {
-      "id": "id30",
+      "id": "id31",
       "name": "Equities",
       "parent_id": null,
       "sort_order": 1,
       "source_id": null
     },
     {
-      "id": "id31",
+      "id": "id32",
       "name": "Canadian equity",
-      "parent_id": "id30",
+      "parent_id": "id31",
       "sort_order": 1,
       "source_id": null
     },
     {
-      "id": "id32",
+      "id": "id33",
       "name": "US equity",
-      "parent_id": "id30",
+      "parent_id": "id31",
       "sort_order": 2,
       "source_id": null
     },
     {
-      "id": "id33",
+      "id": "id34",
       "name": "International equity",
-      "parent_id": "id30",
+      "parent_id": "id31",
       "sort_order": 3,
       "source_id": null
     },
     {
-      "id": "id34",
+      "id": "id35",
       "name": "Fixed income",
       "parent_id": null,
       "sort_order": 2,
@@ -356,7 +365,7 @@
   ],
   "securities": [
     {
-      "id": "id35",
+      "id": "id36",
       "kind": "cash_like",
       "symbol": null,
       "exchange": null,
@@ -368,7 +377,7 @@
       "bucket_id": null
     },
     {
-      "id": "id36",
+      "id": "id37",
       "kind": "cash_like",
       "symbol": null,
       "exchange": null,
@@ -380,7 +389,7 @@
       "bucket_id": null
     },
     {
-      "id": "id37",
+      "id": "id38",
       "kind": "invested",
       "symbol": null,
       "exchange": null,
@@ -392,7 +401,7 @@
       "bucket_id": null
     },
     {
-      "id": "id38",
+      "id": "id39",
       "kind": "other",
       "symbol": null,
       "exchange": null,
@@ -406,37 +415,37 @@
   ],
   "entry_holdings": [
     {
-      "id": "id39",
-      "entry_id": "id26",
-      "security_id": "id35",
+      "id": "id40",
+      "entry_id": "id27",
+      "security_id": "id36",
       "value": "1000",
       "quantity": null
     },
     {
-      "id": "id40",
-      "entry_id": "id27",
-      "security_id": "id36",
-      "value": "100",
-      "quantity": null
-    },
-    {
       "id": "id41",
-      "entry_id": "id27",
+      "entry_id": "id28",
       "security_id": "id37",
-      "value": "900",
+      "value": "100",
       "quantity": null
     },
     {
       "id": "id42",
       "entry_id": "id28",
       "security_id": "id38",
-      "value": "600000",
+      "value": "900",
       "quantity": null
     },
     {
       "id": "id43",
       "entry_id": "id29",
-      "security_id": "id35",
+      "security_id": "id39",
+      "value": "600000",
+      "quantity": null
+    },
+    {
+      "id": "id44",
+      "entry_id": "id30",
+      "security_id": "id36",
       "value": "0.10",
       "quantity": null
     }
@@ -445,7 +454,7 @@
   "allocation_target_lines": [],
   "fx_rates": [
     {
-      "id": "id44",
+      "id": "id45",
       "date": "2026-09-30",
       "from_currency": "USD",
       "to_currency": "CAD",
@@ -453,7 +462,7 @@
       "source": "import"
     },
     {
-      "id": "id45",
+      "id": "id46",
       "date": "2026-10-31",
       "from_currency": "USD",
       "to_currency": "CAD",
@@ -461,7 +470,7 @@
       "source": "manual"
     },
     {
-      "id": "id46",
+      "id": "id47",
       "date": "2026-11-30",
       "from_currency": "USD",
       "to_currency": "CAD",
@@ -471,9 +480,9 @@
   ],
   "annotations": [
     {
-      "id": "id47",
+      "id": "id48",
       "date": "2026-10-01",
-      "account_id": "id19",
+      "account_id": "id20",
       "text": "Changed banks"
     }
   ],

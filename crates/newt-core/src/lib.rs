@@ -17,6 +17,8 @@
 //! - [`goals_import`]: bringing over past goal figures from a file.
 //! - [`import`]: the spreadsheet history import.
 //! - [`merge`]: folding one account into another (spec 018).
+//! - [`past_mix`], [`past_mix_import`]: the share of net worth in each asset
+//!   class over past date ranges (spec 040).
 //! - [`rename`]: renaming accounts in bulk from a file (spec 016).
 //! - [`restate`]: old CAD figures of USD accounts restated as USD (spec 034).
 //! - [`retirement`]: income levels and the sources that pay them (spec 031).
@@ -50,6 +52,8 @@ pub mod income_lines;
 pub mod merge;
 pub mod model;
 pub mod money;
+pub mod past_mix;
+pub mod past_mix_import;
 pub mod recent;
 pub mod rename;
 pub mod restate;

@@ -223,6 +223,16 @@ enum Command {
         #[arg(long, value_name = "URL", hide = true)]
         valet_url: Option<String>,
     },
+    /// Replace the past asset mix with a file's (after a safety backup).
+    ImportPastMix {
+        /// The past mix file (TOML). Keep it outside the repository.
+        file: PathBuf,
+        /// Show what would change without saving anything.
+        #[arg(long)]
+        dry_run: bool,
+        #[command(flatten)]
+        db: DbArg,
+    },
     /// Show the projection chart's fields, or save the ones given.
     Projection {
         #[command(flatten)]
@@ -495,6 +505,7 @@ fn main() -> ExitCode {
             db,
             valet_url,
         }) => import_income(&file, dry_run, &db, valet_url),
+        Some(Command::ImportPastMix { file, dry_run, db }) => import_past_mix(&file, dry_run, &db),
         Some(Command::Projection { fields, db }) => projection(fields, &db),
         Some(Command::Retirement { db }) => retirement(&db),
         Some(Command::ImportRetirement { file, dry_run, db }) => {
@@ -1059,6 +1070,52 @@ fn import_retirement(file: &Path, dry_run: bool, db: &DbArg) -> Result<(), Strin
     .map_err(|e| e.to_string())?;
     println!("Safety backup: {}", copy.display());
     db.write(|w| w.replace_retirement(&read))
+        .map_err(|e| e.to_string())?;
+    println!("Saved.");
+    Ok(())
+}
+
+fn import_past_mix(file: &Path, dry_run: bool, db: &DbArg) -> Result<(), String> {
+    let text =
+        std::fs::read_to_string(file).map_err(|e| format!("can't read {}: {e}", file.display()))?;
+    let mut db = db.open()?;
+    let plan = newt_core::past_mix_import::plan_past_mix(&db, &text).map_err(|e| e.to_string())?;
+    let classes = db.asset_classes().map_err(|e| e.to_string())?;
+    for p in &plan.periods {
+        println!("{} to {}", p.from, p.to);
+        for (id, share) in &p.shares {
+            let name = classes
+                .iter()
+                .find(|c| c.id == *id)
+                .map(|c| c.name.as_str());
+            println!(
+                "  {}  {}%",
+                name.unwrap_or("?"),
+                (share * Decimal::ONE_HUNDRED).normalize()
+            );
+        }
+    }
+    println!(
+        "{} ranges in the file, {} stored now.",
+        plan.periods.len(),
+        plan.stored
+    );
+    if dry_run {
+        println!("Dry run: nothing saved.");
+        return Ok(());
+    }
+    if plan.unchanged {
+        println!("Nothing to change.");
+        return Ok(());
+    }
+    let copy = newt_core::backup::write_safety_copy(
+        &db,
+        "before-past-mix-import",
+        newt_core::screens::now_local(),
+    )
+    .map_err(|e| e.to_string())?;
+    println!("Safety backup: {}", copy.display());
+    db.write(|w| w.replace_past_mix(&plan.periods))
         .map_err(|e| e.to_string())?;
     println!("Saved.");
     Ok(())
