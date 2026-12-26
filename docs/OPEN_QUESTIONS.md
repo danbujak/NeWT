@@ -7,7 +7,6 @@ Questions that belong to one spec go in that spec's "Open questions" section ins
 | Item | Notes |
 | --- | --- |
 | Lessons | One short lesson per milestone, tied to the code just written. Format still open; see [LEARNING.md](LEARNING.md). |
-| LLM privacy | Provider decided (Claude, user's own key). Still open: what financial data is acceptable to send, and how to show the user what is sent |
 | Sync design | How encrypted changes merge between devices, and where the sync server runs |
 | Distribution to friends | Signed installers (Apple notarization costs $99/yr), auto-updates |
 | License | Which license to use if it becomes open source |
