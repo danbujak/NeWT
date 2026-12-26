@@ -153,11 +153,10 @@
 		return live?.columns.findIndex((o) => o.date === date) ?? -1;
 	};
 	const liveColumn = (c: MilestoneColumn) => live?.columns[liveIndex(c)] ?? c;
-	const empty: MilestoneCell = { target: '', actual: '', gap: '', gauge: null, estimated: false };
-	const estimated = $derived(live?.rows.some((r) => r.cells.some((c) => c.estimated)) ?? false);
-	/** A recorded figure that was estimated reads "≈ 1,200". */
-	const figure = (text: string, cell: MilestoneCell) =>
-		cell.estimated && text ? `≈ ${text}` : text;
+	const empty: MilestoneCell = { target: '', actual: '', gap: '', gauge: null, estimated: false, target_estimated: false };
+	const estimated = $derived(live?.rows.some((r) => r.cells.some((c) => c.estimated || c.target_estimated)) ?? false);
+	/** An estimated figure reads "≈ 1,200". */
+	const figure = (text: string, estimated: boolean) => (estimated && text ? `≈ ${text}` : text);
 	const cellOf = (row: MilestoneRow, c: MilestoneColumn) => row.cells[liveIndex(c)] ?? empty;
 
 	const columns = $derived(screen?.columns ?? []);
@@ -365,20 +364,20 @@
 											{#if isDraft(c) && row.kind === 'net_worth'}
 												{@render netWorth(`Net worth target, ${c.date}`, c.bucket_sum)}
 											{:else}
-												{figure(cell.target, cell)}
+												{figure(cell.target, cell.target_estimated)}
 											{/if}
 										</td>
 										<td class={['n', c.kind, { down: negative(cell.actual) }]}
-											>{figure(cell.actual, cell)}</td
+											>{figure(cell.actual, cell.estimated)}</td
 										>
 										<td class={['n', c.kind, gapClass(row, c, cell)]}>
 											{#if cell.gauge}
 												<span class="gauge"><Gauge gauge={cell.gauge} /></span>
 											{/if}
 											{#if cell.gauge}
-												<span class="amount">{cell.gap}</span>
+												<span class="amount">{figure(cell.gap, cell.estimated)}</span>
 											{:else}
-												{cell.gap}
+												{figure(cell.gap, cell.estimated)}
 											{/if}
 										</td>
 									{/each}

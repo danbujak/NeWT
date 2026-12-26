@@ -1,6 +1,6 @@
 # 040: Past asset mix from the spreadsheet's splits
 
-Status: Ready
+Status: Done
 Phase: 3
 Depends on: [017 holdings model](017-holdings-model.md), [022 allocation tab](022-allocation-tab.md), [024 charts](024-charts.md), [037 net worth milestones](037-milestones-from-allocation.md); [build plan](040-past-mix-plan.md)
 Last updated: 2026-12-26
@@ -97,15 +97,15 @@ It refuses, writing nothing, on: an unknown class name; overlapping ranges; `to`
 
 ## Acceptance criteria
 
-- [ ] Net worth on every date, in each currency, is identical with and without a mix.
-- [ ] Both examples above give the stated amounts, and class amounts add up to net worth exactly.
-- [ ] A date with real holdings for all invested money shows the same split with and without a mix.
-- [ ] Today, a date outside every range and a date with nothing Unclassified are unchanged.
-- [ ] The accounts listed behind a class add up to its amount.
-- [ ] Each place in "Where it shows" marks estimates; recorded milestone figures are unchanged.
-- [ ] Every refusal above has a test and writes nothing; `--dry-run` writes nothing; export includes the mix.
-- [ ] `cargo fmt`, `cargo clippy -- -D warnings`, `cargo test`, `npm run check` and `npm run test` pass
-- [ ] Docs updated: specs 022, 024, 037, 039, ARCHITECTURE, AGENTS.md command table
+- [x] Net worth on every date, in each currency, is identical with and without a mix.
+- [x] Both examples above give the stated amounts, and class amounts add up to net worth exactly.
+- [x] A date with real holdings for all invested money shows the same split with and without a mix.
+- [x] Today, a date outside every range and a date with nothing Unclassified are unchanged.
+- [x] The accounts listed behind a class add up to its amount.
+- [x] Each place in "Where it shows" marks estimates; recorded milestone figures are unchanged.
+- [x] Every refusal above has a test and writes nothing; `--dry-run` writes nothing; export includes the mix.
+- [x] `cargo fmt`, `cargo clippy -- -D warnings`, `cargo test`, `npm run check` and `npm run test` pass
+- [x] Docs updated: specs 022, 024, 037, 039, ARCHITECTURE, AGENTS.md command table
 
 Manual check by the owner: pick a 2024 snapshot on Allocation, compare with that half on the Portfolio tab, and confirm net worth is the same as before.
 

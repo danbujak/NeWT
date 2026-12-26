@@ -169,3 +169,13 @@ test('allocation over time stacks one bar series per class in the same colours a
 test('the class palette repeats rather than running out', () => {
 	expect(classColor(9)).toBe(classColor(1));
 });
+
+test('an estimated date reads with ≈ in the hover details', () => {
+	const [first, last] = extra.allocation_time!.columns;
+	const o = classHistoryOption(
+		{ ...extra.allocation_time!, columns: [{ ...first, estimated: true }, last] },
+		resolve
+	) as unknown as { tooltip: { formatter: (p: unknown) => string } };
+	expect(o.tooltip.formatter([{ dataIndex: 0 }])).toContain(`<b>≈ ${first.date}</b>`);
+	expect(o.tooltip.formatter([{ dataIndex: 1 }])).toContain(`<b>${last.date}</b>`);
+});

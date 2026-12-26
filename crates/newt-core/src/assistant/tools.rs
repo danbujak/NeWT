@@ -793,6 +793,7 @@ fn targets(db: &Db, today: NaiveDate) -> Looked {
                         "actual": cell.actual,
                         "actual_minus_target": cell.gap,
                         "estimated": cell.estimated,
+                        "target_estimated": cell.target_estimated,
                     }))
                 })
                 .collect();
