@@ -5,8 +5,8 @@ use std::collections::VecDeque;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use crate::{
-    CUT_OFF_PLACEHOLDER, ChatSettings, Detail, Event, LlmError, MAX_LOOKUP_ROUNDS, Part, Provider, Session, ToolAnswer,
-    ToolCall, ToolRunner, TurnEnd, TurnFuture, UnboundedSender, Usage,
+    CUT_OFF_PLACEHOLDER, ChatSettings, Detail, Event, LlmError, MAX_LOOKUP_ROUNDS, Part, Provider,
+    Session, ToolAnswer, ToolCall, ToolRunner, TurnEnd, TurnFuture, UnboundedSender, Usage,
 };
 
 /// One thing the fake model does during a turn.
@@ -400,5 +400,18 @@ mod tests {
             format!("{parts:?}"),
             "[Text(12 bytes), File(Text, 12 bytes)]"
         );
+
+        let call = ToolCall {
+            name: "holdings".to_string(),
+            input: json!({"a": 1}),
+        };
+        let answer = ToolAnswer {
+            content: "hidden".to_string(),
+            is_error: true,
+        };
+        assert_eq!(format!("{call:?}"), "ToolCall(holdings, 7 bytes)");
+        assert_eq!(format!("{answer:?}"), "ToolAnswer(error, 6 bytes)");
+        let event = Event::Text("hidden".to_string());
+        assert_eq!(format!("{event:?}"), "Text(6 bytes)");
     }
 }
