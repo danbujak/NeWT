@@ -29,8 +29,8 @@ In:
 Out (and where it goes instead):
 - Calling an LLM from NeWT, reading a statement file, or uploading a PDF or CSV: phase 5 ([BACKLOG.md](../BACKLOG.md) #33).
 - Pasting into a new account, or choosing which account a paste belongs to: a paste fills the account whose form is open.
-- Pasting several accounts' holdings at once: one paste is one account's holdings. Backlog #35.
-- Putting the owner's existing securities into the prompt so the LLM reuses their tickers: backlog #36. Matching by ticker and name makes it unnecessary for a first version.
+- Pasting several accounts' holdings at once: one paste is one account's holdings. The chat drafts several accounts at once ([spec 039](039-ai-chat.md)).
+- Putting the owner's existing securities into the prompt so the LLM reuses their tickers: not planned. Matching by ticker and name makes it unnecessary for a first version.
 - Anything about prices, cost basis or splitting a fund across classes (spec 017, backlog #29, #30, #32).
 
 ## Design
@@ -268,7 +268,7 @@ Not in the paste: `EXB` (3,000.00 CAD) and the CAD cash line, which are removed 
 
 ## Open questions
 
-None. Decisions made in the spec, within spec 017's and 019's: a paste always replaces the lines; securities are created when Accept is pressed, not when the entry is saved; a problem in the paste blocks Accept rather than skipping the line (a silently skipped holding would make the account's total wrong); the date in the paste warns but never changes the entry's date; the prompt doesn't include the owner's existing securities (backlog #36).
+None. Decisions made in the spec, within spec 017's and 019's: a paste always replaces the lines; securities are created when Accept is pressed, not when the entry is saved; a problem in the paste blocks Accept rather than skipping the line (a silently skipped holding would make the account's total wrong); the date in the paste warns but never changes the entry's date; the prompt doesn't include the owner's existing securities.
 
 ## Lesson
 
