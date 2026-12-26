@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/newt-core", "crates/newt-cli", "app/src-tauri"]
+members = ["crates/newt-core", "crates/newt-llm", "crates/newt-cli", "app/src-tauri"]
 
 [workspace.package]
 version = "0.1.0"
@@ -12,9 +12,11 @@ publish = false
 
 [workspace.dependencies]
 newt-core = { path = "crates/newt-core" }
+newt-llm = { path = "crates/newt-llm" }
 clap = { version = "4", features = ["derive"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["raw_value"] }
+thiserror = "2.0.21"
 assert_cmd = "2"
 tauri = { version = "2", features = [] }
 tauri-build = { version = "2", features = [] }
