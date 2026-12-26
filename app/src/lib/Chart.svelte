@@ -37,9 +37,9 @@
 				? { key: pan.key, startValue: zoom.startValue, endValue: zoom.endValue }
 				: null;
 		if (pan?.fit && zoom) {
-			const top = pan.fit(zoom.startValue, zoom.endValue);
+			const ends = pan.fit(zoom.startValue, zoom.endValue);
 			// ECharts can't be changed while it is still handling the move.
-			queueMicrotask(() => chart?.setTop(top));
+			queueMicrotask(() => chart?.setEnds(ends));
 		}
 	}
 
@@ -88,16 +88,18 @@
 			const place = held && { startValue: held.startValue, endValue: held.endValue };
 			next = withPan(next, pan, place);
 			if (pan.fit) {
-				const top = pan.fit(
+				const ends = pan.fit(
 					place?.startValue ?? timeOf(pan.from),
 					place?.endValue ?? timeOf(pan.to)
 				);
 				const axis = next.yAxis as { axisLabel?: object };
-				// The top is wherever the lines are, so it gets no label.
-				next = {
-					...next,
-					yAxis: { ...axis, max: top, axisLabel: { ...axis.axisLabel, showMaxLabel: false } }
+				// The ends are wherever the lines are, so they get no label.
+				const axisLabel = {
+					...axis.axisLabel,
+					showMaxLabel: false,
+					...(ends.min === undefined ? {} : { showMinLabel: false })
 				};
+				next = { ...next, yAxis: { ...axis, ...ends, axisLabel } };
 			}
 		}
 		chart?.setOption(next, { notMerge: true });

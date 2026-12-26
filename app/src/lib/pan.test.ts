@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { panColumns, panDates, shifted, withPan } from './pan.ts';
+import { ends, panColumns, panDates, shifted, timeOf, withPan } from './pan.ts';
 
 const on = (...dates: string[]) => dates.map((date) => ({ date }));
 
@@ -48,4 +48,16 @@ test('a held place wins over the range', () => {
 		endValue: 4,
 		type: 'slider'
 	});
+});
+
+test('the axis fits the lines on screen, where they cross its edges too', () => {
+	const at = (date: string, amount: string) => ({ date, value: { amount } });
+	const line = [at('2026-01-01', '100'), at('2028-01-01', '-300'), at('2030-01-01', '9000')];
+	const lines = [{ joined: true, points: line }];
+	const fitted = ends(lines, timeOf('2025-01-01'), timeOf('2027-01-01'));
+	expect(fitted.max).toBeCloseTo(105);
+	// Half way down to -300 at the right edge.
+	expect(fitted.min).toBeLessThan(-90);
+	expect(fitted.min).toBeGreaterThan(-120);
+	expect(ends(lines, timeOf('2031-01-01'), timeOf('2032-01-01'))).toEqual({});
 });

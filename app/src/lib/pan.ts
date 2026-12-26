@@ -1,6 +1,7 @@
 // Panning a chart over time (spec 030): the chart is given all of history and
 // shows the part its range covers, which can then be moved left and right.
-// Nothing here works with amounts.
+// Amounts are only compared to place the ends of an axis, never shown, stored
+// or added up as money.
 
 import type { NetWorthChart } from './bindings.ts';
 import type { EChartsOption } from './echarts.ts';
@@ -14,12 +15,15 @@ export type Pan = {
 	/** The chart opens at its latest end and stays there as data arrives.
 	 * `false` for one that opens in the middle, around today. */
 	follows?: boolean;
-	/** The top of the value axis for what is on screen, given the first and
+	/** The ends of the value axis for what is on screen, given the first and
 	 * last time shown. Without it the axis fits all the data. */
-	fit?: (from: number, to: number) => number | undefined;
+	fit?: (from: number, to: number) => Ends;
 };
 
 /** The visible part, in percent of the whole. */
+/** A value axis's ends. One left out is the chart's own to pick. */
+export type Ends = { min?: number; max?: number };
+
 export type Zoom = { start: number; end: number };
 
 /** A place the chart was moved to, as axis values, so new data doesn't move it. */
@@ -116,28 +120,33 @@ export function timeOf(date: string | number): number {
 }
 
 /**
- * The highest a chart reaches between two times, to set the top of its axis;
- * it is never shown as a figure. A line also counts where it crosses an edge.
+ * How high a chart reaches between two times, and how far below zero. A line
+ * also counts where it crosses an edge.
  */
-export function highest(
+export function ends(
 	lines: { joined: boolean; points: { date: string; value: { amount: string } }[] }[],
 	from: number,
 	to: number
-): number | undefined {
+): Ends {
 	let top = 0;
+	let bottom = 0;
+	const see = (value: number) => {
+		top = Math.max(top, value);
+		bottom = Math.min(bottom, value);
+	};
 	for (const { joined, points } of lines) {
 		const at = points.map((p) => [timeOf(p.date), Number(p.value.amount)]);
 		at.forEach(([time, value], i) => {
-			if (time >= from && time <= to) top = Math.max(top, value);
+			if (time >= from && time <= to) see(value);
 			const next = at[i + 1];
 			if (!joined || !next) return;
 			for (const edge of [from, to]) {
 				if (time < edge && edge < next[0]) {
-					top = Math.max(top, value + ((next[1] - value) * (edge - time)) / (next[0] - time));
+					see(value + ((next[1] - value) * (edge - time)) / (next[0] - time));
 				}
 			}
 		});
 	}
-	// A little room above the line.
-	return top > 0 ? top * 1.05 : undefined;
+	// A little room past the line.
+	return { min: bottom < 0 ? bottom * 1.05 : undefined, max: top > 0 ? top * 1.05 : undefined };
 }

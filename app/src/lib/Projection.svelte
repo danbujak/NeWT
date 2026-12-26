@@ -3,7 +3,7 @@
 	import { commands, type ProjectionInput, type ProjectionScreen } from './bindings.ts';
 	import { screenError } from './api.ts';
 	import Chart from './Chart.svelte';
-	import { highest, type Pan } from './pan.ts';
+	import { ends, type Pan } from './pan.ts';
 	import Details from './Details.svelte';
 	import { projectionLines, projectionOption } from './charts.ts';
 	import { onDataChanged } from './dataChanged.svelte.ts';
@@ -140,6 +140,8 @@
 
 	const chart = $derived(screen?.chart ?? null);
 	const panned = $derived(widest?.chart ?? chart);
+	/** What is left out of the drawn chart, or why there is none. */
+	const note = $derived((chart && widest?.note) || screen?.note);
 
 	/** The top of the amount axis where the chart was last drawn or moved to. */
 	let shownTop = $state<number>();
@@ -157,7 +159,13 @@
 			from: chart.from,
 			to: chart.to,
 			follows: false,
-			fit: (from, to) => (shownTop = highest(lines, from, to))
+			fit: (from, to) => {
+				const fitted = ends(lines, from, to);
+				// With nothing above zero to scale by, the target does.
+				fitted.max ??= all.target ? Number(all.target.amount) * 1.05 : undefined;
+				shownTop = fitted.max;
+				return fitted;
+			}
 		};
 	});
 	const targetAbove = $derived(
@@ -205,7 +213,7 @@
 	<h2>Projection</h2>
 	<p class="sub">Your milestones and series from Targets, beside your net worth.</p>
 
-	{#if screen.note}<p class="note" role="status">{screen.note}</p>{/if}
+	{#if note}<p class="note" role="status">{note}</p>{/if}
 
 	<dl class="stats">
 		<div>
