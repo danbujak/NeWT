@@ -11,10 +11,24 @@ publish.workspace = true
 # Anthropic's official SDK, in beta: a minor release can break it, so pinned.
 # Without the default `log` feature, request bodies stay out of logs.
 anthropic = { version = "=0.5.0", default-features = false, features = ["native-tls"] }
+base64 = "0.22"
+# Only to show the time a plan limit resets, in local time.
+chrono = { version = "0.4.46", default-features = false, features = ["std", "clock"] }
+# The token of the lookup server.
+getrandom = "0.3"
 serde_json.workspace = true
+# The empty folder Claude Code is started in.
+tempfile = "3"
 thiserror.workspace = true
-# The channel that carries a reply's events, and `spawn_blocking` for lookups.
+# The lookup server Claude Code connects to, on 127.0.0.1 only.
+tiny_http = "0.12"
+# Channels, for a reply's events and Claude Code's output, and
+# `spawn_blocking` for lookups.
 tokio = { version = "1", features = ["rt", "sync"] }
+
+[target.'cfg(unix)'.dependencies]
+# To stop Claude Code with anything it started.
+libc = "0.2"
 
 # The API key is kept in the system's keychain.
 [target.'cfg(target_os = "macos")'.dependencies]
