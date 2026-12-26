@@ -152,7 +152,9 @@ pub fn tool_definitions() -> Vec<ToolDefinition> {
             "targets",
             "The net worth milestones (target and actual, by asset class) and the user's \
              series of planned or compared figures. In the display currency. A milestone's date is \
-             when its target is for; actual_from says when its actual figures are from.",
+             when its target is for; actual_from says when its actual figures are from. goal is \
+             the step to the target from where the milestone before left off, and a percentage \
+             in summary is of that step, not of the whole net worth target.",
             object(json!({}), &[]),
         ),
         tool(
@@ -807,6 +809,7 @@ fn targets(db: &Db, today: NaiveDate) -> Looked {
                 "date": c.date,
                 "actual_from": actual_from,
                 "target_net_worth": c.target,
+                "goal": c.change,
                 "summary": c.headline,
                 "figures": classes,
             })
