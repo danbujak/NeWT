@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { clearMocks } from '@tauri-apps/api/mocks';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import AssistantPane from './AssistantPane.svelte';
-import { chat, openPane, resetChat } from './assistant.svelte.ts';
+import { chat, openPane, removeKey, resetChat } from './assistant.svelte.ts';
 import type { ChatEvent } from './bindings.ts';
 import { assistantStatus, fakeCore } from './testing.ts';
 
@@ -97,7 +97,9 @@ test('shows the reply as it arrives, what was looked up, and what was sent', asy
 	sends[0].emit({ kind: 'text', text: 'Up <b>a little</b>.' });
 	sends[0].emit({ kind: 'done', kept: true });
 	// Plain text: the tags are shown, not made into bold.
-	expect(await screen.findByText('Up <b>a little</b>.')).toBeInTheDocument();
+	expect(
+		await screen.findByText('Up <b>a little</b>.', { selector: '.reply' })
+	).toBeInTheDocument();
 	expect(screen.getByText('Sent: 1 lookup')).toBeInTheDocument();
 	expect(screen.getByText('Net worth by type, CAD')).toBeInTheDocument();
 	expect(screen.getByText('{"made":"up"}')).toBeInTheDocument();
@@ -210,4 +212,25 @@ test('with the plan in trouble and a key saved, the key can be used instead', as
 	show();
 	await fireEvent.click(await screen.findByRole('button', { name: 'Use API key' }));
 	expect(calls).toContainEqual({ cmd: 'assistant_set_provider', args: { provider: 'api_key' } });
+});
+
+test('a choice that fails leaves the messages the core still has', async () => {
+	const { sends } = core(assistantStatus({ provider: 'api_key', api_key: true }), {
+		assistant_remove_key: () => {
+			throw { field: null, message: "Couldn't use the computer's keychain." };
+		}
+	});
+	show();
+	await ask('Kept');
+	sends[0].emit({ kind: 'done', kept: true });
+	await removeKey();
+	expect(screen.getByText('Kept')).toBeInTheDocument();
+	expect(await screen.findByText("Couldn't use the computer's keychain.")).toBeInTheDocument();
+});
+
+test('the set-up, which has no box, takes the focus so that Escape works', async () => {
+	core(none);
+	show();
+	await screen.findByText('Claude plan');
+	expect(document.activeElement).toBe(screen.getByRole('complementary', { name: 'Chat' }));
 });

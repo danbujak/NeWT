@@ -1,10 +1,18 @@
 <script lang="ts">
-	import { openPane } from './assistant.svelte.ts';
+	import { chat, openPane } from './assistant.svelte.ts';
 
 	// The round chat button at the bottom right of every screen (spec 039).
+	let button = $state<HTMLButtonElement>();
+
+	// Closing the pane gives the focus back to the button that opened it.
+	$effect(() => {
+		if (!button || !chat.closed) return;
+		chat.closed = false;
+		button.focus();
+	});
 </script>
 
-<button type="button" aria-label="Chat" title="Chat" onclick={openPane}>
+<button bind:this={button} type="button" aria-label="Chat" title="Chat" onclick={openPane}>
 	<svg viewBox="0 0 24 24" aria-hidden="true">
 		<path
 			d="M21 11.5a8.4 8.4 0 0 1-8.5 8.5 8.9 8.9 0 0 1-3.9-.9L3 21l1.9-5.1A8.4 8.4 0 0 1 4 11.5 8.4 8.4 0 0 1 12.5 3 8.4 8.4 0 0 1 21 11.5z"

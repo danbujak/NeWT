@@ -159,9 +159,9 @@ struct Inner {
 pub(crate) struct Assistant {
     inner: Mutex<Inner>,
     keys: Box<dyn KeyStore>,
-    /// The saved key once it has been read, so that the keychain isn't asked
-    /// (and perhaps the user) again and again.
-    key: Mutex<Option<Option<String>>>,
+    /// The saved key, or why it couldn't be read, once asked, so that the
+    /// keychain (and perhaps the user) isn't asked again and again.
+    key: Mutex<Option<Result<Option<String>, keys::KeyError>>>,
     /// Stands in for every provider in tests.
     #[cfg(test)]
     provider: Option<Box<dyn Provider>>,
@@ -233,6 +233,18 @@ impl<D: Data> ToolRunner for Lookups<D> {
                 "A lookup failed".to_string(),
             ),
         };
+        let (answer, summary) = if answer.content.len() > ANSWER_LIMIT {
+            (
+                ToolAnswer {
+                    content: r#"{"error":"This answer is too large. Ask for less at once."}"#
+                        .to_string(),
+                    is_error: true,
+                },
+                summary,
+            )
+        } else {
+            (answer, summary)
+        };
         if self.live.load(Ordering::SeqCst) {
             (self.emit)(ChatEvent::Sent {
                 summary,
@@ -243,7 +255,35 @@ impl<D: Data> ToolRunner for Lookups<D> {
     }
 }
 
+/// The folder the chat's choices are kept in.
+fn app_data(database: &Database) -> ScreenResult<&Path> {
+    database
+        .dir
+        .as_deref()
+        .ok_or_else(|| ScreenError::general("can't find this computer's app-data folder"))
+}
+
+fn chosen_connection(database: &Database) -> Option<core::Connection> {
+    database.dir.as_deref().and_then(core::connection)
+}
+
+fn save_choice(result: newt_core::Result<()>) -> ScreenResult<()> {
+    result.map_err(|e| ScreenError::general(e.to_string()))
+}
+
+/// The longest lookup answer that is sent (spec 039): Claude Code would write
+/// a longer one to disk.
+const ANSWER_LIMIT: usize = 400_000;
+
 impl Assistant {
+    /// Forgets what the last check found, as when the file to use changes.
+    fn forget_found(&self) {
+        let mut inner = self.lock();
+        inner.found = None;
+        // An older check still running is out of date too.
+        inner.answered = inner.checks;
+    }
+
     fn lock(&self) -> MutexGuard<'_, Inner> {
         self.inner.lock().unwrap_or_else(PoisonError::into_inner)
     }
@@ -251,22 +291,35 @@ impl Assistant {
     /// The saved API key, if any.
     fn saved_key(&self) -> Result<Option<String>, keys::KeyError> {
         let mut key = self.key.lock().unwrap_or_else(PoisonError::into_inner);
-        if let Some(known) = &*key {
-            return Ok(known.clone());
-        }
-        let read = self.keys.get()?;
-        *key = Some(read.clone());
-        Ok(read)
+        key.get_or_insert_with(|| self.keys.get()).clone()
     }
 
-    /// Checks `key` with Anthropic, with a request that carries no user data,
-    /// and saves it when it works. A change of key starts a new chat.
-    pub(crate) async fn save_key(&self, database: &Database, key: &str) -> ScreenResult<()> {
+    /// Reads the key before a message is sent, asking the keychain again if it
+    /// refused before. Blocks while the keychain asks the user.
+    pub(crate) fn load_key(&self, database: &Database) {
+        if chosen_connection(database) != Some(core::Connection::ApiKey) {
+            return;
+        }
+        {
+            let mut key = self.key.lock().unwrap_or_else(PoisonError::into_inner);
+            if matches!(*key, Some(Err(_))) {
+                *key = None;
+            }
+        }
+        let _ = self.saved_key();
+    }
+
+    fn remember_key(&self, key: Option<String>) {
+        *self.key.lock().unwrap_or_else(PoisonError::into_inner) = Some(Ok(key));
+    }
+
+    /// Checks `key` with Anthropic, with a request that carries no user data.
+    pub(crate) async fn accept_key(&self, database: &Database, key: &str) -> ScreenResult<()> {
         let key = key.trim();
         if key.is_empty() {
             return Err(ScreenError::general("Type the API key first."));
         }
-        let model = database.with(|db| Ok(core::model(db)?))?;
+        let model = core::model(app_data(database)?);
         self.check_key(key, model.id)
             .await
             .map_err(|error| match error {
@@ -274,11 +327,17 @@ impl Assistant {
                     ScreenError::general("Couldn't reach Anthropic. The key wasn't saved.")
                 }
                 other => ScreenError::general(other.to_string()),
-            })?;
+            })
+    }
+
+    /// Saves an accepted key, which starts a new chat. Blocks while the
+    /// keychain asks the user.
+    pub(crate) fn store_key(&self, key: &str) -> ScreenResult<()> {
+        let key = key.trim();
         self.keys
             .set(key)
             .map_err(|e| ScreenError::general(e.to_string()))?;
-        *self.key.lock().unwrap_or_else(PoisonError::into_inner) = Some(Some(key.to_string()));
+        self.remember_key(Some(key.to_string()));
         self.end_chat();
         Ok(())
     }
@@ -297,7 +356,7 @@ impl Assistant {
         self.keys
             .delete()
             .map_err(|e| ScreenError::general(e.to_string()))?;
-        *self.key.lock().unwrap_or_else(PoisonError::into_inner) = Some(None);
+        self.remember_key(None);
         self.end_chat();
         Ok(())
     }
@@ -306,9 +365,9 @@ impl Assistant {
     /// runs, so call it off the UI thread.
     pub(crate) fn check(&self, database: &Database) {
         let path = database
-            .with(|db| Ok(core::claude_path(db)?))
-            .ok()
-            .flatten()
+            .dir
+            .as_deref()
+            .and_then(core::claude_path)
             .map(PathBuf::from);
         let number = {
             let mut inner = self.lock();
@@ -330,13 +389,12 @@ impl Assistant {
     }
 
     pub(crate) fn status(&self, database: &Database) -> ScreenResult<AssistantStatus> {
-        let (provider, model, chosen) = database.with(|db| {
-            Ok((
-                core::connection(db)?,
-                core::model(db)?,
-                core::claude_path(db)?,
-            ))
-        })?;
+        let dir = app_data(database)?;
+        let (provider, model, chosen) = (
+            core::connection(dir),
+            core::model(dir),
+            core::claude_path(dir),
+        );
         let (claude, path) = match &self.lock().found {
             None => (ClaudeState::Checking, None),
             Some(Found::NotInstalled) => (ClaudeState::NotInstalled, None),
@@ -439,14 +497,10 @@ impl Assistant {
             return Err(ScreenError::general("Type a message first."));
         }
         let database = data.database();
-        let (connection, model, currency, opening) = database.with(|db| {
-            Ok((
-                core::connection(db)?,
-                core::model(db)?,
-                screens::dashboard_currency(db)?,
-                database.opening(),
-            ))
-        })?;
+        let dir = app_data(database)?;
+        let (connection, model) = (core::connection(dir), core::model(dir));
+        let (currency, opening) =
+            database.with(|db| Ok((screens::dashboard_currency(db)?, database.opening())))?;
         let Some(connection) = connection else {
             return Err(ScreenError::general("Choose how to connect first."));
         };
@@ -600,11 +654,18 @@ async fn check_now(app: AppHandle) {
     .await;
 }
 
-/// The status, read off the window's thread: the keychain may ask the user.
-async fn status_of(app: AppHandle) -> Result<AssistantStatus, ScreenError> {
-    tauri::async_runtime::spawn_blocking(move || app.state::<Assistant>().status(app.database()))
+/// Runs what may wait on the keychain off the window's thread and the async
+/// workers.
+async fn off_thread<T: Send + 'static>(
+    f: impl FnOnce() -> ScreenResult<T> + Send + 'static,
+) -> ScreenResult<T> {
+    tauri::async_runtime::spawn_blocking(f)
         .await
         .map_err(|_| ScreenError::general("Something went wrong with the chat."))?
+}
+
+async fn status_of(app: AppHandle) -> Result<AssistantStatus, ScreenError> {
+    off_thread(move || app.state::<Assistant>().status(app.database())).await
 }
 
 /// The connection, the model and what the last check of Claude Code found.
@@ -628,8 +689,7 @@ pub(crate) async fn assistant_set_provider(
 ) -> Result<AssistantStatus, ScreenError> {
     let connection = core::Connection::from_key(&provider)
         .ok_or_else(|| ScreenError::general("This connection isn't offered."))?;
-    app.database()
-        .with(|db| Ok(core::set_connection(db, connection)?))?;
+    save_choice(core::set_connection(app_data(app.database())?, connection))?;
     app.state::<Assistant>().end_chat();
     status_of(app).await
 }
@@ -641,15 +701,18 @@ pub(crate) async fn assistant_save_key(
     key: String,
 ) -> Result<AssistantStatus, ScreenError> {
     app.state::<Assistant>()
-        .save_key(app.database(), &key)
+        .accept_key(app.database(), &key)
         .await?;
+    let saver = app.clone();
+    off_thread(move || saver.state::<Assistant>().store_key(&key)).await?;
     status_of(app).await
 }
 
 /// Removes the saved API key.
 #[tauri::command]
 pub(crate) async fn assistant_remove_key(app: AppHandle) -> Result<AssistantStatus, ScreenError> {
-    app.state::<Assistant>().remove_key()?;
+    let remover = app.clone();
+    off_thread(move || remover.state::<Assistant>().remove_key()).await?;
     status_of(app).await
 }
 
@@ -659,7 +722,7 @@ pub(crate) async fn assistant_set_model(
     app: AppHandle,
     model: String,
 ) -> Result<AssistantStatus, ScreenError> {
-    app.database().with(|db| Ok(core::set_model(db, &model)?))?;
+    save_choice(core::set_model(app_data(app.database())?, &model))?;
     app.state::<Assistant>().end_chat();
     status_of(app).await
 }
@@ -675,8 +738,12 @@ pub(crate) async fn assistant_set_claude_path(
     {
         return Err(ScreenError::general("That file isn't there."));
     }
-    app.database()
-        .with(|db| Ok(core::set_claude_path(db, path.as_deref())?))?;
+    save_choice(core::set_claude_path(
+        app_data(app.database())?,
+        path.as_deref(),
+    ))?;
+    // Nothing is sent with the old file while the new one is checked.
+    app.state::<Assistant>().forget_found();
     app.state::<Assistant>().end_chat();
     check_now(app.clone()).await;
     status_of(app).await
@@ -693,6 +760,12 @@ pub(crate) async fn assistant_send(
         // A pane that has gone can't be told anything.
         let _ = on_event.send(event);
     });
+    let reader = app.clone();
+    off_thread(move || {
+        reader.state::<Assistant>().load_key(reader.database());
+        Ok(())
+    })
+    .await?;
     app.state::<Assistant>().send(app.clone(), text, emit).await
 }
 

@@ -30,6 +30,8 @@ export type Turn = {
 
 type Chat = {
 	open: boolean;
+	/** Set when the pane is closed, so that the chat button takes the focus. */
+	closed: boolean;
 	status: AssistantStatus | null;
 	/** Why the status couldn't be read or a choice saved. */
 	problem: string | null;
@@ -42,6 +44,7 @@ type Chat = {
 
 export const chat = $state<Chat>({
 	open: false,
+	closed: false,
 	status: null,
 	problem: null,
 	turns: [],
@@ -99,6 +102,7 @@ export function openPane() {
 
 export function closePane() {
 	chat.open = false;
+	chat.closed = true;
 }
 
 /** Forgets the messages; the typed text stays. */
@@ -117,10 +121,19 @@ export async function newChat() {
 	}
 }
 
-/** Saves a choice made in the pane or Settings. Each starts a new chat. */
+/**
+ * Saves a choice made in the pane or Settings. Each starts a new chat; one
+ * that fails leaves the chat, and so what is shown of it, as it was.
+ */
 async function choose(run: () => Promise<AssistantStatus>) {
-	forget();
-	await update(run);
+	try {
+		const status = await run();
+		forget();
+		chat.status = status;
+		chat.problem = null;
+	} catch (e) {
+		chat.problem = screenError(e).message;
+	}
 }
 
 export const setProvider = (provider: string) =>
@@ -155,8 +168,6 @@ function apply(turn: Turn, event: ChatEvent) {
 			break;
 		case 'looking':
 			turn.looking = event.line;
-			// Text from before a lookup and after it are separate paragraphs.
-			if (turn.reply && !turn.reply.endsWith('\n')) turn.reply += '\n\n';
 			break;
 		case 'sent':
 			turn.sent.push({ summary: event.summary, content: event.content });
@@ -243,6 +254,7 @@ export async function stop() {
 export function resetChat() {
 	forget();
 	chat.open = false;
+	chat.closed = false;
 	chat.status = null;
 	chat.problem = null;
 	chat.input = '';

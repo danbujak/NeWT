@@ -29,14 +29,26 @@
 	);
 	const noKey = $derived(status?.provider === 'api_key' && !status.api_key);
 
+	let pane = $state<HTMLElement>();
 	let box = $state<HTMLTextAreaElement>();
 	let list = $state<HTMLDivElement>();
 	/** Follows a growing reply unless the user has scrolled up. */
 	let follow = true;
 
+	// Takes the focus when opened, so that Escape works, and moves it on to
+	// the box when that appears, unless the user is busy elsewhere.
+	let opened = false;
 	$effect(() => {
-		if (box) box.focus();
+		if (!pane) return;
+		const elsewhere =
+			opened && !pane.contains(document.activeElement) && document.activeElement !== document.body;
+		opened = true;
+		if (elsewhere) return;
+		(box ?? pane).focus();
 	});
+
+	/** The last finished reply, for screen readers. */
+	const spoken = $derived(chat.turns.findLast((t) => t.finished)?.reply ?? '');
 
 	$effect(() => {
 		const last = chat.turns[chat.turns.length - 1];
@@ -78,7 +90,8 @@
 
 <!-- The key handler only catches Escape on its way out of the pane. -->
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-<aside aria-label="Chat" onkeydown={escape}>
+<aside aria-label="Chat" tabindex="-1" bind:this={pane} onkeydown={escape}>
+	<div class="spoken" aria-live="polite">{spoken}</div>
 	<header>
 		<h2>Chat</h2>
 		{#if chat.cost}<span class="muted">{chat.cost}</span>{/if}
@@ -209,6 +222,17 @@
 			right: 0;
 			box-shadow: -8px 0 24px rgb(0 0 0 / 0.18);
 		}
+	}
+	aside:focus {
+		outline: none;
+	}
+	.spoken {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+		white-space: nowrap;
 	}
 	header {
 		display: flex;

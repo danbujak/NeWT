@@ -32,9 +32,7 @@ fn setup(replies: impl IntoIterator<Item = Reply>) -> Setup {
     let dir = tempfile::tempdir().unwrap();
     let database = Arc::new(Database::new(Some(dir.path().to_path_buf())));
     database.load_sample(&path(&dir, "Sample.db")).unwrap();
-    database
-        .with(|db| Ok(core::set_connection(db, core::Connection::Plan)?))
-        .unwrap();
+    core::set_connection(dir.path(), core::Connection::Plan).unwrap();
     let fake = FakeProvider::new(replies);
     let assistant = Arc::new(Assistant {
         provider: Some(Box::new(fake.clone())),
@@ -339,10 +337,6 @@ async fn another_database_starts_another_chat() {
     setup.send("about the sample").await;
     let other = path(&setup.dir, "Other.db");
     setup.database.new_file(&other).unwrap();
-    setup
-        .database
-        .with(|db| Ok(core::set_connection(db, core::Connection::Plan)?))
-        .unwrap();
     setup.send("about the other").await;
     assert_eq!(setup.words(), ["about the other"]);
 }
@@ -412,10 +406,7 @@ async fn a_key_is_saved_only_when_anthropic_accepts_it() {
         key_answer: Err(LlmError::KeyRefused(Detail::default())),
         ..Assistant::default()
     };
-    let error = refused
-        .save_key(&database, "made-up-key")
-        .await
-        .unwrap_err();
+    let error = refused.try_key(&database, "made-up-key").await.unwrap_err();
     assert_eq!(error.message, "Anthropic refused the API key.");
     assert!(!refused.status(&database).unwrap().api_key);
 
@@ -423,10 +414,7 @@ async fn a_key_is_saved_only_when_anthropic_accepts_it() {
         key_answer: Err(LlmError::Network(Detail::default())),
         ..Assistant::default()
     };
-    let error = offline
-        .save_key(&database, "made-up-key")
-        .await
-        .unwrap_err();
+    let error = offline.try_key(&database, "made-up-key").await.unwrap_err();
     assert_eq!(
         error.message,
         "Couldn't reach Anthropic. The key wasn't saved."
@@ -441,7 +429,7 @@ async fn the_key_is_kept_out_of_the_status_and_can_be_removed() {
     database.new_file(&path(&dir, "Own.db")).unwrap();
     let assistant = Assistant::default();
     assistant
-        .save_key(&database, "  made-up-key  ")
+        .try_key(&database, "  made-up-key  ")
         .await
         .unwrap();
     assert_eq!(assistant.saved_key(), Ok(Some("made-up-key".to_string())));
@@ -464,9 +452,7 @@ async fn with_no_key_saved_the_api_connection_sends_nothing() {
     let dir = tempfile::tempdir().unwrap();
     let database = Arc::new(Database::new(Some(dir.path().to_path_buf())));
     database.new_file(&path(&dir, "Own.db")).unwrap();
-    database
-        .with(|db| Ok(core::set_connection(db, core::Connection::ApiKey)?))
-        .unwrap();
+    core::set_connection(dir.path(), core::Connection::ApiKey).unwrap();
     let events: Arc<Mutex<Vec<ChatEvent>>> = Arc::default();
     let kept = events.clone();
     Assistant::default()
@@ -482,4 +468,16 @@ async fn with_no_key_saved_the_api_connection_sends_nothing() {
         panic!("{events:?}");
     };
     assert_eq!(error, "key_refused");
+}
+
+/// Checks and saves a key, as the command does.
+trait TryKey {
+    async fn try_key(&self, database: &Database, key: &str) -> ScreenResult<()>;
+}
+
+impl TryKey for Assistant {
+    async fn try_key(&self, database: &Database, key: &str) -> ScreenResult<()> {
+        self.accept_key(database, key).await?;
+        self.store_key(key)
+    }
 }

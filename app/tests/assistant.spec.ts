@@ -33,18 +33,18 @@ test('the pane keeps its messages and typed text across tabs', async ({ page }) 
 	const box = pane.getByRole('textbox', { name: 'Message' });
 	await box.fill('How am I doing?');
 	await box.press('Enter');
-	await expect(pane.getByText('Your net worth went up.')).toBeVisible();
+	await expect(pane.locator('.reply')).toHaveText('Your net worth went up.');
 	await pane.getByText('Sent: 1 lookup').click();
 	await expect(pane.getByText('{"net_worth":"made up"}')).toBeVisible();
 
 	await box.fill('And last year?');
 	await page.getByRole('link', { name: 'Retirement', exact: true }).click();
-	await expect(pane.getByText('Your net worth went up.')).toBeVisible();
+	await expect(pane.locator('.reply')).toHaveText('Your net worth went up.');
 	await expect(box).toHaveValue('And last year?');
 
 	await box.press('Escape');
 	await expect(pane).toBeHidden();
-	await expect(page.getByRole('button', { name: 'Chat', exact: true })).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Chat', exact: true })).toBeFocused();
 });
 
 test('the pane lies over a narrow window and takes a column in a wide one', async ({

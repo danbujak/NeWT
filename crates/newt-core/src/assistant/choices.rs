@@ -1,13 +1,55 @@
 //! How the chat is connected and which model it uses (spec 039). The choices
-//! belong to this computer, so they are kept in `local_settings`.
+//! belong to this computer, so they are kept in the app-data folder, in
+//! `assistant.json`, and never in a database: one from someone else must not
+//! be able to say which program NeWT runs. All functions take that folder.
 
-use crate::db::Db;
+use std::fs;
+use std::io;
+use std::path::Path;
+
+use serde::{Deserialize, Serialize};
+
 use crate::error::{Error, Result};
-use crate::store::Queries;
 
-const PROVIDER_KEY: &str = "assistant_provider";
-const MODEL_KEY: &str = "assistant_model";
-const CLAUDE_PATH_KEY: &str = "assistant_claude_path";
+/// The file name inside the app-data folder.
+pub const FILE: &str = "assistant.json";
+
+#[derive(Default, Serialize, Deserialize)]
+struct Stored {
+    #[serde(default)]
+    provider: Option<String>,
+    #[serde(default)]
+    model: Option<String>,
+    #[serde(default)]
+    claude_path: Option<String>,
+}
+
+fn io_error(path: &Path) -> impl FnOnce(io::Error) -> Error + '_ {
+    move |source| Error::Io {
+        path: path.display().to_string(),
+        source,
+    }
+}
+
+/// A missing or unreadable file means nothing is chosen.
+fn load(dir: &Path) -> Stored {
+    fs::read_to_string(dir.join(FILE))
+        .ok()
+        .and_then(|text| serde_json::from_str(&text).ok())
+        .unwrap_or_default()
+}
+
+fn change(dir: &Path, change: impl FnOnce(&mut Stored)) -> Result<()> {
+    let mut stored = load(dir);
+    change(&mut stored);
+    fs::create_dir_all(dir).map_err(io_error(dir))?;
+    let file = dir.join(FILE);
+    let partial = dir.join(format!("{FILE}.partial"));
+    let text = serde_json::to_string_pretty(&stored)
+        .map_err(|e| Error::invalid("assistant", e.to_string()))?;
+    fs::write(&partial, text).map_err(io_error(&partial))?;
+    fs::rename(&partial, &file).map_err(io_error(&file))
+}
 
 /// The day the model prices were taken.
 pub const PRICES_DATE: &str = "2026-12-26";
@@ -67,43 +109,40 @@ impl Connection {
 }
 
 /// The chosen connection, or `None` before the user has chosen.
-pub fn connection(db: &Db) -> Result<Option<Connection>> {
-    Ok(db
-        .local_setting(PROVIDER_KEY)?
-        .and_then(|key| Connection::from_key(&key)))
+pub fn connection(dir: &Path) -> Option<Connection> {
+    load(dir)
+        .provider
+        .and_then(|key| Connection::from_key(&key))
 }
 
-pub fn set_connection(db: &mut Db, connection: Connection) -> Result<()> {
-    db.write(|w| w.set_local_setting(PROVIDER_KEY, connection.key()))
+pub fn set_connection(dir: &Path, connection: Connection) -> Result<()> {
+    change(dir, |s| s.provider = Some(connection.key().to_string()))
 }
 
 /// The chosen model; the default until one is chosen, or when the saved one is
 /// no longer offered.
-pub fn model(db: &Db) -> Result<Model> {
-    let saved = db.local_setting(MODEL_KEY)?;
-    Ok(MODELS
+pub fn model(dir: &Path) -> Model {
+    let saved = load(dir).model;
+    MODELS
         .into_iter()
         .find(|m| Some(m.id) == saved.as_deref())
-        .unwrap_or(MODELS[0]))
+        .unwrap_or(MODELS[0])
 }
 
-pub fn set_model(db: &mut Db, id: &str) -> Result<()> {
+pub fn set_model(dir: &Path, id: &str) -> Result<()> {
     if !MODELS.iter().any(|m| m.id == id) {
         return Err(Error::invalid("model", "this model isn't offered"));
     }
-    db.write(|w| w.set_local_setting(MODEL_KEY, id))
+    change(dir, |s| s.model = Some(id.to_string()))
 }
 
 /// The Claude Code file the user picked, if any.
-pub fn claude_path(db: &Db) -> Result<Option<String>> {
-    db.local_setting(CLAUDE_PATH_KEY)
+pub fn claude_path(dir: &Path) -> Option<String> {
+    load(dir).claude_path
 }
 
-pub fn set_claude_path(db: &mut Db, path: Option<&str>) -> Result<()> {
-    match path {
-        Some(path) => db.write(|w| w.set_local_setting(CLAUDE_PATH_KEY, path)),
-        None => db.write(|w| w.delete_local_setting(CLAUDE_PATH_KEY)),
-    }
+pub fn set_claude_path(dir: &Path, path: Option<&str>) -> Result<()> {
+    change(dir, |s| s.claude_path = path.map(str::to_string))
 }
 
 #[cfg(test)]
@@ -112,25 +151,23 @@ mod tests {
 
     #[test]
     fn choices_start_unset_and_are_remembered() {
-        let mut db = Db::open_in_memory().unwrap();
-        assert_eq!(connection(&db).unwrap(), None);
-        assert_eq!(model(&db).unwrap().id, "claude-opus-5-6");
-        assert_eq!(claude_path(&db).unwrap(), None);
+        let dir = tempfile::tempdir().unwrap();
+        let dir = dir.path();
+        assert_eq!(connection(dir), None);
+        assert_eq!(model(dir).id, "claude-opus-5-6");
+        assert_eq!(claude_path(dir), None);
 
-        set_connection(&mut db, Connection::Plan).unwrap();
-        set_model(&mut db, "claude-haiku-5-5").unwrap();
-        set_claude_path(&mut db, Some("/opt/example/claude")).unwrap();
-        assert_eq!(connection(&db).unwrap(), Some(Connection::Plan));
-        set_connection(&mut db, Connection::ApiKey).unwrap();
-        assert_eq!(connection(&db).unwrap(), Some(Connection::ApiKey));
-        assert_eq!(model(&db).unwrap().id, "claude-haiku-5-5");
-        assert_eq!(
-            claude_path(&db).unwrap().as_deref(),
-            Some("/opt/example/claude")
-        );
+        set_connection(dir, Connection::Plan).unwrap();
+        set_model(dir, "claude-haiku-5-5").unwrap();
+        set_claude_path(dir, Some("/opt/example/claude")).unwrap();
+        assert_eq!(connection(dir), Some(Connection::Plan));
+        set_connection(dir, Connection::ApiKey).unwrap();
+        assert_eq!(connection(dir), Some(Connection::ApiKey));
+        assert_eq!(model(dir).id, "claude-haiku-5-5");
+        assert_eq!(claude_path(dir).as_deref(), Some("/opt/example/claude"));
 
-        assert!(set_model(&mut db, "claude-other").is_err());
-        set_claude_path(&mut db, None).unwrap();
-        assert_eq!(claude_path(&db).unwrap(), None);
+        assert!(set_model(dir, "claude-other").is_err());
+        set_claude_path(dir, None).unwrap();
+        assert_eq!(claude_path(dir), None);
     }
 }
