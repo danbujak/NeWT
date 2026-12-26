@@ -38,6 +38,8 @@ export type ChartHandle = {
 	/** The visible part of a chart that pans, in percent. */
 	getZoom(): { start: number; end: number; startValue: number; endValue: number } | null;
 	setZoom(start: number, end: number): void;
+	/** Moves the ends of the value axis, leaving the rest as it is. */
+	setEnds(ends: { min?: number; max?: number }): void;
 	/** Calls `handler` after the visible part moved. */
 	onZoom(handler: () => void): void;
 };
@@ -55,6 +57,7 @@ export function createChart(el: HTMLElement): ChartHandle {
 	return {
 		getZoom,
 		setZoom: (start, end) => chart.dispatchAction({ type: 'dataZoom', start, end }),
+		setEnds: ({ min, max }) => chart.setOption({ yAxis: { min: min ?? null, max: max ?? null } }),
 		onZoom: (handler) => {
 			chart.on('datazoom', handler);
 		},
