@@ -186,6 +186,8 @@ export const commands = {
 	undoMarkUnchanged: (date: string, entryIds: string[], skip: string[], displayCurrency: string, options?: InvokeOptions) => __TAURI_INVOKE<SnapshotCheck>("undo_mark_unchanged", { date, entryIds, skip, displayCurrency }, options),
 	/** What the Snapshots screen shows (spec 014). */
 	snapshotsScreen: (displayCurrency: string, options?: InvokeOptions) => __TAURI_INVOKE<SnapshotsScreen>("snapshots_screen", { displayCurrency }, options),
+	/** What the Why it changed screen shows (spec 041). */
+	whyScreen: (from: string | null, to: string | null, displayCurrency: string, options?: InvokeOptions) => __TAURI_INVOKE<WhyScreen>("why_screen", { from, to, displayCurrency }, options),
 	/** Changes a snapshot's notes or date. */
 	updateSnapshot: (input: SnapshotInput, displayCurrency: string, options?: InvokeOptions) => __TAURI_INVOKE<SnapshotsScreen>("update_snapshot", { input, displayCurrency }, options),
 	/** Deletes a snapshot, keeping its balances. */
@@ -703,6 +705,29 @@ export type BalanceRow = {
 export type CardState = 
 /**  Nothing is saved yet. */
 "open" | "saved" | "undone";
+
+/**  One reason net worth moved. */
+export type Cause = {
+	label: string,
+	detail: string,
+	amount: Amount,
+	/**  Worked out from unit prices, not exact. */
+	estimated: boolean,
+	/**
+	 *  The bar's left edge and width, as percentages: each bar starts where
+	 *  the one above ended.
+	 */
+	bar_left: string,
+	bar_width: string,
+	/**  What each account added, largest first. */
+	accounts: CauseAccount[],
+};
+
+export type CauseAccount = {
+	id: string,
+	name: string,
+	amount: Amount,
+};
 
 /**
  *  Which way a balance moved. A debt is a negative balance, so paying it down
@@ -2542,6 +2567,32 @@ export type TypeRow = {
 	account_count: number,
 	first: boolean,
 	last: boolean,
+};
+
+/**  The "Why it changed" screen. */
+export type WhyScreen = {
+	display_currency: string,
+	today: string,
+	/**  `None` when there is no snapshot before `to` to compare with. */
+	from?: string | null,
+	to: string,
+	/**  Snapshot dates before today, newest first. */
+	from_choices: string[],
+	/**  Today and every snapshot date, newest first. */
+	to_choices: string[],
+	/**
+	 *  Net worth on `from` and `to`, and the difference. `None` without a
+	 *  `from` or with a missing exchange rate.
+	 */
+	start?: Amount | null,
+	end?: Amount | null,
+	change?: Amount | null,
+	/**  Only causes that moved something. Their amounts add up to `change`. */
+	causes: Cause[],
+	/**  Where zero sits along the bars, as a percentage from the left. */
+	zero: string,
+	/**  Why nothing can be shown, such as a missing exchange rate. */
+	note?: string | null,
 };
 
 export type YoyBar = {

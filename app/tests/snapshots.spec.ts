@@ -20,6 +20,12 @@ handlers.delete_snapshot = ({ id }) => {
   state.rows = state.rows.filter((r) => r.id !== id);
   return screenNow();
 };
+handlers.why_screen = ({ from, to }) => ({
+  display_currency: 'CAD', today: '2026-12-20', from, to, from_choices: [from], to_choices: ['2026-12-20', to],
+  start: { amount: '302300', currency: 'CAD', text: '302,300.00' }, end: { amount: '302550', currency: 'CAD', text: '302,550.00' },
+  change: { amount: '250', currency: 'CAD', text: '+250.00' }, zero: '0', note: null,
+  causes: [{ label: 'Money in and out', detail: 'Pay, less spending', amount: { amount: '250', currency: 'CAD', text: '+250.00' }, estimated: false, bar_left: '0', bar_width: '100', accounts: [{ id: 'a', name: 'Chequing', amount: { amount: '250', currency: 'CAD', text: '+250.00' } }] }]
+});
 `;
 
 test('open Snapshots, add a note, delete a snapshot', async ({ page }) => {
@@ -42,4 +48,14 @@ test('open Snapshots, add a note, delete a snapshot', async ({ page }) => {
 	await confirm.getByRole('button', { name: 'Delete' }).click();
 	await expect(page.getByRole('row')).toHaveCount(2);
 	await expect(page.getByText('2026-09-30')).toHaveCount(0);
+});
+
+test('a change opens why it changed', async ({ page }) => {
+	await fakeTauri(page, {}, core);
+	await page.goto('/snapshots');
+	await page.getByRole('link', { name: '+250.00' }).first().click();
+	await expect(page.getByRole('heading', { name: 'Why it changed' })).toBeVisible();
+	await expect(page.getByLabel('From')).toHaveValue('2026-09-30');
+	await page.getByText('Money in and out', { exact: true }).click();
+	await expect(page.getByRole('link', { name: 'Chequing' })).toBeVisible();
 });

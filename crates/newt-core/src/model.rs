@@ -351,7 +351,8 @@ pub struct Holding {
     pub security_id: SecurityId,
     /// In the security's currency, as on the statement.
     pub value: Decimal,
-    /// Units held, for reference only: no calculation uses it.
+    /// Units held. Net worth never uses it; Why it changed estimates price
+    /// moves from it (spec 041).
     pub quantity: Option<Decimal>,
 }
 

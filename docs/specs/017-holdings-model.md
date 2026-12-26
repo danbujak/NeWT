@@ -98,7 +98,7 @@ Unique among live rows: (`symbol`, `exchange`) when `symbol` is set, comparing s
 | `entry_id` | TEXT FK → `entries` | |
 | `security_id` | TEXT FK → `securities` | |
 | `value` | TEXT | Market value on the entry's date, in the security's currency, as on the statement |
-| `quantity` | TEXT NULL | Optional units held, for example `"125.5"`, kept for reference when the statement shows them. No calculation uses it |
+| `quantity` | TEXT NULL | Optional units held, for example `"125.5"`, kept for reference when the statement shows them. Net worth never uses it; [spec 041](041-why-it-changed.md) estimates price moves from it |
 | `deleted_at` | TEXT NULL | |
 
 Unique: one live holding per (`entry_id`, `security_id`).

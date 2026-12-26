@@ -37,6 +37,7 @@ mod snapshot;
 mod snapshots;
 mod targets;
 mod update_all;
+mod why;
 
 pub(crate) use accounts::holding_rows;
 pub use accounts::*;
@@ -64,6 +65,7 @@ pub use snapshot::*;
 pub use snapshots::*;
 pub use targets::*;
 pub use update_all::*;
+pub use why::*;
 
 use std::str::FromStr;
 

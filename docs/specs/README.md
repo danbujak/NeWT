@@ -61,5 +61,6 @@ A spec describes one piece of work well enough that someone (a person or an AI a
 | 038 | [Assessed values of property](038-assessed-values.md) (on each property's account screen, beside the value on the books) | 4 | Done |
 | 039 | [AI chat pane](039-ai-chat.md) (chat button on every screen, questions answered from read-only lookups, statements read into draft entries you confirm, your own Claude plan or API key; [build plan](039-ai-chat-plan.md)) | 5 | Done |
 | 040 | [Past asset mix from the spreadsheet's splits](040-past-mix.md) (half-yearly splits fill the Unclassified money of past dates, marked as estimates; net worth unchanged; [build plan](040-past-mix-plan.md)) | 3 | Done |
+| 041 | [Why net worth changed](041-why-it-changed.md) (the change between two dates split into exchange rate, market prices, property and money in or out) | 3 | Done |
 
 Specs 003 to 016 are the phase 1 build. What each adds, the order they are built in and how each is tested are in [PHASE_1_PLAN.md](../PHASE_1_PLAN.md). Spec 017 starts phase 2; the steps and the specs that build it are in [PHASE_2_PLAN.md](../PHASE_2_PLAN.md).

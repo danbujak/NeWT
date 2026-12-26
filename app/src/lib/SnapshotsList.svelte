@@ -117,7 +117,7 @@
 					</tr>
 				</thead>
 				<tbody>
-					{#each screen.rows as row (row.id)}
+					{#each screen.rows as row, at (row.id)}
 						{#if editing && editing.id === row.id}
 							<tr>
 								<td colspan={5 + screen.categories.length}>
@@ -158,7 +158,14 @@
 									{#if row.net_worth}{row.net_worth.text}{:else}<span class="muted">No rate</span>{/if}
 								</td>
 								<td class={['n', direction(row.change?.text)]}>
-									{@render change(row.change?.text)}
+									{const before = $derived(screen.rows[at + 1]?.date)}
+									{#if row.change && before && before < row.date}
+										<a class="why" href="/why?from={before}&to={row.date}" title="Why it changed">
+											{@render change(row.change.text)}
+										</a>
+									{:else}
+										{@render change(row.change?.text)}
+									{/if}
 								</td>
 								{#each screen.categories as category, i (i)}
 									{const text = $derived(row.category_changes[i]?.text)}
@@ -228,6 +235,9 @@
 	.n,
 	.nowrap {
 		white-space: nowrap;
+	}
+	.why {
+		color: inherit;
 	}
 	.tag {
 		margin-left: 6px;
