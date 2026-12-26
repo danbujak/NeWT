@@ -194,7 +194,7 @@
 	/* Name, amount, then the bar, so a figure sits next to its cause. */
 	.row {
 		display: grid;
-		grid-template-columns: minmax(11em, 20em) 8.5em 1fr;
+		grid-template-columns: minmax(9em, 20em) 8.5em minmax(220px, 1fr);
 		column-gap: 16px;
 		align-items: center;
 	}
@@ -272,6 +272,7 @@
 		background: var(--down);
 	}
 	.scale .track {
+		container-type: inline-size;
 		min-height: 22px;
 		color: var(--ink2);
 		font-size: 12px;
@@ -294,6 +295,12 @@
 	.n.down,
 	dd.down {
 		color: var(--down);
+	}
+	/* Every other label where they would run into each other. */
+	@container (max-width: 460px) {
+		.scale .track span:nth-child(even) {
+			display: none;
+		}
 	}
 	.accounts .row {
 		color: var(--ink2);

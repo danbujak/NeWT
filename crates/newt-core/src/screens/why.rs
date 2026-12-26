@@ -504,14 +504,14 @@ fn causes(split: Split, accounts: &HashMap<AccountId, Account>, rates: &str) -> 
     found
 }
 
-/// The step between ticks: 1, 2 or 5 times a power of ten, giving about five
-/// across `span`.
+/// The step between ticks: 1, 2 or 5 times a power of ten, the smallest that
+/// covers `span` in four.
 fn tick_step(span: Decimal) -> Decimal {
     let mut unit = Decimal::ONE;
     loop {
         for times in [1, 2, 5] {
             let step = unit * Decimal::from(times);
-            if step * Decimal::from(6) >= span {
+            if step * Decimal::from(4) >= span {
                 return step;
             }
         }
