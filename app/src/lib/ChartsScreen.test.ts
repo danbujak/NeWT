@@ -96,6 +96,39 @@ test('a card with nothing in its range stays, so it can be switched back', async
 	);
 });
 
+test('a card keeps its drawing while a new range is on the way, or fails', async () => {
+	fakeCore({
+		dashboard_currency: () => 'CAD',
+		charts_screen: (args: unknown) => {
+			const { trendsRange } = args as { trendsRange: string };
+			if (trendsRange === '1y') throw { kind: 'db', message: 'Could not read' };
+			return trendsRange === 'all'
+				? dashboardScreen
+				: { ...dashboardScreen, extra_charts: { ...dashboardScreen.extra_charts, yoy: null } };
+		},
+		projection_screen: () => ({
+			input: { target: '', saving: '', growth: '', birth_year: '' },
+			display_currency: 'CAD',
+			today_value: null,
+			reach_saving: null,
+			reach_coast: null,
+			note: null,
+			chart: null
+		})
+	});
+	render(Charts, { goto: vi.fn() });
+	const name = 'Year-over-year growth time range';
+	const pick = async (label: string) =>
+		fireEvent.click(
+			within(await screen.findByRole('group', { name })).getByRole('button', { name: label })
+		);
+	await pick('3Y');
+	expect(await screen.findByText('Nothing in this range.')).toBeInTheDocument();
+	await pick('1Y');
+	expect(await screen.findByRole('alert')).toBeInTheDocument();
+	expect(screen.getByText('Nothing in this range.')).toBeInTheDocument();
+});
+
 test('allocation over time says when a date is estimated', async () => {
 	const extra = dashboardScreen.extra_charts;
 	const [first, last] = extra.allocation_time!.columns;

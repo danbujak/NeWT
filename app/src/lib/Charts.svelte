@@ -41,6 +41,9 @@
 	);
 	/** The core's answer for each range a card is set to. */
 	let answers = $state<Record<string, DashboardScreen>>({});
+	/** The cards' ranges as `answers` has them: a card keeps drawing these
+	 * until a newly picked range arrives. */
+	let shownRanges = $state<Record<string, string>>({});
 	/** The All answer: it has every card, and everything that isn't a card. */
 	let screen = $state<DashboardScreen | null>(null);
 	let error = $state<string | null>(null);
@@ -67,13 +70,15 @@
 		const mine = ++sent;
 		try {
 			const currency = await commands.dashboardCurrency();
-			const wanted = [...new Set(['all', ...Object.values(cardRanges)])];
+			const picked = { ...cardRanges };
+			const wanted = [...new Set(['all', ...Object.values(picked)])];
 			const next = await Promise.all(
 				wanted.map((r) => commands.chartsScreen(range, r, currency))
 			);
 			if (mine !== sent) return;
 			answers = Object.fromEntries(wanted.map((r, i) => [r, next[i]]));
 			screen = next[0];
+			shownRanges = picked;
 			error = null;
 		} catch (e) {
 			if (mine !== sent) return;
@@ -102,7 +107,7 @@
 	const cards = $derived.by(() => {
 		if (!screen) return [];
 		const all = screen;
-		const at = (key: string) => answers[cardRanges[key] ?? 'all'] ?? all;
+		const at = (key: string) => answers[shownRanges[key] ?? 'all'] ?? all;
 		const trends = all.trends.map((t) => {
 			const found = at(t.key).trends.find((x) => x.key === t.key);
 			return {
