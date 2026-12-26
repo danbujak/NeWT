@@ -12,7 +12,14 @@
 	// figure; this sends the typed fields to it and shows what comes back. The
 	// series and milestones it draws are entered on Targets.
 
-	let { addSeries }: { addSeries: () => void } = $props();
+	let {
+		addSeries,
+		onready
+	}: {
+		addSeries: () => void;
+		/** Called once the first answer is on screen, so its height is known. */
+		onready?: () => void;
+	} = $props();
 
 	const ranges = [
 		['1', '1Y'],
@@ -42,7 +49,10 @@
 	/** Writes run one after another, so they can't land out of order. */
 	let saving: Promise<unknown> = Promise.resolve();
 
-	onMount(() => load(null));
+	onMount(async () => {
+		await load(null);
+		onready?.();
+	});
 	onDataChanged(() => load(null));
 
 	/** `typed` previews the fields; `null` reads the saved ones. */

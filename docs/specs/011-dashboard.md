@@ -112,6 +112,8 @@ The section has its own **1Y / 3Y / 5Y / All** switch, default All and not remem
 
 Each card is kept uncluttered: a title, one short summary line and a small chart.
 
+Clicking a card opens the same chart at full size on the Charts screen ([spec 030](030-projections.md)); its title is a link to it, for the keyboard. Clicking a card's **Show as a table** stays on the dashboard. This covers the cards of [spec 024](024-charts.md) too.
+
 1. One **line** card per asset type with a value other than zero at some point in the Trends range, in type order, titled with the type's name ("Cash", "Investment"). Summary: "52,000.00 CAD now" (the last point).
 2. **Total debt**, if any liability type has a value in the Trends range: the total owed (positive) at each point. Same summary.
 3. **Change at each snapshot**: a bar per check-in date in the range, the net worth on that date minus on the check-in date before it (which may be before the range), green for up and red for down (the app's `--up` and `--down` colours; `--up` is added to `app.css` from the mockups). Hovering shows "+1,200.00 CAD since 2026-09-30". Shown when there is at least one bar. Summary: "Net worth change since the snapshot before".
@@ -201,7 +203,7 @@ None changes an earlier decision; the ones someone might question are also in [D
 
 ## Also on Charts
 
-The **Net worth over time** chart, with its range and **Hover values** switches and its table, is also shown on the Charts screen ([spec 030](030-projections.md)). The switch for hover values is one setting for both.
+The **Net worth over time** chart, with its range and **Hover values** switches and its table, is also shown on the Charts screen ([spec 030](030-projections.md)). Clicking its title or the chart itself on the dashboard opens it there; the ring of What it's made of still opens accounts. The switch for hover values is one setting for both.
 
 ## Acceptance criteria
 

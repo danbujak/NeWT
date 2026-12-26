@@ -632,3 +632,17 @@ fn hover_values_are_on_until_switched_off_and_the_choice_is_stored() {
     set_dashboard_hover_values(&mut db, true).unwrap();
     assert!(screen(&db, "all", "CAD").hover_values);
 }
+
+#[test]
+fn the_charts_screen_shows_the_cards_hidden_on_the_dashboard() {
+    let mut db = build();
+    let every = screen(&db, "all", "CAD");
+    let keys: Vec<String> = every.chart_choices.iter().map(|c| c.key.clone()).collect();
+    set_dashboard_hidden_charts(&mut db, &keys).unwrap();
+    assert!(screen(&db, "all", "CAD").trends.is_empty());
+
+    let charts = charts_screen(&db, "all", "all", "CAD", d(TODAY)).unwrap();
+    assert_eq!(charts.trends, every.trends);
+    assert_eq!(charts.extra_charts, every.extra_charts);
+    assert_eq!(charts.notes, every.notes);
+}
