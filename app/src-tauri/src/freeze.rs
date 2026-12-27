@@ -31,7 +31,8 @@ pub struct PageBeat {
 }
 
 pub enum Event {
-    Beat(PageBeat),
+    /// The page's report, and whether NeWT's window is the key window.
+    Beat(PageBeat, Option<bool>),
     CommandStarted(String),
     CommandReturned,
     /// The window's thread answered a ping.
@@ -86,7 +87,7 @@ impl Watch {
                     )
                 })
             }
-            Event::Beat(beat) => {
+            Event::Beat(beat, window_focused) => {
                 let silent = self
                     .last_beat
                     .as_ref()
@@ -100,8 +101,9 @@ impl Watch {
                 let frame = beat
                     .frame_ms
                     .map_or_else(|| "none".to_string(), |ms| format!("{ms}"));
+                let window = window_focused.map_or("?", |f| if f { "1" } else { "0" });
                 let line = format!(
-                    "page {} visible={} focused={} gap={} frame={frame} inputs={} moves={} last={}{again}",
+                    "page {} visible={} focused={} window={window} gap={} frame={frame} inputs={} moves={} last={}{again}",
                     beat.route,
                     u8::from(beat.visible),
                     u8::from(beat.focused),
@@ -259,10 +261,12 @@ mod tests {
         let start = Instant::now();
         watch.event(Event::CommandStarted("dashboard_screen".into()), start);
         assert_eq!(watch.event(Event::CommandReturned, start), None);
-        let line = watch.event(Event::Beat(beat()), start).expect("line");
+        let line = watch
+            .event(Event::Beat(beat(), Some(true)), start)
+            .expect("line");
         assert_eq!(
             line,
-            "page /dashboard visible=1 focused=1 gap=1000 frame=12 inputs=0 moves=3 \
+            "page /dashboard visible=1 focused=1 window=1 gap=1000 frame=12 inputs=0 moves=3 \
              last=dashboard_screen"
         );
     }
@@ -271,12 +275,12 @@ mod tests {
     fn a_silent_page_is_reported_once_and_its_return_too() {
         let mut watch = Watch::default();
         let start = Instant::now();
-        watch.event(Event::Beat(beat()), start);
+        watch.event(Event::Beat(beat(), Some(true)), start);
         let said = healthy(&mut watch, start, 10);
         assert_eq!(said.len(), 1, "{said:?}");
         assert!(said[0].starts_with("STALL no word from the page on /dashboard"));
         let line = watch
-            .event(Event::Beat(beat()), after(start, 11))
+            .event(Event::Beat(beat(), Some(true)), after(start, 11))
             .expect("line");
         assert!(
             line.ends_with("(page heard again after 11000 ms)"),
@@ -292,7 +296,7 @@ mod tests {
             visible: false,
             ..beat()
         };
-        watch.event(Event::Beat(hidden), start);
+        watch.event(Event::Beat(hidden, Some(true)), start);
         assert!(healthy(&mut watch, start, 10).is_empty());
     }
 
@@ -325,7 +329,7 @@ mod tests {
     fn after_a_pause_of_its_own_it_still_reports_a_silent_page() {
         let mut watch = Watch::default();
         let start = Instant::now();
-        watch.event(Event::Beat(beat()), start);
+        watch.event(Event::Beat(beat(), Some(true)), start);
         watch.tick(start);
         let (lines, _) = watch.tick(after(start, 600));
         assert_eq!(lines.len(), 1, "{lines:?}");

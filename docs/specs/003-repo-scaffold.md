@@ -3,7 +3,7 @@
 Status: Done
 Phase: 1
 Depends on: [ARCHITECTURE.md](../ARCHITECTURE.md) (layout and stack), [PHASE_1_PLAN.md](../PHASE_1_PLAN.md) (testing approach), [DECISIONS.md](../DECISIONS.md) (macOS and Windows only for now)
-Last updated: 2026-12-23 (Windows checks paused; PR checks run on Ubuntu)
+Last updated: 2026-12-26 (focus at launch; Windows checks paused; PR checks run on Ubuntu)
 
 ## Goal
 
@@ -116,6 +116,10 @@ The page calls `commands.appVersion()` from `#lib/bindings.ts` and shows `Versio
 | Window | 1200 × 800, resizable, minimum 900 × 600 |
 
 The bundle identifier also decides the app-data folder name on each platform (for example `~/Library/Application Support/<identifier>` on macOS), so changing it after people have real data means extra code to find the old folder and move the data at first launch. Keychain items, macOS permissions and Windows installs are also tied to it, so a changed ID looks like a different app to the operating system. Changing it before anyone has real data costs nothing. ARCHITECTURE.md's data folder table is updated to match.
+
+### Focus at launch
+
+On macOS, when the first page has loaded and NeWT is still the app in front, the shell focuses the window and its web view once. A launch has been seen where NeWT was in front but ignored the pointer until the user switched to another app and back; whether this prevents that is not confirmed. It does nothing if the user has moved to another app, on later page loads (a reload while developing), or on Windows.
 
 ### npm scripts (in `app/`)
 

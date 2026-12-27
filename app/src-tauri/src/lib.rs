@@ -10,7 +10,7 @@ use std::panic::AssertUnwindSafe;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::sync::OnceLock;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::Sender;
 
 use assistant::Assistant;
@@ -31,6 +31,7 @@ use newt_core::screens::{
     TargetsInput, TaxTreatmentInput, TypeColour, TypeInput, WhyScreen,
 };
 use specta_typescript::Typescript;
+use tauri::webview::PageLoadEvent;
 use tauri::{Manager, State};
 use tauri_specta::{Builder, collect_commands};
 
@@ -399,8 +400,8 @@ impl Recorder {
 
 /// The page's once-a-second report to the freeze recorder (spec 035).
 #[tauri::command]
-fn freeze_beat(recorder: State<'_, Recorder>, beat: freeze::PageBeat) {
-    recorder.send(freeze::Event::Beat(beat));
+fn freeze_beat(window: tauri::Window, recorder: State<'_, Recorder>, beat: freeze::PageBeat) {
+    recorder.send(freeze::Event::Beat(beat, window.is_focused().ok()));
 }
 
 /// Returns NeWT's version, as reported by the core.
@@ -1596,6 +1597,22 @@ fn start_daily_backups(handle: tauri::AppHandle) {
     });
 }
 
+/// Whether macOS says NeWT is the app in front. Asking for focus when it isn't
+/// would take it from whatever the user moved on to.
+#[cfg(target_os = "macos")]
+fn is_frontmost_app() -> bool {
+    use objc2_app_kit::NSWorkspace;
+    NSWorkspace::sharedWorkspace()
+        .frontmostApplication()
+        .is_some_and(|app| u32::try_from(app.processIdentifier()) == Ok(std::process::id()))
+}
+
+/// The fault this guards against has only been seen on macOS.
+#[cfg(not(target_os = "macos"))]
+fn is_frontmost_app() -> bool {
+    false
+}
+
 /// Starts the desktop app.
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -1611,6 +1628,20 @@ pub fn run() {
 
     let result = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .on_page_load(|webview, load| {
+            // A launch has been seen where NeWT was in front but its window
+            // never had input focus, until the user switched away and back
+            // (spec 003). Ask again once the first page is there, and only then.
+            static LOADED: AtomicBool = AtomicBool::new(false);
+            if load.event() == PageLoadEvent::Finished
+                && !LOADED.swap(true, Ordering::SeqCst)
+                && is_frontmost_app()
+            {
+                // Focus is a convenience: failing to get it stops nothing.
+                let _ = webview.window().set_focus();
+                let _ = webview.set_focus();
+            }
+        })
         .setup(|app| {
             // Recent databases are remembered in the OS app-data folder for
             // NeWT's identifier. Nothing is created until the user picks a file.
