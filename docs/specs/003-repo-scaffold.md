@@ -142,7 +142,9 @@ On macOS, when the first page has loaded and NeWT is still the app in front, the
 
 Runs on every pull request, every push to `main`, once a night (08:17 UTC) and on demand ("Run workflow" on the Actions tab). Jobs run in parallel; all that run must pass. macOS runners queue for many minutes and GitHub sometimes drops a job that never got one, so pull requests and pushes use only Ubuntu, and macOS runs at night.
 
-Windows stays a target and the code stays portable, but **Windows checks and builds are paused** until NeWT is more stable ([backlog](../BACKLOG.md)): nothing in CI compiles or tests on Windows, so a Windows-only break goes unseen until they return.
+Windows stays a target and the code stays portable, but **Windows checks and builds are paused** until NeWT is more stable ([backlog](../BACKLOG.md)): neither pull requests nor the nightly run compile or test on Windows, so a Windows-only break goes unseen until the installer is next built or the checks return.
+
+**Windows installer, on demand** (`.github/workflows/windows.yml`): "Run workflow" on the Actions tab (and a pull request that changes that file) builds the unsigned `-setup.exe`, which installs for one user without admin rights. It then installs it on the runner, starts NeWT and fails if it closes within 30 seconds, uploads the installer (`NeWT-Windows`) and a screenshot of the first launch, and last runs `cargo test --workspace`. A failed test leaves the installer downloadable but turns the run red. It is not part of `CI result`.
 
 - A newer push to a PR cancels that PR's older run. Every other run has its own concurrency group, so no run on `main` is cancelled by a later merge.
 - A PR or push whose changed files are all Markdown (`docs/**/*.md` or top-level `*.md`) skips `rust`, `ui` and `app`.
