@@ -31,7 +31,7 @@ pub struct PageBeat {
 }
 
 pub enum Event {
-    /// The page's report, and whether the system says its window has focus.
+    /// The page's report, and whether NeWT's window is the key window.
     Beat(PageBeat, Option<bool>),
     CommandStarted(String),
     CommandReturned,

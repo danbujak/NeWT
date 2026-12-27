@@ -119,7 +119,7 @@ The bundle identifier also decides the app-data folder name on each platform (fo
 
 ### Focus at launch
 
-When the first page has loaded, the shell focuses the window and its web view once. macOS can otherwise put NeWT in front before the window can take input, and it then ignores the pointer and keys until the user switches to another app and back. Later page loads (a reload while developing) don't take focus.
+On macOS, when the first page has loaded and NeWT is still the app in front, the shell focuses the window and its web view once. A launch has been seen where NeWT was in front but ignored the pointer until the user switched to another app and back; whether this prevents that is not confirmed. It does nothing if the user has moved to another app, on later page loads (a reload while developing), or on Windows.
 
 ### npm scripts (in `app/`)
 

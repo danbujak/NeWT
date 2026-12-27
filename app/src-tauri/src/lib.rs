@@ -1597,6 +1597,22 @@ fn start_daily_backups(handle: tauri::AppHandle) {
     });
 }
 
+/// Whether macOS says NeWT is the app in front. Asking for focus when it isn't
+/// would take it from whatever the user moved on to.
+#[cfg(target_os = "macos")]
+fn is_frontmost_app() -> bool {
+    use objc2_app_kit::NSWorkspace;
+    NSWorkspace::sharedWorkspace()
+        .frontmostApplication()
+        .is_some_and(|app| u32::try_from(app.processIdentifier()) == Ok(std::process::id()))
+}
+
+/// The fault this guards against has only been seen on macOS.
+#[cfg(not(target_os = "macos"))]
+fn is_frontmost_app() -> bool {
+    false
+}
+
 /// Starts the desktop app.
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -1613,12 +1629,14 @@ pub fn run() {
     let result = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .on_page_load(|webview, load| {
-            // macOS can put NeWT in front at launch before its window can take
-            // input, leaving it deaf until the user switches away and back
-            // (spec 003). Ask again once the first page is there, and only then:
-            // a reload must not pull focus from another app.
-            static FOCUSED: AtomicBool = AtomicBool::new(false);
-            if load.event() == PageLoadEvent::Finished && !FOCUSED.swap(true, Ordering::SeqCst) {
+            // A launch has been seen where NeWT was in front but its window
+            // never had input focus, until the user switched away and back
+            // (spec 003). Ask again once the first page is there, and only then.
+            static LOADED: AtomicBool = AtomicBool::new(false);
+            if load.event() == PageLoadEvent::Finished
+                && !LOADED.swap(true, Ordering::SeqCst)
+                && is_frontmost_app()
+            {
                 // Focus is a convenience: failing to get it stops nothing.
                 let _ = webview.window().set_focus();
                 let _ = webview.set_focus();
