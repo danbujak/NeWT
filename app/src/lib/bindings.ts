@@ -90,6 +90,13 @@ export const commands = {
 	 * keep working while it waits (spec 010).
 	 */
 	fetchUpdateRate: (date: string, rate: RateBox, options?: InvokeOptions) => __TAURI_INVOKE<RateView>("fetch_update_rate", { date, rate }, options),
+	/** The rate the sidebar shows (spec 032). */
+	todayRate: (options?: InvokeOptions) => __TAURI_INVOKE<TodayRate | null>("today_rate", undefined, options),
+	/**
+	 * Fetches today's rate and stores it; true when it wrote one. As with
+	 * [`fetch_update_rate`], the database isn't held while the request runs.
+	 */
+	fetchTodayRate: (options?: InvokeOptions) => __TAURI_INVOKE<boolean>("fetch_today_rate", undefined, options),
 	/**
 	 * The dashboard in `display_currency` (CAD or USD), with the large chart over
 	 * `range` and the Trends cards over `trends_range`.
@@ -2571,6 +2578,18 @@ export type Tick = {
 	/**  Percentage from the left. */
 	at: string,
 	label: string,
+};
+
+/**  The rate today's figures convert at, ready to show. */
+export type TodayRate = {
+	/**  1 USD in CAD, to four places. */
+	rate: string,
+	/**  The rate's day, for example "Dec 18". */
+	day: string,
+	/**  Where it came from, for example "Bank of Canada". */
+	source: string,
+	/**  Whether it is dated today; if not, a newer one may be published. */
+	current: boolean,
 };
 
 export type Trend = {
