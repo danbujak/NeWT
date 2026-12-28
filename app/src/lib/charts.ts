@@ -348,7 +348,7 @@ function percentTick(value: number): string {
 	return `${Math.round(value * 100)}%`;
 }
 
-export type GrowthMetric = 'avg_monthly' | 'yoy' | 'avg_monthly_2y' | 'current_monthly';
+export type GrowthMetric = 'avg_monthly' | 'yoy_change' | 'yoy' | 'avg_monthly_2y' | 'current_monthly';
 
 /** One growth figure over time; `percent` when the values are percentages. */
 export function growthOption(

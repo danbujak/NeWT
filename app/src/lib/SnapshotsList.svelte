@@ -116,6 +116,7 @@
 					<tr>
 						<th class="date">Date</th>
 						<th class="n section">Avg monthly</th>
+						<th class="n">YoY</th>
 						<th class="n">YoY %</th>
 						<th class="n">2-yr avg monthly</th>
 						<th class="n">Current monthly</th>
@@ -132,7 +133,7 @@
 					{#each screen.rows as row, at (row.id)}
 						{#if editing && editing.id === row.id}
 							<tr>
-								<td colspan={9 + screen.categories.length}>
+								<td colspan={10 + screen.categories.length}>
 									<form class="form" onsubmit={save} aria-label="Edit snapshot">
 										<div class="field">
 											<label class="f"
@@ -170,6 +171,7 @@
 									{/if}
 								</td>
 								{@render growth(row.growth.avg_monthly?.text, 'section')}
+								{@render growth(row.growth.yoy_change?.text)}
 								{@render growth(row.growth.yoy?.text)}
 								{@render growth(row.growth.avg_monthly_2y?.text)}
 								{@render growth(row.growth.current_monthly?.text)}
@@ -204,7 +206,7 @@
 							{#if confirming === row.id}
 								<!-- Its own row, held in view so the warning wraps where it can be read. -->
 								<tr aria-label="Confirm delete">
-									<td colspan={9 + screen.categories.length}>
+									<td colspan={10 + screen.categories.length}>
 										<div class="stay">
 											<span class="confirm">
 												<span>

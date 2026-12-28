@@ -2322,6 +2322,8 @@ export type SnapshotCheck = {
 export type SnapshotGrowth = {
 	/**  Change since the first snapshot, per 30 days. */
 	avg_monthly?: Amount | null,
+	/**  Net worth now minus a year earlier. */
+	yoy_change?: Amount | null,
 	/**  Year-over-year change as a share of net worth a year earlier. */
 	yoy?: Percent | null,
 	/**  Change over two years, per 30 days. */

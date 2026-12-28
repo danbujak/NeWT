@@ -378,6 +378,7 @@ fn assert_figures_match_history(f: &Fixture, s: &SnapshotsScreen) {
         assert_eq!(row.date, expected.date.to_string());
         for (shown, exact) in [
             (&row.growth.avg_monthly, expected.avg_monthly_since_start),
+            (&row.growth.yoy_change, expected.yoy_change),
             (&row.growth.avg_monthly_2y, expected.avg_monthly_2y),
             (&row.growth.current_monthly, expected.current_monthly),
         ] {
@@ -421,6 +422,8 @@ fn growth_a_year_on_is_a_percentage() {
     // 30,230 more than a year before, on 302,300.
     let yoy = s.rows[0].growth.yoy.as_ref().unwrap();
     assert_eq!((yoy.value.as_str(), yoy.text.as_str()), ("10.0", "+10.0%"));
+    let change = s.rows[0].growth.yoy_change.as_ref().unwrap();
+    assert_eq!(change.text, "+30,230.00");
 
     let chequing = f.chequing.clone();
     f.db.write(|w| {

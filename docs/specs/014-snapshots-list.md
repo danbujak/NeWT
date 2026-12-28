@@ -70,6 +70,7 @@ pub struct SnapshotRow {
 
 pub struct SnapshotGrowth {
     pub avg_monthly: Option<Amount>,     // since the first snapshot
+    pub yoy_change: Option<Amount>,      // net worth minus a year earlier
     pub yoy: Option<Percent>,            // value "8.5", text "+8.5%"
     pub avg_monthly_2y: Option<Amount>,
     pub current_monthly: Option<Amount>, // since the snapshot before
@@ -86,7 +87,7 @@ pub struct SnapshotInput {
 
 **Change by category.** The columns are each asset account type (Cash, Investment, Property and so on, in list order), then **Loans & cards** for every liability type together. A column appears only if it has a value at some snapshot. Cash held in another account, such as a brokerage's, counts as Cash, as in What it's made of (spec 011). Debts are not taken off the assets they were borrowed against. Each cell is what the category added to the change since the next older snapshot: paying down a debt is positive, owing more is negative. The cells of a row add up to its change.
 
-**Growth figures.** Average monthly growth since the first snapshot, year-over-year percentage, 2-year average monthly growth and current monthly growth, as [spec 005](005-calculations.md), "Growth metrics", defines them (`Ledger::growth_from`). A figure is none when there isn't enough history, or when a rate is missing on a date it needs; the other rows and figures still show.
+**Growth figures.** Average monthly growth since the first snapshot, year-over-year change and percentage, 2-year average monthly growth and current monthly growth, as [spec 005](005-calculations.md), "Growth metrics", defines them (`Ledger::growth_from`). A figure is none when there isn't enough history, or when a rate is missing on a date it needs; the other rows and figures still show.
 
 **Year-end snapshots.** `year_end` marks the last snapshot dated in each calendar year, counting one dated 1 to 7 January as the year before, because a year-end check-in is often recorded then. A year with no late snapshot still marks its last one. The year still running is marked only when that last snapshot is in December.
 
@@ -114,8 +115,8 @@ Net worth on every date stays the same, because no entry is removed. The snapsho
 
 - Title "Snapshots" and a Details that reads "Each snapshot marks a date your history and growth are measured at. Its net worth comes from each account's latest balance on that date."
 - A **Why?** link beside a row's Change opens [Why it changed](041-why-it-changed.md) for the two snapshots.
-- Above the table, a **Growth** card: a line chart of one growth figure at each snapshot, with a switch between Avg monthly, YoY % (shown first), 2-yr avg monthly and Current monthly. A figure with no values shows "Not enough history". With no snapshots there is no card.
-- A table in three parts, with a vertical rule between them. Date; then Avg monthly, YoY %, 2-yr avg monthly and Current monthly; then Net worth with the currency in its header, Change, one column for each category, an actions column and Notes. A figure that can't be worked out is left empty. Each snapshot is one line. "Imported" follows the date of an imported snapshot (hovering shows "From the import · 23 balances"). A table too wide for the window scrolls sideways, and the date column stays at the left.
+- Above the table, a **Growth** card: a line chart of one growth figure at each snapshot, with a switch between Avg monthly, YoY, YoY % (shown first), 2-yr avg monthly and Current monthly. A figure with no values shows "Not enough history". With no snapshots there is no card.
+- A table in three parts, with a vertical rule between them. Date; then Avg monthly, YoY, YoY %, 2-yr avg monthly and Current monthly; then Net worth with the currency in its header, Change, one column for each category, an actions column and Notes. A figure that can't be worked out is left empty. Each snapshot is one line. "Imported" follows the date of an imported snapshot (hovering shows "From the import · 23 balances"). A table too wide for the window scrolls sideways, and the date column stays at the left.
 - A year-end row has a light accent tint across it (hovering shows "Year end").
 - Change, the growth figures and the category cells show ▲ in the "up" colour for a gain and ▼ in the "down" colour for a loss, as on the History and Allocation screens. A zero has neither. A missing net worth shows "No rate" and the screen lists `missing_rates` once under the table, as the dashboard does.
 - A **Notes** tag follows the date of a snapshot with History notes (the spreadsheet's History Notes column, imported as annotations with no account); hovering shows them.
@@ -147,7 +148,7 @@ Each returning `Result<T, ScreenError>`: `snapshots_screen(display_currency)`, `
 - [x] A flow test: open Snapshots from the sidebar, edit a snapshot's notes, delete one, and see the list update.
 - [x] `cargo fmt`, `cargo clippy -- -D warnings`, `cargo test`, `npm run check`, `npm run test` and `npm run test:e2e` pass, and the bindings are current.
 - [x] The last snapshot of each year is marked, one dated 1 to 7 January counting as the year before, and the running year's only if in December (core tests); its row is tinted (component test).
-- [x] Each row has the four growth figures, matching `Ledger::history`, and the chart shows the one picked (core and component tests).
+- [x] Each row has the five growth figures, matching `Ledger::history`, and the chart shows the one picked (core and component tests).
 - [ ] Manual check (milestone M4 check): on the imported database, open Snapshots, check the newest net worth matches the dashboard's last snapshot, add a note to one, record a snapshot from Update all and delete it here, and see the dashboard's history drop that date.
 - [x] Docs updated (ARCHITECTURE, NEXT_STEPS, BACKLOG #15, specs index, PHASE_1_PLAN).
 

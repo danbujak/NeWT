@@ -766,6 +766,7 @@ export const snapshotsScreen: SnapshotsScreen = {
 			history_notes: ['a made up History note'],
 			growth: {
 				avg_monthly: amount('+120.00'),
+				yoy_change: amount('+1,500.00'),
 				yoy: { value: '8.5', text: '+8.5%' },
 				avg_monthly_2y: amount('+95.00'),
 				current_monthly: amount('-40.00')
@@ -782,7 +783,7 @@ export const snapshotsScreen: SnapshotsScreen = {
 			date_locked: true,
 			year_end: false,
 			history_notes: [],
-			growth: { avg_monthly: null, yoy: null, avg_monthly_2y: null, current_monthly: null }
+			growth: { avg_monthly: null, yoy_change: null, yoy: null, avg_monthly_2y: null, current_monthly: null }
 		},
 		{
 			id: 'ck1',
@@ -795,7 +796,7 @@ export const snapshotsScreen: SnapshotsScreen = {
 			date_locked: false,
 			year_end: true,
 			history_notes: [],
-			growth: { avg_monthly: null, yoy: null, avg_monthly_2y: null, current_monthly: null }
+			growth: { avg_monthly: null, yoy_change: null, yoy: null, avg_monthly_2y: null, current_monthly: null }
 		}
 	]
 };

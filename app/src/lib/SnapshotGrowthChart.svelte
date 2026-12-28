@@ -9,6 +9,7 @@
 
 	const metrics: [GrowthMetric, string][] = [
 		['avg_monthly', 'Avg monthly'],
+		['yoy_change', 'YoY'],
 		['yoy', 'YoY %'],
 		['avg_monthly_2y', '2-yr avg monthly'],
 		['current_monthly', 'Current monthly']

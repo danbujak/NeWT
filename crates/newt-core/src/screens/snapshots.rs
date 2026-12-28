@@ -67,6 +67,8 @@ pub struct SnapshotRow {
 pub struct SnapshotGrowth {
     /// Change since the first snapshot, per 30 days.
     pub avg_monthly: Option<Amount>,
+    /// Net worth now minus a year earlier.
+    pub yoy_change: Option<Amount>,
     /// Year-over-year change as a share of net worth a year earlier.
     pub yoy: Option<Percent>,
     /// Change over two years, per 30 days.
@@ -204,6 +206,7 @@ pub fn snapshots_screen(
             year_end: false,
             growth: SnapshotGrowth {
                 avg_monthly: growth.avg_monthly_since_start.map(signed_amount),
+                yoy_change: growth.yoy_change.map(signed_amount),
                 yoy: growth.yoy_percent.map(|fraction| {
                     let (value, text) = percent_text(fraction);
                     Percent { value, text }
