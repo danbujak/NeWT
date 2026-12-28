@@ -173,28 +173,20 @@ pub(super) fn gauge(actual: Decimal, target: Decimal) -> TargetGauge {
         None if actual < Decimal::ZERO => Decimal::ZERO,
         None => Decimal::ONE,
     };
-    let text = match ratio {
-        Some(r) => format!(
-            "{}% of target",
-            (r * Decimal::ONE_HUNDRED)
-                .round_dp_with_strategy(0, RoundingStrategy::MidpointAwayFromZero)
-                .normalize()
-        ),
+    // Rounded once, so the words beside the bar and its label always agree.
+    let percent = ratio.map(|r| {
+        (r * Decimal::ONE_HUNDRED)
+            .round_dp_with_strategy(0, RoundingStrategy::MidpointAwayFromZero)
+            .normalize()
+    });
+    let text = match percent {
+        Some(p) => format!("{p}% of target"),
         None => "Target is zero".to_string(),
     };
-    let off = match ratio {
-        Some(r) => {
-            let percent = ((r - Decimal::ONE) * Decimal::ONE_HUNDRED)
-                .round_dp_with_strategy(0, RoundingStrategy::MidpointAwayFromZero)
-                .normalize();
-            if percent.is_zero() {
-                "On target".to_string()
-            } else if percent.is_sign_negative() {
-                format!("{}% under", percent.abs())
-            } else {
-                format!("{percent}% over")
-            }
-        }
+    let off = match percent.map(|p| p - Decimal::ONE_HUNDRED) {
+        Some(d) if d.is_zero() => "On target".to_string(),
+        Some(d) if d.is_sign_negative() => format!("{}% under", d.abs()),
+        Some(d) => format!("{d}% over"),
         None if actual.is_zero() => "On target".to_string(),
         None => "Target is zero".to_string(),
     };
@@ -612,7 +604,8 @@ mod tests {
         assert_eq!(off(dec!(930)), "7% under");
         assert_eq!(off(dec!(1120)), "12% over");
         assert_eq!(off(dec!(1004)), "On target");
-        assert_eq!(off(dec!(995)), "1% under");
+        assert_eq!(off(dec!(995)), "On target");
+        assert_eq!(off(dec!(994)), "1% under");
         assert_eq!(off(dec!(4000)), "300% over");
         assert_eq!(gauge(dec!(0), dec!(0)).off, "On target");
         assert_eq!(gauge(dec!(5), dec!(0)).off, "Target is zero");

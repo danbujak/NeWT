@@ -52,6 +52,12 @@ test('shows the summary and the rows, with second-level classes indented', async
 	expect(within(equities.closest('tr')!).getByTitle('of net worth')).toBeInTheDocument();
 	const total = screen.getByRole('cell', { name: 'Total' }).closest('tr')!;
 	expect(total).toHaveTextContent('1,000.00 CAD');
+	expect(total).toHaveTextContent('100.0%');
+	expect(screen.getAllByRole('columnheader').map((h) => h.textContent)).toEqual([
+		'Class',
+		'Amount',
+		'Actual %'
+	]);
 	// Unclassified is last before the total, with its hint.
 	expect(rows[6]).toHaveTextContent('Unclassified');
 	expect(screen.getByRole('status')).toHaveTextContent(/Some value has no asset class/);
@@ -88,6 +94,8 @@ test('a negative amount is red and a missing share is a dash', async () => {
 	const row = (await screen.findByRole('cell', { name: 'Real estate' })).closest('tr')!;
 	expect(within(row).getByText('-200.00 CAD')).toHaveClass('down');
 	expect(within(row).getByLabelText('No share')).toHaveTextContent('–');
+	// No shares, so the total claims none.
+	expect(screen.getByRole('cell', { name: 'Total' }).closest('tr')).not.toHaveTextContent('%');
 	expect(screen.queryByRole('status')).not.toBeInTheDocument();
 });
 

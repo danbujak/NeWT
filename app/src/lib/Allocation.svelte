@@ -256,7 +256,7 @@
 								>{screen.net_worth.text} {screen.net_worth.currency}</td
 							>
 							{#if screen.targets}<td></td><td></td>{/if}
-							<td class="n">{screen.rows.some((r) => r.share_text) ? '100.0%' : ''}</td>
+							<td class="n">{screen.rows.some((r) => r.depth === 0 && r.share_text) ? '100.0%' : ''}</td>
 							{#if screen.targets}<td class="n">100.0%</td><td></td>{/if}
 						</tr>
 					{/if}
