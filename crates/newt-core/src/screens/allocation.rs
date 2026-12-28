@@ -149,6 +149,9 @@ pub struct TargetGauge {
     pub status: TargetStatus,
     /// "93% of target".
     pub text: String,
+    /// How far from the target, shown beside the bar: "7% under",
+    /// "12% over" or "On target" (rounded to a whole percent).
+    pub off: String,
 }
 
 pub(super) fn gauge(actual: Decimal, target: Decimal) -> TargetGauge {
@@ -179,7 +182,24 @@ pub(super) fn gauge(actual: Decimal, target: Decimal) -> TargetGauge {
         ),
         None => "Target is zero".to_string(),
     };
+    let off = match ratio {
+        Some(r) => {
+            let percent = ((r - Decimal::ONE) * Decimal::ONE_HUNDRED)
+                .round_dp_with_strategy(0, RoundingStrategy::MidpointAwayFromZero)
+                .normalize();
+            if percent.is_zero() {
+                "On target".to_string()
+            } else if percent.is_sign_negative() {
+                format!("{}% under", percent.abs())
+            } else {
+                format!("{percent}% over")
+            }
+        }
+        None if actual.is_zero() => "On target".to_string(),
+        None => "Target is zero".to_string(),
+    };
     TargetGauge {
+        off,
         fill: fill.normalize().to_string(),
         status,
         text,
@@ -588,5 +608,13 @@ mod tests {
         assert_eq!(at(dec!(-10)), ("0".to_string(), TargetStatus::Far));
         assert_eq!(gauge(dec!(0), dec!(0)).status, TargetStatus::On);
         assert_eq!(gauge(dec!(5), dec!(0)).fill, "1.5");
+        let off = |actual| gauge(actual, dec!(1000)).off;
+        assert_eq!(off(dec!(930)), "7% under");
+        assert_eq!(off(dec!(1120)), "12% over");
+        assert_eq!(off(dec!(1004)), "On target");
+        assert_eq!(off(dec!(995)), "1% under");
+        assert_eq!(off(dec!(4000)), "300% over");
+        assert_eq!(gauge(dec!(0), dec!(0)).off, "On target");
+        assert_eq!(gauge(dec!(5), dec!(0)).off, "Target is zero");
     }
 }

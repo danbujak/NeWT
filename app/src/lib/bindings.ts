@@ -2491,6 +2491,11 @@ export type TargetGauge = {
 	status: TargetStatus,
 	/**  "93% of target". */
 	text: string,
+	/**
+	 *  How far from the target, shown beside the bar: "7% under",
+	 *  "12% over" or "On target" (rounded to a whole percent).
+	 */
+	off: string,
 };
 
 /**  One saved set in the target history. */
