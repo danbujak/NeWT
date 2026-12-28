@@ -282,7 +282,7 @@ test('without targets the two columns are hidden and the hint shows', async () =
 	core();
 	render(Allocation);
 	await screen.findByRole('table');
-	expect(screen.queryByRole('columnheader', { name: 'Target %' })).not.toBeInTheDocument();
+	expect(screen.queryByRole('columnheader', { name: 'Actual / target' })).not.toBeInTheDocument();
 	expect(
 		screen.getByText(/No targets set\./)
 	).toBeInTheDocument();
@@ -299,16 +299,14 @@ test('with targets: columns, signed moves, blanks, the note and the history', as
 		'Amount',
 		'Target amount',
 		'To move (+ buy, − sell)',
-		'Actual %',
-		'Target %',
-		'Off target'
+		'Actual / target'
 	]);
 	const eq = screen.getByRole('cell', { name: 'Equities' }).closest('tr')!;
 	expect(eq).toHaveTextContent('75.0%');
 	expect(within(eq).getAllByRole('cell')[2]).toHaveTextContent('750.00 CAD');
 	expect(eq).toHaveTextContent('+50.00 CAD');
 	expect(within(eq).getByRole('img', { name: '93% of target, a little under' })).toHaveClass('near');
-	expect(within(eq).getAllByRole('cell')[6]).toHaveTextContent('7% under');
+	expect(within(eq).getAllByRole('cell')[4]).toHaveTextContent('70.0% / 75.0%');
 	const us = screen.getByRole('cell', { name: 'US equity' }).closest('tr')!;
 	expect(us).toHaveTextContent('−35.00 CAD');
 	// Green up to add, red down to take out, plain at zero.
@@ -324,10 +322,14 @@ test('with targets: columns, signed moves, blanks, the note and the history', as
 	// Zero is plain, and a class without a target is blank.
 	expect(screen.getByRole('cell', { name: 'Cash' }).closest('tr')).not.toHaveTextContent('+0.00');
 	const ca = screen.getByRole('cell', { name: 'Canadian equity' }).closest('tr')!;
-	for (const i of [2, 3, 5, 6]) {
+	for (const i of [2, 3]) {
 		expect(within(ca).getAllByRole('cell')[i].textContent?.trim()).toBe('');
 	}
 	expect(within(ca).queryByRole('img')).not.toBeInTheDocument();
+	expect(within(ca).getAllByRole('cell')[4].textContent?.trim()).toBe('25.0% / –');
+	expect(screen.getByRole('cell', { name: 'Total' }).closest('tr')).toHaveTextContent(
+		'100.0% / 100.0%'
+	);
 	expect(screen.getByText(/Some value has no target/)).toBeInTheDocument();
 	expect(screen.getByText('Target history')).toBeInTheDocument();
 	expect(screen.getByText(/In force today/)).toBeInTheDocument();
