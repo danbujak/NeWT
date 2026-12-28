@@ -124,7 +124,7 @@ pub struct HistoryColumn {
     pub estimated: bool,
 }
 
-fn percent_text(fraction: Decimal) -> (String, String) {
+pub(super) fn percent_text(fraction: Decimal) -> (String, String) {
     let percent = (fraction * Decimal::ONE_HUNDRED)
         .round_dp_with_strategy(1, rust_decimal::RoundingStrategy::MidpointAwayFromZero);
     let percent = if percent.is_zero() {

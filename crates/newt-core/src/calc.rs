@@ -407,6 +407,16 @@ pub struct HistoryRow {
     pub current_monthly: Option<Money>,
 }
 
+/// The growth figures of one check-in, as in [`HistoryRow`].
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Growth {
+    pub yoy_change: Option<Money>,
+    pub yoy_percent: Option<Decimal>,
+    pub avg_monthly_since_start: Option<Money>,
+    pub avg_monthly_2y: Option<Money>,
+    pub current_monthly: Option<Money>,
+}
+
 // ---------------------------------------------------------------------------
 // Allocation (spec 017, "Allocation as of a date").
 
@@ -1342,51 +1352,31 @@ impl Ledger {
         let Some(&start) = dates.first() else {
             return Ok(Vec::new());
         };
+        // Every date a figure compares with is a check-in date on or before the
+        // row's own, so all of them are valued first.
         let mut worth_on: HashMap<NaiveDate, Money> = HashMap::new();
-        let mut worth = |date: NaiveDate| -> Result<Money> {
-            if let Some(found) = worth_on.get(&date) {
-                return Ok(*found);
+        for &date in std::iter::once(&start).chain(dates) {
+            if let std::collections::hash_map::Entry::Vacant(slot) = worth_on.entry(date) {
+                slot.insert(self.net_worth(date, currency)?.net_worth);
             }
-            let found = self.net_worth(date, currency)?.net_worth;
-            worth_on.insert(date, found);
-            Ok(found)
-        };
-        let start_worth = worth(start)?;
+        }
         let mut rows: Vec<HistoryRow> = Vec::with_capacity(dates.len());
         for &date in dates {
-            let now = worth(date)?;
+            let now = worth_on[&date];
             let previous = rows.last().map(|r| (r.date, r.net_worth));
-            let change_since_previous = previous.map(|(_, w)| now - w);
-            let current_monthly = previous.and_then(|(d, w)| per_month(now - w, d, date));
-            let avg_monthly_since_start = if date > start {
-                per_month(now - start_worth, start, date)
-            } else {
-                None
-            };
-            let (yoy_change, yoy_percent) = match self.snapshot_years_before(date, 1) {
-                Some(year_ago) => {
-                    let then = worth(year_ago)?;
-                    let change = now - then;
-                    let percent = if then.amount.abs() < NEGLIGIBLE {
-                        None
-                    } else {
-                        change.amount.checked_div(then.amount)
-                    };
-                    (Some(change), percent)
-                }
-                None => (None, None),
-            };
-            let avg_monthly_2y = match self.snapshot_years_before(date, 2) {
-                Some(two_years_ago) => {
-                    let then = worth(two_years_ago)?;
-                    per_month(now - then, two_years_ago, date)
-                }
-                None => None,
-            };
+            let Growth {
+                yoy_change,
+                yoy_percent,
+                avg_monthly_since_start,
+                avg_monthly_2y,
+                current_monthly,
+            } = self.growth_from(date, previous.map(|(d, _)| d), |d| {
+                worth_on.get(&d).copied()
+            });
             rows.push(HistoryRow {
                 date,
                 net_worth: now,
-                change_since_previous,
+                change_since_previous: previous.map(|(_, w)| now - w),
                 yoy_change,
                 yoy_percent,
                 avg_monthly_since_start,
@@ -1395,6 +1385,39 @@ impl Ledger {
             });
         }
         Ok(rows)
+    }
+
+    /// The growth figures of check-in `date`, from net worth as `worth` gives
+    /// it on check-in dates. A figure that needs a date with no value is
+    /// `None`. `previous` is the check-in date before.
+    pub fn growth_from(
+        &self,
+        date: NaiveDate,
+        previous: Option<NaiveDate>,
+        worth: impl Fn(NaiveDate) -> Option<Money>,
+    ) -> Growth {
+        let mut growth = Growth::default();
+        let Some(now) = worth(date) else {
+            return growth;
+        };
+        // What it was on `then`, and the change since.
+        let since = |then: Option<NaiveDate>| {
+            let then = then?;
+            let was = worth(then)?;
+            Some((then, was, now - was))
+        };
+        growth.current_monthly = since(previous).and_then(|(d, _, c)| per_month(c, d, date));
+        let start = self.checkin_dates.first().copied().filter(|s| *s < date);
+        growth.avg_monthly_since_start = since(start).and_then(|(d, _, c)| per_month(c, d, date));
+        if let Some((_, was, change)) = since(self.snapshot_years_before(date, 1)) {
+            growth.yoy_change = Some(change);
+            if was.amount.abs() >= NEGLIGIBLE {
+                growth.yoy_percent = change.amount.checked_div(was.amount);
+            }
+        }
+        growth.avg_monthly_2y =
+            since(self.snapshot_years_before(date, 2)).and_then(|(d, _, c)| per_month(c, d, date));
+        growth
     }
 
     /// The snapshot that `date` is compared with for growth over `years`: the

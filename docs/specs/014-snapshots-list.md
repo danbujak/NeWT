@@ -3,7 +3,7 @@
 Status: Done (manual check at the milestone M4 check)
 Phase: 1
 Depends on: [001 data model](001-data-model.md), [004 core storage](004-core-storage.md), [005 calculations](005-calculations.md), [006 spreadsheet import](006-spreadsheet-import.md), [010 Update all and Record snapshot](010-update-all.md)
-Last updated: 2026-12-26
+Last updated: 2026-12-28
 
 Build plan: [014-snapshots-plan.md](014-snapshots-plan.md).
 
@@ -24,6 +24,8 @@ A Snapshots screen that lists every snapshot (check-in) with its net worth and c
 In:
 - A **Snapshots** screen at `/snapshots`, with a sidebar link after Allocation.
 - Each snapshot, newest first: date, net worth in the display currency, change since the snapshot before it, that change split by category, notes, and an "Imported" label when balances are linked to it.
+- The growth figures of each snapshot, as the spreadsheet's History tab had them, with a chart of one figure at a time above the table.
+- A light background on the snapshot that closes each year, so that year can be compared with year at a glance.
 - Edit a snapshot in place: its notes always, its date only when no entries are linked to it.
 - Delete a snapshot, confirmed in the row.
 - New core functions in `newt_core::screens::snapshots` and a Tauri command for each.
@@ -32,7 +34,6 @@ Out (and where it goes instead):
 - Recording a snapshot: Record snapshot in the sidebar (spec 010, 026).
 - Editing balances: the account screen (spec 007) and the Accounts list (spec 026).
 - Undoing a delete: a deleted snapshot is recorded again with Record snapshot on the same date. An imported one comes back by running the import again.
-- Growth figures per snapshot (year over year, monthly averages): `newt-cli history` and the dashboard show them. Add a column later if wanted.
 - Asset allocation at each snapshot: phase 2.
 
 ## Design
@@ -62,6 +63,16 @@ pub struct SnapshotRow {
     pub category_changes: Vec<Amount>, // in `categories` order; empty when `change` is None
     pub linked_balances: u32,
     pub date_locked: bool,            // linked_balances > 0
+    pub year_end: bool,               // closes its year, see "Year-end snapshots"
+    pub growth: SnapshotGrowth,       // see "Growth figures"
+    pub history_notes: Vec<String>,   // annotations on this date with no account
+}
+
+pub struct SnapshotGrowth {
+    pub avg_monthly: Option<Amount>,     // since the first snapshot
+    pub yoy: Option<Percent>,            // value "8.5", text "+8.5%"
+    pub avg_monthly_2y: Option<Amount>,
+    pub current_monthly: Option<Amount>, // since the snapshot before
 }
 
 pub struct SnapshotInput {
@@ -74,6 +85,10 @@ pub struct SnapshotInput {
 `snapshots_screen(db, today, display_currency)` lists every live check-in. Two live check-ins on one date (possible in old data) are two rows with the same net worth; the change between them is 0. Rows on the same date are ordered by ID.
 
 **Change by category.** The columns are each asset account type (Cash, Investment, Property and so on, in list order), then **Loans & cards** for every liability type together. A column appears only if it has a value at some snapshot. Cash held in another account, such as a brokerage's, counts as Cash, as in What it's made of (spec 011). Debts are not taken off the assets they were borrowed against. Each cell is what the category added to the change since the next older snapshot: paying down a debt is positive, owing more is negative. The cells of a row add up to its change.
+
+**Growth figures.** Average monthly growth since the first snapshot, year-over-year percentage, 2-year average monthly growth and current monthly growth, as [spec 005](005-calculations.md), "Growth metrics", defines them (`Ledger::growth_from`). A figure is none when there isn't enough history, or when a rate is missing on a date it needs; the other rows and figures still show.
+
+**Year-end snapshots.** `year_end` marks the last snapshot dated in each calendar year, counting one dated 1 to 7 January as the year before, because a year-end check-in is often recorded then. A year with no late snapshot still marks its last one. The year still running is marked only when that last snapshot is in December.
 
 `update_snapshot(db, input, today, display_currency)` in one write updates the check-in's date and notes:
 
@@ -99,8 +114,11 @@ Net worth on every date stays the same, because no entry is removed. The snapsho
 
 - Title "Snapshots" and a Details that reads "Each snapshot marks a date your history and growth are measured at. Its net worth comes from each account's latest balance on that date."
 - A **Why?** link beside a row's Change opens [Why it changed](041-why-it-changed.md) for the two snapshots.
-- A table: Date, Net worth with the currency in its header, Change, one column for each category, an actions column and Notes. Each snapshot is one line. "Imported" follows the date of an imported snapshot (hovering shows "From the import · 23 balances"). A table too wide for the window scrolls sideways, and the date column stays in view.
-- Change and the category cells show ▲ in the "up" colour for a gain and ▼ in the "down" colour for a loss, as on the History and Allocation screens. A zero has neither. A missing net worth shows "No rate" and the screen lists `missing_rates` once under the table, as the dashboard does.
+- Above the table, a **Growth** card: a line chart of one growth figure at each snapshot, with a switch between Avg monthly, YoY % (shown first), 2-yr avg monthly and Current monthly. A figure with no values shows "Not enough history". With no snapshots there is no card.
+- A table in three parts, with a vertical rule between them. Date; then Avg monthly, YoY %, 2-yr avg monthly and Current monthly; then Net worth with the currency in its header, Change, one column for each category, an actions column and Notes. A figure that can't be worked out is left empty. Each snapshot is one line. "Imported" follows the date of an imported snapshot (hovering shows "From the import · 23 balances"). A table too wide for the window scrolls sideways, and the date column stays at the left.
+- A year-end row has a light accent tint across it (hovering shows "Year end").
+- Change, the growth figures and the category cells show ▲ in the "up" colour for a gain and ▼ in the "down" colour for a loss, as on the History and Allocation screens. A zero has neither. A missing net worth shows "No rate" and the screen lists `missing_rates` once under the table, as the dashboard does.
+- A **Notes** tag follows the date of a snapshot with History notes (the spreadsheet's History Notes column, imported as annotations with no account); hovering shows them.
 - **Edit** turns the row into a form: Date (read only, with the hint "Its date comes from the import" when `date_locked`), Notes, Save, Cancel. Field errors show beside their field. One row is edited at a time.
 - **Delete** asks in a full-width row under it: "Delete the snapshot of 2026-09-30? It leaves history and charts. Balances are kept." with Delete and Cancel. An imported snapshot adds: "Importing again restores it."
 - With no snapshots: "No snapshots yet."
@@ -128,6 +146,8 @@ Each returning `Result<T, ScreenError>`: `snapshots_screen(display_currency)`, `
 - [x] Component tests for `SnapshotsList`: rows and labels, edit with a locked date, field errors, delete confirm and cancel, the empty state.
 - [x] A flow test: open Snapshots from the sidebar, edit a snapshot's notes, delete one, and see the list update.
 - [x] `cargo fmt`, `cargo clippy -- -D warnings`, `cargo test`, `npm run check`, `npm run test` and `npm run test:e2e` pass, and the bindings are current.
+- [x] The last snapshot of each year is marked, one dated 1 to 7 January counting as the year before, and the running year's only if in December (core tests); its row is tinted (component test).
+- [x] Each row has the four growth figures, matching `Ledger::history`, and the chart shows the one picked (core and component tests).
 - [ ] Manual check (milestone M4 check): on the imported database, open Snapshots, check the newest net worth matches the dashboard's last snapshot, add a note to one, record a snapshot from Update all and delete it here, and see the dashboard's history drop that date.
 - [x] Docs updated (ARCHITECTURE, NEXT_STEPS, BACKLOG #15, specs index, PHASE_1_PLAN).
 

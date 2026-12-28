@@ -6,8 +6,8 @@ import { fakeTauri } from './fakes';
 // stateful list; all data is made up.
 const core = `
 state.rows = [
-  { id: 'c3', date: '2026-12-01', notes: null, net_worth: { amount: '302550', currency: 'CAD', text: '302,550.00' }, change: { amount: '250', currency: 'CAD', text: '+250.00' }, category_changes: [{ amount: '250', currency: 'CAD', text: '+250.00' }], linked_balances: 0, date_locked: false },
-  { id: 'c2', date: '2026-09-30', notes: null, net_worth: { amount: '302300', currency: 'CAD', text: '302,300.00' }, change: null, category_changes: [], linked_balances: 2, date_locked: true }
+  { id: 'c3', date: '2026-12-01', notes: null, net_worth: { amount: '302550', currency: 'CAD', text: '302,550.00' }, change: { amount: '250', currency: 'CAD', text: '+250.00' }, category_changes: [{ amount: '250', currency: 'CAD', text: '+250.00' }], linked_balances: 0, date_locked: false, year_end: true, history_notes: [], growth: { avg_monthly: null, yoy: { value: '8.5', text: '+8.5%' }, avg_monthly_2y: null, current_monthly: null } },
+  { id: 'c2', date: '2026-09-30', notes: null, net_worth: { amount: '302300', currency: 'CAD', text: '302,300.00' }, change: null, category_changes: [], linked_balances: 2, date_locked: true, year_end: false, history_notes: [], growth: { avg_monthly: null, yoy: null, avg_monthly_2y: null, current_monthly: null } }
 ];
 const screenNow = () => ({ display_currency: 'CAD', today: '2026-12-20', missing_rates: [], categories: ['Cash'], rows: state.rows });
 handlers.snapshots_screen = screenNow;

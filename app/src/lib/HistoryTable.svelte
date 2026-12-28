@@ -61,6 +61,7 @@
 			.map((row) => ({
 				date: row.date,
 				snapshot: row.snapshot,
+				notes: row.notes,
 				netWorth: row.net_worth,
 				settled: row.settled,
 				cells: columns.map(({ at }) => row.cells[at])
@@ -279,6 +280,8 @@
 										<b>{row.date}</b>
 									</label>
 									{#if row.snapshot}<span class="tag">Snapshot</span>{/if}
+									{#if row.notes.length > 0}<span class="tag" title={row.notes.join('\n')}>Notes</span
+										>{/if}
 								</th>
 								<td
 									class={['total', { light: !row.settled }]}

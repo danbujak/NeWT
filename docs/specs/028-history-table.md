@@ -3,7 +3,7 @@
 Status: Done
 Phase: 2
 Depends on: [001 data model](001-data-model.md), [004 core storage](004-core-storage.md), [007 accounts screens](007-accounts-screens.md), [010 update all and Record snapshot](010-update-all.md), [014 snapshots list](014-snapshots-list.md), [026 inline balance update](026-inline-balance-update.md)
-Last updated: 2026-12-24
+Last updated: 2026-12-28
 
 Build plan: [028-history-table-plan.md](028-history-table-plan.md).
 
@@ -39,7 +39,7 @@ Out (and where it goes instead):
 - **Net worth column:** first after the date, headed "Net worth" and the display currency ([spec 032](032-display-currency.md)). It holds the net worth on the row's date as the dashboard works it out ([spec 005](005-calculations.md)): every account, ownership applied, so Show closed never changes it and it need not equal the sum of the cells. A date the net worth charts don't draw ([spec 011](011-dashboard.md), "Points") is shown lighter, with the tooltip "No snapshot on this date", because its check-in can be half entered: that is a date after the first snapshot with no snapshot of its own, other than today. A date missing an exchange rate shows "Unavailable". The column stays in view beside the date.
 - **Account columns:** accounts, in the Accounts list's order (account type order, then group, then name). Open accounts first. A closed account gets a column only when it has an entry, goes after the open ones, labelled "closed", and is shown only while **Show closed** is ticked.
 - **Show closed:** a checkbox above the table, off each time the page opens, as on the Accounts list. While it is off, closed accounts' columns are hidden, and so is a date whose only entries are theirs. Unticking it also drops their entries from the selection and closes an open delete confirmation, so a delete never takes an entry that isn't on screen. It changes only what is shown: the Snapshot tags, each change and the delete warnings are worked out from every account.
-- **Rows:** every date on which at least one account has a live entry, newest first. All of history is always shown: there is no date range. A date that has a recorded or imported snapshot shows a small "Snapshot" tag beside it.
+- **Rows:** every date on which at least one account has a live entry, newest first. All of history is always shown: there is no date range. A date that has a recorded or imported snapshot shows a small "Snapshot" tag beside it. A date with History notes (the spreadsheet's History Notes column, imported as annotations with no account) shows a "Notes" tag too; hovering shows them.
 - **Cell:** empty when the account has no entry that date. Otherwise the account's balance on that date, in **the account's own currency** (the whole account, before ownership, as the Accounts list's Balance column shows it; liabilities as that column shows them). The column header names the currency, so no column mixes currencies and no exchange rate is ever needed. An entry that has lines in another currency than the account's (rare, old data) shows each currency's amount joined by " + ". A cell with a note shows a small mark whose tooltip is the note.
 - **Change from the previous entry:** under each balance, a second line shows the balance minus the same account's previous live entry (the closest earlier one, by date then ID), skipping dates on which that account has none. It is signed and coloured: green with ▲ when the balance went up, red with ▼ when it went down, and `= 0.00` in the ordinary text colour when it didn't move. A debt is a negative balance, so paying it down is green and up. The account's first entry has no change line. A change compares amounts only: holdings swapped for others of the same total show `= 0.00`. When either entry has a line in a currency other than the account's, there is one change line per currency, each naming it; a currency on one side only counts as zero on the other. Changes are worked out when the screen loads; nothing is stored for them.
 - **Alignment:** balances start at the left of the cell after the selection box, so boxes and amounts line up down a column, and a change starts under its amount.
@@ -81,6 +81,7 @@ pub struct HistoryAccount {
 pub struct HistoryRow {
     pub date: String,
     pub snapshot: bool,                // a live check-in is on this date
+    pub notes: Vec<String>,            // the History notes on this date
     pub net_worth: Option<String>,     // None when a rate is missing
     pub settled: bool,                 // false: shown lighter
     pub cells: Vec<Vec<HistoryCell>>,  // one list per account column; empty when none

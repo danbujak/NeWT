@@ -50,6 +50,8 @@ pub struct HistoryRow {
     pub date: String,
     /// A live check-in is on this date.
     pub snapshot: bool,
+    /// The History notes on this date.
+    pub notes: Vec<String>,
     /// Net worth on this date in the display currency, such as `12,000.00`.
     /// `None` when an exchange rate is missing.
     pub net_worth: Option<String>,
@@ -212,6 +214,7 @@ pub fn history_screen(
     let types: HashMap<_, _> = db.account_types()?.into_iter().map(|t| (t.id, t)).collect();
     let groups: HashMap<_, _> = db.groups()?.into_iter().map(|g| (g.id, g.name)).collect();
     let checkins: BTreeSet<NaiveDate> = db.checkins()?.into_iter().map(|c| c.date).collect();
+    let history_notes = history_notes(db)?;
 
     // Each account's entries, oldest first, judged against the whole history.
     let mut by_account: HashMap<AccountId, Vec<Entry>> = HashMap::new();
@@ -288,6 +291,7 @@ pub fn history_screen(
         out.push(HistoryRow {
             date: date.to_string(),
             snapshot: checkins.contains(&date),
+            notes: history_notes.get(&date).cloned().unwrap_or_default(),
             net_worth,
             settled: date == today || checkins.contains(&date) || drawn.contains(&date),
             cells,
