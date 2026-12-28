@@ -54,7 +54,7 @@ test('set targets, compare a past snapshot, delete the new set', async ({ page }
 	await page.getByRole('button', { name: 'Save' }).click();
 
 	await expect(page.getByText('Targets in force: set of 2026-12-20')).toBeVisible();
-	await expect(page.getByRole('cell', { name: '60.0%', exact: true })).toBeVisible();
+	await expect(page.getByRole('cell', { name: /\/ 60\.0%/ })).toBeVisible();
 	await expect(page.getByRole('heading', { name: 'Target history' })).toBeVisible();
 
 	await page.getByRole('combobox', { name: 'Date' }).selectOption('2026-09-30');

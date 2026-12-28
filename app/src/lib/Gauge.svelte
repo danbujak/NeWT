@@ -4,7 +4,11 @@
 	// Allocation's bar: how close an amount is to its target (spec 022).
 	// Milestones use it too, where being over is good (spec 037).
 
-	let { gauge, overIsGood = false }: { gauge: TargetGauge; overIsGood?: boolean } = $props();
+	let {
+		gauge,
+		overIsGood = false,
+		words = true
+	}: { gauge: TargetGauge; overIsGood?: boolean; words?: boolean } = $props();
 
 	const STATUS = { far: 'far under', near: 'a little under', on: 'on target', over: 'over' };
 	const label = $derived(`${gauge.text}, ${STATUS[gauge.status]}`);
@@ -13,7 +17,7 @@
 <span class="gauge" title={label}
 	><span class={['bar', gauge.status, { good: overIsGood }]} role="img" aria-label={label}
 		><i style="--s:{gauge.fill}"></i></span
-	><span class="off">{gauge.off}</span></span
+	>{#if words}<span class="off">{gauge.off}</span>{/if}</span
 >
 
 <style>
@@ -24,9 +28,7 @@
 		gap: 10px;
 		white-space: nowrap;
 	}
-	/* The bar's full run is 135px: half as much again past the target. */
 	.off {
-		margin-left: 45px;
 		min-width: 6em;
 		font-size: 13px;
 		text-align: left;
@@ -34,6 +36,8 @@
 	.bar {
 		flex: none;
 		display: block;
+		/* The full run is 135px: half as much again past the target. */
+		margin-right: 45px;
 		position: relative;
 		width: 90px;
 		height: 6px;
