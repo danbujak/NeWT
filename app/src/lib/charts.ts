@@ -489,15 +489,17 @@ export function classHistoryOption(card: ClassHistory, _resolve: Resolve): EChar
 // --- Spec 036: income ------------------------------------------------------
 
 export type IncomeSeries = {
-	key: 'gross' | 'net' | 'take_home' | 'savings_growth' | 'investment_growth';
+	key: Exclude<keyof IncomeChartYear, 'year' | 'so_far'>;
 	name: string;
 	color: string;
 };
 
 export const incomeLines: IncomeSeries[] = [
 	{ key: 'gross', name: 'Gross', color: '--s-type-2' },
+	{ key: 'salary', name: 'Salary', color: '--s-type-7' },
 	{ key: 'net', name: 'Net', color: '--accent' },
-	{ key: 'take_home', name: 'Take home', color: '--s-type-3' }
+	{ key: 'take_home', name: 'Take home', color: '--s-type-3' },
+	{ key: 'capital_gains', name: 'Capital gains', color: '--s-type-9' }
 ];
 
 export const growthBars: IncomeSeries[] = [

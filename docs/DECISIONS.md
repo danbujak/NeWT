@@ -4,6 +4,7 @@ Newest first. Each entry records what was decided and why. To change a decision,
 
 | Date | Decision | Why |
 | --- | --- | --- |
+| 2026-12-28 | The Income screen shows one summary card with a year dropdown in place of four tiles, and its income chart adds gross salary and capital gains ([spec 036](specs/036-income.md)). A year without one of the four figures shows a dash. | One card reads more easily and lets any year be looked at; the chart follows the spreadsheet's. |
 | 2026-12-27 | A newcomer's spreadsheet is brought in by their own AI assistant, which rewrites it into the import layout and runs `newt-cli` ([getting started](GETTING_STARTED.md)). The Windows download includes `newt-cli.exe`. | No code per spreadsheet, and no Rust toolchain for the newcomer. |
 | 2026-12-27 | A Windows installer is built on request only, in its own workflow (`windows.yml`), unsigned. Windows checks on pull requests and nightly stay paused (spec 003). | The app can be given to someone on Windows without slowing pull requests. |
 | 2026-12-26 | NeWT asks for focus once more when its first page has loaded ([spec 003](specs/003-repo-scaffold.md)), only on macOS and only while it is still the app in front, and the freeze log also records whether its window is the key window | A reported freeze was the app in front but never given input focus: the page kept drawing, unfocused and with no input, until another app was picked and NeWT again. Not yet confirmed to cure it, so the log can tell next time |

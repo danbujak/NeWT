@@ -23,7 +23,7 @@ const shown: IncomeScreen = {
 		},
 		{ kind: 'plain', label: 'Growth', field: null, cells: [cell('5,000')] }
 	],
-	charts: { tile_year: null, tiles: [], years: [] },
+	charts: { summary_year: null, years: [] },
 	enter: [2031],
 	note: null
 };

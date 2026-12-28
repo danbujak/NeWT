@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/svelte';
+import { fireEvent, render, screen } from '@testing-library/svelte';
 import { expect, test, vi } from 'vitest';
 import IncomeCharts from './IncomeCharts.svelte';
 import { growthSourceOption, incomeByYearOption } from './charts.ts';
@@ -13,8 +13,10 @@ const year = (over: Partial<IncomeChartYear>): IncomeChartYear => ({
 	year: 2030,
 	so_far: false,
 	gross: null,
+	salary: null,
 	net: null,
 	take_home: null,
+	capital_gains: null,
 	savings_growth: null,
 	investment_growth: null,
 	...over
@@ -24,12 +26,24 @@ const years = [
 	year({ year: 2031, so_far: true, investment_growth: money('-500', '-500') })
 ];
 
-test('shows the tiles and only the charts that have figures', () => {
-	const tiles = [{ label: 'Investment growth', value: money('-500', '-500') }];
-	render(IncomeCharts, { charts: { tile_year: 2030, tiles, years: [years[0]] } });
-	expect(screen.getByRole('group', { name: 'Investment growth' })).toHaveTextContent(
-		'Investment growth, 2030 -$500'
-	);
+test('summarises the chosen year and shows only the charts that have figures', async () => {
+	const two = [
+		year({ year: 2030, investment_growth: money('-500', '-500') }),
+		year({ year: 2031, so_far: true, gross: money('2000', '2,000') })
+	];
+	render(IncomeCharts, { charts: { summary_year: 2030, years: two } });
+	const card = screen.getByRole('region', { name: 'Year summary' });
+	expect(card).toHaveTextContent('Investment growth -$500');
+	expect(card).toHaveTextContent('Gross income —');
+	await fireEvent.change(screen.getByLabelText('Summary year'), { target: { value: '2031' } });
+	expect(card).toHaveTextContent('Gross income $2,000');
+	expect(card).toHaveTextContent('Investment growth —');
+	expect(screen.getByRole('option', { name: '2031 so far' })).toBeInTheDocument();
+	expect(screen.getByRole('region', { name: 'Where net worth growth came from' })).toBeInTheDocument();
+});
+
+test('leaves out a chart with no figures', () => {
+	render(IncomeCharts, { charts: { summary_year: 2030, years: [years[0]] } });
 	expect(screen.getByRole('region', { name: 'Income by year' })).toBeInTheDocument();
 	expect(screen.queryByRole('region', { name: 'Where net worth growth came from' })).toBeNull();
 });
