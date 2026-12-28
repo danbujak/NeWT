@@ -159,6 +159,8 @@
 	const figure = (text: string, estimated: boolean) => (estimated && text ? `≈ ${text}` : text);
 	const cellOf = (row: MilestoneRow, c: MilestoneColumn) => row.cells[liveIndex(c)] ?? empty;
 
+	/** The next milestone has a column for its bars. */
+	const span = (c: MilestoneColumn) => (c.kind === 'next' ? 4 : 3);
 	const columns = $derived(screen?.columns ?? []);
 	const noted = $derived(columns.some((c) => c.notes || isDraft(c)));
 
@@ -280,7 +282,7 @@
 								{#each columns as c (c.date)}
 									{const shown = $derived(liveColumn(c))}
 									{@render space('th')}
-									<th class={['set', c.kind]} colspan="3">
+									<th class={['set', c.kind]} colspan={span(c)}>
 										<span class="top-line">
 											{#if isDraft(c)}
 												<input
@@ -350,6 +352,7 @@
 									<th class={['n', 'edge', c.kind]}>Target</th>
 									<th class={['n', c.kind]} title={liveColumn(c).source || null}>Actual</th>
 									<th class={['n', c.kind]}>Gap</th>
+									{#if c.kind === 'next'}<th class={c.kind}>Off target</th>{/if}
 								{/each}
 							</tr>
 						</thead>
@@ -374,15 +377,13 @@
 											>{figure(cell.actual, cell.estimated)}</td
 										>
 										<td class={['n', c.kind, gapClass(row, c, cell)]}>
-											{#if cell.gauge}
-												<span class="gauge"><Gauge gauge={cell.gauge} overIsGood /></span>
-											{/if}
-											{#if cell.gauge}
-												<span class="amount">{figure(cell.gap, cell.estimated)}</span>
-											{:else}
-												{figure(cell.gap, cell.estimated)}
-											{/if}
+											{figure(cell.gap, cell.estimated)}
 										</td>
+										{#if c.kind === 'next'}
+											<td class={c.kind}>
+												{#if cell.gauge}<Gauge gauge={cell.gauge} overIsGood />{/if}
+											</td>
+										{/if}
 									{/each}
 								</tr>
 							{/each}
@@ -391,7 +392,7 @@
 									<th class="name" scope="row">Note</th>
 									{#each columns as c (c.date)}
 										{@render space('td')}
-										<td class={['edge', c.kind]} colspan="3">
+										<td class={['edge', c.kind]} colspan={span(c)}>
 											{#if isDraft(c)}
 												<textarea rows="2" aria-label={`Note, ${c.date}`} bind:value={draft!.notes}
 												></textarea>
@@ -646,19 +647,6 @@
 	}
 	td.quiet {
 		color: var(--ink2);
-	}
-	/* The bar's full run: half as much again past the target. */
-	.gauge {
-		display: inline-block;
-		width: 135px;
-		margin-right: 12px;
-		text-align: left;
-		vertical-align: middle;
-	}
-	/* One width, so the bars line up. */
-	.amount {
-		display: inline-block;
-		min-width: 6em;
 	}
 	.name {
 		position: sticky;

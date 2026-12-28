@@ -142,7 +142,8 @@ pub fn tool_definitions() -> Vec<ToolDefinition> {
             "allocation",
             "Net worth by asset class on a date, with the targets in force then and the \
              amount to move to reach each (positive means buy). A row with \"within\" is part of \
-             that class, and its share and target share are of that class, not of net worth.",
+             that class: its shares, target amount and move are measured against what that class holds, \
+             so its moves only rearrange that class and are not added to the class's own move.",
             object(
                 json!({ "date": date_field("Defaults to today"), "currency": currency_field() }),
                 &[],

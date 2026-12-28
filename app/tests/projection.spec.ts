@@ -16,7 +16,7 @@ handlers.projection_screen = ({ typed }) => {
     reach_saving: input.target ? '2040' : null, reach_coast: input.target ? '2050' : null,
     chart: {
       from: '2021-12-23', to: '2031-12-23',
-      legend: [{ key: 'actual', name: 'Actual', shown: !state.off.includes('actual'), color: null }]
+      birth_year: 1990, legend: [{ key: 'actual', name: 'Actual', shown: !state.off.includes('actual'), color: null }]
         .concat(state.series.map((s) => ({ key: s.id, name: s.name, shown: true, color: 4 }))),
       series: state.series.map((s) => ({ name: s.name, color: 4,
         points: s.points.map((p) => ({ date: p.date, value: amount(p.value), typed: true })) })),
