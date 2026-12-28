@@ -35,6 +35,20 @@ jobs:
       - name: Build the installer
         run: npm run tauri build -- --bundles nsis
         working-directory: app
+      # The command-line tool, for importing a spreadsheet (docs/GETTING_STARTED.md).
+      # Linked with the C runtime, so it runs on a PC without the Visual C++
+      # redistributable.
+      - name: Build newt-cli
+        run: |
+          cargo build --release -p newt-cli
+          target/release/newt-cli.exe --version
+        env:
+          RUSTFLAGS: -C target-feature=+crt-static
+      - name: Collect the download
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory dist | Out-Null
+          Copy-Item target/release/bundle/nsis/*-setup.exe, target/release/newt-cli.exe dist
       # Install it and open the app, to see that it starts. The runner has no
       # data, so the screenshot shows only the first-launch screen.
       - name: Install and start the app
@@ -59,7 +73,7 @@ jobs:
           name: NeWT-Windows
           retention-days: 30
           if-no-files-found: error
-          path: target/release/bundle/nsis/*-setup.exe
+          path: dist/*
       - name: Upload the first-launch screenshot
         if: always()
         uses: actions/upload-artifact@v7
