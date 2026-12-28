@@ -161,18 +161,26 @@
 					<tr>
 						<th>Class</th>
 						<th class="n">Amount</th>
-						<th class="n">Share <span class="muted">of net worth</span></th>
 						{#if screen.targets}
-							<th class="n">Target</th>
 							<th class="n">Target amount</th>
 							<th class="n">To move (+ buy, − sell)</th>
+							<th class="n">Actual %</th>
+							<th class="n">Target %</th>
+							<th>Off target</th>
+						{:else}
+							<th class="n">Actual %</th>
 						{/if}
 					</tr>
 				</thead>
 				<tbody>
 					{#each screen.rows as row, i (i)}
 						{const key = $derived(rowKey(row))}
-						<tr class={{ child: row.depth > 0 }}>
+						{#if row.depth > 0 && screen.rows[i - 1]?.depth === 0}
+							<tr class="within">
+								<td colspan={screen.targets ? 7 : 3}>Within {row.parent_label}: % of {row.parent_label}</td>
+							</tr>
+						{/if}
+						<tr class={{ grp: row.depth === 0, child: row.depth > 0 }}>
 							<td class="name" style="padding-left:{row.depth > 0 ? 28 : 8}px">
 								{#if row.parts.length > 0}
 									<button
@@ -190,28 +198,7 @@
 							<td class={["n", { down: negative(row.amount.text) }]}
 								>{marked(row.estimated, `${row.amount.text} ${row.amount.currency}`)}</td
 							>
-							<td
-								class="n"
-								title={row.parent_label ? `of ${row.parent_label}` : 'of net worth'}
-							>
-								{#if row.share_text}
-									<span class="pct">{row.share_text}</span>
-									{#if !screen.targets}
-										<span class="bar" aria-hidden="true"
-											><i style="--s:{row.share}"></i></span
-										>
-									{/if}
-								{:else}
-									<span class="muted" aria-label="No share">–</span>
-								{/if}
-								{#if screen.targets}
-									<span class="gauge">
-										{#if row.gauge}<Gauge gauge={row.gauge} />{/if}
-									</span>
-								{/if}
-							</td>
 							{#if screen.targets}
-								<td class="n">{row.target_share_text ?? ''}</td>
 								<td class="n"
 									>{row.target_amount
 										? `${row.target_amount.text} ${row.target_amount.currency}`
@@ -225,6 +212,27 @@
 									{/if}
 								</td>
 							{/if}
+							<td
+								class="n share"
+								title={row.parent_label ? `of ${row.parent_label}` : 'of net worth'}
+							>
+								{#if row.share_text}
+									<span class={{ pct: !screen.targets }}>{row.share_text}</span>
+									{#if !screen.targets}
+										<span class="bar" aria-hidden="true"
+											><i style="--s:{row.share}"></i></span
+										>
+									{/if}
+								{:else}
+									<span class="muted" aria-label="No share">–</span>
+								{/if}
+							</td>
+							{#if screen.targets}
+								<td class="n share">{row.target_share_text ?? ''}</td>
+								<td class="gauge">
+									{#if row.gauge}<Gauge gauge={row.gauge} />{/if}
+								</td>
+							{/if}
 						</tr>
 						{#if open[key]}
 							{#each row.parts as part, j (j)}
@@ -236,7 +244,7 @@
 									<td class={["n", { down: negative(part.amount.text) }]}
 										>{marked(part.estimated, `${part.amount.text} ${part.amount.currency}`)}</td
 									>
-									<td colspan={screen.targets ? 4 : 1}></td>
+									<td colspan={screen.targets ? 5 : 1}></td>
 								</tr>
 							{/each}
 						{/if}
@@ -247,8 +255,9 @@
 							<td class={["n", { down: negative(screen.net_worth.text) }]}
 								>{screen.net_worth.text} {screen.net_worth.currency}</td
 							>
-							<td></td>
-							{#if screen.targets}<td></td><td></td><td></td>{/if}
+							{#if screen.targets}<td></td><td></td>{/if}
+							<td class="n">{screen.rows.some((r) => r.depth === 0 && r.share_text) ? '100.0%' : ''}</td>
+							{#if screen.targets}<td class="n">100.0%</td><td></td>{/if}
 						</tr>
 					{/if}
 				</tbody>
@@ -339,6 +348,24 @@
 		align-items: center;
 		gap: 8px;
 	}
+	.grp .name {
+		border-left: 5px solid var(--accent);
+	}
+	.within td {
+		padding: 6px 10px 2px 28px;
+		border-bottom: 0;
+		font-size: 12px;
+		color: var(--ink2);
+	}
+	/* A group's own percentages sit in from the top-level ones and are quieter. */
+	.child .share {
+		padding-right: 28px;
+		font-size: 0.92em;
+		color: var(--ink2);
+	}
+	td.name {
+		white-space: nowrap;
+	}
 	.child .name {
 		color: var(--muted, inherit);
 	}
@@ -357,7 +384,7 @@
 	}
 	.part td {
 		font-size: 0.92em;
-		background: var(--panel);
+		color: var(--ink2);
 	}
 	.pct {
 		display: inline-block;
@@ -380,9 +407,7 @@
 	}
 	/* Room for half as much again past the target (the core caps the fill). */
 	.gauge {
-		display: inline-block;
-		width: 135px;
-		text-align: left;
+		width: 1%;
 		vertical-align: middle;
 	}
 </style>

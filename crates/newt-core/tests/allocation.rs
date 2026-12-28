@@ -512,20 +512,20 @@ fn compared_with_the_targets_in_force() {
     let us = row("US equity");
     assert_eq!(us.level, 2);
     assert_eq!(us.actual_share, Some(dec!(0.6)));
-    // Of the parent's target (750,000), not of what it holds (700,000).
-    assert_eq!(us.target_amount, Some(cad(dec!(487500))));
-    assert_eq!(us.to_move, Some(cad(dec!(67500))));
-    assert_eq!(row("Canadian equity").to_move, Some(cad(dec!(12500))));
+    // Of what the parent holds (700,000), not its target (750,000).
+    assert_eq!(us.target_amount, Some(cad(dec!(455000))));
+    assert_eq!(us.to_move, Some(cad(dec!(35000))));
+    assert_eq!(row("Canadian equity").to_move, Some(cad(dec!(0))));
     let intl = row("International equity");
     assert_eq!(intl.actual_share, Some(dec!(0.15)));
-    assert_eq!(intl.target_amount, Some(cad(dec!(75000))));
-    assert_eq!(intl.to_move, Some(cad(dec!(-30000))));
-    // The children's moves add up to the parent's.
+    assert_eq!(intl.target_amount, Some(cad(dec!(70000))));
+    assert_eq!(intl.to_move, Some(cad(dec!(-35000))));
+    // The children's moves only rearrange what the parent holds.
     assert_eq!(
         us.to_move.unwrap().amount
             + row("Canadian equity").to_move.unwrap().amount
             + intl.to_move.unwrap().amount,
-        eq.to_move.unwrap().amount
+        dec!(0)
     );
     // Before the first set, and with none, there is nothing to compare.
     assert_eq!(
@@ -603,14 +603,15 @@ fn holdings_that_cancel_out_need_no_fx_rate() {
 }
 
 #[test]
-fn a_child_of_an_over_target_parent_can_be_over_target_too() {
+fn a_child_of_an_over_target_parent_agrees_with_its_percentage() {
     let mut db = Db::open_in_memory().unwrap();
     nw_million(&mut db);
     let l = |db: &Db, name: &str, share: Decimal| {
         TargetLine::new(class(db, name).id, Share::new(share).unwrap())
     };
     // Equities hold 700,000 against a target of 500,000. US equity holds
-    // 420,000 of it: under 70% of what is held, over 70% of the target.
+    // 420,000 of it: 60% against 70%, so it reads buy although the parent
+    // reads sell.
     let set = TargetSet::new(
         d("2027-01-01"),
         vec![
@@ -625,8 +626,8 @@ fn a_child_of_an_over_target_parent_can_be_over_target_too() {
     let id = class(&db, "US equity").id;
     let us = cmp.lines.iter().find(|r| r.class == id).unwrap();
     assert_eq!(us.actual_share, Some(dec!(0.6)));
-    assert_eq!(us.target_amount, Some(cad(dec!(350000))));
-    assert_eq!(us.to_move, Some(cad(dec!(-70000))));
+    assert_eq!(us.target_amount, Some(cad(dec!(490000))));
+    assert_eq!(us.to_move, Some(cad(dec!(70000))));
 }
 
 #[test]

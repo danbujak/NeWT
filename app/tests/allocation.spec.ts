@@ -31,15 +31,15 @@ test('open Allocation, pick a snapshot, switch currency', async ({ page }) => {
 	await page.getByRole('link', { name: 'Allocation' }).click();
 	await expect(page).toHaveURL(/\/allocation$/);
 	await expect(page.getByText('Net worth today')).toContainText('1,000.00 CAD');
-	await expect(page.getByRole('cell', { name: 'Equities' })).toBeVisible();
+	await expect(page.getByRole('cell', { name: 'Equities', exact: true })).toBeVisible();
 	await expect(page.getByRole('cell', { name: 'US equity' })).toBeVisible();
 
-	await page.getByRole('button', { name: 'Equities' }).click();
+	await page.getByRole('button', { name: 'Equities', exact: true }).click();
 	await expect(page.getByRole('link', { name: 'Brokerage' })).toHaveAttribute('href', '/accounts/a1');
 
 	await page.getByRole('combobox', { name: 'Date' }).selectOption('2026-09-30');
 	await expect(page.getByText('Net worth on 2026-09-30')).toBeVisible();
-	await expect(page.getByRole('cell', { name: 'Equities' })).toHaveCount(0);
+	await expect(page.getByRole('cell', { name: 'Equities', exact: true })).toHaveCount(0);
 	await expect(page.getByRole('cell', { name: 'Cash' })).toBeVisible();
 
 	await page.getByRole('button', { name: 'USD' }).click();
