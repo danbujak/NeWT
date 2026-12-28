@@ -486,9 +486,8 @@ pub struct TargetRow {
     pub actual_amount: Money,
     pub actual_share: Option<Decimal>,
     /// Target share times net worth. At the second level, target share times
-    /// the parent's target amount, so the children's targets add up to the
-    /// parent's; times the parent's actual amount if the parent has no
-    /// target. `None` when net worth (or, without a parent target, the
+    /// what the parent holds (times the parent's target amount when it holds
+    /// nothing). `None` when net worth (or, without a parent target, the
     /// parent's amount) is zero or negative.
     pub target_amount: Option<Money>,
     /// Target amount minus actual amount: positive means buy.
@@ -534,9 +533,14 @@ pub fn compare_with_targets(allocation: &Allocation, set: Option<&TargetSet>) ->
         let top_amount = amount_of(top.id);
         let net_worth = positive(allocation.net_worth.amount);
         let top_share = share_of(top.id);
-        // What a child's target is a share of.
+        // What a child's target is a share of: what the parent holds, so
+        // that under on percentage is always buy and over is always sell.
+        // A parent holding nothing has no percentages to agree with, so its
+        // own target stands in, to show what there is to buy.
         let child_target_base = match top_share {
-            Some(share) => net_worth.map(|n| share.value() * n),
+            Some(share) => {
+                net_worth.map(|n| positive(top_amount).unwrap_or_else(|| share.value() * n))
+            }
             None => positive(top_amount),
         };
         if let Some(share) = top_share {

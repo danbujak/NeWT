@@ -20,6 +20,8 @@ test('three columns a milestone, with bars on the next one only', async () => {
 	expect(row).toHaveTextContent('2,400');
 	expect(within(row).getAllByRole('img')).toHaveLength(1);
 	expect(within(row).getByRole('img', { name: '87% of target, a little under' })).toBeInTheDocument();
+	expect(row).toHaveTextContent('13% under');
+	expect(screen.getAllByRole('columnheader', { name: 'Off target' })).toHaveLength(1);
 	expect(within(table).getByText('$2,500')).toBeInTheDocument();
 	expect(within(table).getByText('+$1,500 from Dec 2025')).toBeInTheDocument();
 	expect(within(table).getByText('Pay off the car')).toBeInTheDocument();
@@ -37,7 +39,7 @@ test('being over a milestone target is green', async () => {
 	const row = within(table).getByRole('row', { name: /US equity/ });
 	const bar = within(row).getByRole('img', { name: '120% of target, over' });
 	expect(bar).toHaveClass('over', 'good');
-	expect(bar.closest('td')).toHaveClass('up');
+	expect(bar.closest('td')!.previousElementSibling).toHaveClass('up');
 });
 
 test('a milestone is added with a date and a net worth', async () => {

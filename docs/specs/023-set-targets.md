@@ -3,7 +3,7 @@
 Status: Done
 Phase: 2
 Depends on: [spec 017](017-holdings-model.md) (target sets and their rules), [spec 018](018-holdings-core.md) (`compare_with_targets`, `save_target_set`, `delete_target_set`, `newt-cli targets`), [spec 022](022-allocation-tab.md) (the allocation tab)
-Last updated: 2026-12-23
+Last updated: 2026-12-28
 
 ## Goal
 
@@ -19,7 +19,7 @@ Let the owner set his target allocation, and see every date's allocation against
 
 In:
 - A **Set targets** button on the allocation tab opening an editor: an effective date, one share per class, a note, Save.
-- The allocation table gains **Target**, **Target amount** and **To move** columns, and its share bar shows closeness to the target, taken from the set in force on the chosen date.
+- The allocation table gains **Target %**, **Target amount**, **To move** and **Off target** columns, the last showing closeness to the target, taken from the set in force on the chosen date.
 - A **Target history** list of the saved sets, where a set can be edited (through Set targets) or deleted.
 - Messages for sets that don't add up, a date that is already used, and dates before the first set.
 
@@ -33,17 +33,17 @@ Out (and where it goes instead):
 
 ### The table with targets
 
-The columns of [spec 022](022-allocation-tab.md) stay (Class, Amount, Share) and three are added to the right:
+With a set in force the columns of [spec 022](022-allocation-tab.md) are regrouped so that money sits beside money and percentage beside percentage: Class, Amount, **Target amount**, **To move**, Actual %, **Target %**, **Off target** (the bar and how far off it is).
 
 | Column | Content |
 | --- | --- |
-| Target | The class's target share with one decimal ("75.0%"), blank when the class has no target line. At the second level it is a share of the parent, as with Share. |
-| Target amount | The target in money, in the display currency: the target share of net worth, or at the second level of the parent's **target** amount, so the second-level targets add up to the parent's. If the parent has no target, of the parent's amount. Blank in the same cases as To move. |
+| Target % | The class's target share with one decimal ("75.0%"), blank when the class has no target line. At the second level it is a share of the parent, as with Actual %. |
+| Target amount | The target in money, in the display currency: the target share of net worth, or at the second level of what the parent **holds**, so under on percentage is always buy and over is always sell. A parent holding nothing has no percentages, so its own target amount stands in. Blank in the same cases as To move. |
 | To move | Target amount minus actual amount, in the display currency, signed: **+** means the class is under target (buy more), **−** means over (sell). Blank when the class has no target, when net worth is zero or negative, or, under a parent with no target, when the parent's amount is. **+** is green with ▲ and **−** is red with ▼, to show the direction at a glance; zero is plain. The header says "To move (+ buy, − sell)". |
 
-**The bar.** While a set is in force the share bar shows how close the class is to its target instead: the amount over the target amount. A mark shows where 100% of target is, and the bar's length is in proportion to the amount. Below 75% of the target amount it is red, from 75% up to 95% yellow, and from 95% up to 102% green. Above 102% it is striped red and runs past the mark, up to 150%. A class with no target amount has no bar. A zero target is full green when nothing is held and red when something is. With no set in force the bar is the share, as in spec 022. The bar's colour shows closeness to the target; To move's shows only the direction.
+**The bar.** While a set is in force the bar has its own column, **Off target**, and shows how close the class is to its target instead: the amount over the target amount. A mark shows where 100% of target is, and the bar's length is in proportion to the amount. Below 75% of the target amount it is red, from 75% up to 95% yellow, and from 95% up to 102% green. Above 102% it is striped red and runs past the mark, up to 150%. Beside the bar a few words say how far off the class is, worked out by the core and rounded to a whole percent of the target amount: "7% under", "12% over" or "On target" (or "Target is zero" when something is held against a zero target). These words are not marked with ≈ on estimated rows; the amounts beside them are. A class with no target amount has no bar. A zero target is full green when nothing is held and red when something is. With no set in force the bar is the share, as in spec 022. The bar's colour shows closeness to the target; To move's shows only the direction.
 
-A second-level class's Share and Target are percentages of different amounts (what the parent holds, and the parent's target). So when a parent is over its target, a class below it can show a smaller share than its target and still be over in money; Target amount, To move and the bar all go by money. A parent's "(not split)" value counts in the parent's To move but in none below it, so the second-level moves add up to the parent's only without it.
+A second-level class's Actual %, Target %, To move and bar all measure against what its parent holds, so they always agree. How much to move into or out of the parent as a whole is the parent's own row: a class inside can read buy while the parent reads sell. A parent's "(not split)" value counts in the parent but in no class below it.
 
 The set used is the latest live set whose effective date is on or before the chosen date ([spec 017](017-holdings-model.md), "Against targets"), so Today uses the newest set and a past snapshot the one of its time. Rules for what appears:
 
@@ -96,7 +96,7 @@ pub struct TargetSetRow {
 // added to AllocationLine
 pub target_share_text: Option<String>,   // "75.0%"
 pub target_amount: Option<Amount>,       // None when not shown
-pub gauge: Option<TargetGauge>,          // fill (0 to 1.5), far / near / on / over, "93% of target"
+pub gauge: Option<TargetGauge>,          // fill (0 to 1.5), far / near / on / over, "93% of target", "7% under"
 pub to_move: Option<Amount>,             // signed; None when not shown
 ```
 
@@ -138,7 +138,7 @@ pub struct GroupTotal { pub label: String, pub total_text: String, pub ok: bool 
 
 ## Acceptance criteria
 
-- [x] With the worked example in [spec 017](017-holdings-model.md) ("Against targets"), `allocation_screen` returns the stated target shares, target amounts and moves (Equities +50,000.00, Real estate −50,000.00, US equity +67,500.00, International equity −30,000.00).
+- [x] With the worked example in [spec 017](017-holdings-model.md) ("Against targets"), `allocation_screen` returns the stated target shares, target amounts and moves (Equities +50,000.00, Real estate −50,000.00, US equity +35,000.00, International equity −35,000.00).
 - [x] The bar is red below 75% of the target amount, yellow below 95%, green up to 102% and striped red above, with a mark at 100%, capped at 150%, and absent without a target amount.
 - [x] A past snapshot is compared with the set in force on its own date; a date before the first set has no targets and the columns are hidden.
 - [x] A class with a target and no value on the date still shows, with amount 0.00 and its move.
