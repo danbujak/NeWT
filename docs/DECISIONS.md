@@ -4,6 +4,7 @@ Newest first. Each entry records what was decided and why. To change a decision,
 
 | Date | Decision | Why |
 | --- | --- | --- |
+| 2026-12-27 | A newcomer's spreadsheet is brought in by their own AI assistant, which rewrites it into the import layout and runs `newt-cli` ([getting started](GETTING_STARTED.md)). The Windows download includes `newt-cli.exe`. | No code per spreadsheet, and no Rust toolchain for the newcomer. |
 | 2026-12-27 | A Windows installer is built on request only, in its own workflow (`windows.yml`), unsigned. Windows checks on pull requests and nightly stay paused (spec 003). | The app can be given to someone on Windows without slowing pull requests. |
 | 2026-12-26 | NeWT asks for focus once more when its first page has loaded ([spec 003](specs/003-repo-scaffold.md)), only on macOS and only while it is still the app in front, and the freeze log also records whether its window is the key window | A reported freeze was the app in front but never given input focus: the page kept drawing, unfocused and with no input, until another app was picked and NeWT again. Not yet confirmed to cure it, so the log can tell next time |
 | 2026-12-26 | The Retirement screen leads with Current retirement income and Next Milestones; income levels are small cards with a progress bar per way, and required net worth sits below them. The headline income is + Real Estate ([spec 031](specs/031-retirement-levels.md)). | The owner looks first for what the money pays today and what is next. Rent counts if retiring now; selling the home is not assumed. |

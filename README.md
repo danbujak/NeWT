@@ -27,6 +27,8 @@ NeWT is a personal, local-first net worth tracker that replaces Dan's NetWorthTr
 
 ## Install
 
+New here with your own spreadsheet? Start with [Getting started](docs/GETTING_STARTED.md).
+
 NeWT is not published yet. To try it, download a build from CI:
 
 1. On GitHub, open the [Actions tab](https://github.com/danbujak/newt/actions/workflows/ci.yml), pick the latest green run on `main` that lists your download under **Artifacts** on its Summary page (you must be signed in to GitHub). Builds come from the nightly run, or from "Run workflow" on the CI workflow. The Windows installer is built only on request: run the [Windows installer](https://github.com/danbujak/newt/actions/workflows/windows.yml) workflow ("Run workflow"), then download `NeWT-Windows` from that run.
