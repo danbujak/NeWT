@@ -66,14 +66,18 @@ One sheet named `Archive`. Each date is a block: a date row, a header row, then 
 - **Sub type:** `TFSA`, `RRSP`, `401k`, `IRA`, `Unregistered` or `Crypto` set the tax treatment. `Property` and `Vehicle` set the asset type. `Credit Card` and `LOC` set the debt type. Otherwise leave it empty.
 - **Currency:** `CAD` or `USD`. NeWT is built around CAD: the Balance (CAD) column is **always CAD**, so convert a USD debt before writing it and tell the person the rate you used.
 - **Ownership:** their share, from above 0 to 1. Every row of one account on one date has the same share.
-- **Names:** spell each account the same way on every date.
-- **Past totals (optional):** if their spreadsheet records net worth by date, add a sheet named `History` with the headers `DATE` and `NET WORTH` (in CAD). NeWT then checks its own totals against them.
+- **Names:** every account needs its own name, spelled the same way on every date. Rows with the same name are merged even across banks or currencies, so write `Savings - Example Bank` and `Savings - Other Bank`.
+- **Plain numbers, no formulas:** a formula you write reads as 0. When reading their file with `openpyxl`, use `data_only=True` to get the results of their formulas.
+- **Whole amounts:** Amount and Balance are for the whole account, and NeWT multiplies them by Ownership. If their spreadsheet already shows only their share, either scale it up or use Ownership 1.
+- **Past totals (optional):** if their spreadsheet records net worth by date, add a sheet named `History` with the headers `DATE` and `NET WORTH` (in CAD). NeWT then checks its own totals against them. Include only dates that are also in `Archive`.
 
 ### 3. Draft the account map
 
 ```
 newt-cli import-map import.xlsx -o map.toml
 ```
+
+In PowerShell, run it from its folder as `.\newt-cli.exe`.
 
 Read `map.toml` and fix each `[[account]]`: `name`, `type` (`Cash`, `Investment`, `Property`, `Vehicle`, `Other asset`, `Mortgage`, `Loan`, `Line of credit` or `Credit card`), `currency`, `institution` and `tax_treatment`. An asset with a loan has `loan_name` and `loan_type`. **Check `currency` on every account:** the draft says `CAD` even for USD accounts.
 
@@ -87,9 +91,9 @@ newt-cli fx fill --db trial.db
 newt-cli import import.xlsx -m map.toml --db trial.db --check
 ```
 
-`fx fill` fetches USD exchange rates from the Bank of Canada; totals that include USD fail without them. Importing again changes nothing, so the third command only compares.
+`fx fill` fetches USD exchange rates from the Bank of Canada; totals that include USD fail without them. It has no rates before May 2007: for an earlier date, first run `newt-cli fx set --rate <rate> --date <date>`. Importing again changes nothing, so the third command only compares.
 
-Read every warning. With a `History` sheet, `--check` lists each date and fails on a mismatch: fix the workbook or the map, delete `trial.db` and run it again. Don't hide a difference with `[[accepted]]` unless the person agrees.
+Read every warning. Without a `History` sheet `--check` compares nothing ("All 0 History totals match"), so step 5 is the real check. With one, it lists each date and fails on a mismatch: fix the workbook or the map, delete `trial.db` and run it again. Don't hide a difference with `[[accepted]]` unless the person agrees.
 
 ### 5. Check and report
 

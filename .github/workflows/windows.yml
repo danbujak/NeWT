@@ -36,8 +36,14 @@ jobs:
         run: npm run tauri build -- --bundles nsis
         working-directory: app
       # The command-line tool, for importing a spreadsheet (docs/GETTING_STARTED.md).
+      # Linked with the C runtime, so it runs on a PC without the Visual C++
+      # redistributable.
       - name: Build newt-cli
-        run: cargo build --release -p newt-cli
+        run: |
+          cargo build --release -p newt-cli
+          target/release/newt-cli.exe --version
+        env:
+          RUSTFLAGS: -C target-feature=+crt-static
       - name: Collect the download
         shell: pwsh
         run: |
