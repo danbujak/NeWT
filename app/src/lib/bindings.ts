@@ -1453,18 +1453,22 @@ export type IncomeChartYear = {
 	year: number,
 	so_far: boolean,
 	gross?: Amount | null,
+	/**  Gross salary. */
+	salary?: Amount | null,
 	net?: Amount | null,
 	take_home?: Amount | null,
+	capital_gains?: Amount | null,
 	savings_growth?: Amount | null,
 	investment_growth?: Amount | null,
 };
 
-/**  The headline figures and both charts. */
+/**  The summary card and both charts. */
 export type IncomeCharts = {
-	/**  The year the tiles are for: the latest one before this year. */
-	tile_year?: number | null,
-	/**  Only the figures that year has. */
-	tiles: IncomeTile[],
+	/**
+	 *  The year the summary card opens on: the latest finished one with any
+	 *  of its figures, else the latest with any.
+	 */
+	summary_year?: number | null,
 	/**  Oldest first. */
 	years: IncomeChartYear[],
 };
@@ -1602,12 +1606,6 @@ export type IncomeTableRow = {
 };
 
 export type IncomeTableRowKind = "heading" | "plain" | "total";
-
-/**  One headline figure. */
-export type IncomeTile = {
-	label: string,
-	value: Amount,
-};
 
 export type IncomeTypeChoice = {
 	value: string,

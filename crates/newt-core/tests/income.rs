@@ -709,7 +709,7 @@ fn the_sample_database_has_income() {
 }
 
 #[test]
-fn tiles_are_for_the_last_finished_year_and_charts_run_oldest_first() {
+fn the_summary_opens_on_the_last_finished_year_and_charts_run_oldest_first() {
     let mut db = Db::open_in_memory().unwrap();
     add(
         &mut db,
@@ -721,6 +721,8 @@ fn tiles_are_for_the_last_finished_year_and_charts_run_oldest_first() {
             2030,
             &[
                 ("gross", "100000"),
+                ("salary", "80000"),
+                ("capital_gains", "-300"),
                 ("at_close", "210000"),
                 ("savings_growth", "20000"),
             ],
@@ -728,25 +730,24 @@ fn tiles_are_for_the_last_finished_year_and_charts_run_oldest_first() {
     );
     add(&mut db, input(2031, &[("gross", "5000")]));
     let charts = screen(&db).charts;
-    assert_eq!(charts.tile_year, Some(2030));
-    let tiles: Vec<_> = charts
-        .tiles
-        .iter()
-        .map(|t| (t.label.as_str(), t.value.text.as_str()))
-        .collect();
-    // No take home typed, so no tile for it.
-    assert_eq!(
-        tiles,
-        [
-            ("Gross income", "100,000"),
-            ("Savings growth", "20,000"),
-            ("Investment growth", "-10,000"),
-        ]
-    );
+    assert_eq!(charts.summary_year, Some(2030));
     let years: Vec<_> = charts.years.iter().map(|y| (y.year, y.so_far)).collect();
     assert_eq!(years, [(2029, false), (2030, false), (2031, true)]);
     assert_eq!(charts.years[1].gross.as_ref().unwrap().amount, "100000");
+    assert_eq!(charts.years[1].salary.as_ref().unwrap().amount, "80000");
+    assert_eq!(
+        charts.years[1].capital_gains.as_ref().unwrap().amount,
+        "-300"
+    );
     assert!(charts.years[0].take_home.is_none());
+}
+
+#[test]
+fn the_summary_opens_on_this_year_when_no_finished_year_has_its_figures() {
+    let mut db = Db::open_in_memory().unwrap();
+    add(&mut db, input(2030, &[("salary", "90000")]));
+    add(&mut db, input(2031, &[("gross", "5000")]));
+    assert_eq!(screen(&db).charts.summary_year, Some(2031));
 }
 
 #[test]

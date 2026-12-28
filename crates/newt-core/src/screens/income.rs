@@ -71,14 +71,6 @@ pub struct IncomeTableRow {
     pub cells: Vec<IncomeTableCell>,
 }
 
-/// One headline figure.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "specta", derive(specta::Type))]
-pub struct IncomeTile {
-    pub label: String,
-    pub value: Amount,
-}
-
 /// One year in the charts; a blank figure is `None`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
@@ -86,20 +78,22 @@ pub struct IncomeChartYear {
     pub year: i32,
     pub so_far: bool,
     pub gross: Option<Amount>,
+    /// Gross salary.
+    pub salary: Option<Amount>,
     pub net: Option<Amount>,
     pub take_home: Option<Amount>,
+    pub capital_gains: Option<Amount>,
     pub savings_growth: Option<Amount>,
     pub investment_growth: Option<Amount>,
 }
 
-/// The headline figures and both charts.
+/// The summary card and both charts.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct IncomeCharts {
-    /// The year the tiles are for: the latest one before this year.
-    pub tile_year: Option<i32>,
-    /// Only the figures that year has.
-    pub tiles: Vec<IncomeTile>,
+    /// The year the summary card opens on: the latest finished one with any
+    /// of its figures, else the latest with any.
+    pub summary_year: Option<i32>,
     /// Oldest first.
     pub years: Vec<IncomeChartYear>,
 }
@@ -256,40 +250,34 @@ fn charts(table: &[YearFigures], currency: Currency, today: NaiveDate) -> Income
                 year: y.year,
                 so_far: y.year == today.year(),
                 gross: figure(Figure::Gross),
+                salary: figure(Figure::Salary),
                 net: figure(Figure::Net),
                 take_home: figure(Figure::TakeHome),
+                capital_gains: figure(Figure::CapitalGains),
                 savings_growth: figure(Figure::SavingsGrowth),
                 investment_growth: amount(y.investment_growth, false),
             }
         })
         .collect();
-    let latest = years.iter().rev().find(|y| {
-        y.year < today.year()
-            && table
-                .iter()
-                .any(|t| t.year == y.year && !t.values.is_empty())
-    });
-    let tiles = latest
-        .map(|y| {
-            [
-                ("Gross income", &y.gross),
-                ("Take home", &y.take_home),
-                ("Savings growth", &y.savings_growth),
-                ("Investment growth", &y.investment_growth),
-            ]
-            .into_iter()
-            .filter_map(|(label, value)| {
-                value.clone().map(|value| IncomeTile {
-                    label: label.to_string(),
-                    value,
-                })
-            })
-            .collect()
-        })
-        .unwrap_or_default();
+    let summarised = |y: &&IncomeChartYear| {
+        [
+            &y.gross,
+            &y.take_home,
+            &y.savings_growth,
+            &y.investment_growth,
+        ]
+        .iter()
+        .any(|value| value.is_some())
+    };
+    let summary_year = years
+        .iter()
+        .rev()
+        .filter(|y| y.year < today.year())
+        .find(summarised)
+        .or_else(|| years.iter().rev().find(summarised))
+        .map(|y| y.year);
     IncomeCharts {
-        tile_year: latest.map(|y| y.year),
-        tiles,
+        summary_year,
         years,
     }
 }

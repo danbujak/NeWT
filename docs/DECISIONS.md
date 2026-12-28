@@ -4,6 +4,7 @@ Newest first. Each entry records what was decided and why. To change a decision,
 
 | Date | Decision | Why |
 | --- | --- | --- |
+| 2026-12-28 | The Income screen shows one summary card with a year dropdown in place of four tiles, and its income chart adds gross salary and capital gains ([spec 036](specs/036-income.md)). A year without one of the four figures shows a dash. | One card reads more easily and lets any year be looked at; the chart follows the spreadsheet's. |
 | 2026-12-28 | Allocation shows actual / target percentages beside the bar ([spec 023](specs/023-set-targets.md)); the "7% under" words stay on milestones only. Supersedes that part of the earlier entry of this date | The separate fields were too many to read |
 | 2026-12-28 | The sidebar shows the USD to CAD rate above the currency switch, and NeWT fetches and stores a newer Bank of Canada rate by itself when the stored one is not dated today. | Today's rate is only in view if it is kept fresh, and storing it keeps the rate shown the same as the rate used. A typed or imported rate is never replaced ([spec 032](specs/032-display-currency.md)). |
 | 2026-12-28 | A second-level class's target amount is its share of what its parent **holds** ([spec 023](specs/023-set-targets.md)). Supersedes the 2026-12-25 rule of the parent's target amount | Under on percentage must always read buy, and over must read sell. How much to move for the parent as a whole is on its own row |
