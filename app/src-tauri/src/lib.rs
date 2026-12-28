@@ -28,7 +28,7 @@ use newt_core::screens::{
     RetirementScreen, RowUndo, ScreenError, ScreenResult, SecuritiesScreen, SecurityChoice,
     SecurityInput, SeriesInput, SettingsScreen, SnapshotCheck, SnapshotInput, SnapshotRecorded,
     SnapshotsScreen, SourcesEdit, StatementCheck, SuggestedPaths, TargetEditor, TargetsCheck,
-    TargetsInput, TaxTreatmentInput, TypeColour, TypeInput, WhyScreen,
+    TargetsInput, TaxTreatmentInput, TodayRate, TypeColour, TypeInput, WhyScreen,
 };
 use specta_typescript::Typescript;
 use tauri::webview::PageLoadEvent;
@@ -746,6 +746,28 @@ async fn fetch_update_rate(
     db.with(|db| screens::apply_update_rate(db, &date, &rate, &fetched))
 }
 
+/// The rate the sidebar shows (spec 032).
+#[tauri::command]
+fn today_rate(db: State<'_, Database>) -> Result<Option<TodayRate>, ScreenError> {
+    db.with(|db| screens::today_rate(db, screens::today()))
+}
+
+/// Fetches today's rate and stores it; true when it wrote one. As with
+/// [`fetch_update_rate`], the database isn't held while the request runs.
+#[tauri::command]
+async fn fetch_today_rate(db: State<'_, Database>) -> Result<bool, ScreenError> {
+    let today = screens::today();
+    let opening = db.opening();
+    let fetched = tauri::async_runtime::spawn_blocking(move || {
+        screens::fetch_today_rate(&BankOfCanada::new(), today)
+    })
+    .await
+    .map_err(|e| ScreenError::general(format!("the rate fetch stopped: {e}")))??;
+    // Not into a file opened while the request ran.
+    db.for_chat_mut(opening, |db| screens::save_today_rate(db, fetched))
+        .unwrap_or(Ok(false))
+}
+
 /// The dashboard in `display_currency` (CAD or USD), with the large chart over
 /// `range` and the Trends cards over `trends_range`.
 #[tauri::command]
@@ -1453,6 +1475,8 @@ fn specta_builder() -> Builder<tauri::Wry> {
             entry_form_from_update,
             statement_check,
             fetch_update_rate,
+            today_rate,
+            fetch_today_rate,
             dashboard_screen,
             charts_screen,
             milestones_screen,

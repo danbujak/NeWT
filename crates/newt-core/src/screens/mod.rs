@@ -36,6 +36,7 @@ mod settings;
 mod snapshot;
 mod snapshots;
 mod targets;
+mod today_rate;
 mod update_all;
 mod why;
 
@@ -64,6 +65,7 @@ pub use settings::*;
 pub use snapshot::*;
 pub use snapshots::*;
 pub use targets::*;
+pub use today_rate::*;
 pub use update_all::*;
 pub use why::*;
 
