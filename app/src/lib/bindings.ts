@@ -1993,6 +1993,8 @@ export type ProjectionChart = {
 	/**  The first and last date of the time axis. */
 	from: string,
 	to: string,
+	/**  For the age under each year on the time axis. `None` when not typed. */
+	birth_year?: number | null,
 	/**  Every line there is, switched on or not. */
 	legend: LegendEntry[],
 	actual: ProjectionPoint[],

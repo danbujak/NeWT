@@ -278,6 +278,8 @@ pub struct ProjectionChart {
     /// The first and last date of the time axis.
     pub from: String,
     pub to: String,
+    /// For the age under each year on the time axis. `None` when not typed.
+    pub birth_year: Option<i32>,
     /// Every line there is, switched on or not.
     pub legend: Vec<LegendEntry>,
     pub actual: Vec<ProjectionPoint>,
@@ -753,6 +755,7 @@ pub fn projection_screen(
 
     screen.chart = Some(ProjectionChart {
         legend,
+        birth_year: fields.birth_year,
         from: from.to_string(),
         to: to.to_string(),
         actual: actual_line,
