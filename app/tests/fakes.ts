@@ -25,6 +25,7 @@ export const defaultFakes: Fakes = {
 	startup_message: null,
 	database_opening_message: 'Opening your database…',
 	dashboard_currency: 'CAD',
+	today_rate: { rate: '1.3750', day: 'Dec 18', source: 'Bank of Canada', current: true },
 	// The chat (spec 039): every page load ends the core's chat.
 	assistant_new_chat: null,
 	assistant_status: {
