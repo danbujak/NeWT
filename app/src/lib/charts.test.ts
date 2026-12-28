@@ -9,6 +9,7 @@ import {
 	compactTick,
 	compositionOption,
 	netWorthOption,
+	projectionOption,
 	trendOption,
 	yoyOption
 } from './charts.ts';
@@ -178,4 +179,27 @@ test('an estimated date reads with ≈ in the hover details', () => {
 	) as unknown as { tooltip: { formatter: (p: unknown) => string } };
 	expect(o.tooltip.formatter([{ dataIndex: 0 }])).toContain(`<b>≈ ${first.date}</b>`);
 	expect(o.tooltip.formatter([{ dataIndex: 1 }])).toContain(`<b>${last.date}</b>`);
+});
+
+test('the projection time axis shows the age under each year', () => {
+	const chart = {
+		from: '2025-01-01',
+		to: '2031-01-01',
+		legend: [],
+		actual: [],
+		trend: [],
+		saving: [],
+		coast: [],
+		goals: [],
+		series: [],
+		target_above: false
+	};
+	type Axis = { axisLabel?: { formatter: (value: number) => string } };
+	const axis = (birth_year: number | null) =>
+		projectionOption({ ...chart, birth_year }, resolve).xAxis as Axis;
+	const label = axis(1990).axisLabel!.formatter;
+	expect(label(new Date(2031, 0, 1).getTime())).toBe('{year|2031}\nage 41');
+	expect(label(new Date(2031, 6, 1).getTime())).toBe('Jul');
+	expect(label(new Date(2031, 6, 15).getTime())).toBe('15');
+	expect(axis(null).axisLabel).toBeUndefined();
 });

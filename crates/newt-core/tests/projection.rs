@@ -66,6 +66,7 @@ fn nothing_set_shows_history_and_growth_of_six_percent() {
     assert_eq!(s.reach_trend, None);
     assert_eq!(s.today_value.unwrap().amount, "2000");
     let chart = s.chart.unwrap();
+    assert_eq!(chart.birth_year, None);
     assert_eq!(chart.actual.len(), 3);
     assert_eq!(chart.coast[1].value.amount, "2120");
     assert!(chart.series.is_empty() && chart.target.is_none());
@@ -97,6 +98,7 @@ fn typed_fields_are_previewed_without_saving_then_saved() {
     // 2000 -> 2700 -> 3470 with saving; 2000 -> ... -> 3221.02 in 5 years without.
     assert_eq!(s.reach_saving.as_deref(), Some("2028 · age 38"));
     assert_eq!(s.reach_coast.as_deref(), Some("2031 · age 41"));
+    assert_eq!(s.chart.as_ref().unwrap().birth_year, Some(1990));
     // History rises about 1000 a year: 2000 -> 3000.
     assert_eq!(s.reach_trend.as_deref(), Some("2027 · age 37"));
     assert_eq!(screens::projection_input(&db).unwrap().target, "");
