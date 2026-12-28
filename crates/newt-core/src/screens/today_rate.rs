@@ -62,7 +62,18 @@ pub fn fetch_today_rate(source: &impl RateSource, today: NaiveDate) -> ScreenRes
 }
 
 /// Stores a fetched rate by spec 009's rules. True when it wrote one.
+///
+/// Nothing is stored when a snapshot is dated on or after the rate's day and
+/// already has a rate: a past total never changes without being asked.
 pub fn save_today_rate(db: &mut Db, fetched: BankRate) -> ScreenResult<bool> {
+    let covered = db.checkins()?.iter().any(|c| c.date >= fetched.published);
+    if covered
+        && db
+            .fx_rate_in_force(fetched.published, Currency::USD, Currency::CAD)?
+            .is_some()
+    {
+        return Ok(false);
+    }
     let stored = fx::store_bank_rate(db, fetched.asked_for, fetched.published, fetched.rate)?;
     Ok(matches!(
         stored.outcome,

@@ -13,7 +13,7 @@
 <script lang="ts">
 	import { commands, type TodayRate } from './bindings.ts';
 	import { currencyHold } from './currencyHold.svelte.ts';
-	import { dataChanged, onDataChanged } from './dataChanged.svelte.ts';
+	import { currencyPicked, dataChanged, onDataChanged } from './dataChanged.svelte.ts';
 	import { unsavedHold } from './unsaved.svelte.ts';
 
 	// Today's USD to CAD rate, above the currency switch (spec 032).
@@ -46,8 +46,11 @@
 			return;
 		}
 		await read();
+		// An open Record snapshot panel works its figures out again.
+		currencyPicked();
 		// The screen loads again at the new rate, unless that would lose typing.
-		if (currencyHold.count === 0 && unsavedHold.count === 0) dataChanged();
+		const typing = document.activeElement?.matches('input, textarea, select') ?? false;
+		if (!typing && currencyHold.count === 0 && unsavedHold.count === 0) dataChanged();
 	}
 
 	$effect(() => {

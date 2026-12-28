@@ -3,6 +3,7 @@
 use chrono::NaiveDate;
 use newt_core::Db;
 use newt_core::fx::{FetchError, RateSource};
+use newt_core::model::Checkin;
 use newt_core::screens::{fetch_today_rate, save_manual_rate, save_today_rate, today_rate};
 
 struct Bank(&'static str);
@@ -52,4 +53,17 @@ fn a_rate_typed_for_today_is_kept() {
         ("1.4000", "Typed by you")
     );
     assert!(shown.current);
+}
+
+#[test]
+fn a_recorded_snapshot_keeps_its_rate() {
+    let mut db = Db::open_in_memory().unwrap();
+    save_manual_rate(&mut db, "2026-12-17", "1.4").unwrap();
+    db.write(|w| w.create_checkin(&Checkin::new(d("2026-12-18"))))
+        .unwrap();
+
+    let today = d("2026-12-20");
+    let fetched = fetch_today_rate(&Bank(FRIDAY), today).unwrap();
+    assert!(!save_today_rate(&mut db, fetched).unwrap());
+    assert_eq!(today_rate(&db, today).unwrap().unwrap().rate, "1.4000");
 }

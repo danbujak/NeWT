@@ -757,12 +757,15 @@ fn today_rate(db: State<'_, Database>) -> Result<Option<TodayRate>, ScreenError>
 #[tauri::command]
 async fn fetch_today_rate(db: State<'_, Database>) -> Result<bool, ScreenError> {
     let today = screens::today();
+    let opening = db.opening();
     let fetched = tauri::async_runtime::spawn_blocking(move || {
         screens::fetch_today_rate(&BankOfCanada::new(), today)
     })
     .await
     .map_err(|e| ScreenError::general(format!("the rate fetch stopped: {e}")))??;
-    db.with(|db| screens::save_today_rate(db, fetched))
+    // Not into a file opened while the request ran.
+    db.for_chat_mut(opening, |db| screens::save_today_rate(db, fetched))
+        .unwrap_or(Ok(false))
 }
 
 /// The dashboard in `display_currency` (CAD or USD), with the large chart over
