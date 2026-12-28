@@ -326,6 +326,10 @@ test('with targets: columns, signed moves, blanks, the note and the history', as
 		expect(within(ca).getAllByRole('cell')[i].textContent?.trim()).toBe('');
 	}
 	expect(within(ca).queryByRole('img')).not.toBeInTheDocument();
+	expect(within(ca).getAllByRole('cell')[4].textContent?.trim()).toBe('25.0% / –');
+	expect(screen.getByRole('cell', { name: 'Total' }).closest('tr')).toHaveTextContent(
+		'100.0% / 100.0%'
+	);
 	expect(screen.getByText(/Some value has no target/)).toBeInTheDocument();
 	expect(screen.getByText('Target history')).toBeInTheDocument();
 	expect(screen.getByText(/In force today/)).toBeInTheDocument();

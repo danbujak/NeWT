@@ -37,7 +37,7 @@ With a set in force the columns are: Class, Amount, **Target amount**, **To move
 
 | Column | Content |
 | --- | --- |
-| Actual / target | The bar, then the share as in spec 022, a slash, and the class's target share with one decimal. The target part is left out when the class has no target line. At the second level both are shares of the parent. |
+| Actual / target | The bar, then the share as in spec 022, a slash, and the class's target share with one decimal ("–" for a share or target there isn't). At the second level both are shares of the parent. Hovering the bar says how close it is ("93% of target, a little under"). |
 | Target amount | The target in money, in the display currency: the target share of net worth, or at the second level of what the parent **holds**, so under on percentage is always buy and over is always sell. A parent holding nothing has no percentages, so its own target amount stands in. Blank in the same cases as To move. |
 | To move | Target amount minus actual amount, in the display currency, signed: **+** means the class is under target (buy more), **−** means over (sell). Blank when the class has no target, when net worth is zero or negative, or, under a parent with no target, when the parent's amount is. **+** is green with ▲ and **−** is red with ▼, to show the direction at a glance; zero is plain. The header says "To move (+ buy, − sell)". |
 

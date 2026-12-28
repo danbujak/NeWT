@@ -215,7 +215,7 @@
 									<span class="slot">{#if row.gauge}<Gauge gauge={row.gauge} words={false} />{/if}</span
 									><span class="pcts"
 										>{#if row.share_text}{row.share_text}{:else}<span aria-label="No share">–</span
-											>{/if}{#if row.target_share_text}{' / '}{row.target_share_text}{/if}</span
+											>{/if}{' / '}{row.target_share_text ?? '–'}</span
 									>
 								</td>
 							{:else}
@@ -255,7 +255,7 @@
 								<td></td>
 								<td class="progress"
 									><span class="slot"></span><span class="pcts"
-										>{screen.rows.some((r) => r.depth === 0 && r.share_text) ? '100.0% / ' : ''}100.0%</span
+										>{screen.rows.some((r) => r.depth === 0 && r.share_text) ? '100.0%' : '–'} / 100.0%</span
 									></td
 								>
 							{:else}
@@ -363,6 +363,9 @@
 		color: var(--ink2);
 	}
 	/* A group's own percentages sit in from the top-level ones and are quieter. */
+	.child td.n.share {
+		padding-right: 28px;
+	}
 	.child .share {
 		font-size: 0.92em;
 		color: var(--ink2);
