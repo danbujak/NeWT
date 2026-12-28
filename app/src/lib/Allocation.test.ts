@@ -35,9 +35,13 @@ test('shows the summary and the rows, with second-level classes indented', async
 		'Net worth today: 1,000.00 CAD'
 	);
 	const rows = screen.getAllByRole('row');
-	// Header, five classes, total.
-	expect(rows).toHaveLength(7);
+	// Header, five classes, the group's caption, total.
+	expect(rows).toHaveLength(8);
+	expect(screen.getByRole('cell', { name: 'Within Equities: % of Equities' })).toBeInTheDocument();
 	const equities = screen.getByRole('cell', { name: 'Equities' });
+	// Only the top-level classes are highlighted.
+	expect(equities.closest('tr')).toHaveClass('grp');
+	expect(screen.getByRole('cell', { name: 'US equity' }).closest('tr')).not.toHaveClass('grp');
 	const us = screen.getByRole('cell', { name: 'US equity' });
 	expect(equities.style.paddingLeft).toBe('8px');
 	expect(us.style.paddingLeft).toBe('28px');
@@ -48,8 +52,14 @@ test('shows the summary and the rows, with second-level classes indented', async
 	expect(within(equities.closest('tr')!).getByTitle('of net worth')).toBeInTheDocument();
 	const total = screen.getByRole('cell', { name: 'Total' }).closest('tr')!;
 	expect(total).toHaveTextContent('1,000.00 CAD');
+	expect(total).toHaveTextContent('100.0%');
+	expect(screen.getAllByRole('columnheader').map((h) => h.textContent)).toEqual([
+		'Class',
+		'Amount',
+		'Actual %'
+	]);
 	// Unclassified is last before the total, with its hint.
-	expect(rows[5]).toHaveTextContent('Unclassified');
+	expect(rows[6]).toHaveTextContent('Unclassified');
 	expect(screen.getByRole('status')).toHaveTextContent(/Some value has no asset class/);
 	expect(
 		within(screen.getByRole('status')).getByRole('link', { name: 'Accounts' })
@@ -84,6 +94,8 @@ test('a negative amount is red and a missing share is a dash', async () => {
 	const row = (await screen.findByRole('cell', { name: 'Real estate' })).closest('tr')!;
 	expect(within(row).getByText('-200.00 CAD')).toHaveClass('down');
 	expect(within(row).getByLabelText('No share')).toHaveTextContent('–');
+	// No shares, so the total claims none.
+	expect(screen.getByRole('cell', { name: 'Total' }).closest('tr')).not.toHaveTextContent('%');
 	expect(screen.queryByRole('status')).not.toBeInTheDocument();
 });
 
@@ -234,10 +246,10 @@ function withTargets(): AllocationScreen {
 		r.to_move = amount(move);
 		r.gauge =
 			move === '0.00'
-				? { fill: '1', status: 'on', text: '100% of target' }
+				? { fill: '1', status: 'on', text: '100% of target', off: 'On target' }
 				: move.startsWith('-')
-					? { fill: '1.06', status: 'over', text: '106% of target' }
-					: { fill: '0.93', status: 'near', text: '93% of target' };
+					? { fill: '1.06', status: 'over', text: '106% of target', off: '6% over' }
+					: { fill: '0.93', status: 'near', text: '93% of target', off: '7% under' };
 	};
 	set('Equities', '75.0%', '750.00', '50.00');
 	set('US equity', '80.0%', '560.00', '-35.00');
@@ -270,7 +282,7 @@ test('without targets the two columns are hidden and the hint shows', async () =
 	core();
 	render(Allocation);
 	await screen.findByRole('table');
-	expect(screen.queryByRole('columnheader', { name: 'Target' })).not.toBeInTheDocument();
+	expect(screen.queryByRole('columnheader', { name: 'Target %' })).not.toBeInTheDocument();
 	expect(
 		screen.getByText(/No targets set\./)
 	).toBeInTheDocument();
@@ -281,16 +293,26 @@ test('with targets: columns, signed moves, blanks, the note and the history', as
 	core({ allocation_screen: withTargets() });
 	render(Allocation);
 	expect(await screen.findByText(/Targets in force: set of 2026-01-01/)).toHaveTextContent('Plan A');
-	expect(screen.getByRole('columnheader', { name: /To move/ })).toBeInTheDocument();
+	// Money beside money, then percentage beside percentage and the bar.
+	expect(screen.getAllByRole('columnheader').map((h) => h.textContent)).toEqual([
+		'Class',
+		'Amount',
+		'Target amount',
+		'To move (+ buy, − sell)',
+		'Actual %',
+		'Target %',
+		'Off target'
+	]);
 	const eq = screen.getByRole('cell', { name: 'Equities' }).closest('tr')!;
 	expect(eq).toHaveTextContent('75.0%');
-	expect(within(eq).getAllByRole('cell')[4]).toHaveTextContent('750.00 CAD');
+	expect(within(eq).getAllByRole('cell')[2]).toHaveTextContent('750.00 CAD');
 	expect(eq).toHaveTextContent('+50.00 CAD');
 	expect(within(eq).getByRole('img', { name: '93% of target, a little under' })).toHaveClass('near');
+	expect(within(eq).getAllByRole('cell')[6]).toHaveTextContent('7% under');
 	const us = screen.getByRole('cell', { name: 'US equity' }).closest('tr')!;
 	expect(us).toHaveTextContent('−35.00 CAD');
 	// Green up to add, red down to take out, plain at zero.
-	const move = (row: HTMLElement) => within(row).getAllByRole('cell')[5];
+	const move = (row: HTMLElement) => within(row).getAllByRole('cell')[3];
 	expect(move(eq)).toHaveClass('up');
 	expect(move(eq)).toHaveTextContent('▲ +50.00 CAD');
 	expect(move(us)).toHaveClass('down');
@@ -302,8 +324,9 @@ test('with targets: columns, signed moves, blanks, the note and the history', as
 	// Zero is plain, and a class without a target is blank.
 	expect(screen.getByRole('cell', { name: 'Cash' }).closest('tr')).not.toHaveTextContent('+0.00');
 	const ca = screen.getByRole('cell', { name: 'Canadian equity' }).closest('tr')!;
-	expect(within(ca).getAllByRole('cell')[3]).toHaveTextContent('');
-	expect(within(ca).getAllByRole('cell')[4].textContent?.trim()).toBe('');
+	for (const i of [2, 3, 5, 6]) {
+		expect(within(ca).getAllByRole('cell')[i].textContent?.trim()).toBe('');
+	}
 	expect(within(ca).queryByRole('img')).not.toBeInTheDocument();
 	expect(screen.getByText(/Some value has no target/)).toBeInTheDocument();
 	expect(screen.getByText('Target history')).toBeInTheDocument();

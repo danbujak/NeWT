@@ -10,13 +10,29 @@
 	const label = $derived(`${gauge.text}, ${STATUS[gauge.status]}`);
 </script>
 
-<span class={['bar', gauge.status, { good: overIsGood }]} role="img" aria-label={label} title={label}
-	><i style="--s:{gauge.fill}"></i></span
+<span class="gauge" title={label}
+	><span class={['bar', gauge.status, { good: overIsGood }]} role="img" aria-label={label}
+		><i style="--s:{gauge.fill}"></i></span
+	><span class="off">{gauge.off}</span></span
 >
 
 <style>
 	/* Room for half as much again past the target (the core caps the fill). */
+	.gauge {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		white-space: nowrap;
+	}
+	/* The bar's full run is 135px: half as much again past the target. */
+	.off {
+		margin-left: 45px;
+		min-width: 6em;
+		font-size: 13px;
+		text-align: left;
+	}
 	.bar {
+		flex: none;
 		display: block;
 		position: relative;
 		width: 90px;

@@ -986,7 +986,8 @@ export const historyCheck: DeleteCheck = {
 const gauge = (fill: string, status: 'far' | 'near' | 'on' | 'over') => ({
 	fill,
 	status,
-	text: `${Math.round(Number(fill) * 100)}% of target`
+	text: `${Math.round(Number(fill) * 100)}% of target`,
+	off: `${Math.abs(Math.round(Number(fill) * 100) - 100)}% ${Number(fill) < 1 ? 'under' : 'over'}`
 });
 const cell = (target: string, actual: string, gap: string) => ({ target, actual, gap, gauge: null, estimated: false, target_estimated: false });
 

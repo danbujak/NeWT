@@ -113,6 +113,20 @@ export const projectionLines = [
 	{ key: 'goals', name: 'Milestones', color: '--ink', width: 0, type: 'solid' }
 ] as const;
 
+/** The time axis with the age reached that year under each year's label. */
+function ageAxisLabel(birthYear: number) {
+	return {
+		formatter: (value: number) => {
+			const date = new Date(value);
+			if (date.getDate() !== 1) return String(date.getDate());
+			if (date.getMonth() !== 0) return date.toLocaleString('en', { month: 'short' });
+			const year = date.getFullYear();
+			return `{year|${year}}\nage ${year - birthYear}`;
+		},
+		rich: { year: { fontWeight: 'bold' as const } }
+	};
+}
+
 export function projectionOption(c: ProjectionChart, resolve: Resolve): EChartsOption {
 	const ink = resolve('--ink');
 	const series = projectionLines.map((line) => {
@@ -144,7 +158,12 @@ export function projectionOption(c: ProjectionChart, resolve: Resolve): EChartsO
 	return {
 		animation: false,
 		...axes(),
-		xAxis: { type: 'time', min: c.from, max: c.to },
+		xAxis: {
+			type: 'time',
+			min: c.from,
+			max: c.to,
+			...(c.birth_year ? { axisLabel: ageAxisLabel(c.birth_year) } : {})
+		},
 		yAxis: { ...axes().yAxis, ...(c.top ? { max: c.top } : {}) },
 		tooltip: {
 			trigger: 'axis',
