@@ -4,6 +4,7 @@
 	import { screenError } from './api.ts';
 	import CurrencySwitch from './CurrencySwitch.svelte';
 	import RecordSnapshot from './RecordSnapshot.svelte';
+	import TodayRate from './TodayRate.svelte';
 	import { currencyHold } from './currencyHold.svelte.ts';
 	import { unsavedHold } from './unsaved.svelte.ts';
 	import { updateMode } from './updateMode.svelte.ts';
@@ -133,6 +134,9 @@
 		</div>
 	{/if}
 	{#if quitError}<p class="closeerr" role="alert">{quitError}</p>{/if}
+	{#if database.info?.open}
+		<TodayRate place={path} database={database.info.path ?? ''} />
+	{/if}
 	<div class="foot">
 		{#if database.info?.open}
 			<CurrencySwitch place={`${path} ${database.info.name}`} />

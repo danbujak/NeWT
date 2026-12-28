@@ -3,7 +3,7 @@
 Status: Done
 Phase: 3
 Depends on: [011 dashboard](011-dashboard.md) (the CAD / USD switch)
-Last updated: 2026-12-23
+Last updated: 2026-12-28
 
 ## Goal
 
@@ -36,6 +36,12 @@ While a milestone is being edited, a Retirement level or a series on Targets is 
 | Targets | Yes |
 | Retirement | Yes |
 
+## Today's rate
+
+While a database is open, the sidebar shows the rate today's figures convert at, above the CAD / USD switch: "1 USD = 1.3750 CAD", and under it the source and the rate's day. It is the latest stored USD to CAD rate on or before today, in both views. With none stored, nothing shows.
+
+When that rate isn't dated today, NeWT, on opening a screen, asks the Bank of Canada for a newer one, at most once an hour per database, and stores it by [spec 009](009-fx-fetch.md)'s rules, so the rate shown is the rate used. It is not stored when a snapshot dated on or after the rate's day already has a rate, so a past total never changes by itself; the next published rate is. The screen and an open Record snapshot panel then work their figures out again (the screen not while something is being typed). Offline, the stored rate and its day stay on view, with no message. The Bank publishes on business days around 16:30 Eastern, so the day shown is often the previous one.
+
 ## Typed planning figures
 
 Projection's amounts, Goals' targets, actuals and rent, and Retirement's level incomes and desired income are typed in the currency on view, and **each keeps the currency it was typed in**:
@@ -56,6 +62,7 @@ Recording a snapshot needs the rates for CAD, whatever currency is on view. Swit
 - [x] Planning figures can be typed in the chosen currency and keep it
 - [x] `cargo test` and UI tests pass
 - [x] Docs updated
+- [x] The sidebar shows the rate in use and fetches a newer one (core and component tests)
 
 ## Open questions
 

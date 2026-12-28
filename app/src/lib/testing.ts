@@ -481,6 +481,8 @@ export function fakeCore(
 		type_colours: [],
 		dashboard_currency: 'CAD',
 		fetch_income_rates: { saved: false, error: null },
+		today_rate: null,
+		fetch_today_rate: false,
 		assistant_status: assistantStatus(),
 		assistant_check: assistantStatus(),
 		assistant_new_chat: null,
