@@ -257,7 +257,10 @@ export const commands = {
 	startupMessage: (options?: InvokeOptions) => __TAURI_INVOKE<string | null>("startup_message", undefined, options),
 	/** The message to show while the database at `path` opens. */
 	databaseOpeningMessage: (path: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("database_opening_message", { path }, options),
-	/** The page's once-a-second report to the freeze recorder (spec 035). */
+	/**
+	 * The page's once-a-second report to the freeze recorder (spec 035). Each one
+	 * is also when NeWT looks for the launch fault that leaves it deaf to clicks.
+	 */
 	freezeBeat: (beat: PageBeat, options?: InvokeOptions) => __TAURI_INVOKE<void>("freeze_beat", { beat }, options),
 	/** The connection, the model and what the last check of Claude Code found. */
 	assistantStatus: (options?: InvokeOptions) => __TAURI_INVOKE<AssistantStatus>("assistant_status", undefined, options),
