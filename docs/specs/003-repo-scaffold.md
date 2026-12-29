@@ -3,7 +3,7 @@
 Status: Done
 Phase: 1
 Depends on: [ARCHITECTURE.md](../ARCHITECTURE.md) (layout and stack), [PHASE_1_PLAN.md](../PHASE_1_PLAN.md) (testing approach), [DECISIONS.md](../DECISIONS.md) (macOS and Windows only for now)
-Last updated: 2026-12-26 (focus at launch; Windows checks paused; PR checks run on Ubuntu)
+Last updated: 2026-12-28 (focus at launch; Windows checks paused; PR checks run on Ubuntu)
 
 ## Goal
 
@@ -119,7 +119,7 @@ The bundle identifier also decides the app-data folder name on each platform (fo
 
 ### Focus at launch
 
-On macOS, when the first page has loaded and NeWT is still the app in front, the shell focuses the window and its web view once. A launch has been seen where NeWT was in front but ignored the pointer until the user switched to another app and back; whether this prevents that is not confirmed. It does nothing if the user has moved to another app, on later page loads (a reload while developing), or on Windows.
+macOS can put NeWT in front without ever telling it that it became active (seen when started from a terminal with `npm run tauri dev`). The pointer then moves over the window but clicks do nothing until the user switches to another app and back. So on macOS, with each page report ([spec 035](035-freeze-recorder.md)), the shell checks for exactly that: the system says NeWT is in front, NeWT says it isn't active, and it has not been active since launch. Seen twice, about a second or more apart, it asks the Dock to take the front and, once the Dock has it, asks for it back until NeWT is active (for up to two seconds). It takes nothing back if the user has picked another app meanwhile, tries at most three times in a run, and writes `repair:` lines to `freeze.log`. If taking it back fails, the Dock is left in front and a click on NeWT's window is needed. This has not yet been seen to cure a real occurrence. Nothing is done on Windows.
 
 ### npm scripts (in `app/`)
 

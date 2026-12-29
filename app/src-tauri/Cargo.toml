@@ -30,9 +30,11 @@ specta.workspace = true
 specta-typescript.workspace = true
 tauri-specta.workspace = true
 
-# Asks macOS which app is in front, so NeWT never takes focus from another.
+# Spots and repairs a launch where NeWT is in front but never became active.
 [target.'cfg(target_os = "macos")'.dependencies]
-objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "libc", "NSRunningApplication", "NSWorkspace"] }
+objc2 = "0.6"
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "libc", "NSApplication", "NSResponder", "NSRunningApplication", "NSWorkspace"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSArray", "NSString"] }
 
 [dev-dependencies]
 newt-llm = { path = "../../crates/newt-llm", features = ["fake"] }
