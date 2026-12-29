@@ -40,6 +40,8 @@ impl Deafness {
 
 /// The app the system has in front.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+// Only macOS looks, so elsewhere the other variants are never made.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 pub enum Front {
     Newt,
     Dock,
