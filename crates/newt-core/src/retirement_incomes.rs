@@ -43,7 +43,7 @@ impl Income {
     }
 
     /// What `amount` of it (already in the wanted currency) is worth in
-    /// today's money `years` from now, to cents. Only an income that doesn't
+    /// today's money `years` from now, unrounded. Only an income that doesn't
     /// rise loses value.
     pub fn todays_value(&self, amount: Decimal, years: u32, inflation: Decimal) -> Decimal {
         let mut value = amount;
@@ -52,7 +52,7 @@ impl Income {
                 value /= Decimal::ONE + inflation;
             }
         }
-        value.round_dp(2)
+        value
     }
 }
 
@@ -174,7 +174,9 @@ impl Writer<'_> {
             return Err(Error::invalid("inflation", "use a percent from 0 to 20"));
         }
         let text = rate.normalize().to_string();
-        if self.setting(INFLATION)?.unwrap_or_default() != text {
+        let saved = self.setting(INFLATION)?;
+        // Nothing is stored for the default until another rate is typed.
+        if saved.as_deref() != Some(&text) && (saved.is_some() || rate != default_inflation()) {
             self.set_setting(INFLATION, &text)?;
         }
         Ok(())

@@ -290,16 +290,19 @@ impl Standing {
         self.values.get(&id).copied().unwrap_or_default()
     }
 
-    /// What the sources pay a year. To cents, so a level that is met in one
-    /// currency is met in the other.
+    /// What the sources pay a year, to cents.
     pub fn from_sources(&self, sources: &[Source], way: Way) -> Decimal {
-        let total: Decimal = sources.iter().map(|s| s.pays(self.value(s.id), way)).sum();
-        total.round_dp(2)
+        self.unrounded(sources, way).round_dp(2)
     }
 
-    /// The sources and the other income together.
+    /// The sources and the other income together. Rounded once, to cents, so
+    /// a level that is met in one currency is met in the other.
     pub fn pays(&self, sources: &[Source], way: Way) -> Decimal {
-        self.from_sources(sources, way) + self.extra
+        (self.unrounded(sources, way) + self.extra).round_dp(2)
+    }
+
+    fn unrounded(&self, sources: &[Source], way: Way) -> Decimal {
+        sources.iter().map(|s| s.pays(self.value(s.id), way)).sum()
     }
 
     /// The net worth at which `way` would pay `income`, with money split as it

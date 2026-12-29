@@ -62,7 +62,7 @@ The screen follows the dashboard's CAD/USD choice. Amounts are typed and shown i
 
 ### Data
 
-Fields are stored as exact decimal text (CAD, or marked `USD`, spec 032), in `settings` rows, so they are logged, exported and backed up with the database: `projection_target`, `projection_saving`, `projection_growth`, `projection_birth_year`. Rates are fractions. No migration. Nothing is preset except growth, which shows 6% until changed; an empty saving counts as zero.
+Fields are stored as exact decimal text (CAD, or marked `USD`, spec 032), in `settings` rows, so they are logged, exported and backed up with the database: `projection_target`, `projection_saving`, `projection_growth`, `projection_birth_year`. Rates are fractions. No migration. The birth year can also be typed on Retirement ([spec 043](043-pensions.md)). Nothing is preset except growth, which shows 6% until changed; an empty saving counts as zero.
 
 Limits: target above zero; growth from -50% to 100%; saving may be negative (drawing down); years from 1900 to this year.
 

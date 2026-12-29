@@ -20,12 +20,23 @@
 	let born = $derived(screen.birth_year);
 	let inflation = $derived(screen.inflation);
 
+	// A fresh answer puts the saved figures back, so an old refusal goes.
+	$effect(() => {
+		void screen;
+		assumption = null;
+	});
+
 	const heading = $derived(screen.age === null ? 'Counted today' : `Counted at ${screen.age}`);
 
 	function open(income: IncomeInput) {
 		editing = { ...income };
 		error = null;
 		deleting = null;
+	}
+
+	function close() {
+		editing = null;
+		error = null;
 	}
 
 	const add = () =>
@@ -44,7 +55,7 @@
 		if (!editing) return;
 		try {
 			await commands.saveRetirementIncome({ ...editing });
-			editing = null;
+			close();
 			await changed();
 		} catch (e) {
 			const { field, message } = screenError(e);
@@ -56,6 +67,8 @@
 		try {
 			await commands.deleteRetirementIncome(id);
 			deleting = null;
+			error = null;
+			if (editing?.id === id) editing = null;
 			await changed();
 		} catch (e) {
 			error = { field: '', message: screenError(e).message };
@@ -192,7 +205,7 @@
 			>
 			<div class="actions">
 				<button class="btn pri" type="submit">Save</button>
-				<button class="btn cancel" type="button" onclick={() => (editing = null)}>Cancel</button>
+				<button class="btn cancel" type="button" onclick={close}>Cancel</button>
 			</div>
 		</form>
 	{/if}

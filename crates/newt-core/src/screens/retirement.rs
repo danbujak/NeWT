@@ -584,11 +584,15 @@ pub fn retirement_screen_at(
             if !i.paid_at(at) {
                 return None;
             }
-            let amount =
-                figure_in(&ledger, i.amount, currency, today, today).unwrap_or_else(|| {
+            // Unrounded: only the total paid is rounded.
+            let amount = match ledger.convert(today, i.amount, currency) {
+                _ if i.amount.currency == currency => i.amount.amount,
+                Some(converted) => converted.amount,
+                None => {
                     unconverted = true;
                     i.amount.amount
-                });
+                }
+            };
             let years = at.saturating_sub(current_age.unwrap_or(at));
             Some(i.todays_value(amount, years, inflation_rate))
         })
@@ -776,8 +780,10 @@ pub fn retirement_screen_at(
             "No levels yet."
         } else if all_levels.iter().all(|l| l.income.amount <= cash) {
             "Nothing left to reach."
-        } else {
+        } else if extra.is_zero() {
             "No source pays anything yet."
+        } else {
+            "Your sources pay nothing yet."
         }
         .to_string();
     }

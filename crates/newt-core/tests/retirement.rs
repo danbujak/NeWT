@@ -490,3 +490,36 @@ fn without_a_birth_year_no_pension_counts() {
     assert!(screen.ages.is_empty());
     assert_eq!(screen.incomes[0].counts, None);
 }
+
+#[test]
+fn usd_and_cad_agree_on_a_level_the_pensions_just_meet() {
+    let mut db = Db::open_in_memory().unwrap();
+    let rate = FxRate::new(
+        today(),
+        Currency::USD,
+        Currency::CAD,
+        "1.36".parse().unwrap(),
+        FxSource::Manual,
+    );
+    db.write(|w| w.save_fx_rate(&rate)).unwrap();
+    let level = LevelInput {
+        name: "Plenty".to_string(),
+        income: "60000".to_string(),
+        ..Default::default()
+    };
+    screens::save_retirement_level(&mut db, &level, &LevelInput::default(), "CAD").unwrap();
+    screens::save_retirement_assumptions(&mut db, "1976", "2", today()).unwrap();
+    for name in ["One", "Two"] {
+        let paid = income(name, "30000", "40", "", true);
+        screens::save_retirement_income(&mut db, &paid).unwrap();
+    }
+    for currency in ["CAD", "USD"] {
+        screens::set_dashboard_currency(&mut db, currency).unwrap();
+        let screen = retirement_screen(&db, today()).unwrap();
+        assert_eq!(
+            screen.levels[0].status.as_deref(),
+            Some("Cash Only"),
+            "{currency}"
+        );
+    }
+}

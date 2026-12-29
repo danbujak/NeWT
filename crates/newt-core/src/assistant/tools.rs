@@ -172,7 +172,7 @@ pub fn tool_definitions() -> Vec<ToolDefinition> {
         tool(
             "retirement",
             "The retirement income levels, how far each is covered, and the sources that pay \
-             them. In the display currency.",
+             them, and pensions and other income by age. In the display currency.",
             object(json!({}), &[]),
         ),
         tool(drafts::PROPOSE, drafts::DESCRIPTION, drafts::input_schema()),

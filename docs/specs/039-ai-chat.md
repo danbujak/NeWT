@@ -140,7 +140,7 @@ Claude gets no figure except through these. Each reads the open database and wri
 | `allocation` | Net worth by asset class on a date, with targets and amounts to move |
 | `targets` | Net worth milestones and series |
 | `income` | The yearly income figures between two years |
-| `retirement` | The retirement levels, how far each is covered, and the sources |
+| `retirement` | The retirement levels, how far each is covered, the sources, and pensions and other income |
 
 Amounts are rounded to the cent. A split by type is the total of each account type, as the Accounts screen groups it; cash inside an investment account counts as Cash in `allocation`. Each `allocation` row says whether it is estimated from the past mix ([spec 040](040-past-mix.md)), and each `targets` figure whether its actual, or its target, is an estimate. No notes are part of any result. A date after today is refused.
 
