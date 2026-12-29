@@ -3,7 +3,7 @@
 Status: Done
 Phase: 3
 Depends on: [003](003-repo-scaffold.md) (the app shell)
-Last updated: 2026-12-26
+Last updated: 2026-12-28
 
 ## Goal
 
@@ -20,12 +20,13 @@ In:
 
 Out:
 - Sending the log anywhere, and any screen for it. It is read from disk.
-- Recovering from a freeze.
+- Recovering from a freeze, other than the focus repair in [spec 003](003-repo-scaffold.md).
 
 ## Design
 
 - `freeze.log` in the app's log folder (Tauri's `app_log_dir`; on macOS `~/Library/Logs/io.github.danbujak.newt/`). Times are local. At 2 MB it is renamed to `freeze.old.log`, replacing the last one, so up to about ten hours of running are kept.
 - The page reports once a second, and at once when it is hidden or gains or loses focus (`freeze_beat`): the screen's route pattern (such as `/accounts/[id]`), whether it is visible and focused (`focused` is the page's answer; `window` on the same line is whether NeWT's window is the key window, as NeWT's own process sees it; on Windows it is expected to read 0 even when the page has focus), the gap since its last report, how long one frame took to be drawn (or none), and how many clicks, key presses and pointer movements there were. Each report is one line, with the last command run.
+- A line starting `repair:` marks the focus repair of [spec 003](003-repo-scaffold.md), the one case where the app acts on what it sees.
 - A thread of its own writes the log and pings the window's thread. Lines starting `STALL` mark: the window's thread not answering for 2 s (with the command running), a command holding it for 1 s or more, no report for 4 s from a page that was visible, and the recorder itself not running for over 5 s.
 - **No data is written:** only route patterns, command names, counts and times. Never IDs, names, amounts or what was typed.
 

@@ -4,14 +4,16 @@
 //! rules live in this crate (see AGENTS.md).
 
 mod assistant;
+mod focus;
 mod freeze;
 
 use std::panic::AssertUnwindSafe;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::sync::OnceLock;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::Sender;
+use std::time::{Duration, Instant};
 
 use assistant::Assistant;
 use newt_core::Db;
@@ -31,7 +33,6 @@ use newt_core::screens::{
     TargetsInput, TaxTreatmentInput, TodayRate, TypeColour, TypeInput, WhyScreen,
 };
 use specta_typescript::Typescript;
-use tauri::webview::PageLoadEvent;
 use tauri::{Manager, State};
 use tauri_specta::{Builder, collect_commands};
 
@@ -398,10 +399,68 @@ impl Recorder {
     }
 }
 
-/// The page's once-a-second report to the freeze recorder (spec 035).
+/// The page's once-a-second report to the freeze recorder (spec 035). Each one
+/// is also when NeWT looks for the launch fault that leaves it deaf to clicks.
 #[tauri::command]
-fn freeze_beat(window: tauri::Window, recorder: State<'_, Recorder>, beat: freeze::PageBeat) {
+fn freeze_beat(
+    window: tauri::WebviewWindow,
+    recorder: State<'_, Recorder>,
+    deafness: State<'_, Mutex<focus::Deafness>>,
+    beat: freeze::PageBeat,
+) {
     recorder.send(freeze::Event::Beat(beat, window.is_focused().ok()));
+    let repair = deafness
+        .lock()
+        .is_ok_and(|mut d| d.look(focus::is_active(), focus::is_deaf(), Instant::now()));
+    if repair {
+        let passed = focus::hand_to_dock();
+        recorder.send(freeze::Event::Note(format!(
+            "repair: in front but not active; asked the Dock to take focus: {passed}"
+        )));
+        if passed {
+            take_focus_back(window);
+        }
+    }
+}
+
+/// Takes the front back once the Dock has it, asking again until NeWT is active,
+/// and logs how it ended: left with the Dock, NeWT would be worse off than before.
+fn take_focus_back(window: tauri::WebviewWindow) {
+    std::thread::spawn(move || {
+        let (answers, answered) = std::sync::mpsc::channel();
+        let mut passed = false;
+        // Two seconds, well past what a switch of apps takes.
+        for _ in 0..20 {
+            std::thread::sleep(Duration::from_millis(100));
+            let (again, answers) = (window.clone(), answers.clone());
+            let asked = window.run_on_main_thread(move || {
+                let front = focus::front();
+                let step = focus::take_back_step(front, focus::is_active(), passed);
+                if step == focus::Step::Ask {
+                    // A window that has gone away has no focus to take.
+                    let _ = again.set_focus();
+                }
+                let _ = answers.send((front, step));
+            });
+            let Some((front, step)) = asked.ok().and_then(|()| answered.recv().ok()) else {
+                return;
+            };
+            passed |= front == focus::Front::Dock;
+            if step == focus::Step::Stop {
+                break;
+            }
+        }
+        let again = window.clone();
+        let _ = window.run_on_main_thread(move || {
+            if let Some(recorder) = again.try_state::<Recorder>() {
+                recorder.send(freeze::Event::Note(format!(
+                    "repair: ended with the Dock seen: {passed}, front: {:?}, active: {}",
+                    focus::front(),
+                    focus::is_active()
+                )));
+            }
+        });
+    });
 }
 
 /// Returns NeWT's version, as reported by the core.
@@ -1649,22 +1708,6 @@ fn start_daily_backups(handle: tauri::AppHandle) {
     });
 }
 
-/// Whether macOS says NeWT is the app in front. Asking for focus when it isn't
-/// would take it from whatever the user moved on to.
-#[cfg(target_os = "macos")]
-fn is_frontmost_app() -> bool {
-    use objc2_app_kit::NSWorkspace;
-    NSWorkspace::sharedWorkspace()
-        .frontmostApplication()
-        .is_some_and(|app| u32::try_from(app.processIdentifier()) == Ok(std::process::id()))
-}
-
-/// The fault this guards against has only been seen on macOS.
-#[cfg(not(target_os = "macos"))]
-fn is_frontmost_app() -> bool {
-    false
-}
-
 /// Starts the desktop app.
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -1680,20 +1723,6 @@ pub fn run() {
 
     let result = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
-        .on_page_load(|webview, load| {
-            // A launch has been seen where NeWT was in front but its window
-            // never had input focus, until the user switched away and back
-            // (spec 003). Ask again once the first page is there, and only then.
-            static LOADED: AtomicBool = AtomicBool::new(false);
-            if load.event() == PageLoadEvent::Finished
-                && !LOADED.swap(true, Ordering::SeqCst)
-                && is_frontmost_app()
-            {
-                // Focus is a convenience: failing to get it stops nothing.
-                let _ = webview.window().set_focus();
-                let _ = webview.set_focus();
-            }
-        })
         .setup(|app| {
             // Recent databases are remembered in the OS app-data folder for
             // NeWT's identifier. Nothing is created until the user picks a file.
@@ -1701,6 +1730,7 @@ pub fn run() {
             state.begin_start();
             app.manage(state);
             app.manage(Assistant::default());
+            app.manage(Mutex::new(focus::Deafness::default()));
             let recorder = Recorder::default();
             if let Ok(dir) = app.path().app_log_dir() {
                 let window = app.handle().clone();

@@ -33,6 +33,8 @@ pub struct PageBeat {
 pub enum Event {
     /// The page's report, and whether NeWT's window is the key window.
     Beat(PageBeat, Option<bool>),
+    /// Something else worth a line, such as a focus repair. Never any data.
+    Note(String),
     CommandStarted(String),
     CommandReturned,
     /// The window's thread answered a ping.
@@ -62,6 +64,7 @@ struct Watch {
 impl Watch {
     fn event(&mut self, event: Event, now: Instant) -> Option<String> {
         match event {
+            Event::Note(line) => Some(line),
             Event::CommandStarted(name) => {
                 self.command = Some((name, now));
                 None
