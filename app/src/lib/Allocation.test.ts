@@ -322,6 +322,8 @@ test('with targets: columns, signed moves, blanks, the note and the history', as
 	expect(cash).not.toHaveClass('up', 'down');
 	expect(cash.textContent).not.toMatch(/[▲▼]/);
 	expect(within(us).getByRole('img', { name: '106% of target, over' })).toHaveClass('over');
+	const total = screen.getByRole('cell', { name: 'Total' }).closest('tr')!;
+	expect(within(total).getAllByRole('cell')[3]).toHaveTextContent('100.0%');
 	// Zero is plain, and a class without a target is blank.
 	expect(screen.getByRole('cell', { name: 'Cash' }).closest('tr')).not.toHaveTextContent('+0.00');
 	const ca = screen.getByRole('cell', { name: 'Canadian equity' }).closest('tr')!;

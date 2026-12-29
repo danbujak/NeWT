@@ -155,7 +155,7 @@
 				No targets on this date.
 			{/if}
 		</p>
-		<div class="card">
+		<div class="card scroll">
 			<table class={{ wide: screen.targets }}>
 				<thead>
 					<tr>
@@ -373,6 +373,11 @@
 		display: block;
 		white-space: nowrap;
 	}
+	/* A shorter bar than the gauge's own, to leave room for the columns. */
+	.wide .slot :global(.bar) {
+		width: 60px;
+		margin-right: 30px;
+	}
 	.targets-line {
 		margin: 0 0 8px;
 	}
@@ -464,7 +469,7 @@
 	/* Keeps the percentages lined up, with or without a bar. */
 	.slot {
 		display: inline-block;
-		width: 135px;
+		width: 90px;
 		vertical-align: middle;
 	}
 	.pcts {

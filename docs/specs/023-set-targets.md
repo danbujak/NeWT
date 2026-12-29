@@ -3,7 +3,7 @@
 Status: Done
 Phase: 2
 Depends on: [spec 017](017-holdings-model.md) (target sets and their rules), [spec 018](018-holdings-core.md) (`compare_with_targets`, `save_target_set`, `delete_target_set`, `newt-cli targets`), [spec 022](022-allocation-tab.md) (the allocation tab)
-Last updated: 2026-12-28
+Last updated: 2026-12-29
 
 ## Goal
 
@@ -33,7 +33,9 @@ Out (and where it goes instead):
 
 ### The table with targets
 
-With a set in force the columns are tight enough that all six fit the app's default window. The columns are: Class, Amount, **Target amount**, **Target %**, **To move**, **Actual / target** (the bar, then the class's actual and target percentages as "62.5% / 60.0%").
+With a set in force the columns are: Class, Amount, **Target amount**, **Target %**, **To move**, **Actual / target** (the bar, then the class's actual and target percentages as "62.5% / 60.0%").
+
+The columns are tight, with a shorter bar than on milestones, so that all six fit the app's default window; with amounts too long for it, or in a narrower window, the table scrolls sideways.
 
 | Column | Content |
 | --- | --- |
@@ -50,8 +52,8 @@ The set used is the latest live set whose effective date is on or before the cho
 
 - A class that has a target but no value on the date still appears, with amount 0.00, so the table shows the full amount to move to reach it. Classes with neither value nor target stay out, as before.
 - Unclassified and "(not split)" rows have no target.
-- Above the table, a line says "Targets in force: set of 2027-01-01", or "No targets on this date." before the first set (with no sets at all, "No targets set."). With no set in force the three new columns are hidden.
-- The Total row shows no target or move.
+- Above the table, a line says "Targets in force: set of 2027-01-01", or "No targets on this date." before the first set (with no sets at all, "No targets set."). With no set in force the four new columns are hidden.
+- The Total row shows the 100.0% target percentage and no target amount or move.
 - When a set is in force and the Unclassified row has value, or a class with value has no target, a note says "Some value has no target." (Details: "So the amounts to move don't add up to zero.") (the core decides when; spec 017 says the top-level moves add up to zero only when every class with value has a target and nothing is Unclassified.)
 - Shares and moves depend only on amounts, so the currency switch recomputes them; a set's shares don't depend on the currency.
 
@@ -135,7 +137,7 @@ pub struct GroupTotal { pub label: String, pub total_text: String, pub ok: bool 
 
 ### UI
 
-`Allocation.svelte` gets the three columns, the bar, the targets line, the notes and the history card; a new `TargetsEditor.svelte` is the panel. Follow `Allocation.svelte`, `HoldingsEditor.svelte` and `ListsManager.svelte` for loading, error, confirmation and form styling. No chart library.
+`Allocation.svelte` gets the four columns, the bar, the targets line, the notes and the history card; a new `TargetsEditor.svelte` is the panel. Follow `Allocation.svelte`, `HoldingsEditor.svelte` and `ListsManager.svelte` for loading, error, confirmation and form styling. No chart library.
 
 ## Acceptance criteria
 
