@@ -19,7 +19,7 @@ Let the owner set his target allocation, and see every date's allocation against
 
 In:
 - A **Set targets** button on the allocation tab opening an editor: an effective date, one share per class, a note, Save.
-- The allocation table gains **Target amount**, **To move** and **Actual / target** columns, the last with a bar showing closeness to the target, taken from the set in force on the chosen date.
+- The allocation table gains **Target amount**, **Target %**, **To move** and **Actual / target** columns, the last with a bar showing closeness to the target, taken from the set in force on the chosen date.
 - A **Target history** list of the saved sets, where a set can be edited (through Set targets) or deleted.
 - Messages for sets that don't add up, a date that is already used, and dates before the first set.
 
@@ -33,15 +33,16 @@ Out (and where it goes instead):
 
 ### The table with targets
 
-With a set in force the columns are: Class, Amount, **Target amount**, **To move**, **Actual / target** (the bar, then the class's actual and target percentages as "62.5% / 60.0%").
+With a set in force the columns are tight enough that all six fit the app's default window. The columns are: Class, Amount, **Target amount**, **Target %**, **To move**, **Actual / target** (the bar, then the class's actual and target percentages as "62.5% / 60.0%").
 
 | Column | Content |
 | --- | --- |
 | Actual / target | The bar, then the share as in spec 022, a slash, and the class's target share with one decimal ("–" for a share or target there isn't). At the second level both are shares of the parent. Hovering the bar says how close it is ("93% of target, a little under"). |
+| Target % | The class's target share with one decimal ("–" without one; at the second level a share of the parent), in bold, larger type: it is what this screen sets, so it stands out. The Total reads 100.0%. |
 | Target amount | The target in money, in the display currency: the target share of net worth, or at the second level of what the parent **holds**, so under on percentage is always buy and over is always sell. A parent holding nothing has no percentages, so its own target amount stands in. Blank in the same cases as To move. |
-| To move | Target amount minus actual amount, in the display currency, signed: **+** means the class is under target (buy more), **−** means over (sell). Blank when the class has no target, when net worth is zero or negative, or, under a parent with no target, when the parent's amount is. **+** is green with ▲ and **−** is red with ▼, to show the direction at a glance; zero is plain. The header says "To move (+ buy, − sell)". |
+| To move | Target amount minus actual amount, in the display currency, signed: **+** means the class is under target (buy more), **−** means over (sell). Blank when the class has no target, when net worth is zero or negative, or, under a parent with no target, when the parent's amount is. **+** has ▲ and **−** has ▼, to show the direction at a glance; zero has neither. The arrow is the colour of the row's bar; the figure is plain. The header says "To move (+ buy, − sell)". |
 
-**The bar.** While a set is in force the bar sits in the **Actual / target** column and shows how close the class is to its target instead: the amount over the target amount. A mark shows where 100% of target is, and the bar's length is in proportion to the amount. Below 75% of the target amount it is red, from 75% up to 95% yellow, and from 95% up to 102% green. Above 102% it is striped red and runs past the mark, up to 150%. A class with no target amount has no bar. A zero target is full green when nothing is held and red when something is. With no set in force the bar is the share, as in spec 022. The bar's colour shows closeness to the target; To move's shows only the direction.
+**The bar.** While a set is in force the bar sits in the **Actual / target** column and shows how close the class is to its target instead: the amount over the target amount. A mark shows where 100% of target is, and the bar's length is in proportion to the amount. Below 75% of the target amount it is red, from 75% up to 95% yellow, and from 95% up to 102% green. Above 102% it is striped red and runs past the mark, up to 150%. A class with no target amount has no bar. A zero target is full green when nothing is held and red when something is. With no set in force the bar is the share, as in spec 022. The colour, on the bar and on To move's arrow, shows closeness to the target; only the arrow's shape shows the direction.
 
 A second-level class's percentages, To move and bar all measure against what its parent holds, so they always agree. How much to move into or out of the parent as a whole is the parent's own row: a class inside can read buy while the parent reads sell. A parent's "(not split)" value counts in the parent but in no class below it.
 
@@ -163,7 +164,7 @@ These fit decisions already recorded, so they were decided here rather than aske
 - The effective date may be in the past but not in the future.
 - The editor is a panel on the allocation tab, not a route, because it is one small form that returns to the table.
 - Deleting a set is allowed for any set, not only the newest; sets are only data about plans, and the dates it covered fall back to the set before.
-- To move is shown signed, green ▲ for buy and red ▼ for sell, plain at zero, and no Total for it.
+- To move is shown signed, ▲ for buy and ▼ for sell in the bar's colour, no arrow at zero, and no Total for it.
 - The bar is green from 95% to 102% of the target amount (950 to 1,020 for a target of 1,000), yellow from 75% and red below, so small market moves don't change its colour and being close shows before being there.
 - Target-only classes appear with amount 0.00, so a new target for an empty class can be seen.
 

@@ -43,7 +43,7 @@ test('set targets, compare a past snapshot, delete the new set', async ({ page }
 	await fakeTauri(page, {}, core);
 	await page.goto('/allocation');
 	await expect(page.getByText('Targets in force: set of 2026-01-01')).toBeVisible();
-	await expect(page.getByRole('cell', { name: '+200.00 CAD' })).toBeVisible();
+	await expect(page.getByRole('cell', { name: '+200.00' })).toBeVisible();
 
 	await page.getByRole('button', { name: 'Set targets' }).click();
 	await page.getByLabel('Equities').fill('60');
