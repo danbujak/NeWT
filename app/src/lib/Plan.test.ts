@@ -120,3 +120,40 @@ test('the Dashboard card and the Allocation banner show what is next', async () 
 	expect(await screen.findByText('1 step to do. Next: Today: Buy FUND')).toBeInTheDocument();
 	expect(screen.getByRole('link', { name: 'Action this →' })).toHaveAttribute('href', '/plan');
 });
+
+test('edits one row at a time, and deleting that row closes its form', async () => {
+	let saved: unknown = null;
+	fakeCore({
+		plan_screen: () => plan,
+		save_plan_step: (args: { input: unknown }) => {
+			saved = args.input;
+			return null;
+		},
+		delete_plan_step: () => null
+	});
+	render(Plan);
+	await fireEvent.click(await screen.findByRole('button', { name: 'Edit Buy FUND' }));
+	expect(screen.getByRole('button', { name: 'Add step' })).toBeDisabled();
+	expect(screen.getByRole('button', { name: 'Edit AAA' })).toBeDisabled();
+	await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+	await waitFor(() => expect(saved).toEqual(step.form));
+
+	await fireEvent.click(await screen.findByRole('button', { name: 'Edit Buy FUND' }));
+	await fireEvent.click(screen.getByRole('button', { name: 'Delete Buy FUND' }));
+	await fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+	await waitFor(() => expect(screen.queryByRole('form')).not.toBeInTheDocument());
+});
+
+test('puts a done step back', async () => {
+	const calls: unknown[] = [];
+	fakeCore({
+		plan_screen: () => ({ ...plan, to_do: [], done: [{ ...step, done_on: 'Jun 10' }] }),
+		set_plan_step_done: (args: unknown) => {
+			calls.push(args);
+			return null;
+		}
+	});
+	render(Plan);
+	await fireEvent.click(await screen.findByRole('button', { name: 'Put back Buy FUND' }));
+	await waitFor(() => expect(calls).toEqual([{ id: 'step-1', done: false }]));
+});

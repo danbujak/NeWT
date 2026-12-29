@@ -1,5 +1,6 @@
-// The plan (spec 044) as the Dashboard and Allocation read it. A failed read
-// leaves their card out: the Plan screen shows the error.
+// The plan (spec 044) as the Dashboard and Allocation read it. After a failed
+// read the card is left out and the banner says only "Plan": the Plan screen
+// shows the error.
 
 import { onMount } from 'svelte';
 import { commands, type PlanScreen } from './bindings.ts';

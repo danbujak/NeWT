@@ -8,6 +8,8 @@
 	const toDo = $derived(plan.state.screen?.to_do ?? []);
 	const holds = $derived(plan.state.screen?.holds ?? []);
 	const summary = $derived.by(() => {
+		// Nothing is claimed while the plan is unread.
+		if (!plan.state.screen) return 'Plan';
 		const [first] = toDo;
 		if (!first) return 'No steps planned.';
 		const count = toDo.length === 1 ? '1 step to do.' : `${toDo.length} steps to do.`;

@@ -163,3 +163,34 @@ fn the_plan_stops_naming_a_deleted_account() {
     assert_eq!(screen.to_do[0].account, "");
     assert_eq!(screen.to_do[0].form.account_id, "");
 }
+
+#[test]
+fn merging_accounts_moves_the_plan_to_the_one_kept() {
+    let f = support::fixture::fixture();
+    // `old` is closed, and the plan still names it.
+    let (mut db, from, to) = (f.db, f.old.id, f.chequing.id);
+    save_plan_step(
+        &mut db,
+        &PlanStepInput {
+            account_id: from.to_string(),
+            ..step("Buy FUND", "")
+        },
+    )
+    .unwrap();
+    save_plan_hold(
+        &mut db,
+        &PlanHoldInput {
+            account_id: from.to_string(),
+            ..hold("AAA", "2030-07-01")
+        },
+    )
+    .unwrap();
+    let offered = plan_screen(&db, today()).unwrap().accounts;
+    assert!(offered.iter().any(|a| a.id == from.to_string()));
+
+    db.write(|w| newt_core::merge::merge_accounts(w, from, to))
+        .unwrap();
+    let screen = plan_screen(&db, today()).unwrap();
+    assert_eq!(screen.to_do[0].account, "Chequing");
+    assert_eq!(screen.holds[0].account, "Chequing");
+}

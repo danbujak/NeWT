@@ -84,7 +84,7 @@ pub struct PlanScreen {
     /// The latest first.
     pub done: Vec<PlanStepRow>,
     pub notes: String,
-    /// The open accounts, for the forms.
+    /// The open accounts and any the plan names, for the forms.
     pub accounts: Vec<PlanAccount>,
 }
 
@@ -160,9 +160,16 @@ fn hold_row(h: &Hold, names: &BTreeMap<AccountId, String>, today: NaiveDate) -> 
 pub fn plan_screen(db: &Db, today: NaiveDate) -> ScreenResult<PlanScreen> {
     let all = db.accounts()?;
     let names: BTreeMap<AccountId, String> = all.iter().map(|a| (a.id, a.name.clone())).collect();
+    let (all_steps, all_holds) = (steps(db)?, holds(db)?);
+    // A closed account stays on offer while the plan names it.
+    let named: Vec<AccountId> = all_steps
+        .iter()
+        .filter_map(|s| s.account)
+        .chain(all_holds.iter().filter_map(|h| h.account))
+        .collect();
     let mut accounts: Vec<PlanAccount> = all
         .iter()
-        .filter(|a| a.closed_on.is_none_or(|c| c > today))
+        .filter(|a| a.closed_on.is_none_or(|c| c > today) || named.contains(&a.id))
         .map(|a| PlanAccount {
             id: a.id.to_string(),
             name: a.name.clone(),
@@ -171,9 +178,9 @@ pub fn plan_screen(db: &Db, today: NaiveDate) -> ScreenResult<PlanScreen> {
     accounts.sort_by_key(|a| a.name.to_lowercase());
 
     let (done, to_do): (Vec<Step>, Vec<Step>) =
-        steps(db)?.into_iter().partition(|s| s.done_on.is_some());
+        all_steps.into_iter().partition(|s| s.done_on.is_some());
     let (live, ended): (Vec<Hold>, Vec<Hold>) =
-        holds(db)?.into_iter().partition(|h| h.until > today);
+        all_holds.into_iter().partition(|h| h.until > today);
     Ok(PlanScreen {
         holds: live.iter().map(|h| hold_row(h, &names, today)).collect(),
         ended_holds: ended.iter().map(|h| hold_row(h, &names, today)).collect(),

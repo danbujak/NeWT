@@ -37,7 +37,8 @@ Out: changing balances or holdings when a step is done; working out trades or am
 
 Route `/plan`, sidebar item **Plan** between Allocation and Targets.
 
-- **Add step** and **Add don't-buy** open a form on the page.
+- **Add step** and **Add don't-buy** open a form on the page. One form is open at a time: the add and Edit buttons are off until it is saved or cancelled.
+- An account that is closed is still offered while the plan names it.
 - **Don't buy** (hidden when nothing is in force), **To do**, then **Notes**, a text box saved when left.
 - **Done** and **Ended don't-buys** are folded.
 - Every row has Edit and Delete (which asks first). A step to do has **Done**; a done step has **Put back**.

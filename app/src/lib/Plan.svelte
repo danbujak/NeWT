@@ -28,6 +28,10 @@
 	let notes = $state('');
 	let savedNotes = $state('');
 	let sent = 0;
+	/** A save is on its way: a second one would add the row twice. */
+	let busy = $state(false);
+	/** One form at a time, so typed text is never dropped for another. */
+	const formOpen = $derived(step !== null || hold !== null);
 
 	holdUnsaved(() => step !== null || hold !== null || notes !== savedNotes);
 
@@ -59,6 +63,8 @@
 		} catch (e) {
 			actionError = screenError(e).message;
 		}
+		// A form on the deleted row has nothing left to save.
+		if (deleting !== null && (step?.id === deleting || hold?.id === deleting)) close();
 		deleting = null;
 		await load();
 	}
@@ -87,6 +93,8 @@
 
 	async function save(event: Event) {
 		event.preventDefault();
+		if (busy) return;
+		busy = true;
 		try {
 			if (step) await commands.savePlanStep({ ...step });
 			else if (hold) await commands.savePlanHold({ ...hold });
@@ -95,6 +103,8 @@
 		} catch (e) {
 			const { field, message } = screenError(e);
 			formError = { field: field ?? '', message };
+		} finally {
+			busy = false;
 		}
 	}
 
@@ -105,6 +115,8 @@
 			await commands.savePlanNotes(text);
 			savedNotes = text;
 			actionError = null;
+			// Also outdates a load that may still carry the old notes.
+			await load();
 		} catch (e) {
 			actionError = screenError(e).message;
 		}
@@ -119,7 +131,13 @@
 		<button class="btn danger" type="button" onclick={() => act(remove)}>Delete</button>
 		<button class="btn cancel" type="button" onclick={() => (deleting = null)}>Cancel</button>
 	{:else}
-		<button class="link" type="button" aria-label={`Edit ${name}`} onclick={edit}>Edit</button>
+		<button
+			class="link"
+			type="button"
+			aria-label={`Edit ${name}`}
+			disabled={formOpen}
+			onclick={edit}>Edit</button
+		>
 		<button
 			class="link"
 			type="button"
@@ -143,7 +161,7 @@
 {#snippet formEnd()}
 	{#if formError}<p class="err wide" role="alert">{formError.message}</p>{/if}
 	<div class="actions wide">
-		<button class="btn pri" type="submit">Save</button>
+		<button class="btn pri" type="submit" disabled={busy}>Save</button>
 		<button class="btn cancel" type="button" onclick={close}>Cancel</button>
 	</div>
 {/snippet}
@@ -151,8 +169,12 @@
 <div class="top">
 	<h1>Plan</h1>
 	<div class="actions">
-		<button class="btn pri" type="button" onclick={() => openStep()}>Add step</button>
-		<button class="btn" type="button" onclick={() => openHold()}>Add don't-buy</button>
+		<button class="btn pri" type="button" disabled={formOpen} onclick={() => openStep()}
+			>Add step</button
+		>
+		<button class="btn" type="button" disabled={formOpen} onclick={() => openHold()}
+			>Add don't-buy</button
+		>
 	</div>
 </div>
 
@@ -349,6 +371,10 @@
 	}
 	details {
 		margin: 0 0 12px;
+	}
+	button:disabled {
+		opacity: 0.5;
+		cursor: default;
 	}
 	summary {
 		cursor: pointer;
