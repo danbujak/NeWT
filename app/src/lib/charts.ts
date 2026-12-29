@@ -367,6 +367,41 @@ function percentTick(value: number): string {
 	return `${Math.round(value * 100)}%`;
 }
 
+export type GrowthMetric = 'avg_monthly' | 'yoy_change' | 'yoy' | 'avg_monthly_2y' | 'current_monthly';
+
+/** One growth figure over time; `percent` when the values are percentages. */
+export function growthOption(
+	name: string,
+	points: { date: string; value: string; text: string }[],
+	percent: boolean,
+	resolve: Resolve
+): EChartsOption {
+	const base = axes(4);
+	return {
+		animation: false,
+		...base,
+		yAxis: percent
+			? { type: 'value', splitNumber: 4, axisLabel: { formatter: (v: number) => `${v}%` } }
+			: base.yAxis,
+		tooltip: {
+			trigger: 'axis',
+			formatter: (params: unknown) => {
+				const p = points[(params as { dataIndex: number }[])[0].dataIndex];
+				return p ? `<b>${esc(p.date)}</b><br>${esc(p.text)}` : '';
+			}
+		},
+		series: [
+			{
+				name,
+				type: 'line',
+				data: points.map((p) => [p.date, p.value]),
+				lineStyle: { color: resolve('--accent') },
+				itemStyle: { color: resolve('--accent') }
+			}
+		]
+	};
+}
+
 export function yoyOption(card: YoyChart, resolve: Resolve): EChartsOption {
 	return {
 		animation: false,

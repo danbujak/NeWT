@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { holdUnsaved } from './unsaved.svelte.ts';
 	import Details from './Details.svelte';
+	import SnapshotGrowthChart from './SnapshotGrowthChart.svelte';
 	import { onDataChanged } from './dataChanged.svelte.ts';
 	import { commands, type SnapshotInput, type SnapshotRow, type SnapshotsScreen } from './bindings.ts';
 	import { fieldErrors, screenError } from './api.ts';
@@ -95,10 +96,17 @@
 	{text ?? ''}
 {/snippet}
 
+{#snippet growth(text: string | undefined, section?: string)}
+	<td class={['n', section, direction(text)]}>{@render change(text)}</td>
+{/snippet}
+
 {#if loadError}<p class="alert" role="alert">{loadError}</p>{/if}
 {#if rowError}<p class="alert" role="alert">{rowError}</p>{/if}
 
 {#if screen}
+	{#if screen.rows.length > 0}
+		<SnapshotGrowthChart rows={screen.rows} currency={screen.display_currency} />
+	{/if}
 	<div class="card scroll">
 		{#if screen.rows.length === 0}
 			<p class="muted">No snapshots yet.</p>
@@ -107,7 +115,12 @@
 				<thead>
 					<tr>
 						<th class="date">Date</th>
-						<th class="n">Net worth ({screen.display_currency})</th>
+						<th class="n section">Avg monthly</th>
+						<th class="n">YoY</th>
+						<th class="n">YoY %</th>
+						<th class="n">2-yr avg monthly</th>
+						<th class="n">Current monthly</th>
+						<th class="n section">Net worth ({screen.display_currency})</th>
 						<th class="n">Change</th>
 						{#each screen.categories as category, i (i)}
 							<th class="n">{category}</th>
@@ -120,7 +133,7 @@
 					{#each screen.rows as row, at (row.id)}
 						{#if editing && editing.id === row.id}
 							<tr>
-								<td colspan={5 + screen.categories.length}>
+								<td colspan={10 + screen.categories.length}>
 									<form class="form" onsubmit={save} aria-label="Edit snapshot">
 										<div class="field">
 											<label class="f"
@@ -145,7 +158,7 @@
 								</td>
 							</tr>
 						{:else}
-							<tr>
+							<tr class={{ 'year-end': row.year_end }} title={row.year_end ? 'Year end' : undefined}>
 								<td class="date nowrap">
 									<b>{row.date}</b>
 									{#if row.linked_balances > 0}
@@ -153,8 +166,16 @@
 											Imported
 										</span>
 									{/if}
+									{#if row.history_notes.length > 0}
+										<span class="muted tag" title={row.history_notes.join('\n')}>Notes</span>
+									{/if}
 								</td>
-								<td class="n">
+								{@render growth(row.growth.avg_monthly?.text, 'section')}
+								{@render growth(row.growth.yoy_change?.text)}
+								{@render growth(row.growth.yoy?.text)}
+								{@render growth(row.growth.avg_monthly_2y?.text)}
+								{@render growth(row.growth.current_monthly?.text)}
+								<td class="n section">
 									{#if row.net_worth}{row.net_worth.text}{:else}<span class="muted">No rate</span>{/if}
 								</td>
 								<td class={['n', direction(row.change?.text)]}>
@@ -185,7 +206,7 @@
 							{#if confirming === row.id}
 								<!-- Its own row, held in view so the warning wraps where it can be read. -->
 								<tr aria-label="Confirm delete">
-									<td colspan={5 + screen.categories.length}>
+									<td colspan={10 + screen.categories.length}>
 										<div class="stay">
 											<span class="confirm">
 												<span>
@@ -259,6 +280,15 @@
 		right: 100%;
 		width: 18px;
 		background: var(--bg);
+	}
+	/* A rule before the growth figures and before the balances. */
+	.section {
+		border-left: 2px solid var(--line);
+	}
+	/* A light tint picks out each year's last snapshot. */
+	.year-end td,
+	.year-end .date::before {
+		background: color-mix(in srgb, var(--accent) 12%, var(--bg));
 	}
 	/* A long note widens the table; the delete warning stays as wide as what shows. */
 	.stay {

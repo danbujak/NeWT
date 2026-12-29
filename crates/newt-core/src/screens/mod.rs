@@ -69,14 +69,17 @@ pub use today_rate::*;
 pub use update_all::*;
 pub use why::*;
 
+use std::collections::BTreeMap;
 use std::str::FromStr;
 
 use chrono::NaiveDate;
 use rust_decimal::Decimal;
 use serde::Serialize;
 
+use crate::db::Db;
 use crate::error::Error;
 use crate::money::{Currency, Money, Ownership};
+use crate::store::Queries;
 
 /// The result of a screen call.
 pub type ScreenResult<T> = std::result::Result<T, ScreenError>;
@@ -191,6 +194,18 @@ pub(super) fn signed_amount(money: Money) -> Amount {
         amount.text = format!("+{}", amount.text);
     }
     amount
+}
+
+/// The notes on net worth as a whole (the spreadsheet's History notes), by
+/// date. Notes on one account are left out.
+pub(super) fn history_notes(db: &Db) -> ScreenResult<BTreeMap<NaiveDate, Vec<String>>> {
+    let mut notes: BTreeMap<NaiveDate, Vec<String>> = BTreeMap::new();
+    for note in db.annotations()? {
+        if note.account_id.is_none() {
+            notes.entry(note.date).or_default().push(note.text);
+        }
+    }
+    Ok(notes)
 }
 
 /// "No USD to CAD rate on or before 2026-12-20." (several pairs: "No USD to

@@ -2,13 +2,14 @@
 //! change, edited in place or deleted. Recording a snapshot is in
 //! [`snapshot`](super::snapshot) (spec 010).
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 
-use chrono::NaiveDate;
+use chrono::{Datelike, Days, NaiveDate};
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 
 use super::dashboard::rollups_of;
+use super::dashboard_charts::percent_text;
 use super::update_all::parse_screen_date;
 use super::*;
 use crate::calc::{Ledger, RollupKey, Valuation};
@@ -52,6 +53,38 @@ pub struct SnapshotRow {
     pub linked_balances: u32,
     /// `linked_balances > 0`: the date can't change.
     pub date_locked: bool,
+    /// The snapshot that closes its year, highlighted to compare year with year.
+    pub year_end: bool,
+    pub growth: SnapshotGrowth,
+    /// The History notes on this date.
+    pub history_notes: Vec<String>,
+}
+
+/// A snapshot's growth figures (spec 005). Each is `None` when there isn't
+/// enough history for it or a rate it needs is missing.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct SnapshotGrowth {
+    /// Change since the first snapshot, per 30 days.
+    pub avg_monthly: Option<Amount>,
+    /// Net worth now minus a year earlier.
+    pub yoy_change: Option<Amount>,
+    /// Year-over-year change as a share of net worth a year earlier.
+    pub yoy: Option<Percent>,
+    /// Change over two years, per 30 days.
+    pub avg_monthly_2y: Option<Amount>,
+    /// Change since the snapshot before, per 30 days.
+    pub current_monthly: Option<Amount>,
+}
+
+/// A percentage, worded for display.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct Percent {
+    /// The number to one decimal, for the chart: `"12.5"`.
+    pub value: String,
+    /// As shown: `"+12.5%"`.
+    pub text: String,
 }
 
 /// The edit form's fields, as typed.
@@ -80,6 +113,7 @@ pub fn snapshots_screen(
     let ledger = Ledger::load(db)?;
     let mut missing: BTreeSet<(Currency, Currency)> = BTreeSet::new();
     let checkins = db.checkins()?;
+    let history_notes = history_notes(db)?;
     let mut valued: Vec<Option<(NaiveDate, Valuation)>> = Vec::new();
     for checkin in &checkins {
         match ledger.net_worth(checkin.date, display) {
@@ -129,6 +163,12 @@ pub fn snapshots_screen(
         columns.push(debts);
     }
 
+    let checkins_dates: Vec<NaiveDate> = checkins.iter().map(|c| c.date).collect();
+    let worth_on: HashMap<NaiveDate, Money> = valued
+        .iter()
+        .flatten()
+        .map(|(date, v)| (*date, v.net_worth))
+        .collect();
     let mut rows: Vec<SnapshotRow> = Vec::new();
     let mut previous: Option<&Totals> = None;
     for (checkin, now) in checkins.into_iter().zip(&totals) {
@@ -148,6 +188,12 @@ pub fn snapshots_screen(
             _ => (None, Vec::new()),
         };
         previous = now;
+        let dates = ledger.checkin_dates();
+        let date_before = dates
+            .partition_point(|d| *d < checkin.date)
+            .checked_sub(1)
+            .map(|at| dates[at]);
+        let growth = ledger.growth_from(checkin.date, date_before, |d| worth_on.get(&d).copied());
         rows.push(SnapshotRow {
             id: checkin.id.to_string(),
             date: checkin.date.to_string(),
@@ -157,7 +203,25 @@ pub fn snapshots_screen(
             category_changes,
             linked_balances: linked,
             date_locked: linked > 0,
+            year_end: false,
+            growth: SnapshotGrowth {
+                avg_monthly: growth.avg_monthly_since_start.map(signed_amount),
+                yoy_change: growth.yoy_change.map(signed_amount),
+                yoy: growth.yoy_percent.map(|fraction| {
+                    let (value, text) = percent_text(fraction);
+                    Percent { value, text }
+                }),
+                avg_monthly_2y: growth.avg_monthly_2y.map(signed_amount),
+                current_monthly: growth.current_monthly.map(signed_amount),
+            },
+            history_notes: history_notes
+                .get(&checkin.date)
+                .cloned()
+                .unwrap_or_default(),
         });
+    }
+    for at in year_ends(&checkins_dates, today) {
+        rows[at].year_end = true;
     }
     rows.reverse();
     Ok(SnapshotsScreen {
@@ -167,6 +231,30 @@ pub fn snapshots_screen(
         rows,
         missing_rates: pair_texts(&missing.into_iter().collect::<Vec<_>>()),
     })
+}
+
+/// A year-end check-in is often recorded in the first days of January.
+const JANUARY_GRACE_DAYS: u64 = 7;
+
+/// Which of `dates` (oldest first) close a year: the last one dated in each
+/// year, where the first week of January counts as the year before. The year
+/// still running has one only once it has a snapshot in December.
+fn year_ends(dates: &[NaiveDate], today: NaiveDate) -> Vec<usize> {
+    let year_of = |date: NaiveDate| {
+        date.checked_sub_days(Days::new(JANUARY_GRACE_DAYS))
+            .unwrap_or(date)
+            .year()
+    };
+    dates
+        .iter()
+        .enumerate()
+        .filter(|&(at, &date)| {
+            let year = year_of(date);
+            let last = dates.get(at + 1).is_none_or(|&next| year_of(next) != year);
+            last && (year < today.year() || date.month() == 12)
+        })
+        .map(|(at, _)| at)
+        .collect()
 }
 
 /// What the types in `ids` add to net worth (negative for debts).

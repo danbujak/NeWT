@@ -1335,6 +1335,8 @@ export type HistoryRow = {
 	date: string,
 	/**  A live check-in is on this date. */
 	snapshot: boolean,
+	/**  The History notes on this date. */
+	notes: string[],
 	/**
 	 *  Net worth on this date in the display currency, such as `12,000.00`.
 	 *  `None` when an exchange rate is missing.
@@ -1959,6 +1961,14 @@ export type PayStep = {
 	used?: string | null,
 };
 
+/**  A percentage, worded for display. */
+export type Percent = {
+	/**  The number to one decimal, for the chart: `"12.5"`. */
+	value: string,
+	/**  As shown: `"+12.5%"`. */
+	text: string,
+};
+
 export type PlacedClass = {
 	id: string,
 	name: string,
@@ -2312,6 +2322,23 @@ export type SnapshotCheck = {
 	unchanged_count: number,
 };
 
+/**
+ *  A snapshot's growth figures (spec 005). Each is `None` when there isn't
+ *  enough history for it or a rate it needs is missing.
+ */
+export type SnapshotGrowth = {
+	/**  Change since the first snapshot, per 30 days. */
+	avg_monthly?: Amount | null,
+	/**  Net worth now minus a year earlier. */
+	yoy_change?: Amount | null,
+	/**  Year-over-year change as a share of net worth a year earlier. */
+	yoy?: Percent | null,
+	/**  Change over two years, per 30 days. */
+	avg_monthly_2y?: Amount | null,
+	/**  Change since the snapshot before, per 30 days. */
+	current_monthly?: Amount | null,
+};
+
 /**  The edit form's fields, as typed. */
 export type SnapshotInput = {
 	id: string,
@@ -2350,6 +2377,11 @@ export type SnapshotRow = {
 	linked_balances: number,
 	/**  `linked_balances > 0`: the date can't change. */
 	date_locked: boolean,
+	/**  The snapshot that closes its year, highlighted to compare year with year. */
+	year_end: boolean,
+	growth: SnapshotGrowth,
+	/**  The History notes on this date. */
+	history_notes: string[],
 };
 
 /**  The Snapshots screen. */

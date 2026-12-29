@@ -112,6 +112,8 @@ For each counted asset entry with a `book_value`, a `BookLine` holds your share 
 
 "The same date a year earlier" is the same calendar day, with 29 February becoming 28 February. Growth compares with a snapshot, not with that day itself: balances are saved one at a time, so a date between snapshots can hold one side of a money move and not the other ([spec 011](011-dashboard.md), Points). The snapshot used is the last check-in date on or before that day, or one up to 31 days after it (and before the row's own) when that one is nearer, the older when two are as near. So check-ins that drift by a few days still compare about a year, and a gap in check-ins compares more than a year, never a few weeks. The spreadsheet instead looked for a History row dated exactly a year earlier and left YoY blank when there wasn't one; NeWT always has a value once a year of history exists.
 
+`Ledger::growth_from(date, previous, worth)` works out one check-in's figures from net worth values the caller already has. A figure that needs a date with no value is `None` and the others are still given; the Snapshots list uses it ([spec 014](014-snapshots-list.md)), and `history` uses it for its own rows.
+
 `Ledger::growth(date, currency)` is the row for the latest check-in on or before `date` (the dashboard's "now"), or `None` before the first check-in.
 
 A missing rate on any date the history needs fails the whole history with `Error::MissingFxRates`, for the same reason as above.

@@ -19,15 +19,25 @@ test('lists snapshots newest first with net worth, change, notes and the import 
 	for (const name of ['Cash', 'Investment', 'Loans & cards'])
 		expect(screen.getByRole('columnheader', { name })).toBeInTheDocument();
 	const cells = within(newest).getAllByRole('cell');
-	expect(cells.slice(3, 6).map((c) => c.textContent?.replace(/\s+/g, ' ').trim())).toEqual([
+	expect(cells.slice(8, 11).map((c) => c.textContent?.replace(/\s+/g, ' ').trim())).toEqual([
 		'▼ -100.00',
 		'▲ +300.00',
 		'▲ +50.00'
 	]);
-	expect(cells.slice(3, 5).map((c) => c.className.split(' ')[1])).toEqual(['down', 'up']);
+	expect(cells.slice(8, 10).map((c) => c.className.split(' ')[1])).toEqual(['down', 'up']);
 	expect(cells.at(-1)).toHaveTextContent('year end');
 	expect(screen.getAllByRole('columnheader').at(-1)).toHaveTextContent('Notes');
+	expect(cells.slice(1, 6).map((c) => c.textContent?.replace(/\s+/g, ' ').trim())).toEqual([
+		'▲ +120.00',
+		'▲ +1,500.00',
+		'▲ +8.5%',
+		'▲ +95.00',
+		'▼ -40.00'
+	]);
+	expect(within(newest).getByText('Notes')).toHaveAttribute('title', 'a made up History note');
 	expect(newest).not.toHaveTextContent('Imported');
+	expect(newest).not.toHaveClass('year-end');
+	expect(await rowOf('2026-06-30')).toHaveClass('year-end');
 	expect(within(await rowOf('2026-09-30')).getByText('Imported')).toHaveAttribute(
 		'title',
 		'From the import · 2 balances'
@@ -152,4 +162,13 @@ test('each row with an older snapshot links to why it changed', async () => {
 		'/why?from=2026-09-30&to=2026-12-01'
 	);
 	expect(within(await rowOf('2026-06-30')).queryByRole('link')).not.toBeInTheDocument();
+});
+
+test('the growth chart shows one figure at a time', async () => {
+	fakeCore({ snapshots_screen: snapshotsScreen });
+	render(SnapshotsList);
+	expect(await screen.findByRole('img', { name: 'YoY % at each snapshot' })).toBeInTheDocument();
+	const choice = within(screen.getByRole('group', { name: 'Growth figure' }));
+	await fireEvent.click(choice.getByRole('button', { name: 'Current monthly' }));
+	expect(screen.getByRole('img', { name: 'Current monthly at each snapshot' })).toBeInTheDocument();
 });

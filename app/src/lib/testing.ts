@@ -763,7 +763,16 @@ export const snapshotsScreen: SnapshotsScreen = {
 			change: amount('+250.00'),
 			category_changes: [amount('-100.00'), amount('+300.00'), amount('+50.00')],
 			linked_balances: 0,
-			date_locked: false
+			date_locked: false,
+			year_end: false,
+			history_notes: ['a made up History note'],
+			growth: {
+				avg_monthly: amount('+120.00'),
+				yoy_change: amount('+1,500.00'),
+				yoy: { value: '8.5', text: '+8.5%' },
+				avg_monthly_2y: amount('+95.00'),
+				current_monthly: amount('-40.00')
+			}
 		},
 		{
 			id: 'ck2',
@@ -773,7 +782,10 @@ export const snapshotsScreen: SnapshotsScreen = {
 			change: null,
 			category_changes: [],
 			linked_balances: 2,
-			date_locked: true
+			date_locked: true,
+			year_end: false,
+			history_notes: [],
+			growth: { avg_monthly: null, yoy_change: null, yoy: null, avg_monthly_2y: null, current_monthly: null }
 		},
 		{
 			id: 'ck1',
@@ -783,7 +795,10 @@ export const snapshotsScreen: SnapshotsScreen = {
 			change: null,
 			category_changes: [],
 			linked_balances: 0,
-			date_locked: false
+			date_locked: false,
+			year_end: true,
+			history_notes: [],
+			growth: { avg_monthly: null, yoy_change: null, yoy: null, avg_monthly_2y: null, current_monthly: null }
 		}
 	]
 };
@@ -941,6 +956,7 @@ export const historyScreen: HistoryScreen = {
 		{
 			date: '2026-11-01',
 			snapshot: false,
+			notes: [],
 			net_worth: '5,000.00',
 			settled: false,
 			cells: [
@@ -952,6 +968,7 @@ export const historyScreen: HistoryScreen = {
 		{
 			date: '2026-09-30',
 			snapshot: true,
+			notes: ['a made up History note'],
 			net_worth: null,
 			settled: true,
 			cells: [[cellOf('e1', '1,000.00', { linked_to_snapshot: true })], [], [cellOf('e2', '50.00')]]

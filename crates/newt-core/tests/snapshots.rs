@@ -320,3 +320,146 @@ fn each_category_shows_what_it_added_to_the_change() {
     // The oldest has nothing to compare with.
     assert!(s.rows[2].category_changes.is_empty());
 }
+
+/// The dates marked as closing their year, oldest first, on `today`.
+fn year_ends_on(dates: &[&str], today: &str) -> Vec<String> {
+    let mut f = fixture();
+    f.db.write(|w| {
+        for date in dates {
+            w.create_checkin(&Checkin::new(d(date)))?;
+        }
+        Ok(())
+    })
+    .unwrap();
+    let mut found: Vec<String> = snapshots_screen(&f.db, d(today), CAD)
+        .unwrap()
+        .rows
+        .into_iter()
+        .filter(|r| r.year_end)
+        .map(|r| r.date)
+        .collect();
+    found.reverse();
+    found
+}
+
+#[test]
+fn the_last_snapshot_of_each_year_closes_it() {
+    // The fixture adds its own snapshot on 2026-09-30.
+    let dates = [
+        "2022-04-01",
+        "2023-03-01",
+        "2023-12-28",
+        "2024-10-01",
+        // Recorded in the first week of January: still 2024's.
+        "2025-01-07",
+        // Past that week, it is 2025's own.
+        "2025-01-08",
+    ];
+    assert_eq!(
+        year_ends_on(&dates, "2026-12-01"),
+        ["2022-04-01", "2023-12-28", "2025-01-07", "2025-01-08"]
+    );
+}
+
+#[test]
+fn the_running_year_is_closed_only_by_a_december_snapshot() {
+    assert!(year_ends_on(&[], "2026-12-31").is_empty());
+    assert_eq!(year_ends_on(&["2026-12-01"], "2026-12-31"), ["2026-12-01"]);
+    // In January the year before is over, whatever its last month was.
+    assert_eq!(year_ends_on(&[], "2027-01-03"), ["2026-09-30"]);
+}
+
+/// Every figure on every row is the History figure for that date, as shown.
+fn assert_figures_match_history(f: &Fixture, s: &SnapshotsScreen) {
+    let history = Ledger::load(&f.db).unwrap().history(Currency::CAD).unwrap();
+    assert_eq!(s.rows.len(), history.len());
+    // Newest first here, oldest first there.
+    for (row, expected) in s.rows.iter().rev().zip(&history) {
+        assert_eq!(row.date, expected.date.to_string());
+        for (shown, exact) in [
+            (&row.growth.avg_monthly, expected.avg_monthly_since_start),
+            (&row.growth.yoy_change, expected.yoy_change),
+            (&row.growth.avg_monthly_2y, expected.avg_monthly_2y),
+            (&row.growth.current_monthly, expected.current_monthly),
+        ] {
+            let shown = shown.as_ref().map(|a| a.text.trim_start_matches('+'));
+            let exact = exact.map(|m| money_text(m.amount));
+            assert_eq!(shown, exact.as_deref(), "{}", row.date);
+        }
+    }
+}
+
+#[test]
+fn each_row_has_the_history_tables_growth_figures() {
+    let mut f = fixture();
+    with_recorded(&mut f);
+    let s = screen(&f);
+    assert_figures_match_history(&f, &s);
+    // 2026-10-31: 250 more than on 2026-09-30, 31 days before.
+    let october = &s.rows[1].growth;
+    assert_eq!(october.current_monthly.as_ref().unwrap().text, "+241.94");
+    assert_eq!(october.avg_monthly.as_ref().unwrap().text, "+241.94");
+    // Less than a year of history.
+    assert_eq!(october.yoy, None);
+    assert_eq!(s.rows[2].growth, SnapshotGrowth::default());
+}
+
+#[test]
+fn growth_a_year_on_is_a_percentage() {
+    let mut f = fixture();
+    let chequing = f.chequing.clone();
+    f.db.write(|w| {
+        let e = Entry::new(
+            &chequing,
+            d("2027-09-30"),
+            vec![EntryPart::new(PartKind::Cash, cad(dec!(31230)))],
+        );
+        w.save_entry(&e)?;
+        w.create_checkin(&Checkin::new(d("2027-09-30")))
+    })
+    .unwrap();
+    let s = snapshots_screen(&f.db, d("2027-10-01"), CAD).unwrap();
+    // 30,230 more than a year before, on 302,300.
+    let yoy = s.rows[0].growth.yoy.as_ref().unwrap();
+    assert_eq!((yoy.value.as_str(), yoy.text.as_str()), ("10.0", "+10.0%"));
+    let change = s.rows[0].growth.yoy_change.as_ref().unwrap();
+    assert_eq!(change.text, "+30,230.00");
+
+    let chequing = f.chequing.clone();
+    f.db.write(|w| {
+        let e = Entry::new(
+            &chequing,
+            d("2028-09-30"),
+            vec![EntryPart::new(PartKind::Cash, cad(dec!(91690)))],
+        );
+        w.save_entry(&e)?;
+        w.create_checkin(&Checkin::new(d("2028-09-30")))
+    })
+    .unwrap();
+    let s = snapshots_screen(&f.db, d("2028-10-01"), CAD).unwrap();
+    assert_figures_match_history(&f, &s);
+    let growth = &s.rows[0].growth;
+    // 90,690 more than two years (731 days) before; 60,460 more than one.
+    assert_eq!(growth.avg_monthly_2y.as_ref().unwrap().text, "+3,721.89");
+    assert_eq!(growth.current_monthly.as_ref().unwrap().text, "+4,955.74");
+}
+
+#[test]
+fn history_notes_are_on_their_dates_row() {
+    let mut f = fixture();
+    let chequing = f.chequing.id;
+    f.db.write(|w| {
+        w.create_annotation(&Annotation::new(d("2026-09-30"), None, "a made up note"))?;
+        // A note on one account is not a History note.
+        w.create_annotation(&Annotation::new(d("2026-09-30"), Some(chequing), "other"))
+    })
+    .unwrap();
+    assert_eq!(screen(&f).rows[0].history_notes, ["a made up note"]);
+    let history = history_screen(&f.db, today_date(), CAD).unwrap();
+    let row = history
+        .rows
+        .iter()
+        .find(|r| r.date == "2026-09-30")
+        .unwrap();
+    assert_eq!(row.notes, ["a made up note"]);
+}

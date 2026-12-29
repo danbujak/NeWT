@@ -45,6 +45,10 @@ test('shows a column per account, a row per date, empty cells, changes and the S
 	expect(screen.queryByRole('button', { name: /^Select same/ })).toBeNull();
 	expect(within(newest).getByTitle('statement')).toBeInTheDocument();
 	expect(within(screen.getByText('2026-09-30').closest('tr')!).getByText('Snapshot')).toBeInTheDocument();
+	expect(within(screen.getByText('2026-09-30').closest('tr')!).getByText('Notes')).toHaveAttribute(
+		'title',
+		'a made up History note'
+	);
 });
 
 test('row, column and cell boxes select, with a partial state; Clear', async () => {
