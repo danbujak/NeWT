@@ -8,9 +8,27 @@
 	} from './charts.ts';
 	import Chart from './Chart.svelte';
 
-	// The headline figures and the two charts of the Income screen (spec 036).
+	// The summary card and the two charts of the Income screen (spec 036).
 
 	let { charts }: { charts: IncomeCharts } = $props();
+
+	const metrics = [
+		{ key: 'gross', label: 'Gross income' },
+		{ key: 'take_home', label: 'Take home' },
+		{ key: 'savings_growth', label: 'Savings growth' },
+		{ key: 'investment_growth', label: 'Investment growth' }
+	] as const;
+
+	/** Newest first: the years with something to summarise. */
+	const summaries = $derived(
+		charts.years.filter((y) => metrics.some((m) => y[m.key])).reverse()
+	);
+	let picked = $state<number | null>(null);
+	const summary = $derived(
+		summaries.find((y) => y.year === picked) ??
+			summaries.find((y) => y.year === charts.summary_year) ??
+			summaries[0]
+	);
 
 	const cards = $derived(
 		[
@@ -20,17 +38,28 @@
 	);
 </script>
 
-{#if charts.tiles.length > 0}
-	<div class="tiles">
-		{#each charts.tiles as tile (tile.label)}
-			<div class="tile" role="group" aria-label={tile.label}>
-				<span>{tile.label}, {charts.tile_year}</span>
-				<strong class={{ neg: tile.value.text.startsWith('-') }}
-					>{tile.value.text.replace(/^(-?)/, '$1$')}</strong
-				>
-			</div>
-		{/each}
-	</div>
+{#if summary}
+	<section class="card summary" aria-label="Year summary">
+		<select
+			aria-label="Summary year"
+			value={summary.year}
+			onchange={(event) => (picked = Number(event.currentTarget.value))}
+		>
+			{#each summaries as y (y.year)}
+				<option value={y.year}>{y.year}{y.so_far ? ' so far' : ''}</option>
+			{/each}
+		</select>
+		<dl>
+			{#each metrics as metric (metric.key)}
+				<div>
+					<dt>{metric.label}</dt>
+					<dd class={{ neg: summary[metric.key]?.text.startsWith('-') }}>
+						{summary[metric.key]?.text.replace(/^(-?)/, '$1$') ?? '—'}
+					</dd>
+				</div>
+			{/each}
+		</dl>
+	</section>
 {/if}
 
 {#if cards.length > 0}
@@ -50,34 +79,40 @@
 {/if}
 
 <style>
-	.tiles,
 	.charts {
 		display: grid;
 		gap: 16px;
 		margin-bottom: 16px;
-	}
-	.tiles {
-		grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
-	}
-	.charts {
 		grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
 	}
 	.card {
 		margin: 0;
 		min-width: 0;
 	}
-	.tile {
-		background: var(--panel);
-		border-radius: 12px;
-		padding: 12px 16px;
+	.summary {
+		margin-bottom: 16px;
 	}
-	.tile span {
+	dl {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+		row-gap: 14px;
+		margin: 14px 0 0 -16px;
+		overflow: hidden;
+	}
+	/* Each divider sits just left of its figure, so a row's first is clipped. */
+	dl div {
+		margin-left: -1px;
+		padding: 0 16px;
+		border-left: 1px solid var(--line);
+	}
+	dt {
 		color: var(--ink2);
 		font-size: 14px;
 	}
-	.tile strong {
-		display: block;
-		font-size: 26px;
+	dd {
+		margin: 4px 0 0;
+		font-size: 30px;
+		font-weight: 600;
 	}
 	.neg {
 		color: var(--down);

@@ -164,9 +164,7 @@
 						{#if screen.targets}
 							<th class="n">Target amount</th>
 							<th class="n">To move (+ buy, − sell)</th>
-							<th class="n">Actual %</th>
-							<th class="n">Target %</th>
-							<th>Off target</th>
+							<th>Actual / target</th>
 						{:else}
 							<th class="n">Actual %</th>
 						{/if}
@@ -177,7 +175,7 @@
 						{const key = $derived(rowKey(row))}
 						{#if row.depth > 0 && screen.rows[i - 1]?.depth === 0}
 							<tr class="within">
-								<td colspan={screen.targets ? 7 : 3}>Within {row.parent_label}: % of {row.parent_label}</td>
+								<td colspan={screen.targets ? 5 : 3}>Within {row.parent_label}: % of {row.parent_label}</td>
 							</tr>
 						{/if}
 						<tr class={{ grp: row.depth === 0, child: row.depth > 0 }}>
@@ -212,25 +210,22 @@
 									{/if}
 								</td>
 							{/if}
-							<td
-								class="n share"
-								title={row.parent_label ? `of ${row.parent_label}` : 'of net worth'}
-							>
-								{#if row.share_text}
-									<span class={{ pct: !screen.targets }}>{row.share_text}</span>
-									{#if !screen.targets}
-										<span class="bar" aria-hidden="true"
-											><i style="--s:{row.share}"></i></span
-										>
-									{/if}
-								{:else}
-									<span class="muted" aria-label="No share">–</span>
-								{/if}
-							</td>
 							{#if screen.targets}
-								<td class="n share">{row.target_share_text ?? ''}</td>
-								<td class="gauge">
-									{#if row.gauge}<Gauge gauge={row.gauge} />{/if}
+								<td class="share progress" title={row.parent_label ? `of ${row.parent_label}` : 'of net worth'}>
+									<span class="slot">{#if row.gauge}<Gauge gauge={row.gauge} words={false} />{/if}</span
+									><span class="pcts"
+										>{#if row.share_text}{row.share_text}{:else}<span aria-label="No share">–</span
+											>{/if}{' / '}{row.target_share_text ?? '–'}</span
+									>
+								</td>
+							{:else}
+								<td class="n share" title={row.parent_label ? `of ${row.parent_label}` : 'of net worth'}>
+									{#if row.share_text}
+										<span class="pct">{row.share_text}</span>
+										<span class="bar" aria-hidden="true"><i style="--s:{row.share}"></i></span>
+									{:else}
+										<span class="muted" aria-label="No share">–</span>
+									{/if}
 								</td>
 							{/if}
 						</tr>
@@ -244,7 +239,7 @@
 									<td class={["n", { down: negative(part.amount.text) }]}
 										>{marked(part.estimated, `${part.amount.text} ${part.amount.currency}`)}</td
 									>
-									<td colspan={screen.targets ? 5 : 1}></td>
+									<td colspan={screen.targets ? 3 : 1}></td>
 								</tr>
 							{/each}
 						{/if}
@@ -255,9 +250,19 @@
 							<td class={["n", { down: negative(screen.net_worth.text) }]}
 								>{screen.net_worth.text} {screen.net_worth.currency}</td
 							>
-							{#if screen.targets}<td></td><td></td>{/if}
-							<td class="n">{screen.rows.some((r) => r.depth === 0 && r.share_text) ? '100.0%' : ''}</td>
-							{#if screen.targets}<td class="n">100.0%</td><td></td>{/if}
+							{#if screen.targets}
+								<td></td>
+								<td></td>
+								<td class="progress"
+									><span class="slot"></span><span class="pcts"
+										>{screen.rows.some((r) => r.depth === 0 && r.share_text) ? '100.0%' : '–'} / 100.0%</span
+									></td
+								>
+							{:else}
+								<td class="n"
+									>{screen.rows.some((r) => r.depth === 0 && r.share_text) ? '100.0%' : ''}</td
+								>
+							{/if}
 						</tr>
 					{/if}
 				</tbody>
@@ -358,8 +363,10 @@
 		color: var(--ink2);
 	}
 	/* A group's own percentages sit in from the top-level ones and are quieter. */
-	.child .share {
+	.child td.n.share {
 		padding-right: 28px;
+	}
+	.child .share {
 		font-size: 0.92em;
 		color: var(--ink2);
 	}
@@ -406,8 +413,21 @@
 		background: var(--accent);
 	}
 	/* Room for half as much again past the target (the core caps the fill). */
-	.gauge {
+	.progress {
 		width: 1%;
+		white-space: nowrap;
+		vertical-align: middle;
+	}
+	/* Keeps the percentages lined up, with or without a bar. */
+	.slot {
+		display: inline-block;
+		width: 145px;
+		vertical-align: middle;
+	}
+	.pcts {
+		display: inline-block;
+		min-width: 9em;
+		text-align: right;
 		vertical-align: middle;
 	}
 </style>

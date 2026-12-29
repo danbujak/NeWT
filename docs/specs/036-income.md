@@ -114,14 +114,14 @@ A sidebar entry **Income**, after Retirement, with a **Years / Money flow** swit
 
 **Years:**
 
-- Four tiles for the latest year before the current one that has figures: Gross income, Take home, Savings growth, Investment growth.
-- Chart **Income by year**: lines for Gross, Net and Take home.
+- One **summary card** with a year dropdown and four figures for that year: Gross income, Take home, Savings growth, Investment growth. It lists every year with at least one of them, newest first (the current one as "so far"), and opens on the latest year before the current one, or the current one if there is no other. A figure the year lacks shows as a dash.
+- Chart **Income by year**: lines for Gross, Salary (gross), Net, Take home and Capital gains.
 - Chart **Where net worth growth came from**: stacked bars of savings growth and investment growth, negative parts below zero.
 - The table: a column per year, newest first, scrolling sideways with the row names kept in view. Rows, under headings: *Gross income* (Salary, Rental (gross), Interest + dividends, **Gross**), *Net income* (Salary, Rental, Interest + dividends, **Net**, Total tax, **Take home**, Capital gains), *Net worth* (**At close**, Growth, % growth, Savings growth, Investment growth), *Added up over all years shown* (Salary, Gross, Net, Take home). The year's rate is the first row, muted when it is the average. The current year's heading says "so far".
 - A year with lines, and this year and the one before, has **Edit <year>** in its column heading (**Edit <year> detail** for a typed year), which opens the [year editor](#the-year-editor). This year and the one before, where they have no column, have **Enter <year>** above the table.
 - **Edit typed totals** turns the typed figures and rates into fields, with **Save** and **Cancel**. The fields are in CAD in either view, and the currency switch is held while editing. Only years that were changed are saved, and a year saved elsewhere since editing started is refused. Emptying every figure of a year is refused: use **Delete typed figures**, which takes effect at once. A rate can be typed for any year shown; left empty, the average is used. **Add a past year** (up to the current year) adds a typed column for a year that has no lines; it needs at least one figure. **Delete typed figures** on a typed year (asks first, and says the year will then be worked out from its lines, or disappear if it has none) keeps the rate.
 
-Charts and tiles skip blank values: a figure the year lacks has no tile, a chart with no figures at all is left out, and a line joins the years on either side of a gap. The charts run from the oldest year to the newest and include the current one, labelled "so far". In the USD view a year with no rate has no figures, so the tiles are for the latest year that can be shown. With no years and no lines the screen says "No income yet."
+Charts skip blank values: a chart with no figures at all is left out, and a line joins the years on either side of a gap. The charts run from the oldest year to the newest and include the current one, labelled "so far". In the USD view a year with no rate has no figures, so the summary card lists only the years that can be shown. With no years and no lines the screen says "No income yet."
 
 **Money flow:** a switch of the years that have lines, the newest selected, and below it **Where 2030's money came from and went** (made-up year) and, if the year has rental lines, a second **Rental** diagram. Nothing is edited here.
 
@@ -221,7 +221,7 @@ A stored line that already says what a file's line says is kept rather than repl
 - [x] Growth, % growth, investment growth and the running totals follow the rules above
 - [x] Every line of a year converts at the typed rate, else the year's average, in both directions
 - [x] Total tax is taxes on deductions plus rental tax, less refunds; net rental is before tax; insurance is listed and not counted
-- [x] The screen has the tiles, both charts, the table, both diagrams, the year editor and Edit categories
+- [x] The screen has the summary card, both charts, the table, both diagrams, the year editor and Edit categories
 - [x] The year editor saves only changed lines, deletes emptied ones and refuses a stale save
 - [x] Both diagrams balance: every box's inflow equals its outflow or it is an end box
 - [x] `import-income` never changes a sign without a `sign = "opposite"` answer, and `--dry-run` writes nothing
