@@ -411,11 +411,11 @@ fn freeze_beat(
     recorder.send(freeze::Event::Beat(beat, window.is_focused().ok()));
     let repair = deafness
         .lock()
-        .is_ok_and(|mut d| d.look(focus::is_deaf(), Instant::now()));
+        .is_ok_and(|mut d| d.look(focus::is_active(), focus::is_deaf(), Instant::now()));
     if repair {
         let passed = focus::hand_to_dock();
         recorder.send(freeze::Event::Note(format!(
-            "repair: in front but not active; passed focus to the Dock: {passed}"
+            "repair: in front but not active; asked the Dock to take focus: {passed}"
         )));
         if passed {
             take_focus_back(window);
@@ -423,16 +423,41 @@ fn freeze_beat(
     }
 }
 
-/// Takes the front back a moment after giving it to the Dock, which needs that
-/// moment to have it.
+/// Takes the front back once the Dock has it, asking again until NeWT is active,
+/// and logs how it ended: left with the Dock, NeWT would be worse off than before.
 fn take_focus_back(window: tauri::WebviewWindow) {
     std::thread::spawn(move || {
-        std::thread::sleep(Duration::from_millis(200));
+        let (answers, answered) = std::sync::mpsc::channel();
+        let mut passed = false;
+        // Two seconds, well past what a switch of apps takes.
+        for _ in 0..20 {
+            std::thread::sleep(Duration::from_millis(100));
+            let (again, answers) = (window.clone(), answers.clone());
+            let asked = window.run_on_main_thread(move || {
+                let front = focus::front();
+                let step = focus::take_back_step(front, focus::is_active(), passed);
+                if step == focus::Step::Ask {
+                    // A window that has gone away has no focus to take.
+                    let _ = again.set_focus();
+                }
+                let _ = answers.send((front, step));
+            });
+            let Some((front, step)) = asked.ok().and_then(|()| answered.recv().ok()) else {
+                return;
+            };
+            passed |= front == focus::Front::Dock;
+            if step == focus::Step::Stop {
+                break;
+            }
+        }
         let again = window.clone();
-        // A window that has gone away has no focus to take.
         let _ = window.run_on_main_thread(move || {
-            if focus::may_take_back() {
-                let _ = again.set_focus();
+            if let Some(recorder) = again.try_state::<Recorder>() {
+                recorder.send(freeze::Event::Note(format!(
+                    "repair: ended with the Dock seen: {passed}, front: {:?}, active: {}",
+                    focus::front(),
+                    focus::is_active()
+                )));
             }
         });
     });

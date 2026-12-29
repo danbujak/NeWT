@@ -16,12 +16,15 @@ const MAX_TRIES: u8 = 3;
 pub struct Deafness {
     since: Option<Instant>,
     tries: u8,
+    /// NeWT has been active once, so the launch fault isn't there.
+    was_active: bool,
 }
 
 impl Deafness {
     /// Takes one look, and says whether to repair now.
-    pub fn look(&mut self, deaf: bool, now: Instant) -> bool {
-        if !deaf {
+    pub fn look(&mut self, active: bool, deaf: bool, now: Instant) -> bool {
+        self.was_active |= active;
+        if self.was_active || !deaf {
             self.since = None;
             return false;
         }
@@ -35,8 +38,38 @@ impl Deafness {
     }
 }
 
+/// The app the system has in front.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Front {
+    Newt,
+    Dock,
+    Other,
+}
+
+/// What to do on one look while taking the front back from the Dock.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Step {
+    /// The Dock doesn't have it yet, so asking would change nothing.
+    Wait,
+    Ask,
+    /// NeWT is active, or the user has picked another app.
+    Stop,
+}
+
+/// `passed` says the Dock has been seen in front.
+pub fn take_back_step(front: Front, active: bool, passed: bool) -> Step {
+    match front {
+        Front::Other => Step::Stop,
+        Front::Dock => Step::Ask,
+        Front::Newt if !passed => Step::Wait,
+        Front::Newt if active => Step::Stop,
+        Front::Newt => Step::Ask,
+    }
+}
+
 #[cfg(target_os = "macos")]
 mod system {
+    use super::Front;
     use objc2::MainThreadMarker;
     use objc2_app_kit::{
         NSApplication, NSApplicationActivationOptions, NSRunningApplication, NSWorkspace,
@@ -45,14 +78,17 @@ mod system {
 
     const DOCK: &str = "com.apple.dock";
 
+    /// Whether NeWT thinks it is the active app. `false` off the window's
+    /// thread.
+    pub fn is_active() -> bool {
+        MainThreadMarker::new()
+            .is_some_and(|main| NSApplication::sharedApplication(main).isActive())
+    }
+
     /// The system says NeWT is in front, but NeWT doesn't think it is active.
     /// `false` off the window's thread.
     pub fn is_deaf() -> bool {
-        let Some(main) = MainThreadMarker::new() else {
-            return false;
-        };
-        front().is_some_and(|app| is_newt(&app))
-            && !NSApplication::sharedApplication(main).isActive()
+        MainThreadMarker::new().is_some() && front() == Front::Newt && !is_active()
     }
 
     /// Hands the front to the Dock, which shows nothing, so that taking it back
@@ -66,29 +102,32 @@ mod system {
             .is_some_and(|dock| dock.activateWithOptions(NSApplicationActivationOptions::empty()))
     }
 
-    /// Whether the front is still NeWT's to take back: not if the user has
-    /// picked another app meanwhile.
-    pub fn may_take_back() -> bool {
-        front().is_some_and(|app| {
-            is_newt(&app)
-                || app
-                    .bundleIdentifier()
-                    .is_some_and(|id| id.to_string() == DOCK)
-        })
-    }
-
-    fn front() -> Option<objc2::rc::Retained<NSRunningApplication>> {
-        NSWorkspace::sharedWorkspace().frontmostApplication()
-    }
-
-    fn is_newt(app: &NSRunningApplication) -> bool {
-        u32::try_from(app.processIdentifier()) == Ok(std::process::id())
+    pub fn front() -> Front {
+        let Some(app) = NSWorkspace::sharedWorkspace().frontmostApplication() else {
+            return Front::Other;
+        };
+        if u32::try_from(app.processIdentifier()) == Ok(std::process::id()) {
+            Front::Newt
+        } else if app
+            .bundleIdentifier()
+            .is_some_and(|id| id.to_string() == DOCK)
+        {
+            Front::Dock
+        } else {
+            Front::Other
+        }
     }
 }
 
 /// The fault has only been seen on macOS.
 #[cfg(not(target_os = "macos"))]
 mod system {
+    use super::Front;
+
+    pub fn is_active() -> bool {
+        false
+    }
+
     pub fn is_deaf() -> bool {
         false
     }
@@ -97,12 +136,12 @@ mod system {
         false
     }
 
-    pub fn may_take_back() -> bool {
-        false
+    pub fn front() -> Front {
+        Front::Other
     }
 }
 
-pub use system::{hand_to_dock, is_deaf, may_take_back};
+pub use system::{front, hand_to_dock, is_active, is_deaf};
 
 #[cfg(test)]
 mod tests {
@@ -115,17 +154,34 @@ mod tests {
     #[test]
     fn a_passing_moment_is_left_alone() {
         let (mut deafness, start) = (Deafness::default(), Instant::now());
-        assert!(!deafness.look(true, start));
-        assert!(!deafness.look(false, after(start, 500)));
-        assert!(!deafness.look(true, after(start, 1000)));
+        assert!(!deafness.look(false, true, start));
+        assert!(!deafness.look(false, false, after(start, 500)));
+        assert!(!deafness.look(false, true, after(start, 1000)));
     }
 
     #[test]
     fn a_lasting_fault_is_repaired_a_few_times_at_most() {
         let (mut deafness, start) = (Deafness::default(), Instant::now());
         let repairs = (0..20)
-            .filter(|second| deafness.look(true, after(start, second * 1000)))
+            .filter(|second| deafness.look(false, true, after(start, second * 1000)))
             .count();
         assert_eq!(repairs, usize::from(MAX_TRIES));
+    }
+
+    #[test]
+    fn an_app_that_has_been_active_is_never_repaired() {
+        let (mut deafness, start) = (Deafness::default(), Instant::now());
+        assert!(!deafness.look(true, false, start));
+        assert!(!deafness.look(false, true, after(start, 1000)));
+        assert!(!deafness.look(false, true, after(start, 5000)));
+    }
+
+    #[test]
+    fn the_front_is_taken_back_only_once_the_dock_has_it() {
+        assert_eq!(take_back_step(Front::Newt, false, false), Step::Wait);
+        assert_eq!(take_back_step(Front::Dock, false, true), Step::Ask);
+        assert_eq!(take_back_step(Front::Newt, false, true), Step::Ask);
+        assert_eq!(take_back_step(Front::Newt, true, true), Step::Stop);
+        assert_eq!(take_back_step(Front::Other, false, true), Step::Stop);
     }
 }
