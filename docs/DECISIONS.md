@@ -4,6 +4,7 @@ Newest first. Each entry records what was decided and why. To change a decision,
 
 | Date | Decision | Why |
 | --- | --- | --- |
+| 2026-12-29 | Pensions and other income count on Retirement only from their start age: the screen shows today or a chosen later age, and savings are those of today at every age. One that doesn't rise with inflation is reduced to today's money with a typed rate (2% unless changed) ([spec 043](specs/043-pensions.md)). | A pension years away doesn't pay anything today, and a fixed annuity buys less by then. |
 | 2026-12-28 | The Snapshots list tints each year's last snapshot; 1 to 7 January counts as the year before, and the running year is tinted only from December ([spec 014](specs/014-snapshots-list.md)). | Year can be compared with year at a glance, without depending on a check-in falling exactly on 31 December. |
 | 2026-12-28 | The Income screen shows one summary card with a year dropdown in place of four tiles, and its income chart adds gross salary and capital gains ([spec 036](specs/036-income.md)). A year without one of the four figures shows a dash. | One card reads more easily and lets any year be looked at; the chart follows the spreadsheet's. |
 | 2026-12-28 | Allocation shows actual / target percentages beside the bar ([spec 023](specs/023-set-targets.md)); the "7% under" words stay on milestones only. Supersedes that part of the earlier entry of this date | The separate fields were too many to read |

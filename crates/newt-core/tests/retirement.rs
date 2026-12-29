@@ -5,7 +5,10 @@ use newt_core::db::Db;
 use newt_core::ids::AssetClassId;
 use newt_core::model::{Account, AssetClass, Entry, EntryPart, FxRate, FxSource, PartKind};
 use newt_core::retirement::{SourceKind, desired_income, levels};
-use newt_core::screens::{self, ClassPlace, LevelInput, SourceForm, SourcesEdit};
+use newt_core::screens::{
+    self, ClassPlace, IncomeInput, LevelInput, SourceForm, SourcesEdit, retirement_screen,
+    retirement_screen_at,
+};
 use newt_core::{Currency, Money, Queries};
 
 fn today() -> NaiveDate {
@@ -344,4 +347,146 @@ fn a_class_below_another_counts_with_it_unless_placed() {
     });
     screens::save_retirement_sources(&mut db, &edit).unwrap();
     assert_eq!(value(&db), ["$500,000", "$250,000", "$300,000"]);
+}
+
+fn income(name: &str, amount: &str, start: &str, end: &str, indexed: bool) -> IncomeInput {
+    IncomeInput {
+        name: name.to_string(),
+        amount: amount.to_string(),
+        currency: "CAD".to_string(),
+        start_age: start.to_string(),
+        end_age: end.to_string(),
+        indexed,
+        ..Default::default()
+    }
+}
+
+/// `set_up` with its sources saved, a level above what they pay and someone
+/// who turns 50 this year.
+fn with_incomes(list: &[IncomeInput]) -> Db {
+    let (mut db, edit) = set_up();
+    screens::save_retirement_sources(&mut db, &edit).unwrap();
+    let level = LevelInput {
+        name: "Plenty".to_string(),
+        income: "60000".to_string(),
+        ..Default::default()
+    };
+    screens::save_retirement_level(&mut db, &level, &LevelInput::default(), "CAD").unwrap();
+    screens::save_desired_income(&mut db, "60000", "", "CAD").unwrap();
+    screens::save_retirement_assumptions(&mut db, "1976", "", today()).unwrap();
+    for i in list {
+        screens::save_retirement_income(&mut db, i).unwrap();
+    }
+    db
+}
+
+#[test]
+fn pensions_count_from_their_start_age() {
+    let plain = retirement_screen(&with_incomes(&[]), today()).unwrap();
+    let db = with_incomes(&[
+        income("Government", "12000", "65", "", true),
+        income("Company", "20000", "60", "", true),
+        income("Bridge", "5000", "60", "65", true),
+    ]);
+
+    // Today nothing is paid yet, so every figure is as without them.
+    let now = retirement_screen(&db, today()).unwrap();
+    assert_eq!(now.ages, [60, 65]);
+    assert_eq!(now.age, None);
+    assert_eq!(now.income_total.as_deref(), Some("$0"));
+    assert_eq!(now.steps, plain.steps);
+    // The two databases have their own IDs.
+    let paid =
+        |s: &screens::RetirementScreen| (s.levels[0].status.clone(), s.levels[0].progress.clone());
+    assert_eq!(paid(&now), paid(&plain));
+    assert!(now.incomes.iter().all(|i| i.counts.is_none()));
+
+    let at_60 = retirement_screen_at(&db, today(), Some(60)).unwrap();
+    assert_eq!(at_60.income_total.as_deref(), Some("$25,000"));
+    // The bridge stops at 65.
+    let at_65 = retirement_screen_at(&db, today(), Some(65)).unwrap();
+    assert_eq!(at_65.income_total.as_deref(), Some("$32,000"));
+    let current = at_65.current.unwrap();
+    assert_eq!(current.pensions.as_deref(), Some("$32,000"));
+    assert_eq!(current.savings, plain.current.unwrap().yearly);
+    assert!(at_65.steps[0].added.starts_with("+$32,000 pensions"));
+    // An age that changes nothing is today.
+    let other = retirement_screen_at(&db, today(), Some(70)).unwrap();
+    assert_eq!(other.age, None);
+}
+
+#[test]
+fn pensions_lower_the_net_worth_a_desired_income_needs() {
+    // 60,000 of which the pension pays all.
+    let db = with_incomes(&[income("Company", "60000", "60", "", true)]);
+    let at_60 = retirement_screen_at(&db, today(), Some(60)).unwrap();
+    assert_eq!(at_60.levels[0].status.as_deref(), Some("Cash Only"));
+    // Only the home is needed, and nothing when it is sold too.
+    let required: Vec<_> = at_60.steps.iter().map(|s| s.required.clone()).collect();
+    assert_eq!(
+        required,
+        ["$300k", "$300k", "$300k", "$0"].map(|t| Some(t.to_string()))
+    );
+    assert!(at_60.milestones.is_empty());
+}
+
+#[test]
+fn an_income_that_does_not_rise_is_shown_in_todays_money() {
+    let db = with_incomes(&[income("Annuity", "10000", "60", "", false)]);
+    // Ten years at 2%.
+    let at_60 = retirement_screen_at(&db, today(), Some(60)).unwrap();
+    assert_eq!(at_60.incomes[0].counts.as_deref(), Some("$8,203"));
+    assert_eq!(at_60.incomes[0].amount, "$10,000");
+}
+
+#[test]
+fn an_income_already_being_paid_counts_today() {
+    let db = with_incomes(&[income("Survivor", "1200", "40", "", false)]);
+    let now = retirement_screen(&db, today()).unwrap();
+    assert_eq!(now.incomes[0].counts.as_deref(), Some("$1,200"));
+    assert!(now.ages.is_empty());
+}
+
+#[test]
+fn pensions_are_changed_deleted_and_checked() {
+    let mut db = with_incomes(&[income("Company", "1000", "60", "", true)]);
+    let mut form = retirement_screen(&db, today()).unwrap().incomes[0]
+        .form
+        .clone();
+    form.amount = "2000".to_string();
+    form.end_age = "70".to_string();
+    screens::save_retirement_income(&mut db, &form).unwrap();
+    let rows = retirement_screen(&db, today()).unwrap().incomes;
+    assert_eq!(rows.len(), 1);
+    assert_eq!(
+        (rows[0].amount.as_str(), rows[0].end_age),
+        ("$2,000", Some(70))
+    );
+
+    for bad in [
+        income("", "1", "60", "", true),
+        income("A", "0", "60", "", true),
+        income("A", "1", "", "", true),
+        income("A", "1", "121", "", true),
+        income("A", "1", "65", "65", true),
+    ] {
+        assert!(
+            screens::save_retirement_income(&mut db, &bad).is_err(),
+            "{bad:?}"
+        );
+    }
+    assert!(screens::save_retirement_assumptions(&mut db, "1976", "25", today()).is_err());
+    assert!(screens::save_retirement_assumptions(&mut db, "soon", "2", today()).is_err());
+
+    screens::delete_retirement_income(&mut db, &rows[0].id).unwrap();
+    assert!(retirement_screen(&db, today()).unwrap().incomes.is_empty());
+}
+
+#[test]
+fn without_a_birth_year_no_pension_counts() {
+    let mut db = with_incomes(&[income("Company", "1000", "60", "", true)]);
+    screens::save_retirement_assumptions(&mut db, "", "", today()).unwrap();
+    let screen = retirement_screen(&db, today()).unwrap();
+    assert!(screen.ages.is_empty());
+    assert_eq!(screen.incomes[0].counts, None);
 }

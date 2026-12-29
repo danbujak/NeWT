@@ -228,6 +228,9 @@ pub struct Standing {
     pub values: HashMap<RetirementSourceId, Decimal>,
     /// Net worth that is in no source and not the home.
     pub unplaced: Decimal,
+    /// Pensions and other income paid on top of the sources, a year
+    /// (spec 043). Every way of counting includes it.
+    pub extra: Decimal,
 }
 
 /// Net worth on `date` split into the sources.
@@ -278,6 +281,7 @@ pub fn standing(
         home,
         values,
         unplaced,
+        extra: Decimal::ZERO,
     })
 }
 
@@ -286,30 +290,41 @@ impl Standing {
         self.values.get(&id).copied().unwrap_or_default()
     }
 
-    /// To cents, so a level that is met in one currency is met in the other.
-    pub fn pays(&self, sources: &[Source], way: Way) -> Decimal {
+    /// What the sources pay a year. To cents, so a level that is met in one
+    /// currency is met in the other.
+    pub fn from_sources(&self, sources: &[Source], way: Way) -> Decimal {
         let total: Decimal = sources.iter().map(|s| s.pays(self.value(s.id), way)).sum();
         total.round_dp(2)
     }
 
+    /// The sources and the other income together.
+    pub fn pays(&self, sources: &[Source], way: Way) -> Decimal {
+        self.from_sources(sources, way) + self.extra
+    }
+
     /// The net worth at which `way` would pay `income`, with money split as it
-    /// is now. The home stays as it is unless `way` counts it. `None` when
-    /// `way` pays nothing or there is nothing to scale.
+    /// is now. The home stays as it is unless `way` counts it, and only what
+    /// the other income doesn't cover has to come from the money. `None` when
+    /// the sources are needed and pay nothing, or there is nothing to scale.
     pub fn required(&self, sources: &[Source], way: Way, income: Decimal) -> Option<Decimal> {
-        let pays = self.pays(sources, way);
-        if pays <= Decimal::ZERO {
-            return None;
-        }
         let fixed = match way {
             Way::Residence => Decimal::ZERO,
             _ => self.home,
         };
+        let needed = income - self.extra;
+        if needed <= Decimal::ZERO {
+            return Some(fixed.max(Decimal::ZERO));
+        }
+        let pays = self.from_sources(sources, way);
+        if pays <= Decimal::ZERO {
+            return None;
+        }
         let scaled = self.valuation.net_worth.amount - fixed;
         if scaled <= Decimal::ZERO {
             return None;
         }
         scaled
-            .checked_mul(income)
+            .checked_mul(needed)
             .and_then(|v| v.checked_div(pays))
             .map(|v| v + fixed)
             .filter(|v| in_range(*v))

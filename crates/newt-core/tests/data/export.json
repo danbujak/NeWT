@@ -1,7 +1,7 @@
 {
   "format": "newt-export",
-  "format_version": 16,
-  "schema_version": 18,
+  "format_version": 17,
+  "schema_version": 19,
   "exported_at": "2026-12-20T14:30:00Z",
   "account_types": [
     {
@@ -118,6 +118,7 @@
   ],
   "retirement_levels": [],
   "retirement_sources": [],
+  "retirement_incomes": [],
   "series": [],
   "series_points": [],
   "income_categories": [],

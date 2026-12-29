@@ -103,6 +103,8 @@ id_type!(
     RetirementLevelId,
     /// Identifies a row in `retirement_sources`.
     RetirementSourceId,
+    /// Identifies a row in `retirement_incomes`.
+    RetirementIncomeId,
     /// Identifies a row in `series`.
     SeriesId,
     /// Identifies a row in `series_points`.

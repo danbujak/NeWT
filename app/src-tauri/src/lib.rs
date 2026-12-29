@@ -21,10 +21,10 @@ use newt_core::screens::{
     self, AccountChart, AccountDetail, AccountInput, AccountSort, AccountsOverview,
     AllocationScreen, ClassInput, DashboardScreen, DatabaseInfo, DeleteCheck, EntryForm,
     EntryInput, FormChoices, GroupInput, GroupRow, Grouping, HistoryScreen, HoldingInput,
-    HoldingsPreview, IncomeCategoryInput, IncomeEditor, IncomeLineInput, IncomeLinesScreen,
-    IncomeRates, IncomeScreen, IncomeSectionTotal, IncomeYearInput, InlineSaved, LevelInput,
-    ListsScreen, MarkedUnchanged, MilestoneEdit, MilestonesScreen, PasteApplied, PasteApply,
-    PasteReview, ProjectionInput, ProjectionScreen, RateBox, RateView, RestorePreview,
+    HoldingsPreview, IncomeCategoryInput, IncomeEditor, IncomeInput, IncomeLineInput,
+    IncomeLinesScreen, IncomeRates, IncomeScreen, IncomeSectionTotal, IncomeYearInput, InlineSaved,
+    LevelInput, ListsScreen, MarkedUnchanged, MilestoneEdit, MilestonesScreen, PasteApplied,
+    PasteApply, PasteReview, ProjectionInput, ProjectionScreen, RateBox, RateView, RestorePreview,
     RetirementScreen, RowUndo, ScreenError, ScreenResult, SecuritiesScreen, SecurityChoice,
     SecurityInput, SeriesInput, SettingsScreen, SnapshotCheck, SnapshotInput, SnapshotRecorded,
     SnapshotsScreen, SourcesEdit, StatementCheck, SuggestedPaths, TargetEditor, TargetsCheck,
@@ -949,10 +949,13 @@ fn series_screen(db: State<'_, Database>) -> Result<screens::SeriesScreen, Scree
     db.with(|db| screens::series_screen(db, screens::today()))
 }
 
-/// The Retirement screen as of today.
+/// The Retirement screen as of today, with the pensions paid at `age`.
 #[tauri::command]
-fn retirement_screen(db: State<'_, Database>) -> Result<RetirementScreen, ScreenError> {
-    db.with(|db| screens::retirement_screen(db, screens::today()))
+fn retirement_screen(
+    db: State<'_, Database>,
+    age: Option<u32>,
+) -> Result<RetirementScreen, ScreenError> {
+    db.with(|db| screens::retirement_screen_at(db, screens::today(), age))
 }
 
 /// The Income screen as of today (spec 036).
@@ -1087,6 +1090,28 @@ fn save_desired_income(
     currency: String,
 ) -> Result<(), ScreenError> {
     db.with(|db| screens::save_desired_income(db, &income, &shown, &currency))
+}
+
+/// Adds or changes a pension or other income.
+#[tauri::command]
+fn save_retirement_income(db: State<'_, Database>, input: IncomeInput) -> Result<(), ScreenError> {
+    db.with(|db| screens::save_retirement_income(db, &input))
+}
+
+/// Deletes a pension or other income.
+#[tauri::command]
+fn delete_retirement_income(db: State<'_, Database>, id: String) -> Result<(), ScreenError> {
+    db.with(|db| screens::delete_retirement_income(db, &id))
+}
+
+/// Saves the year of birth and the inflation the retirement screen uses.
+#[tauri::command]
+fn save_retirement_assumptions(
+    db: State<'_, Database>,
+    born: String,
+    inflation: String,
+) -> Result<(), ScreenError> {
+    db.with(|db| screens::save_retirement_assumptions(db, &born, &inflation, screens::today()))
 }
 
 /// Saves the retirement sources, which buckets they hold and the home.
@@ -1506,6 +1531,9 @@ fn specta_builder() -> Builder<tauri::Wry> {
             delete_retirement_level,
             save_desired_income,
             save_retirement_sources,
+            save_retirement_income,
+            delete_retirement_income,
+            save_retirement_assumptions,
             allocation_screen,
             target_editor,
             check_targets,

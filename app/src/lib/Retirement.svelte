@@ -5,6 +5,7 @@
 	import { holdCurrency } from './currencyHold.svelte.ts';
 	import { onDataChanged } from './dataChanged.svelte.ts';
 	import Details from './Details.svelte';
+	import RetirementIncomes from './RetirementIncomes.svelte';
 	import RetirementSources from './RetirementSources.svelte';
 
 	// The Retirement screen (spec 031). The core works out every figure; this
@@ -21,6 +22,8 @@
 	let levelError = $state<{ field: string; message: string } | null>(null);
 	let deleting = $state<string | null>(null);
 	let editingSources = $state(false);
+	/** The age whose pensions are shown; null is today. */
+	let age: number | null = null;
 	/** Counts the loads sent, so an answer to an older request is ignored. */
 	let sent = 0;
 
@@ -32,15 +35,21 @@
 	async function load() {
 		const mine = ++sent;
 		try {
-			const next = await commands.retirementScreen();
+			const next = await commands.retirementScreen(age);
 			if (mine !== sent) return;
 			screen = next;
+			age = next.age ?? null;
 			income = next.desired_income;
 			incomeError = null;
 			error = null;
 		} catch (e) {
 			if (mine === sent) error = screenError(e).message;
 		}
+	}
+
+	async function show(next: number | null) {
+		age = next;
+		await load();
 	}
 
 	async function saveIncome() {
@@ -89,7 +98,13 @@
 
 	/** Status colours: cash only, covered some other way, not started. */
 	const chip = (rank: number) => (rank === 0 ? 'full' : rank < 4 ? 'part' : 'none');
+	const title = $derived(
+		screen?.age == null ? 'Current retirement income' : `Retirement income from age ${screen.age}`
+	);
 	const wayColor = (i: number) => `var(--w${i})`;
+	/** A width on the chart as a percent of a bar that is `total` wide. */
+	const inBar = (part: string, total: string) =>
+		Number(total) === 0 ? 0 : (Number(part) / Number(total)) * 100;
 </script>
 
 {#snippet levelForm()}
@@ -133,17 +148,39 @@
 	<div class="top">
 		<h1>Retirement</h1>
 		<span class="muted">{screen.currency}</span>
+		{#if screen.ages.length > 0}
+			<div class="ages">
+				<span class="muted">Show me</span>
+				<div class="seg" role="group" aria-label="Age">
+					<button type="button" aria-pressed={screen.age === null} onclick={() => show(null)}
+						>Today</button
+					>
+					{#each screen.ages as a (a)}
+						<button type="button" aria-pressed={screen.age === a} onclick={() => show(a)}
+							>From {a}</button
+						>
+					{/each}
+				</div>
+			</div>
+		{/if}
 	</div>
 
 	{#if screen.missing_rate}<p class="note" role="status">{screen.missing_rate}</p>{/if}
 
 	{#if screen.current}
 		<div class="pair">
-			<section class="card now" aria-label="Current retirement income">
-				<h2>Current retirement income</h2>
+			<section class="card now" aria-label={title}>
+				<h2>{title}</h2>
 				<div class="hero">{screen.current.yearly}<span> a year</span></div>
 				<div class="permonth">{screen.current.monthly} a month before tax</div>
-				<p class="muted">From investments and real estate, keeping your home.</p>
+				{#if screen.current.pensions}
+					<p class="muted">
+						{screen.current.savings} from investments and real estate, keeping your home, plus {screen
+							.current.pensions} from pensions and other income.
+					</p>
+				{:else}
+					<p class="muted">From investments and real estate, keeping your home.</p>
+				{/if}
 				<p class="muted">Cash income only: {screen.current.cash} a year</p>
 			</section>
 			<section class="card" aria-label="Next Milestones">
@@ -182,10 +219,10 @@
 								<div class="track">
 									<div
 										class="bar"
-										style="width:{step.total_pct}%;background:linear-gradient(to right, var(--before) 0 {step.total_pct ===
-										'0'
-											? 0
-											: (Number(step.before_pct) / Number(step.total_pct)) * 100}%, {wayColor(i)} 0)"
+										style="width:{step.total_pct}%;background:linear-gradient(to right, var(--pension) 0 {inBar(
+											step.extra_pct,
+											step.total_pct
+										)}%, var(--before) 0 {inBar(step.before_pct, step.total_pct)}%, {wayColor(i)} 0)"
 									></div>
 									<div class="amount" style="left:{step.total_pct}%">
 										<b>{step.total}</b>
@@ -199,6 +236,8 @@
 			</div>
 		</section>
 	{/if}
+
+	<RetirementIncomes {screen} changed={load} />
 
 	<section class="card" aria-label="Income levels">
 		<div class="head">
@@ -381,6 +420,13 @@
 		--w2: light-dark(#00a86b, #3fd39a);
 		--w3: light-dark(#5fc79b, #93e6c3);
 		--before: light-dark(#d5ebe0, #1e3a2c);
+		--pension: light-dark(#7c5cd6, #9d82ea);
+	}
+	.ages {
+		margin-left: auto;
+		display: flex;
+		gap: 10px;
+		align-items: center;
 	}
 	.add {
 		font-size: 22px;
