@@ -3,7 +3,7 @@
 Status: Done
 Phase: 2
 Depends on: [spec 017](017-holdings-model.md) (allocation rules), [spec 018](018-holdings-core.md) (`Ledger::allocation`), [spec 019](019-holdings-screens.md) (classes on accounts), [spec 011](011-dashboard.md) (the display currency switch), [spec 014](014-snapshots-list.md) (snapshots)
-Last updated: 2026-12-28
+Last updated: 2026-12-29
 
 ## Goal
 
@@ -45,7 +45,7 @@ Route `/allocation`, sidebar item **Allocation** between Accounts and Snapshots.
    | Column | Content |
    | --- | --- |
    | Class | The class name. Second-level classes are indented under their parent. |
-   | Amount | In the display currency, signed (a class with more debt than assets is negative and shown in red as elsewhere). |
+   | Amount | In the display currency, which the heading names ("Amount (CAD)") so that no figure in the table repeats it, signed (a class with more debt than assets is negative and shown in red as elsewhere). |
    | Actual % | A percentage with one decimal (for example "62.5%") and a thin horizontal bar of that share. A top-level class's share is of net worth; a second-level class's share is of its parent, as on the Portfolio tab (the cell's title text says "of net worth" or "of Equities"). A bar for a negative or missing share is empty. |
 
    Top-level rows (Unclassified among them) are set apart from the classes under them by a shaded background, bold text and a coloured stripe on the left. Each group of classes under a top-level class opens with a caption ("Within Equities: % of Equities"), and their percentages are smaller, quieter and set in from the top-level ones. The Total row reads 100.0% under Actual % (when shares are shown) and, with targets, reads "100.0% / 100.0%" under Actual / target.
