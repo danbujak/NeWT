@@ -164,6 +164,17 @@ export const commands = {
 	deleteRetirementIncome: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("delete_retirement_income", { id }, options),
 	/** Saves the year of birth and the inflation the retirement screen uses. */
 	saveRetirementAssumptions: (born: string, inflation: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("save_retirement_assumptions", { born, inflation }, options),
+	/** The Plan screen as of today (spec 044). */
+	planScreen: (options?: InvokeOptions) => __TAURI_INVOKE<PlanScreen>("plan_screen", undefined, options),
+	/** Adds or changes a step of the plan. */
+	savePlanStep: (input: PlanStepInput, options?: InvokeOptions) => __TAURI_INVOKE<null>("save_plan_step", { input }, options),
+	/** Ticks a step off, or puts it back. */
+	setPlanStepDone: (id: string, done: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_plan_step_done", { id, done }, options),
+	deletePlanStep: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("delete_plan_step", { id }, options),
+	/** Adds or changes something not to buy. */
+	savePlanHold: (input: PlanHoldInput, options?: InvokeOptions) => __TAURI_INVOKE<null>("save_plan_hold", { input }, options),
+	deletePlanHold: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("delete_plan_hold", { id }, options),
+	savePlanNotes: (notes: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("save_plan_notes", { notes }, options),
 	/**
 	 * The allocation tab: net worth by asset class on `date` (`None` is today)
 	 * in `display_currency` (CAD or USD).
@@ -2030,6 +2041,33 @@ export type PlacedClass = {
 	source_id: string,
 };
 
+export type PlanAccount = {
+	id: string,
+	name: string,
+};
+
+/**  A hold's fields, as typed. An empty ID adds one. */
+export type PlanHoldInput = {
+	id: string,
+	what: string,
+	until: string,
+	/**  Empty for any account. */
+	account_id: string,
+	reason: string,
+};
+
+export type PlanHoldRow = {
+	what: string,
+	/**  "Feb 16". */
+	until: string,
+	/**  The account's name, or "any account". */
+	account: string,
+	reason: string,
+	/**  "49 days left"; empty once ended. */
+	left: string,
+	form: PlanHoldInput,
+};
+
 /**
  *  What a calculated series is worked out from, as typed. Rates are percents.
  *  An empty saving or growth is zero; an empty `raise` keeps the saving steady.
@@ -2040,6 +2078,45 @@ export type PlanInput = {
 	saving: string,
 	growth: string,
 	raise: string,
+};
+
+export type PlanScreen = {
+	/**  Still in force, the one ending soonest first. */
+	holds: PlanHoldRow[],
+	ended_holds: PlanHoldRow[],
+	/**  By date, undated last. */
+	to_do: PlanStepRow[],
+	/**  The latest first. */
+	done: PlanStepRow[],
+	notes: string,
+	/**  The open accounts, for the forms. */
+	accounts: PlanAccount[],
+};
+
+/**  A step's fields, as typed. An empty ID adds one. */
+export type PlanStepInput = {
+	id: string,
+	/**  Empty for no date. */
+	due_on: string,
+	or_later: boolean,
+	/**  Empty for no account. */
+	account_id: string,
+	what: string,
+	amount: string,
+};
+
+export type PlanStepRow = {
+	/**  "Today", "Jan 8", "Feb 16 or later", "Overdue · Jan 8", "Now" or empty. */
+	when: string,
+	/**  It can be done today, so `when` stands out. */
+	due: boolean,
+	/**  The account's name, or empty. */
+	account: string,
+	what: string,
+	amount: string,
+	/**  The day it was ticked off. */
+	done_on?: string | null,
+	form: PlanStepInput,
 };
 
 /**  One point as typed. An empty ID adds a point. */

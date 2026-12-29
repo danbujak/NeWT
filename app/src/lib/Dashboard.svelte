@@ -1,4 +1,5 @@
 <script lang="ts">
+	import PlanDue from './PlanDue.svelte';
 	import Details from './Details.svelte';
 	import { onMount } from 'svelte';
 	import { commands, type Amount as AmountT, type CompositionRow, type DashboardScreen } from './bindings.ts';
@@ -198,6 +199,8 @@
 			</Details>
 		</div>
 	{/if}
+
+	<PlanDue />
 
 	{#if !screen.has_accounts}
 		<div class="card">

@@ -56,6 +56,7 @@ pub mod model;
 pub mod money;
 pub mod past_mix;
 pub mod past_mix_import;
+pub mod plan;
 pub mod recent;
 pub mod rename;
 pub mod restate;

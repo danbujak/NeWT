@@ -29,6 +29,7 @@
 	const onDashboard = $derived(path.startsWith('/dashboard'));
 	const onAccounts = $derived(path.startsWith('/accounts') || path.startsWith('/groups'));
 	const onAllocation = $derived(path.startsWith('/allocation'));
+	const onPlan = $derived(path.startsWith('/plan'));
 	const onTargets = $derived(path.startsWith('/targets'));
 	const onCharts = $derived(path.startsWith('/charts'));
 	const onRetirement = $derived(path.startsWith('/retirement'));
@@ -93,6 +94,9 @@
 		class={["item", { on: onAllocation }]}
 		href="/allocation"
 		aria-current={onAllocation ? 'page' : undefined}>Allocation</a
+	>
+	<a class={["item", { on: onPlan }]} href="/plan" aria-current={onPlan ? 'page' : undefined}
+		>Plan</a
 	>
 	<a class={["item", { on: onTargets }]} href="/targets" aria-current={onTargets ? 'page' : undefined}
 		>Targets</a
@@ -171,7 +175,7 @@
 		padding: 20px 14px;
 		display: flex;
 		flex-direction: column;
-		gap: 4px;
+		gap: 2px;
 		position: sticky;
 		top: 0;
 		/* The Record snapshot panel opens over the screen beside it. */
@@ -214,10 +218,10 @@
 	.item {
 		color: var(--sideink);
 		text-decoration: none;
-		padding: 10px 12px;
+		padding: 7px 12px;
 		border-radius: 8px;
 		display: block;
-		min-height: 44px;
+		min-height: 38px;
 	}
 	a.item:not(.on):hover {
 		background: #0f2a1e;

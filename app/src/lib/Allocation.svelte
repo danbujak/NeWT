@@ -5,6 +5,7 @@
 	import { commands, type AllocationScreen, type DateChoice } from './bindings.ts';
 	import { screenError } from './api.ts';
 	import Gauge from './Gauge.svelte';
+	import PlanLink from './PlanLink.svelte';
 	import TargetsEditor from './TargetsEditor.svelte';
 
 	// The allocation tab (spec 022): net worth split by asset class, today or
@@ -119,6 +120,8 @@
 {#if error}
 	<p class="alert" role="alert">{error}</p>
 {/if}
+
+<PlanLink />
 
 {#if editingOn !== null}
 	{#key editingOn}

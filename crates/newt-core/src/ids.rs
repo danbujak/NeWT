@@ -105,6 +105,10 @@ id_type!(
     RetirementSourceId,
     /// Identifies a row in `retirement_incomes`.
     RetirementIncomeId,
+    /// Identifies a row in `plan_steps`.
+    PlanStepId,
+    /// Identifies a row in `plan_holds`.
+    PlanHoldId,
     /// Identifies a row in `series`.
     SeriesId,
     /// Identifies a row in `series_points`.

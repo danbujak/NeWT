@@ -386,7 +386,7 @@ impl Writer<'_> {
     }
 
     /// Deletes an account entered by mistake, with its entries, annotations,
-    /// assessed values and beneficiaries. To retire a real account, close it instead.
+    /// assessed values and beneficiaries; the plan stops naming it. To retire a real account, close it instead.
     pub fn delete_account(&mut self, id: AccountId) -> Result<()> {
         self.account(id)?;
         for entry in self.entries_for_account(id)? {
@@ -399,6 +399,7 @@ impl Writer<'_> {
         }
         self.delete_assessments_of(id)?;
         self.delete_beneficiaries_of(id)?;
+        self.move_plan_account(id, None)?;
         self.soft_delete_row("accounts", &id.to_string())
     }
 
@@ -1310,6 +1311,14 @@ impl Raw {
             Some(Value::Integer(n)) => Ok(*n),
             other => Err(corrupt(format!("expected an integer, found {other:?}"))),
         }
+    }
+
+    /// Like [`Self::parse`], for a column that may be empty.
+    pub(crate) fn opt_parse<T: FromStr>(&self, i: usize) -> Result<Option<T>>
+    where
+        T::Err: std::fmt::Display,
+    {
+        self.opt_text(i)?.map(|_| self.parse(i)).transpose()
     }
 
     pub(crate) fn parse<T: FromStr>(&self, i: usize) -> Result<T>

@@ -26,11 +26,12 @@ use newt_core::screens::{
     HoldingsPreview, IncomeCategoryInput, IncomeEditor, IncomeInput, IncomeLineInput,
     IncomeLinesScreen, IncomeRates, IncomeScreen, IncomeSectionTotal, IncomeYearInput, InlineSaved,
     LevelInput, ListsScreen, MarkedUnchanged, MilestoneEdit, MilestonesScreen, PasteApplied,
-    PasteApply, PasteReview, ProjectionInput, ProjectionScreen, RateBox, RateView, RestorePreview,
-    RetirementScreen, RowUndo, ScreenError, ScreenResult, SecuritiesScreen, SecurityChoice,
-    SecurityInput, SeriesInput, SettingsScreen, SnapshotCheck, SnapshotInput, SnapshotRecorded,
-    SnapshotsScreen, SourcesEdit, StatementCheck, SuggestedPaths, TargetEditor, TargetsCheck,
-    TargetsInput, TaxTreatmentInput, TodayRate, TypeColour, TypeInput, WhyScreen,
+    PasteApply, PasteReview, PlanHoldInput, PlanScreen, PlanStepInput, ProjectionInput,
+    ProjectionScreen, RateBox, RateView, RestorePreview, RetirementScreen, RowUndo, ScreenError,
+    ScreenResult, SecuritiesScreen, SecurityChoice, SecurityInput, SeriesInput, SettingsScreen,
+    SnapshotCheck, SnapshotInput, SnapshotRecorded, SnapshotsScreen, SourcesEdit, StatementCheck,
+    SuggestedPaths, TargetEditor, TargetsCheck, TargetsInput, TaxTreatmentInput, TodayRate,
+    TypeColour, TypeInput, WhyScreen,
 };
 use specta_typescript::Typescript;
 use tauri::{Manager, State};
@@ -1017,6 +1018,45 @@ fn retirement_screen(
     db.with(|db| screens::retirement_screen_at(db, screens::today(), age))
 }
 
+/// The Plan screen as of today (spec 044).
+#[tauri::command]
+fn plan_screen(db: State<'_, Database>) -> Result<PlanScreen, ScreenError> {
+    db.with(|db| screens::plan_screen(db, screens::today()))
+}
+
+/// Adds or changes a step of the plan.
+#[tauri::command]
+fn save_plan_step(db: State<'_, Database>, input: PlanStepInput) -> Result<(), ScreenError> {
+    db.with(|db| screens::save_plan_step(db, &input))
+}
+
+/// Ticks a step off, or puts it back.
+#[tauri::command]
+fn set_plan_step_done(db: State<'_, Database>, id: String, done: bool) -> Result<(), ScreenError> {
+    db.with(|db| screens::set_plan_step_done(db, &id, done, screens::today()))
+}
+
+#[tauri::command]
+fn delete_plan_step(db: State<'_, Database>, id: String) -> Result<(), ScreenError> {
+    db.with(|db| screens::delete_plan_step(db, &id))
+}
+
+/// Adds or changes something not to buy.
+#[tauri::command]
+fn save_plan_hold(db: State<'_, Database>, input: PlanHoldInput) -> Result<(), ScreenError> {
+    db.with(|db| screens::save_plan_hold(db, &input))
+}
+
+#[tauri::command]
+fn delete_plan_hold(db: State<'_, Database>, id: String) -> Result<(), ScreenError> {
+    db.with(|db| screens::delete_plan_hold(db, &id))
+}
+
+#[tauri::command]
+fn save_plan_notes(db: State<'_, Database>, notes: String) -> Result<(), ScreenError> {
+    db.with(|db| screens::save_plan_notes(db, &notes))
+}
+
 /// The Income screen as of today (spec 036).
 #[tauri::command]
 fn income_screen(db: State<'_, Database>) -> Result<IncomeScreen, ScreenError> {
@@ -1593,6 +1633,13 @@ fn specta_builder() -> Builder<tauri::Wry> {
             save_retirement_income,
             delete_retirement_income,
             save_retirement_assumptions,
+            plan_screen,
+            save_plan_step,
+            set_plan_step_done,
+            delete_plan_step,
+            save_plan_hold,
+            delete_plan_hold,
+            save_plan_notes,
             allocation_screen,
             target_editor,
             check_targets,

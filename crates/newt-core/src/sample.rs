@@ -744,6 +744,8 @@ pub fn fill(db: &mut Db, today: NaiveDate) -> Result<()> {
         db.write(|w| w.save_retirement_income(&income))?;
     }
 
+    fill_plan(db, today)?;
+
     fill_income(db, today)?;
 
     // Made-up assessed values for the home (spec 038).
@@ -896,4 +898,32 @@ fn fill_income(db: &mut Db, today: NaiveDate) -> Result<()> {
     }
     db.write(|w| lines.iter().try_for_each(|l| w.save_income_line(l)))?;
     Ok(())
+}
+
+/// A made-up plan (spec 044): a few steps, one thing not to buy and a note.
+fn fill_plan(db: &mut Db, today: NaiveDate) -> Result<()> {
+    let day = |ahead| today + chrono::Days::new(ahead);
+    let step = |due_on, what: &str, amount: &str| crate::plan::Step {
+        id: crate::ids::PlanStepId::new(),
+        due_on: Some(due_on),
+        or_later: false,
+        account: None,
+        what: what.to_string(),
+        amount: amount.to_string(),
+        done_on: None,
+    };
+    let hold = crate::plan::Hold {
+        id: crate::ids::PlanHoldId::new(),
+        what: "USMKT".to_string(),
+        until: day(40),
+        account: None,
+        reason: "A buy would cancel the tax loss".to_string(),
+    };
+    db.write(|w| {
+        w.save_plan_step(&step(today, "Buy WORLD with cash", "US$10,000"))?;
+        w.save_plan_step(&step(day(14), "Sell USMKT, buy WORLD", "40 shares"))?;
+        w.save_plan_step(&step(day(30), "Exchange USMKT into BONDS", "US$25,000"))?;
+        w.save_plan_hold(&hold)?;
+        w.set_plan_notes("Every month: buy the class furthest under target.")
+    })
 }
