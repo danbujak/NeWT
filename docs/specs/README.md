@@ -63,5 +63,6 @@ A spec describes one piece of work well enough that someone (a person or an AI a
 | 040 | [Past asset mix from the spreadsheet's splits](040-past-mix.md) (half-yearly splits fill the Unclassified money of past dates, marked as estimates; net worth unchanged; [build plan](040-past-mix-plan.md)) | 3 | Done |
 | 041 | [Why net worth changed](041-why-it-changed.md) (the change between two dates split into exchange rate, market prices, property and money in or out) | 3 | Done |
 | 042 | [Beneficiaries and the estate summary](042-estate-summary.md) (optional beneficiaries on each account, and a PDF of every open account for an executor) | 5 | Done |
+| 043 | [Pensions and other retirement income](043-pensions.md) (yearly incomes from an age, added to what money pays on Retirement) | 3 | Done |
 
 Specs 003 to 016 are the phase 1 build. What each adds, the order they are built in and how each is tested are in [PHASE_1_PLAN.md](../PHASE_1_PLAN.md). Spec 017 starts phase 2; the steps and the specs that build it are in [PHASE_2_PLAN.md](../PHASE_2_PLAN.md).

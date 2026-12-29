@@ -1,23 +1,28 @@
 //! The Retirement screen (spec 031): the levels and how far each is covered,
-//! what today's money pays a year four ways, and the sources behind it.
+//! what today's money pays a year four ways, the sources behind it, and the
+//! pensions and other income paid on top (spec 043).
 
 use std::collections::{HashMap, HashSet};
 
-use chrono::NaiveDate;
+use chrono::{Datelike, NaiveDate};
 use rust_decimal::{Decimal, RoundingStrategy};
 use serde::{Deserialize, Serialize};
 
 use super::milestones::whole;
+use super::projection::year_field;
 use super::*;
 use crate::calc::Ledger;
 use crate::db::Db;
 use crate::error::Error;
 use crate::goals::figure_in;
-use crate::ids::{AccountId, AssetClassId, RetirementLevelId, RetirementSourceId};
+use crate::ids::{
+    AccountId, AssetClassId, RetirementIncomeId, RetirementLevelId, RetirementSourceId,
+};
 use crate::retirement::{
     Level, Source, SourceKind, Standing, Way, class_sources, desired_income, home_accounts, levels,
     moved_classes, sources, standing,
 };
+use crate::retirement_incomes::{Income, incomes, inflation};
 use crate::store::Queries;
 
 const WAY_NAMES: [&str; 4] = [
@@ -75,6 +80,38 @@ pub struct LevelInput {
     pub monthly: String,
 }
 
+/// A pension or other income's fields, as typed. An empty ID adds one.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct IncomeInput {
+    pub id: String,
+    pub name: String,
+    pub amount: String,
+    /// The currency of `amount`.
+    pub currency: String,
+    pub start_age: String,
+    /// Empty for an income that doesn't stop.
+    pub end_age: String,
+    pub indexed: bool,
+}
+
+/// One pension or other income in the table.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct IncomeRow {
+    pub id: String,
+    pub name: String,
+    /// In the currency it was typed in.
+    pub amount: String,
+    pub start_age: u32,
+    pub end_age: Option<u32>,
+    pub indexed: bool,
+    /// What it counts as in the age shown, in today's money and the screen's
+    /// currency. `None` when it isn't being paid then.
+    pub counts: Option<String>,
+    pub form: IncomeInput,
+}
+
 /// One bar of "What your money pays a year".
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
@@ -85,7 +122,9 @@ pub struct PayStep {
     pub total: String,
     /// What it adds to the step before; empty for the first.
     pub added: String,
-    /// Widths on the chart's axis, as percents.
+    /// Widths on the chart's axis, as percents. Both include the other
+    /// income, which is the first `extra_pct` of the bar.
+    pub extra_pct: String,
     pub before_pct: String,
     pub total_pct: String,
     /// The net worth the desired income needs, and the share of the pay it
@@ -159,6 +198,10 @@ pub struct CurrentIncome {
     pub monthly: String,
     /// What cash income alone pays a year.
     pub cash: String,
+    /// The part from the sources, and the part from pensions and other
+    /// income when there is some.
+    pub savings: String,
+    pub pensions: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -190,6 +233,18 @@ pub struct RetirementScreen {
     pub moved: Vec<String>,
     /// Accounts that can be the home: those with a balance of their own.
     pub accounts: Vec<HomeChoice>,
+    /// Pensions and other income, earliest start first.
+    pub incomes: Vec<IncomeRow>,
+    /// What they count as together; `None` without one or without amounts.
+    pub income_total: Option<String>,
+    /// The later ages at which what is paid changes.
+    pub ages: Vec<u32>,
+    /// The one of `ages` shown; `None` is today.
+    pub age: Option<u32>,
+    /// The year of birth as saved (shared with the projection), or empty.
+    pub birth_year: String,
+    /// Inflation a year as a percent.
+    pub inflation: String,
 }
 
 /// A source's fields, as typed.
@@ -433,8 +488,60 @@ fn placed_classes(
     Ok(list)
 }
 
+fn birth_year(db: &Db) -> ScreenResult<String> {
+    Ok(db.setting("projection_birth_year")?.unwrap_or_default())
+}
+
+/// The age reached this year, as the projection counts it.
+fn age_now(birth_year: &str, today: NaiveDate) -> Option<u32> {
+    let born: i32 = birth_year.parse().ok()?;
+    u32::try_from(today.year() - born).ok()
+}
+
+/// An amount with its currency said when it isn't the screen's.
+fn own_amount(amount: Money, shown_in: Currency) -> String {
+    let text = dollars(amount.amount);
+    match amount.currency {
+        c if c == shown_in => text,
+        Currency::USD => format!("US{text}"),
+        _ => format!("C{text}"),
+    }
+}
+
+fn income_row(i: &Income, shown_in: Currency, counts: Option<Decimal>) -> IncomeRow {
+    IncomeRow {
+        id: i.id.to_string(),
+        name: i.name.clone(),
+        amount: own_amount(i.amount, shown_in),
+        start_age: i.start_age,
+        end_age: i.end_age,
+        indexed: i.indexed,
+        counts: counts.map(dollars),
+        form: IncomeInput {
+            id: i.id.to_string(),
+            name: i.name.clone(),
+            amount: i.amount.amount.normalize().to_string(),
+            currency: i.amount.currency.to_string(),
+            start_age: i.start_age.to_string(),
+            end_age: i.end_age.map(|a| a.to_string()).unwrap_or_default(),
+            indexed: i.indexed,
+        },
+    }
+}
+
 /// The Retirement screen as of `today`.
 pub fn retirement_screen(db: &Db, today: NaiveDate) -> ScreenResult<RetirementScreen> {
+    retirement_screen_at(db, today, None)
+}
+
+/// The Retirement screen with the pensions and other income paid at `age`
+/// (spec 043), or today's when `age` is `None` or not one of the screen's
+/// `ages`. What the money pays is today's either way.
+pub fn retirement_screen_at(
+    db: &Db,
+    today: NaiveDate,
+    age: Option<u32>,
+) -> ScreenResult<RetirementScreen> {
     let list = sources(db)?;
     let currency = dashboard_currency_code("display_currency", &dashboard_currency(db)?)?;
     let placed = class_sources(db)?;
@@ -456,7 +563,53 @@ pub fn retirement_screen(db: &Db, today: NaiveDate) -> ScreenResult<RetirementSc
             figure.amount
         })
     });
+    let income_list = incomes(db)?;
+    let inflation_rate = inflation(db)?;
+    let born = birth_year(db)?;
+    let current_age = age_now(&born, today);
+    let mut ages: Vec<u32> = income_list
+        .iter()
+        .flat_map(|i| [Some(i.start_age), i.end_age])
+        .flatten()
+        .filter(|a| current_age.is_some_and(|now| *a > now))
+        .collect();
+    ages.sort_unstable();
+    ages.dedup();
+    let age = age.filter(|a| ages.contains(a));
+    // What each income counts as at the age shown.
+    let counted: Vec<Option<Decimal>> = income_list
+        .iter()
+        .map(|i| {
+            let at = age.or(current_age)?;
+            if !i.paid_at(at) {
+                return None;
+            }
+            // Unrounded: only the total paid is rounded.
+            let amount = match ledger.convert(today, i.amount, currency) {
+                _ if i.amount.currency == currency => i.amount.amount,
+                Some(converted) => converted.amount,
+                None => {
+                    unconverted = true;
+                    i.amount.amount
+                }
+            };
+            let years = at.saturating_sub(current_age.unwrap_or(at));
+            Some(i.todays_value(amount, years, inflation_rate))
+        })
+        .collect();
+    let extra: Decimal = counted.iter().flatten().copied().sum();
     let mut screen = RetirementScreen {
+        incomes: income_list
+            .iter()
+            .zip(&counted)
+            .map(|(i, c)| income_row(i, currency, *c))
+            .collect(),
+        income_total: None,
+        ages,
+        age,
+        birth_year: born,
+        inflation: percent_of_fraction(inflation_rate),
+
         currency: currency.to_string(),
         missing_rate: None,
         levels: all_levels.iter().map(|l| level_card(l, None)).collect(),
@@ -488,22 +641,28 @@ pub fn retirement_screen(db: &Db, today: NaiveDate) -> ScreenResult<RetirementSc
     if unconverted {
         screen.missing_rate = Some(missing_rate_note(&[(Currency::USD, Currency::CAD)], today));
         screen.sources = source_rows(&list, None);
+        screen.incomes.iter_mut().for_each(|r| r.counts = None);
         return Ok(screen);
     }
-    let now = match standing(db, &ledger, &list, today, currency) {
+    let mut now = match standing(db, &ledger, &list, today, currency) {
         Ok(now) => now,
         Err(Error::MissingFxRates { date, pairs }) => {
             screen.missing_rate = Some(missing_rate_note(&pairs, date));
             screen.sources = source_rows(&list, None);
+            screen.incomes.iter_mut().for_each(|r| r.counts = None);
             return Ok(screen);
         }
         Err(e) => return Err(e.into()),
     };
+    now.extra = extra;
+    // Whether there is anything that pays.
+    let paying = !list.is_empty() || !income_list.is_empty();
+    screen.income_total = (!income_list.is_empty()).then(|| dollars(extra));
     let net_worth = now.valuation.net_worth.amount;
     screen.net_worth = Some(dollars(net_worth));
     screen.unplaced = (!round(now.unplaced, 0).is_zero()).then(|| dollars(now.unplaced));
     screen.sources = source_rows(&list, Some(&now));
-    if !list.is_empty() {
+    if paying {
         screen.levels = all_levels
             .iter()
             .map(|l| {
@@ -542,28 +701,40 @@ pub fn retirement_screen(db: &Db, today: NaiveDate) -> ScreenResult<RetirementSc
             pct: pct(l.income.amount, axis),
         })
         .collect();
-    if !list.is_empty() {
+    if paying {
         let yearly = now.pays(&list, Way::RealEstate);
         screen.current = Some(CurrentIncome {
+            savings: dollars(now.from_sources(&list, Way::RealEstate)),
+            pensions: (!extra.is_zero()).then(|| dollars(extra)),
             yearly: dollars(yearly),
             monthly: dollars(yearly / Decimal::from(12)),
             cash: dollars(now.pays(&list, Way::CashIncome)),
         });
-        let mut before = Decimal::ZERO;
+        let mut before = extra;
         for (i, way) in Way::ALL.into_iter().enumerate() {
             let total = pays[i];
             let required = desired.and_then(|d| now.required(&list, way, d));
             screen.steps.push(PayStep {
                 name: WAY_NAMES[i].to_string(),
-                detail: detail(way, &list, &now),
+                detail: match (i, extra.is_zero()) {
+                    (0, false) => format!(
+                        "Pensions and other income {}. {}",
+                        short(extra),
+                        detail(way, &list, &now)
+                    ),
+                    _ => detail(way, &list, &now),
+                },
                 total: dollars(total),
-                added: if i == 0 {
+                added: if i == 0 && extra.is_zero() {
                     String::new()
+                } else if i == 0 {
+                    format!("+{} pensions, +{}", dollars(extra), dollars(total - extra))
                 } else if total < before {
                     format!("-{}", dollars(before - total))
                 } else {
                     format!("+{}", dollars(total - before))
                 },
+                extra_pct: pct(extra, axis),
                 before_pct: pct(before.min(total), axis),
                 total_pct: pct(total, axis),
                 required: required.map(short),
@@ -586,7 +757,7 @@ pub fn retirement_screen(db: &Db, today: NaiveDate) -> ScreenResult<RetirementSc
             pct: pct(net_worth, required),
         })
     };
-    if !list.is_empty() {
+    if paying {
         screen.milestones = [
             next(
                 Way::Residence,
@@ -609,8 +780,10 @@ pub fn retirement_screen(db: &Db, today: NaiveDate) -> ScreenResult<RetirementSc
             "No levels yet."
         } else if all_levels.iter().all(|l| l.income.amount <= cash) {
             "Nothing left to reach."
-        } else {
+        } else if extra.is_zero() {
             "No source pays anything yet."
+        } else {
+            "Your sources pay nothing yet."
         }
         .to_string();
     }
@@ -727,6 +900,61 @@ pub fn save_desired_income(
         currency,
     );
     db.write(|w| w.set_desired_income(income))?;
+    Ok(())
+}
+
+/// Adds or changes a pension or other income.
+pub fn save_retirement_income(db: &mut Db, input: &IncomeInput) -> ScreenResult<()> {
+    let currency = dashboard_currency_code("currency", &input.currency)?;
+    let id: Option<RetirementIncomeId> = optional_id("id", &input.id)?;
+    let amount = money_field("amount", &input.amount)?
+        .ok_or_else(|| ScreenError::field("amount", "enter an amount"))?;
+    let age = |field: &str, text: &str| -> ScreenResult<Option<u32>> {
+        match text.trim() {
+            "" => Ok(None),
+            t => t
+                .parse()
+                .map(Some)
+                .map_err(|_| ScreenError::field(field, "use an age in whole years")),
+        }
+    };
+    let income = Income {
+        id: id.unwrap_or_default(),
+        name: input.name.trim().to_string(),
+        amount: Money::new(amount, currency),
+        start_age: age("start_age", &input.start_age)?
+            .ok_or_else(|| ScreenError::field("start_age", "enter an age"))?,
+        end_age: age("end_age", &input.end_age)?,
+        indexed: input.indexed,
+    };
+    db.write(|w| w.save_retirement_income(&income))?;
+    Ok(())
+}
+
+pub fn delete_retirement_income(db: &mut Db, id: &str) -> ScreenResult<()> {
+    let id: RetirementIncomeId = parse_id("id", id)?;
+    db.write(|w| w.delete_retirement_income(id))?;
+    Ok(())
+}
+
+/// Saves the year of birth (empty removes it) and inflation (empty keeps the
+/// saved rate).
+pub fn save_retirement_assumptions(
+    db: &mut Db,
+    born: &str,
+    inflation_percent: &str,
+    today: NaiveDate,
+) -> ScreenResult<()> {
+    let born = year_field("birth_year", born, today)?.map_or_else(String::new, |y| y.to_string());
+    let text = inflation_percent.trim().trim_end_matches('%');
+    let rate = optional_amount("inflation", text)?.map(|p| p / Decimal::ONE_HUNDRED);
+    let changed = birth_year(db)? != born;
+    db.write(|w| {
+        if changed {
+            w.set_setting("projection_birth_year", &born)?;
+        }
+        rate.map_or(Ok(()), |r| w.set_retirement_inflation(r))
+    })?;
     Ok(())
 }
 

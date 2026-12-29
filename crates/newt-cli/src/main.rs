@@ -1107,6 +1107,21 @@ fn retirement(db: &DbArg) -> Result<(), String> {
             s.name, s.value, s.total_rate, s.cash_rate
         );
     }
+    if !screen.incomes.is_empty() {
+        println!("Pensions and other income:");
+        for i in &screen.incomes {
+            let until = i
+                .end_age
+                .map_or_else(String::new, |a| format!(" until {a}"));
+            println!(
+                "  {}  {} from age {}{until}  today {}",
+                i.name,
+                i.amount,
+                i.start_age,
+                i.counts.as_deref().unwrap_or("-")
+            );
+        }
+    }
     if !screen.moved.is_empty() {
         println!("Check the source of: {}.", screen.moved.join(", "));
     }

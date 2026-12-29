@@ -172,7 +172,7 @@ pub fn tool_definitions() -> Vec<ToolDefinition> {
         tool(
             "retirement",
             "The retirement income levels, how far each is covered, and the sources that pay \
-             them. In the display currency.",
+             them, and pensions and other income by age. In the display currency.",
             object(json!({}), &[]),
         ),
         tool(drafts::PROPOSE, drafts::DESCRIPTION, drafts::input_schema()),
@@ -985,6 +985,22 @@ fn retirement(db: &Db, today: NaiveDate) -> Looked {
     }
     put_rows(&mut out, "levels", levels);
     put_rows(&mut out, "sources", sources);
+    // Typed figures: what counts today is already in the pay above.
+    let incomes: Vec<Value> = screen
+        .incomes
+        .iter()
+        .map(|i| {
+            json!({
+                "name": i.name,
+                "amount_a_year": i.amount,
+                "from_age": i.start_age,
+                "until_age": i.end_age,
+                "rises_with_inflation": i.indexed,
+                "counted_today": i.counts,
+            })
+        })
+        .collect();
+    put_rows(&mut out, "pensions_and_other_income", incomes);
     Ok((
         format!("Retirement levels and sources, {}", screen.currency),
         out,

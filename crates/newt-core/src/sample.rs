@@ -728,6 +728,21 @@ pub fn fill(db: &mut Db, today: NaiveDate) -> Result<()> {
     }
     let retirement = crate::retirement::read_file(db, &file)?;
     db.write(|w| w.replace_retirement(&retirement))?;
+    // Made-up pensions (spec 043).
+    for (name, amount, start_age, indexed) in [
+        ("Annuity", 2400, 60, false),
+        ("Government pension", 9600, 65, true),
+    ] {
+        let income = crate::retirement_incomes::Income {
+            id: crate::ids::RetirementIncomeId::new(),
+            name: name.to_string(),
+            amount: Money::new(Decimal::from(amount), Currency::CAD),
+            start_age,
+            end_age: None,
+            indexed,
+        };
+        db.write(|w| w.save_retirement_income(&income))?;
+    }
 
     fill_income(db, today)?;
 

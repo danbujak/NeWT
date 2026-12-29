@@ -124,8 +124,8 @@ export const commands = {
 	showLine: (key: string, shown: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("show_line", { key, shown }, options),
 	/** Every series, for the Targets screen. */
 	seriesScreen: (options?: InvokeOptions) => __TAURI_INVOKE<SeriesScreen>("series_screen", undefined, options),
-	/** The Retirement screen as of today. */
-	retirementScreen: (options?: InvokeOptions) => __TAURI_INVOKE<RetirementScreen>("retirement_screen", undefined, options),
+	/** The Retirement screen as of today, with the pensions paid at `age`. */
+	retirementScreen: (age: number | null, options?: InvokeOptions) => __TAURI_INVOKE<RetirementScreen>("retirement_screen", { age }, options),
 	/** The Income screen as of today (spec 036). */
 	incomeScreen: (options?: InvokeOptions) => __TAURI_INVOKE<IncomeScreen>("income_screen", undefined, options),
 	/** Saves the typed income figures that changed. */
@@ -158,6 +158,12 @@ export const commands = {
 	saveDesiredIncome: (income: string, shown: string, currency: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("save_desired_income", { income, shown, currency }, options),
 	/** Saves the retirement sources, which buckets they hold and the home. */
 	saveRetirementSources: (edit: SourcesEdit, options?: InvokeOptions) => __TAURI_INVOKE<null>("save_retirement_sources", { edit }, options),
+	/** Adds or changes a pension or other income. */
+	saveRetirementIncome: (input: IncomeInput, options?: InvokeOptions) => __TAURI_INVOKE<null>("save_retirement_income", { input }, options),
+	/** Deletes a pension or other income. */
+	deleteRetirementIncome: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("delete_retirement_income", { id }, options),
+	/** Saves the year of birth and the inflation the retirement screen uses. */
+	saveRetirementAssumptions: (born: string, inflation: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("save_retirement_assumptions", { born, inflation }, options),
 	/**
 	 * The allocation tab: net worth by asset class on `date` (`None` is today)
 	 * in `display_currency` (CAD or USD).
@@ -960,6 +966,12 @@ export type CurrentIncome = {
 	monthly: string,
 	/**  What cash income alone pays a year. */
 	cash: string,
+	/**
+	 *  The part from the sources, and the part from pensions and other
+	 *  income when there is some.
+	 */
+	savings: string,
+	pensions?: string | null,
 };
 
 /**  Everything the dashboard shows. */
@@ -1520,6 +1532,19 @@ export type IncomeEditor = {
 	payment_date: string,
 };
 
+/**  A pension or other income's fields, as typed. An empty ID adds one. */
+export type IncomeInput = {
+	id: string,
+	name: string,
+	amount: string,
+	/**  The currency of `amount`. */
+	currency: string,
+	start_age: string,
+	/**  Empty for an income that doesn't stop. */
+	end_age: string,
+	indexed: boolean,
+};
+
 /**  One line as the year editor shows and sends it. */
 export type IncomeLineInput = {
 	/**  Empty for a new line. */
@@ -1573,6 +1598,23 @@ export type IncomeRates = {
 	/**  The screen should load again. */
 	saved: boolean,
 	error?: string | null,
+};
+
+/**  One pension or other income in the table. */
+export type IncomeRow = {
+	id: string,
+	name: string,
+	/**  In the currency it was typed in. */
+	amount: string,
+	start_age: number,
+	end_age?: number | null,
+	indexed: boolean,
+	/**
+	 *  What it counts as in the age shown, in today's money and the screen's
+	 *  currency. `None` when it isn't being paid then.
+	 */
+	counts?: string | null,
+	form: IncomeInput,
 };
 
 export type IncomeScreen = {
@@ -1953,7 +1995,11 @@ export type PayStep = {
 	total: string,
 	/**  What it adds to the step before; empty for the first. */
 	added: string,
-	/**  Widths on the chart's axis, as percents. */
+	/**
+	 *  Widths on the chart's axis, as percents. Both include the other
+	 *  income, which is the first `extra_pct` of the bar.
+	 */
+	extra_pct: string,
 	before_pct: string,
 	total_pct: string,
 	/**
@@ -2151,6 +2197,18 @@ export type RetirementScreen = {
 	moved: string[],
 	/**  Accounts that can be the home: those with a balance of their own. */
 	accounts: HomeChoice[],
+	/**  Pensions and other income, earliest start first. */
+	incomes: IncomeRow[],
+	/**  What they count as together; `None` without one or without amounts. */
+	income_total?: string | null,
+	/**  The later ages at which what is paid changes. */
+	ages: number[],
+	/**  The one of `ages` shown; `None` is today. */
+	age?: number | null,
+	/**  The year of birth as saved (shared with the projection), or empty. */
+	birth_year: string,
+	/**  Inflation a year as a percent. */
+	inflation: string,
 };
 
 export type RowError = {

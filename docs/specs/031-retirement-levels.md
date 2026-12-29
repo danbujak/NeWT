@@ -22,6 +22,8 @@ Out: tax (after-tax figures are typed), inflation, past dates, showing amounts i
 
 ## Design
 
+Pensions and other income are added to what the sources pay: [spec 043](043-pensions.md).
+
 ### Sources
 
 A **source** has a name, an optional note, a kind, a **total rate** and a **cash rate**. Kinds:

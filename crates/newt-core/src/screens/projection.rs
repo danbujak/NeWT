@@ -102,7 +102,7 @@ fn growth_field(field: &str, text: &str) -> ScreenResult<Option<Decimal>> {
     Ok(Some(percent / Decimal::ONE_HUNDRED))
 }
 
-fn year_field(field: &str, text: &str, today: NaiveDate) -> ScreenResult<Option<i32>> {
+pub(super) fn year_field(field: &str, text: &str, today: NaiveDate) -> ScreenResult<Option<i32>> {
     let text = text.trim();
     if text.is_empty() {
         return Ok(None);
