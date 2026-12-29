@@ -2089,7 +2089,7 @@ export type PlanScreen = {
 	/**  The latest first. */
 	done: PlanStepRow[],
 	notes: string,
-	/**  The open accounts, for the forms. */
+	/**  The open accounts and any the plan names, for the forms. */
 	accounts: PlanAccount[],
 };
 
