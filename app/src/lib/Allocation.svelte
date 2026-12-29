@@ -74,7 +74,7 @@
 		return text === '0.00' ? text : `+${text}`;
 	}
 
-	/** Green up for money to add, red down for money to take out, plain at zero. */
+	/** Up for money to add, down for money to take out, none at zero. */
 	function moveDirection(text: string): 'up' | 'down' | null {
 		if (text === '0.00') return null;
 		return negative(text) ? 'down' : 'up';
@@ -155,15 +155,16 @@
 				No targets on this date.
 			{/if}
 		</p>
-		<div class="card">
-			<table>
+		<div class="card scroll">
+			<table class={{ wide: screen.targets }}>
 				<thead>
 					<tr>
 						<th>Class</th>
-						<th class="n">Amount</th>
+						<th class="n">Amount ({screen.currency})</th>
 						{#if screen.targets}
 							<th class="n">Target amount</th>
-							<th class="n">To move (+ buy, − sell)</th>
+							<th class="n">Target %</th>
+							<th class="n">To move <span class="signs">(+ buy, − sell)</span></th>
 							<th>Actual / target</th>
 						{:else}
 							<th class="n">Actual %</th>
@@ -175,7 +176,7 @@
 						{const key = $derived(rowKey(row))}
 						{#if row.depth > 0 && screen.rows[i - 1]?.depth === 0}
 							<tr class="within">
-								<td colspan={screen.targets ? 5 : 3}>Within {row.parent_label}: % of {row.parent_label}</td>
+								<td colspan={screen.targets ? 6 : 3}>Within {row.parent_label}: % of {row.parent_label}</td>
 							</tr>
 						{/if}
 						<tr class={{ grp: row.depth === 0, child: row.depth > 0 }}>
@@ -194,19 +195,22 @@
 								{/if}
 							</td>
 							<td class={["n", { down: negative(row.amount.text) }]}
-								>{marked(row.estimated, `${row.amount.text} ${row.amount.currency}`)}</td
+								>{marked(row.estimated, row.amount.text)}</td
 							>
 							{#if screen.targets}
 								<td class="n"
-									>{row.target_amount
-										? `${row.target_amount.text} ${row.target_amount.currency}`
-										: ''}</td
+									>{row.target_amount?.text ?? ''}</td
 								>
-								<td class={["n", row.to_move && moveDirection(row.to_move.text)]}>
+								<td class="n goal" title={row.parent_label ? `of ${row.parent_label}` : 'of net worth'}
+									>{row.target_share_text ?? '–'}</td
+								>
+								<td class="n">
 									{#if row.to_move}
 										{const direction = $derived(moveDirection(row.to_move.text))}
-										{#if direction}<span aria-hidden="true">{MOVE_ICONS[direction]}</span>{/if}
-										{marked(row.estimated, `${moveText(row.to_move.text)} ${row.to_move.currency}`)}
+										{#if direction}<span class={['move', row.gauge?.status]} aria-hidden="true"
+												>{MOVE_ICONS[direction]}</span
+											>{/if}
+										{marked(row.estimated, moveText(row.to_move.text))}
 									{/if}
 								</td>
 							{/if}
@@ -237,9 +241,9 @@
 										{#if part.holding}<span class="muted">· {part.holding}</span>{/if}
 									</td>
 									<td class={["n", { down: negative(part.amount.text) }]}
-										>{marked(part.estimated, `${part.amount.text} ${part.amount.currency}`)}</td
+										>{marked(part.estimated, part.amount.text)}</td
 									>
-									<td colspan={screen.targets ? 3 : 1}></td>
+									<td colspan={screen.targets ? 4 : 1}></td>
 								</tr>
 							{/each}
 						{/if}
@@ -248,10 +252,11 @@
 						<tr class="tot">
 							<td>Total</td>
 							<td class={["n", { down: negative(screen.net_worth.text) }]}
-								>{screen.net_worth.text} {screen.net_worth.currency}</td
+								>{screen.net_worth.text}</td
 							>
 							{#if screen.targets}
 								<td></td>
+								<td class="n goal">100.0%</td>
 								<td></td>
 								<td class="progress"
 									><span class="slot"></span><span class="pcts"
@@ -339,6 +344,40 @@
 {/if}
 
 <style>
+	/* The arrow takes its row's bar colour (Gauge.svelte). */
+	.move.far,
+	.move.over {
+		color: var(--down);
+	}
+	.move.near {
+		color: var(--warn);
+	}
+	.move.on {
+		color: var(--up);
+	}
+	/* Six columns have to fit the app's default window. */
+	.wide th,
+	.wide td {
+		padding-left: 5px;
+		padding-right: 5px;
+	}
+	.wide th {
+		white-space: normal;
+		vertical-align: bottom;
+	}
+	/* Keeps the larger target percentage on the line with the figures beside it. */
+	.wide tbody td {
+		vertical-align: baseline;
+	}
+	.signs {
+		display: block;
+		white-space: nowrap;
+	}
+	/* A shorter bar than the gauge's own, to leave room for the columns. */
+	.wide .slot :global(.bar) {
+		width: 60px;
+		margin-right: 30px;
+	}
 	.targets-line {
 		margin: 0 0 8px;
 	}
@@ -355,6 +394,15 @@
 	}
 	.grp .name {
 		border-left: 5px solid var(--accent);
+	}
+	/* The target percentage is what this screen is for, so it stands out. */
+	td.goal {
+		font-size: 1.2em;
+		font-weight: 700;
+		color: var(--ink);
+	}
+	.child td.goal {
+		font-size: 1.1em;
 	}
 	.within td {
 		padding: 6px 10px 2px 28px;
@@ -421,12 +469,12 @@
 	/* Keeps the percentages lined up, with or without a bar. */
 	.slot {
 		display: inline-block;
-		width: 145px;
+		width: 90px;
 		vertical-align: middle;
 	}
 	.pcts {
 		display: inline-block;
-		min-width: 9em;
+		min-width: 8em;
 		text-align: right;
 		vertical-align: middle;
 	}
