@@ -46,16 +46,16 @@ test('shows the summary and the rows, with second-level classes indented', async
 	expect(equities.style.paddingLeft).toBe('8px');
 	expect(us.style.paddingLeft).toBe('28px');
 	const usRow = us.closest('tr')!;
-	expect(usRow).toHaveTextContent('525.00 CAD');
+	expect(usRow).toHaveTextContent('525.00');
 	expect(usRow).toHaveTextContent('75.0%');
 	expect(within(usRow).getByTitle('of Equities')).toBeInTheDocument();
 	expect(within(equities.closest('tr')!).getByTitle('of net worth')).toBeInTheDocument();
 	const total = screen.getByRole('cell', { name: 'Total' }).closest('tr')!;
-	expect(total).toHaveTextContent('1,000.00 CAD');
+	expect(total).toHaveTextContent('1,000.00');
 	expect(total).toHaveTextContent('100.0%');
 	expect(screen.getAllByRole('columnheader').map((h) => h.textContent)).toEqual([
 		'Class',
-		'Amount',
+		'Amount (CAD)',
 		'Actual %'
 	]);
 	// Unclassified is last before the total, with its hint.
@@ -92,7 +92,7 @@ test('a negative amount is red and a missing share is a dash', async () => {
 	core({ allocation_screen: negative });
 	render(Allocation);
 	const row = (await screen.findByRole('cell', { name: 'Real estate' })).closest('tr')!;
-	expect(within(row).getByText('-200.00 CAD')).toHaveClass('down');
+	expect(within(row).getByText('-200.00')).toHaveClass('down');
 	expect(within(row).getByLabelText('No share')).toHaveTextContent('–');
 	// No shares, so the total claims none.
 	expect(screen.getByRole('cell', { name: 'Total' }).closest('tr')).not.toHaveTextContent('%');
@@ -227,9 +227,9 @@ test('clicking a class lists the accounts behind it, and again hides them', asyn
 	const link = screen.getByRole('link', { name: 'Brokerage' });
 	expect(link).toHaveAttribute('href', '/accounts/a2');
 	expect(link.closest('tr')).toHaveTextContent('EXA');
-	expect(link.closest('tr')).toHaveTextContent('750.00 CAD');
+	expect(link.closest('tr')).toHaveTextContent('750.00');
 	const loan = screen.getByRole('link', { name: 'Margin loan' }).closest('tr')!;
-	expect(within(loan).getByText('-50.00 CAD')).toHaveClass('down');
+	expect(within(loan).getByText('-50.00')).toHaveClass('down');
 	await fireEvent.click(button);
 	expect(screen.queryByRole('link', { name: 'Brokerage' })).not.toBeInTheDocument();
 });
@@ -296,37 +296,43 @@ test('with targets: columns, signed moves, blanks, the note and the history', as
 	// Money beside money, then percentage beside percentage and the bar.
 	expect(screen.getAllByRole('columnheader').map((h) => h.textContent)).toEqual([
 		'Class',
-		'Amount',
+		'Amount (CAD)',
 		'Target amount',
+		'Target %',
 		'To move (+ buy, − sell)',
 		'Actual / target'
 	]);
 	const eq = screen.getByRole('cell', { name: 'Equities' }).closest('tr')!;
 	expect(eq).toHaveTextContent('75.0%');
-	expect(within(eq).getAllByRole('cell')[2]).toHaveTextContent('750.00 CAD');
-	expect(eq).toHaveTextContent('+50.00 CAD');
+	expect(within(eq).getAllByRole('cell')[2]).toHaveTextContent('750.00');
+	expect(eq).toHaveTextContent('+50.00');
 	expect(within(eq).getByRole('img', { name: '93% of target, a little under' })).toHaveClass('near');
-	expect(within(eq).getAllByRole('cell')[4]).toHaveTextContent('70.0% / 75.0%');
+	expect(within(eq).getAllByRole('cell')[5]).toHaveTextContent('70.0% / 75.0%');
 	const us = screen.getByRole('cell', { name: 'US equity' }).closest('tr')!;
-	expect(us).toHaveTextContent('−35.00 CAD');
-	// Green up to add, red down to take out, plain at zero.
-	const move = (row: HTMLElement) => within(row).getAllByRole('cell')[3];
-	expect(move(eq)).toHaveClass('up');
-	expect(move(eq)).toHaveTextContent('▲ +50.00 CAD');
-	expect(move(us)).toHaveClass('down');
-	expect(move(us)).toHaveTextContent('▼ −35.00 CAD');
+	expect(us).toHaveTextContent('−35.00');
+	// Up to add, down to take out, none at zero; the arrow takes the bar's colour.
+	const move = (row: HTMLElement) => within(row).getAllByRole('cell')[4];
+	const arrow = (row: HTMLElement) => move(row).querySelector('.move');
+	expect(arrow(eq)).toHaveClass('near');
+	expect(move(eq)).not.toHaveClass('up', 'down');
+	expect(move(eq)).toHaveTextContent('▲ +50.00');
+	expect(arrow(us)).toHaveClass('over');
+	expect(move(us)).toHaveTextContent('▼ −35.00');
 	const cash = move(screen.getByRole('cell', { name: 'Cash' }).closest('tr')!);
 	expect(cash).not.toHaveClass('up', 'down');
 	expect(cash.textContent).not.toMatch(/[▲▼]/);
 	expect(within(us).getByRole('img', { name: '106% of target, over' })).toHaveClass('over');
+	const total = screen.getByRole('cell', { name: 'Total' }).closest('tr')!;
+	expect(within(total).getAllByRole('cell')[3]).toHaveTextContent('100.0%');
 	// Zero is plain, and a class without a target is blank.
 	expect(screen.getByRole('cell', { name: 'Cash' }).closest('tr')).not.toHaveTextContent('+0.00');
 	const ca = screen.getByRole('cell', { name: 'Canadian equity' }).closest('tr')!;
-	for (const i of [2, 3]) {
+	expect(within(eq).getAllByRole('cell')[3]).toHaveTextContent('75.0%');
+	for (const i of [2, 4]) {
 		expect(within(ca).getAllByRole('cell')[i].textContent?.trim()).toBe('');
 	}
 	expect(within(ca).queryByRole('img')).not.toBeInTheDocument();
-	expect(within(ca).getAllByRole('cell')[4].textContent?.trim()).toBe('25.0% / –');
+	expect(within(ca).getAllByRole('cell')[5].textContent?.trim()).toBe('25.0% / –');
 	expect(screen.getByRole('cell', { name: 'Total' }).closest('tr')).toHaveTextContent(
 		'100.0% / 100.0%'
 	);
@@ -376,7 +382,7 @@ test('estimated amounts read with ≈, down to the accounts behind them', async 
 	core({ allocation_screen: () => ({ ...base, rows }) });
 	render(Allocation);
 	const row = (await screen.findByRole('cell', { name: 'Equities' })).closest('tr')!;
-	expect(row).toHaveTextContent('≈ 700.00 CAD');
+	expect(row).toHaveTextContent('≈ 700.00');
 	expect(screen.getByText('≈ Estimate')).toBeInTheDocument();
 	await fireEvent.click(within(row).getByRole('button', { name: 'Equities' }));
 	expect(screen.getByRole('link', { name: 'Brokerage' }).closest('tr')).toHaveTextContent('≈');
