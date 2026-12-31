@@ -1,7 +1,7 @@
 //! Units, price per unit and total value on a holding line (spec 019): any two
 //! give the third. The price is only ever shown; it isn't stored.
 
-use rust_decimal::Decimal;
+use rust_decimal::{Decimal, RoundingStrategy};
 use serde::{Deserialize, Serialize};
 
 /// One of the three related boxes of a holding line.
@@ -51,7 +51,9 @@ pub fn solve_holding(
         return None;
     }
     let value = match target {
-        Total => number(units)?.checked_mul(number(price)?)?.round_dp(2),
+        Total => number(units)?
+            .checked_mul(number(price)?)?
+            .round_dp_with_strategy(2, RoundingStrategy::MidpointAwayFromZero),
         Price => number(total)?.checked_div(number(units)?)?.round_dp(8),
         Units => number(total)?.checked_div(number(price)?)?.round_dp(8),
     };
@@ -87,6 +89,14 @@ mod tests {
         assert_eq!(solve(Total, "4", "", "1,000"), Some((Price, "250".into())));
         assert_eq!(solve(Price, "", "25", "100"), Some((Units, "4".into())));
         assert_eq!(solve(Total, "", "25", "100"), Some((Units, "4".into())));
+    }
+
+    #[test]
+    fn half_a_cent_rounds_up() {
+        assert_eq!(
+            solve(Price, "2.5", "10.05", ""),
+            Some((Total, "25.13".into()))
+        );
     }
 
     #[test]

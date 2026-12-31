@@ -117,3 +117,24 @@ test('cash has only a total', () => {
 	expect(screen.getByLabelText('Price per unit 1')).toBeInTheDocument();
 	expect(screen.queryByLabelText('Price per unit 2')).toBeNull();
 });
+
+test('a worked-out price goes when the units are cleared', async () => {
+	const calls = fakeCore({ solve_holding: { field: 'price', value: '25' } });
+	render(HoldingsEditor, {
+		initial: [{ security_id: 'sec-exa', value: '100', quantity: '4' }],
+		choices
+	});
+	const price = screen.getByLabelText('Price per unit 1');
+	await waitFor(() => expect(price).toHaveValue('25'));
+	// Loading works out the price and leaves the total as it was.
+	expect(screen.getByLabelText('Value 1')).toHaveValue('100');
+	const units = screen.getByLabelText('Units 1');
+	await fireEvent.input(units, { target: { value: '' } });
+	await fireEvent.blur(units);
+	await waitFor(() => expect(price).toHaveValue(''));
+	await fireEvent.input(screen.getByLabelText('Value 1'), { target: { value: '200' } });
+	expect(calls.filter((c) => c.cmd === 'solve_holding').at(-1)!.args).toMatchObject({
+		price: '',
+		units: ''
+	});
+});

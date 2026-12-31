@@ -76,6 +76,21 @@
 	/** Price per unit by row. It is worked out for show and never saved. */
 	const prices = new SvelteMap<HoldingInput, string>();
 	const asked = new WeakSet<HoldingInput>();
+	const typedPrices = new WeakSet<HoldingInput>();
+	/** The newest solve asked for on each row; older replies are dropped. */
+	const latest = new WeakMap<HoldingInput, number>();
+	const next = (row: HoldingInput) => {
+		const call = (latest.get(row) ?? 0) + 1;
+		latest.set(row, call);
+		return call;
+	};
+
+	/** On leaving a box: a price nobody typed goes with the units it came from,
+	 * so that it can't bring them back from a new total. */
+	function left(row: HoldingInput) {
+		typing = null;
+		if (!row.quantity.trim() && !typedPrices.has(row)) prices.delete(row);
+	}
 
 	$effect(() => {
 		for (const row of rows) {
@@ -107,17 +122,17 @@
 		target: HoldingField | null;
 		before: string;
 	} | null = null;
-	let latest = 0;
 
 	async function typed(row: HoldingInput, field: HoldingField, text: string) {
 		write(row, field, text);
 		asked.add(row);
+		if (field === 'price') typedPrices.add(row);
 		onchange?.();
 		if (noUnits(row.security_id)) return;
 		if (typing?.row !== row || typing.field !== field)
 			typing = { row, field, target: null, before: '' };
 		const now = typing;
-		const call = ++latest;
+		const call = next(row);
 		try {
 			const solved = await commands.solveHolding(
 				field,
@@ -126,7 +141,7 @@
 				read(row, 'price'),
 				row.value
 			);
-			if (call !== latest) return;
+			if (call !== latest.get(row)) return;
 			if (solved) {
 				if (!now.target) {
 					now.target = solved.field;
@@ -178,6 +193,7 @@
 			if (noUnits(value)) {
 				rows[i].quantity = '';
 				prices.delete(rows[i]);
+				next(rows[i]);
 			}
 			onchange?.();
 			return;
@@ -281,7 +297,7 @@
 						{disabled}
 						value={row.quantity}
 						oninput={(e) => typed(row, 'units', e.currentTarget.value)}
-						onblur={() => (typing = null)}
+						onblur={() => left(row)}
 						aria-invalid={invalid(i, 'quantity')}
 					/>
 					<input
@@ -291,7 +307,7 @@
 						{disabled}
 						value={prices.get(row) ?? ''}
 						oninput={(e) => typed(row, 'price', e.currentTarget.value)}
-						onblur={() => (typing = null)}
+						onblur={() => left(row)}
 					/>
 				{/if}
 				<label class="amount">
@@ -302,7 +318,7 @@
 						{disabled}
 						value={row.value}
 						oninput={(e) => typed(row, 'total', e.currentTarget.value)}
-						onblur={() => (typing = null)}
+						onblur={() => left(row)}
 						aria-invalid={invalid(i, 'value')}
 					/>
 					<span class="muted">{currencyOf(row.security_id)}</span>
