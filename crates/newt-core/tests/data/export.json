@@ -1,7 +1,7 @@
 {
   "format": "newt-export",
-  "format_version": 17,
-  "schema_version": 19,
+  "format_version": 18,
+  "schema_version": 20,
   "exported_at": "2026-12-20T14:30:00Z",
   "account_types": [
     {
@@ -489,6 +489,8 @@
       "source": "bank_of_canada"
     }
   ],
+  "plan_steps": [],
+  "plan_holds": [],
   "annotations": [
     {
       "id": "id49",

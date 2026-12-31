@@ -36,6 +36,7 @@ Phase numbers refer to the plan in the [README](../README.md).
 - **Should (phase 2):** Every account's value is placed in an asset class (a two-level list you can edit), so allocation covers the whole net worth, including real estate as equity, cash and other assets.
 - **Should (phase 2):** An allocation tab with Set targets, which saves the targets as a dated set.
 - **Should (phase 2):** An account can be merged into another with its history, so a brokerage's cash kept as its own account can be folded into the brokerage account.
+- **Should:** A plan: steps to take on or after a date, things not to buy until a date, and notes, reachable from Allocation and the Dashboard ([spec 044](specs/044-plan.md)).
 
 ## Net worth and history
 

@@ -27,7 +27,8 @@ test('has an Allocation link right after Accounts, highlighted on its screen', (
 	render(Sidebar, { path: '/allocation' });
 	const links = screen.getAllByRole('link').map((a) => a.textContent);
 	expect(links.indexOf('Allocation')).toBe(links.indexOf('Accounts') + 1);
-	expect(links.indexOf('Targets')).toBe(links.indexOf('Allocation') + 1);
+	expect(links.indexOf('Plan')).toBe(links.indexOf('Allocation') + 1);
+	expect(links.indexOf('Targets')).toBe(links.indexOf('Plan') + 1);
 	expect(links.indexOf('Charts')).toBe(links.indexOf('Targets') + 1);
 	expect(links.indexOf('Retirement')).toBe(links.indexOf('Charts') + 1);
 	expect(links.indexOf('Income')).toBe(links.indexOf('Retirement') + 1);
