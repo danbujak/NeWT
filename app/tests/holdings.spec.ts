@@ -84,7 +84,7 @@ test('enter holdings from the account screen, edit them, and stop tracking', asy
 	// In a wide window a lone holding still sits under its headings.
 	const size = page.viewportSize()!;
 	await page.setViewportSize({ width: 1600, height: 800 });
-	const heading = await form.locator('.titles').first().boundingBox();
+	const heading = await form.locator('.titles').boundingBox();
 	const value = await form.getByLabel('Value 1').boundingBox();
 	const security = await form.getByLabel('Security 1').boundingBox();
 	expect(security!.x).toBeCloseTo(heading!.x, 0);
@@ -93,6 +93,13 @@ test('enter holdings from the account screen, edit them, and stop tracking', asy
 	await form.getByRole('button', { name: '+ Add holding' }).click();
 	await form.getByLabel('Security 2').selectOption({ label: 'CAD cash' });
 	await form.getByLabel('Value 2').fill('1000');
+	// Each holding has its own line, however wide the window.
+	await page.setViewportSize({ width: 1600, height: 800 });
+	const first = await form.getByLabel('Security 1').boundingBox();
+	const second = await form.getByLabel('Security 2').boundingBox();
+	expect(second!.x).toBeCloseTo(first!.x, 0);
+	expect(second!.y).toBeGreaterThan(first!.y + first!.height - 1);
+	await page.setViewportSize(size);
 	await expect(form.getByTestId('holdings-total')).toHaveText('15000.00 CAD');
 	await expect(form.getByTestId('statement-check')).toHaveText('No statement total entered yet');
 	await form.getByLabel('Statement total').fill('16,000');

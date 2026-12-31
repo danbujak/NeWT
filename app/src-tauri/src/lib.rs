@@ -22,16 +22,16 @@ use newt_core::recent::RecentEntry;
 use newt_core::screens::{
     self, AccountChart, AccountDetail, AccountInput, AccountSort, AccountsOverview,
     AllocationScreen, ClassInput, DashboardScreen, DatabaseInfo, DeleteCheck, EntryForm,
-    EntryInput, FormChoices, GroupInput, GroupRow, Grouping, HistoryScreen, HoldingInput,
-    HoldingsPreview, IncomeCategoryInput, IncomeEditor, IncomeInput, IncomeLineInput,
-    IncomeLinesScreen, IncomeRates, IncomeScreen, IncomeSectionTotal, IncomeYearInput, InlineSaved,
-    LevelInput, ListsScreen, MarkedUnchanged, MilestoneEdit, MilestonesScreen, PasteApplied,
-    PasteApply, PasteReview, PlanHoldInput, PlanScreen, PlanStepInput, ProjectionInput,
-    ProjectionScreen, RateBox, RateView, RestorePreview, RetirementScreen, RowUndo, ScreenError,
-    ScreenResult, SecuritiesScreen, SecurityChoice, SecurityInput, SeriesInput, SettingsScreen,
-    SnapshotCheck, SnapshotInput, SnapshotRecorded, SnapshotsScreen, SourcesEdit, StatementCheck,
-    SuggestedPaths, TargetEditor, TargetsCheck, TargetsInput, TaxTreatmentInput, TodayRate,
-    TypeColour, TypeInput, WhyScreen,
+    EntryInput, FormChoices, GroupInput, GroupRow, Grouping, HistoryScreen, HoldingField,
+    HoldingInput, HoldingSolved, HoldingsPreview, IncomeCategoryInput, IncomeEditor, IncomeInput,
+    IncomeLineInput, IncomeLinesScreen, IncomeRates, IncomeScreen, IncomeSectionTotal,
+    IncomeYearInput, InlineSaved, LevelInput, ListsScreen, MarkedUnchanged, MilestoneEdit,
+    MilestonesScreen, PasteApplied, PasteApply, PasteReview, PlanHoldInput, PlanScreen,
+    PlanStepInput, ProjectionInput, ProjectionScreen, RateBox, RateView, RestorePreview,
+    RetirementScreen, RowUndo, ScreenError, ScreenResult, SecuritiesScreen, SecurityChoice,
+    SecurityInput, SeriesInput, SettingsScreen, SnapshotCheck, SnapshotInput, SnapshotRecorded,
+    SnapshotsScreen, SourcesEdit, StatementCheck, SuggestedPaths, TargetEditor, TargetsCheck,
+    TargetsInput, TaxTreatmentInput, TodayRate, TypeColour, TypeInput, WhyScreen,
 };
 use specta_typescript::Typescript;
 use tauri::{Manager, State};
@@ -574,6 +574,18 @@ fn statement_check(
     statement_total: String,
 ) -> Result<StatementCheck, ScreenError> {
     db.with(|db| screens::statement_check(db, &account_id, &holdings, &date, &statement_total))
+}
+
+/// Units, price per unit and total on a holding line: any two give the third.
+#[tauri::command]
+fn solve_holding(
+    edited: Option<HoldingField>,
+    target: Option<HoldingField>,
+    units: String,
+    price: String,
+    total: String,
+) -> Option<HoldingSolved> {
+    screens::solve_holding(edited, target, &units, &price, &total)
 }
 
 /// Saves the entry form; returns the entry's ID.
@@ -1578,6 +1590,7 @@ fn specta_builder() -> Builder<tauri::Wry> {
             delete_account_type,
             move_account_type,
             securities_screen,
+            solve_holding,
             save_asset_class,
             delete_asset_class,
             move_asset_class,

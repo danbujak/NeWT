@@ -1,19 +1,21 @@
 <script lang="ts">
 	import {
 		commands,
+		type HoldingField,
 		type HoldingInput,
 		type PasteApplied,
 		type SecuritiesScreen,
 		type SecurityChoice
 	} from './bindings.ts';
+	import { SvelteMap } from 'svelte/reactivity';
 	import { fieldErrors } from './api.ts';
 	import PasteHoldings from './PasteHoldings.svelte';
 
 	// The table of holdings on the entry form (spec 019): one short line per
-	// holding, with a security, a value and optional units. It holds no logic beyond
-	// showing what the core returned and sending what was typed; the total, the
-	// rules and the new-security checks are all in the core. Amounts stay
-	// strings.
+	// holding, with a security, optional units and price per unit, and a total
+	// value. It holds no logic beyond showing what the core returned and sending
+	// what was typed; the sums, the rules and the new-security checks are all in
+	// the core. Amounts stay strings.
 
 	let {
 		rows = $bindable(),
@@ -71,6 +73,90 @@
 				!choices.some((g) => g.id === `general:cash:${c.currency}`)
 		);
 
+	/** Price per unit by row. It is worked out for show and never saved. */
+	const prices = new SvelteMap<HoldingInput, string>();
+	const asked = new WeakSet<HoldingInput>();
+	const typedPrices = new WeakSet<HoldingInput>();
+	/** The newest solve asked for on each row; older replies are dropped. */
+	const latest = new WeakMap<HoldingInput, number>();
+	const next = (row: HoldingInput) => {
+		const call = (latest.get(row) ?? 0) + 1;
+		latest.set(row, call);
+		return call;
+	};
+
+	/** On leaving a box: a price nobody typed goes with the units it came from,
+	 * so that it can't bring them back from a new total. */
+	function left(row: HoldingInput) {
+		typing = null;
+		if (!row.quantity.trim() && !typedPrices.has(row)) prices.delete(row);
+	}
+
+	$effect(() => {
+		for (const row of rows) {
+			if (asked.has(row) || !row.quantity || !row.value || noUnits(row.security_id)) continue;
+			asked.add(row);
+			commands
+				.solveHolding(null, null, row.quantity, '', row.value)
+				.then((s) => {
+					if (s && !prices.has(row)) prices.set(row, s.value);
+				})
+				.catch(() => {});
+		}
+	});
+
+	const read = (row: HoldingInput, field: HoldingField) =>
+		field === 'units' ? row.quantity : field === 'total' ? row.value : (prices.get(row) ?? '');
+
+	function write(row: HoldingInput, field: HoldingField, text: string) {
+		if (field === 'units') row.quantity = text;
+		else if (field === 'total') row.value = text;
+		else prices.set(row, text);
+	}
+
+	/** The box being typed in, and the one it is writing to: chosen once, so a
+	 * half-typed number doesn't change which of the other two moves. */
+	let typing: {
+		row: HoldingInput;
+		field: HoldingField;
+		target: HoldingField | null;
+		before: string;
+	} | null = null;
+
+	async function typed(row: HoldingInput, field: HoldingField, text: string) {
+		write(row, field, text);
+		asked.add(row);
+		if (field === 'price') typedPrices.add(row);
+		onchange?.();
+		if (noUnits(row.security_id)) return;
+		if (typing?.row !== row || typing.field !== field)
+			typing = { row, field, target: null, before: '' };
+		const now = typing;
+		const call = next(row);
+		try {
+			const solved = await commands.solveHolding(
+				field,
+				now.target,
+				row.quantity,
+				read(row, 'price'),
+				row.value
+			);
+			if (call !== latest.get(row)) return;
+			if (solved) {
+				if (!now.target) {
+					now.target = solved.field;
+					now.before = read(row, solved.field);
+				}
+				write(row, solved.field, solved.value);
+			} else if (now.target) {
+				write(row, now.target, now.before);
+			} else return;
+			onchange?.();
+		} catch {
+			// The line keeps what was typed; saving still checks it.
+		}
+	}
+
 	/** The row the New security form is open for, or null. */
 	let creating = $state<number | null>(null);
 	let setup = $state<SecuritiesScreen | null>(null);
@@ -104,7 +190,11 @@
 	async function pick(i: number, value: string) {
 		if (value !== NEW) {
 			rows[i].security_id = value;
-			if (noUnits(value)) rows[i].quantity = '';
+			if (noUnits(value)) {
+				rows[i].quantity = '';
+				prices.delete(rows[i]);
+				next(rows[i]);
+			}
 			onchange?.();
 			return;
 		}
@@ -176,18 +266,11 @@
 			<button class="link" type="button" onclick={() => (pasteOpen = true)}>Paste holdings</button>
 		{/if}
 	{/if}
-	<div class="head muted">Units are for reference only.</div>
+	<div class="head muted">Fill any two of units, price and total.</div>
 	<div class="list">
-		<!-- One heading per column. With one holding the second is blank but still
-		     takes its cell, so the holding starts on the next line. -->
-		{#each [0, 1] as column (column)}
-			<div
-				class={['hrow', 'titles', column === 1 && 'second', rows.length < column + 1 && 'blank']}
-				aria-hidden="true"
-			>
-				<span>Security</span><span>Value</span><span>Units</span>
-			</div>
-		{/each}
+		<div class="hrow titles" aria-hidden="true">
+			<span>Security</span><span>Units</span><span>Price per unit</span><span>Total value</span>
+		</div>
 		{#each rows as row, i (i)}
 			<div class="hrow">
 				<select
@@ -204,31 +287,42 @@
 					{/each}
 					<option value={NEW}>New security…</option>
 				</select>
-				<label class="amount">
-					<input
-						type="text"
-						inputmode="decimal"
-						aria-label="Value {i + 1}"
-						{disabled}
-						bind:value={row.value}
-						oninput={() => onchange?.()}
-						aria-invalid={invalid(i, 'value')}
-					/>
-					<span class="muted">{currencyOf(row.security_id)}</span>
-				</label>
 				{#if noUnits(row.security_id)}
-					<span></span>
+					<span></span><span></span>
 				{:else}
 					<input
 						type="text"
 						inputmode="decimal"
 						aria-label="Units {i + 1}"
 						{disabled}
-						bind:value={row.quantity}
-						oninput={() => onchange?.()}
+						value={row.quantity}
+						oninput={(e) => typed(row, 'units', e.currentTarget.value)}
+						onblur={() => left(row)}
 						aria-invalid={invalid(i, 'quantity')}
 					/>
+					<input
+						type="text"
+						inputmode="decimal"
+						aria-label="Price per unit {i + 1}"
+						{disabled}
+						value={prices.get(row) ?? ''}
+						oninput={(e) => typed(row, 'price', e.currentTarget.value)}
+						onblur={() => left(row)}
+					/>
 				{/if}
+				<label class="amount">
+					<input
+						type="text"
+						inputmode="decimal"
+						aria-label="Value {i + 1}"
+						{disabled}
+						value={row.value}
+						oninput={(e) => typed(row, 'total', e.currentTarget.value)}
+						onblur={() => left(row)}
+						aria-invalid={invalid(i, 'value')}
+					/>
+					<span class="muted">{currencyOf(row.security_id)}</span>
+				</label>
 				<button
 					class="link remove"
 					type="button"
@@ -314,38 +408,22 @@
 		font-size: 13px;
 		margin-bottom: 6px;
 	}
-	/* One holding to a line, in two columns where there is room for both. */
+	/* One holding to a line at every width. */
 	.list {
 		display: grid;
 		grid-template-columns: minmax(0, 1fr);
-		grid-auto-flow: row dense;
-		gap: 4px 28px;
-		align-items: start;
+		gap: 4px;
 		margin-bottom: 4px;
 	}
 	.hrow {
 		display: grid;
-		grid-template-columns: minmax(0, 1fr) 9.5rem 5rem 28px;
+		grid-template-columns: minmax(11rem, 1fr) minmax(4.5rem, 7.5rem) minmax(4.5rem, 7.5rem) minmax(7rem, 9.5rem) 28px;
 		gap: 2px 6px;
 		align-items: center;
 	}
 	.titles {
 		font-size: 12px;
 		color: var(--ink2);
-	}
-	.titles.second {
-		display: none;
-	}
-	.blank {
-		visibility: hidden;
-	}
-	@container (min-width: 900px) {
-		.list {
-			grid-template-columns: repeat(2, minmax(0, 1fr));
-		}
-		.titles.second {
-			display: grid;
-		}
 	}
 	.hrow select,
 	.hrow input {
