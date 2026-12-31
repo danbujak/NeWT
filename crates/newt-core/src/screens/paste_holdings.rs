@@ -278,7 +278,7 @@ fn parse_line(position: u32, value: &RawValue) -> Result<Parsed, Unreadable> {
         name: name.clone(),
         currency: currency_text.clone(),
     };
-    let kind = match field_text(o, "kind").map(|k| k.to_lowercase()).as_deref() {
+    let mut kind = match field_text(o, "kind").map(|k| k.to_lowercase()).as_deref() {
         Some("invested") => SecurityKind::Invested,
         Some("cash_like") => SecurityKind::CashLike,
         Some("cash") => SecurityKind::Currency,
@@ -289,6 +289,10 @@ fn parse_line(position: u32, value: &RawValue) -> Result<Parsed, Unreadable> {
         }
         None => return Err(fail("This line has no kind.".into())),
     };
+    // A money market balance the statement doesn't name is plain cash.
+    if kind == SecurityKind::CashLike && symbol.is_none() && name.is_none() {
+        kind = SecurityKind::Currency;
+    }
     let currency = match &currency_text {
         None => return Err(fail("This line has no currency.".into())),
         Some(c) if c.len() == 3 => Currency::new(&c.to_uppercase()).map_err(|_| {
@@ -413,10 +417,18 @@ fn find_security(securities: &[Security], line: &Parsed) -> Found {
                 [only] => return check_agrees(only, line),
                 [] => None,
                 many => {
-                    let agreeing: Vec<&&Security> = many
+                    let mut agreeing: Vec<&&Security> = many
                         .iter()
                         .filter(|s| s.currency == line.currency && s.kind == line.kind)
                         .collect();
+                    if agreeing.is_empty() {
+                        agreeing = many
+                            .iter()
+                            .filter(|s| {
+                                s.currency == line.currency && kinds_agree(s.kind, line.kind)
+                            })
+                            .collect();
+                    }
                     return match agreeing.as_slice() {
                         [] => check_agrees(many[0], line),
                         [only] => check_agrees(only, line),
@@ -438,8 +450,15 @@ fn find_security(securities: &[Security], line: &Parsed) -> Found {
         .map_or(Found::New, |s| check_agrees(s, line))
 }
 
+/// Whether a paste's kind can stand for a saved one. A statement can't say
+/// whether the owner counts a fund as cash, so those two agree.
+fn kinds_agree(saved: SecurityKind, pasted: SecurityKind) -> bool {
+    use SecurityKind::{CashLike, Invested};
+    saved == pasted || matches!((saved, pasted), (Invested, CashLike) | (CashLike, Invested))
+}
+
 fn check_agrees(s: &Security, line: &Parsed) -> Found {
-    if s.currency != line.currency || s.kind != line.kind {
+    if s.currency != line.currency || !kinds_agree(s.kind, line.kind) {
         let label = s.symbol.clone().unwrap_or_else(|| s.name.clone());
         let what = if s.currency != line.currency {
             format!(
@@ -484,6 +503,13 @@ fn match_lines(securities: &[Security], pasted: &Pasted) -> (Vec<Merged>, Vec<Un
             }
         };
         let found = find_security(securities, line);
+        // A matched security keeps the kind it was saved with.
+        let mut line = line.clone();
+        if let Found::Matched(Some(id)) = &found
+            && let Some(s) = securities.iter().find(|s| s.id == *id)
+        {
+            line.kind = s.kind;
+        }
         let key = match &found {
             Found::Matched(Some(id)) => Some(Key::Security(*id)),
             Found::Matched(None) => Some(Key::Cash(line.currency)),
