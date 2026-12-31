@@ -119,14 +119,17 @@ The Account types card on the Lists screen (spec 013) gains a **Default class** 
 
 The entry form is described in [spec 027, "The entry form"](027-holdings-only-balances.md#the-entry-form): when it offers Manual input and JSON input, switching between one balance and holdings, and the holdings total and Statement total. This section describes its holdings table. A liability's form has no holdings (rule 4 of spec 017).
 
-- **Holdings fields.** A **Holdings** table, one short line per holding, under the column headings Security, Value and Units. Where the holdings box is at least 900px wide (a window wider than the app's default) the lines sit in two columns, filled left to right, each with its own headings; otherwise there is one column. A security's full label shows on hover, since a narrow column cuts it off. Errors show on their own line under the holding, and the New security fields open across the full width.
+- **Holdings fields.** A **Holdings** table, one short line per holding, under one row of column headings: Security, Units, Price per unit and Total value. There is one holding per line at every window width. A security's full label shows on hover, since a narrow window cuts it off. Errors show on their own line under the holding, and the New security fields open across the full width.
 
 | Part of the row | Input |
 | --- | --- |
 | Security | a choice of live securities, labelled "EXA · Example US Equity ETF (USD)" or "CAD cash", sorted by class then name, with a last choice **New security…** that opens the Add a security fields in place (same rules as the securities screen; saving selects it) |
-| Value | an amount in the security's currency, the currency shown beside it; may be negative (a margin cash balance, spec 017) |
-| Units | optional, not for Cash securities; "for reference, nothing uses it" under the heading |
+| Units | optional, not for Cash securities or general balances; saved with the holding |
+| Price per unit | not for Cash securities or general balances; worked out from the other two and never stored |
+| Total value | an amount in the security's currency, the currency shown beside it; may be negative (a margin cash balance, spec 017). This is what counts towards the balance |
 | Remove (✕) | removes the row |
+
+- **Any two give the third.** "Fill any two of units, price and total." stands above the headings. Typing in one box works out another, in the core: units move the total (or, with no price, the price); a price moves the total (or, with no units, the units); a total moves the price (or, with no units, the units). So with all three filled, units and price move the total and the total moves the price. The box being written is chosen once per visit to the box typed in. A line with only a total saves as it is, and a pasted or prefilled total changes only when the units or price are typed. A total is rounded to cents, units and price to 8 places; units and price are never made negative.
 
   **+ Add holding** adds a row. The last row can't be removed ("Needs at least one holding."), and the form refuses to save two rows with the same security. **New security…** starts with the account's currency, and adding the security never saves the entry.
 - **Incomplete rows.** The form notes how many rows have no security or readable value ("2 holdings are incomplete"); they are left out of the holdings total. Typing amounts with thousands separators works as everywhere else.

@@ -48,6 +48,8 @@ export const commands = {
 	moveAccountType: (id: string, direction: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("move_account_type", { id, direction }, options),
 	/** The Securities and asset classes screen (spec 019). */
 	securitiesScreen: (options?: InvokeOptions) => __TAURI_INVOKE<SecuritiesScreen>("securities_screen", undefined, options),
+	/** Units, price per unit and total on a holding line: any two give the third. */
+	solveHolding: (edited: HoldingField | null, target: HoldingField | null, units: string, price: string, total: string, options?: InvokeOptions) => __TAURI_INVOKE<HoldingSolved | null>("solve_holding", { edited, target, units, price, total }, options),
 	saveAssetClass: (input: ClassInput, options?: InvokeOptions) => __TAURI_INVOKE<string>("save_asset_class", { input }, options),
 	deleteAssetClass: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("delete_asset_class", { id }, options),
 	moveAssetClass: (id: string, direction: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("move_asset_class", { id, direction }, options),
@@ -1388,6 +1390,9 @@ export type HistoryScreen = {
 	rows: HistoryRow[],
 };
 
+/**  One of the three related boxes of a holding line. */
+export type HoldingField = "units" | "price" | "total";
+
 /**  One holding row of the entry form, as typed. */
 export type HoldingInput = {
 	security_id: string,
@@ -1409,6 +1414,12 @@ export type HoldingRow = {
 	kind_label: string,
 	value: Amount,
 	quantity?: string | null,
+};
+
+/**  A box worked out from the other two, and what to put in it. */
+export type HoldingSolved = {
+	field: HoldingField,
+	value: string,
 };
 
 /**  One kind of value in the preview. */

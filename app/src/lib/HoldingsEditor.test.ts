@@ -97,9 +97,23 @@ test('New security… opens the fields in place, creates it, and selects it', as
 	expect(screen.getByLabelText('Security 1')).toHaveValue('sec-new');
 });
 
-test('blanks the second column heading while there is one holding', async () => {
-	const { container } = render(HoldingsEditor, { initial: rows(), choices });
-	expect(container.querySelector('.titles.second')).not.toHaveClass('blank');
-	await fireEvent.click(screen.getByRole('button', { name: 'Remove holding 2' }));
-	expect(container.querySelector('.titles.second')).toHaveClass('blank');
+test('works out the third box from the other two', async () => {
+	const calls = fakeCore({ solve_holding: { field: 'total', value: '100' } });
+	render(HoldingsEditor, {
+		initial: [{ security_id: 'sec-exa', value: '', quantity: '4' }],
+		choices
+	});
+	await fireEvent.input(screen.getByLabelText('Price per unit 1'), { target: { value: '25' } });
+	await waitFor(() => expect(screen.getByLabelText('Value 1')).toHaveValue('100'));
+	expect(calls.filter((c) => c.cmd === 'solve_holding').at(-1)!.args).toMatchObject({
+		edited: 'price',
+		units: '4',
+		price: '25'
+	});
+});
+
+test('cash has only a total', () => {
+	render(HoldingsEditor, { initial: rows(), choices });
+	expect(screen.getByLabelText('Price per unit 1')).toBeInTheDocument();
+	expect(screen.queryByLabelText('Price per unit 2')).toBeNull();
 });
