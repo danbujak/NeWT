@@ -29,11 +29,16 @@ Rules:
 - Write every value and every number of units as a string, with no currency
   symbols. Use a minus sign for negative amounts. Keep decimals as printed.
 - kind: "cash" for cash balances (one entry per currency, with no symbol and
-  no name); "cash_like" for money market funds and similar cash equivalents;
-  "invested" for everything else.
-- If the same security appears more than once (for example in several lots),
-  list it once with the combined value and units.
-- Skip totals, subtotals, accrued interest lines and pending trades. Put only
-  the statement's total market value in "statement_total".
+  no name); "cash_like" for money market funds and similar cash equivalents
+  (use "cash" if the statement doesn't name the fund); "invested" for
+  everything else.
+- If the same security appears more than once, for example in several lots
+  (for example one ticker listed once as Margin and once as Cash), list it
+  once with the combined value and units.
+- Skip totals, subtotals, accrued interest lines and pending trades. But if
+  the statement's total includes a pending or unsettled cash amount (often
+  called "Pending activity"), add it to the "cash" entry for its currency,
+  making one if there is none. This is the one sum to work out yourself. Put
+  only the statement's total market value in "statement_total".
 - Leave out any field you can't read instead of guessing it.
 - Do not include account numbers, names or addresses.

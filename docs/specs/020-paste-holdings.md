@@ -82,7 +82,7 @@ One JSON object. Everything the owner or an LLM writes is read as text, so a val
 | `value` | Yes | The market value on the statement, in `currency`. A string such as `"1,234.50"` or `"1234.5"`, or a JSON number. Negative allowed (a margin cash balance). Thousands separators and a leading currency symbol are stripped, as everywhere else in NeWT |
 | `symbol` | For `invested` and `cash_like`, when the statement shows one | The ticker as the statement shows it. Omitted for cash and for things with no ticker |
 | `exchange` | No | Only when the statement says which exchange, for example `TSX` |
-| `name` | Yes for `invested` and `cash_like`; no for `cash` | The security's name as the statement shows it |
+| `name` | Yes for `invested`; no for `cash`. A `cash_like` line with no `name` and no `symbol` is read as `cash` | The security's name as the statement shows it |
 | `units` | No | Units held, a string or number. Ignored for `cash` (spec 017 rule 3) |
 | `class` | No | The LLM's guess at an asset class, as a plain name such as `US equity` or `Equities / US equity`. Only a suggestion, used to pre-select a class for a security NeWT hasn't seen; the owner always confirms it |
 
@@ -127,12 +127,17 @@ Rules:
 - Write every value and every number of units as a string, with no currency
   symbols. Use a minus sign for negative amounts. Keep decimals as printed.
 - kind: "cash" for cash balances (one entry per currency, with no symbol and
-  no name); "cash_like" for money market funds and similar cash equivalents;
-  "invested" for everything else.
-- If the same security appears more than once (for example in several lots),
-  list it once with the combined value and units.
-- Skip totals, subtotals, accrued interest lines and pending trades. Put only
-  the statement's total market value in "statement_total".
+  no name); "cash_like" for money market funds and similar cash equivalents
+  (use "cash" if the statement doesn't name the fund); "invested" for
+  everything else.
+- If the same security appears more than once, for example in several lots
+  (for example one ticker listed once as Margin and once as Cash), list it
+  once with the combined value and units.
+- Skip totals, subtotals, accrued interest lines and pending trades. But if
+  the statement's total includes a pending or unsettled cash amount (often
+  called "Pending activity"), add it to the "cash" entry for its currency,
+  making one if there is none. This is the one sum to work out yourself. Put
+  only the statement's total market value in "statement_total".
 - Leave out any field you can't read instead of guessing it.
 - Do not include account numbers, names or addresses.
 ```
@@ -167,18 +172,18 @@ A paste always **replaces** the lines: a statement lists everything held, so a s
 
 The core matches each line, in this order, among live securities. The first rule that finds a security decides the line.
 
-1. `kind` is `cash`: the plain-cash security for the currency. If there isn't one it is created (a currency security is created whenever a currency is first needed, spec 018), so a cash line is never "New" and never asks for a class.
+1. `kind` is `cash`, or `cash_like` with no `symbol` and no `name` (a money market balance the statement doesn't name): the plain-cash security for the currency. If there isn't one it is created (a currency security is created whenever a currency is first needed, spec 018), so a cash line is never "New" and never asks for a class.
 2. A `symbol` is given: securities with that symbol, ignoring case and surrounding spaces.
    - If `exchange` is given: the security with the same symbol and the same exchange (ignoring case); failing that, the one security with that symbol and no exchange stored, if exactly one; otherwise the line is **New**, even when the same ticker exists on another exchange.
    - If no `exchange` is given: if exactly one live security has the symbol, it matches whatever its exchange; if several have it (two listings), the line is **Choose**, a choice of those securities labelled with their exchange, which the owner picks from.
 3. No symbol (or none matched without an exchange given): a live security whose name equals the line's name ignoring case, surrounding spaces and runs of spaces, and whose kind is the line's kind.
 4. Otherwise the line is **New**.
 
-A matched security must agree with the line on currency and kind (spec 018 forbids a security's kind and currency changing while holdings use it). If it doesn't, the line is a problem: "EXA is a CAD security in NeWT but the paste says USD. Fix the paste, or edit the security on Settings." The owner doesn't need the securities screen for ordinary pastes.
+A matched security must agree with the line on currency and kind (spec 018 forbids a security's kind and currency changing while holdings use it). `invested` and `cash_like` count as agreeing when the match is by symbol, and the line takes the kind NeWT has saved: a statement can't say whether the owner counts a fund as cash. Among several listings, those of the same kind are preferred. If the line doesn't agree, it is a problem: "EXA is a CAD security in NeWT but the paste says USD. Fix the paste, or edit the security on Settings." The owner doesn't need the securities screen for ordinary pastes.
 
 Two lines that match the same security are added into one: values and units are summed (if either has no units, the sum has none), the lines must have the same currency, and the review shows "Combined 2 lines" in the status. Lines that cannot be summed (different currencies for the same security) are a problem on the second line.
 
-A line is a problem, with its own message and its position in the paste, when: `kind` isn't one of the three; `currency` isn't a 3-letter code; `value` is missing or doesn't read as an amount; `units` is present and doesn't read as a non-negative decimal; `symbol`, `name` are both missing for a non-cash line (nothing to name the security by); or a matched security disagrees as above. The reader reports all problems at once, not only the first.
+A line is a problem, with its own message and its position in the paste, when: `kind` isn't one of the three; `currency` isn't a 3-letter code; `value` is missing or doesn't read as an amount; `units` is present and doesn't read as a non-negative decimal; `symbol`, `name` are both missing for an `invested` line (nothing to name the security by); or a matched security disagrees as above. The reader reports all problems at once, not only the first.
 
 ### Creating securities
 
@@ -235,7 +240,7 @@ Not in the paste: `EXB` (3,000.00 CAD) and the CAD cash line, which are removed 
 - [x] The JSON format, the version check and the forgiving wrapper (text and fences around the object, a bare list) read as described, with a test per field and per problem message, using made-up data.
 - [x] The prompt is a file in the core returned by `holdings_paste_prompt()`; a test checks that the prompt carries the format version and the three kinds, and that its template (prose in place of values) is reported line by line rather than read as holdings; `Copy the prompt` copies exactly that text.
 - [x] Matching follows the order above: cash by currency; symbol with exchange; symbol alone when exactly one security has it, **Choose** when several; name and kind otherwise; **New** when nothing matches. Each rule has a test, including two listings of one ticker and a ticker on a different exchange than the paste names.
-- [x] A matched security whose currency or kind disagrees is a problem and stops Accept.
+- [x] A matched security whose currency disagrees is a problem and stops Accept. A symbol match that differs only between `invested` and `cash_like` takes the saved kind.
 - [x] Two lines for one security combine; different currencies for one security are a problem.
 - [x] All problems in a paste are reported together; a paste with a problem can't be filled.
 - [x] Reading a paste writes nothing. Filling creates only the new securities, in one logged write, each with the chosen class; a refusal creates none.

@@ -616,7 +616,7 @@ fn unknown_fields_are_ignored() {
 }
 
 #[test]
-fn a_kind_mismatch_is_a_problem() {
+fn a_symbol_match_keeps_the_saved_kind() {
     let mut app = app();
     add(
         &mut app.db,
@@ -629,8 +629,31 @@ fn a_kind_mismatch_is_a_problem() {
         &app,
         &one(r#"{"symbol":"EXA","name":"x","kind":"cash_like","currency":"CAD","value":"1"}"#),
     );
-    assert_eq!(r.lines[0].status, "problem");
-    assert!(r.lines[0].message.contains("different kind"));
+    assert_eq!(
+        (r.lines[0].status.as_str(), r.lines[0].kind.as_str()),
+        ("matched", "invested")
+    );
+
+    add(
+        &mut app.db,
+        SecurityKind::CashLike,
+        "EXMM",
+        None,
+        Currency::CAD,
+    );
+    let r = read(
+        &app,
+        &one(
+            r#"{"symbol":"EXMM","name":"x","kind":"invested","currency":"CAD","value":"1"},
+               {"symbol":"EXMM","name":"x","kind":"cash_like","currency":"CAD","value":"2"}"#,
+        ),
+    );
+    assert_eq!(r.lines.len(), 1);
+    assert_eq!(
+        (r.lines[0].status.as_str(), r.lines[0].kind.as_str()),
+        ("matched", "cash_like")
+    );
+    assert!(r.can_fill);
 }
 
 #[test]
@@ -770,4 +793,30 @@ fn listings_that_disagree_on_currency_are_not_offered() {
     // Only one listing agrees, so it simply matches.
     assert_eq!(r.lines[0].status, "matched");
     assert_eq!(r.lines[0].security_id, Some(tsx.id.to_string()));
+}
+
+#[test]
+fn an_unnamed_cash_like_line_is_plain_cash() {
+    let app = app();
+    let r = read(
+        &app,
+        &one(r#"{"kind":"cash_like","currency":"USD","value":"100","units":"100","class":"Cash"}"#),
+    );
+    let line = &r.lines[0];
+    assert_eq!(
+        (line.status.as_str(), line.kind.as_str()),
+        ("matched", "currency")
+    );
+    assert_eq!(line.label, "USD cash");
+    assert_eq!(line.units, None);
+    assert!(r.can_fill);
+    // It adds to a cash line in the same currency.
+    let r = read(
+        &app,
+        &one(r#"{"kind":"cash","currency":"USD","value":"5"},
+               {"kind":"cash_like","currency":"USD","value":"100"}"#),
+    );
+    assert_eq!(r.lines.len(), 1);
+    assert_eq!(r.lines[0].combined, 2);
+    assert_eq!(r.lines[0].value.as_ref().unwrap().amount, "105");
 }
