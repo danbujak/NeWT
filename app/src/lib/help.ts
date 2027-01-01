@@ -227,11 +227,11 @@ export const helpTopics: HelpTopic[] = [
 				heading: 'Money flow',
 				points: [
 					'Draws a diagram of one section from its lines. Pick the section with its button.',
-					'Edit amounts opens the section shown.',
+					'To add or change amounts, press the Edit button beside the section buttons, type them and Save.',
 					'Change in bank balance is how much your checking and credit card balances improved, less last year’s tax refund. Small differences is the rest.',
 					'Type the figures if your balances weren’t recorded near the start and end, and to give the refund.',
 					'Before sharing a diagram, choose Percent or Hidden above it to leave dollar amounts off it. The bands keep their widths.',
-					'A year with only typed totals has no diagram.'
+					'A year with only typed totals has no diagram until its amounts are entered.'
 				]
 			}
 		]
