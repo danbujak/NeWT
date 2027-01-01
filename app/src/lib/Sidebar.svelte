@@ -3,13 +3,11 @@
 	import { database } from './databaseInfo.svelte.ts';
 	import { screenError } from './api.ts';
 	import CurrencySwitch from './CurrencySwitch.svelte';
-	import RecordSnapshot from './RecordSnapshot.svelte';
 	import TodayRate from './TodayRate.svelte';
 	import { currencyHold } from './currencyHold.svelte.ts';
 	import { helpTopicFor } from './help.ts';
 	import { unsavedHold } from './unsaved.svelte.ts';
-	import { updateMode } from './updateMode.svelte.ts';
-	import { dataChanged, openEntryForm } from './dataChanged.svelte.ts';
+	import { unacceptedAccounts } from './unacceptedAccounts.ts';
 
 	// The fixed sidebar from the mockups. `path` is the current URL path, so
 	// the matching item is highlighted.
@@ -40,16 +38,6 @@
 	const onSettings = $derived(path.startsWith('/settings'));
 	const onHelp = $derived(path.startsWith('/help'));
 
-	// Accounts with an amount typed on the Accounts list and not accepted:
-	// Mark the rest unchanged leaves them alone (spec 026).
-	// So is an account whose entry form is open.
-	const skip = $derived([
-		...Object.entries(updateMode.typed)
-			.filter(([id, t]) => !updateMode.closed[id] && t.value.trim() !== t.base)
-			.map(([id]) => id),
-		...(openEntryForm.accountId ? [openEntryForm.accountId] : [])
-	]);
-
 	// Quit always asks, and says so when something typed would be lost: an
 	// amount not accepted, or a form that is open or filled in.
 	let confirmingQuit = $state(false);
@@ -64,7 +52,7 @@
 		}
 	}
 
-	const unsaved = $derived(skip.length > 0 || currencyHold.count > 0 || unsavedHold.count > 0);
+	const unsaved = $derived(unacceptedAccounts().length > 0 || currencyHold.count > 0 || unsavedHold.count > 0);
 
 	// Going to another screen closes the question.
 	$effect(() => {
@@ -126,12 +114,7 @@
 		href="/history"
 		aria-current={onHistory ? 'page' : undefined}>History</a
 	>
-	<div class="snapshot">
-		<!-- Keyed so that going to another screen closes the panel. -->
-		{#key path}
-			<RecordSnapshot {skip} onchange={dataChanged} />
-		{/key}
-	</div>
+	<div class="push"></div>
 	{#if confirmingQuit}
 		<div class="quitask" role="group" aria-label="Quit NeWT">
 			<p>{unsaved ? 'Unsaved changes will be lost.' : 'Quit NeWT?'}</p>
@@ -147,39 +130,41 @@
 		{#if database.info?.open}
 			<CurrencySwitch place={`${path} ${database.info.name}`} />
 		{/if}
-		<!-- Opens at the screen you're on (spec 046). -->
-		<a
-			class={["help", { on: onHelp }]}
-			href="/help?topic={helpTopicFor(path)}"
-			aria-label="Help"
-			title="Help"
-			aria-current={onHelp ? 'page' : undefined}
-		>
-			<svg viewBox="0 0 24 24" aria-hidden="true">
-				<circle cx="12" cy="12" r="9" />
-				<path d="M9.2 9.2a2.9 2.9 0 0 1 5.6 1c0 1.9-2.8 2.5-2.8 4.3M12 17.6v.1" />
-			</svg>
-		</a>
-		<a
-			class={["gear", { on: onSettings }]}
-			href="/settings"
-			aria-label="Settings"
-			title="Settings"
-			aria-current={onSettings ? 'page' : undefined}
-		>
-			<svg viewBox="0 0 24 24" aria-hidden="true">
-				<circle cx="12" cy="12" r="3" />
-				<path
-					d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"
-				/>
-			</svg>
-		</a>
-		<button class="quit" type="button" aria-label="Quit" title="Quit" onclick={() => (confirmingQuit = true)}>
-			<svg viewBox="0 0 24 24" aria-hidden="true">
-				<path d="M12 3v9" />
-				<path d="M17.7 6.7a8 8 0 1 1-11.4 0" />
-			</svg>
-		</button>
+		<div class="icons">
+			<!-- Opens at the screen you're on (spec 046). -->
+			<a
+				class={["help", { on: onHelp }]}
+				href="/help?topic={helpTopicFor(path)}"
+				aria-label="Help"
+				title="Help"
+				aria-current={onHelp ? 'page' : undefined}
+			>
+				<svg viewBox="0 0 24 24" aria-hidden="true">
+					<circle cx="12" cy="12" r="9" />
+					<path d="M9.2 9.2a2.9 2.9 0 0 1 5.6 1c0 1.9-2.8 2.5-2.8 4.3M12 17.6v.1" />
+				</svg>
+			</a>
+			<a
+				class={["gear", { on: onSettings }]}
+				href="/settings"
+				aria-label="Settings"
+				title="Settings"
+				aria-current={onSettings ? 'page' : undefined}
+			>
+				<svg viewBox="0 0 24 24" aria-hidden="true">
+					<circle cx="12" cy="12" r="3" />
+					<path
+						d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"
+					/>
+				</svg>
+			</a>
+			<button class="quit" type="button" aria-label="Quit" title="Quit" onclick={() => (confirmingQuit = true)}>
+				<svg viewBox="0 0 24 24" aria-hidden="true">
+					<path d="M12 3v9" />
+					<path d="M17.7 6.7a8 8 0 1 1-11.4 0" />
+				</svg>
+			</button>
+		</div>
 	</div>
 </nav>
 
@@ -193,9 +178,10 @@
 		gap: 2px;
 		position: sticky;
 		top: 0;
-		/* The Record snapshot panel opens over the screen beside it. */
 		z-index: 10;
 		height: 100vh;
+		/* A short window scrolls the pane, so the icons stay reachable. */
+		overflow-y: auto;
 	}
 	.logo {
 		font-weight: 800;
@@ -246,22 +232,27 @@
 		color: #04140d;
 		font-weight: 600;
 	}
-	.snapshot {
+	/* Sends what follows to the bottom, apart from the screens above it. */
+	.push {
 		margin-top: auto;
-		display: flex;
-		flex-direction: column;
-		padding-bottom: 8px;
+		padding-top: 10px;
+		margin-bottom: 12px;
+		border-bottom: 1px solid #17291f;
+		flex-shrink: 0;
 	}
-	/* The currency on the left, Settings and Quit on the right, under a hairline. */
+	/* Two rows: the currency, then the icons under a hairline. */
 	.foot {
 		display: flex;
-		align-items: center;
-		gap: 2px;
-		border-top: 1px solid #17291f;
-		padding: 12px 0 0;
+		flex-direction: column;
+		align-items: flex-start;
+		gap: 14px;
 	}
-	.help {
-		margin-left: auto;
+	.icons {
+		align-self: stretch;
+		display: flex;
+		justify-content: space-between;
+		border-top: 1px solid #17291f;
+		padding: 10px 4px 0;
 	}
 	/* The icons at the bottom share one style. */
 	.help,
@@ -270,7 +261,7 @@
 		display: grid;
 		place-items: center;
 		flex-shrink: 0;
-		width: 28px;
+		width: 40px;
 		height: 36px;
 		border-radius: 8px;
 		color: #8fa79a;

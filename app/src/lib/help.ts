@@ -15,7 +15,7 @@ export const helpTopics: HelpTopic[] = [
 				steps: [
 					'Open Accounts and add each account you own or owe.',
 					'Give each one a balance. Press Update to type several in a row.',
-					'Press Record snapshot in the sidebar. History and growth are measured between snapshots.',
+					'Press Record snapshot at the top right of the Snapshots screen. History and growth are measured between snapshots.',
 					'On Allocation, press Set targets to say how you want your money split.'
 				]
 			},
@@ -23,8 +23,8 @@ export const helpTopics: HelpTopic[] = [
 				heading: 'A regular check-in',
 				steps: [
 					'On Accounts, press Update and enter what changed.',
-					'Press Record snapshot. It lists the accounts you haven’t updated and can mark them unchanged.',
-					'NeWT then offers to save a PDF to read on a phone. Cancel if you don’t want it; the snapshot is already saved.'
+					'On Snapshots, press Record snapshot. It lists the accounts you haven’t updated and can mark them unchanged.',
+					'To read it on a phone, press PDF on that snapshot’s row.'
 				]
 			},
 			{
@@ -232,7 +232,8 @@ export const helpTopics: HelpTopic[] = [
 		sections: [
 			{
 				points: [
-					'Record one with the button in the sidebar.',
+					'Record snapshot, at the top right, records one.',
+					'PDF saves that snapshot’s figures to read on a phone. An older one leaves out the plan, and uses today’s milestones and retirement settings.',
 					'Each row shows net worth, the change since the one before and growth figures.',
 					'Edit changes the notes or the date (an imported one keeps its date). Delete removes the date from charts but keeps the balances.',
 					'Why? explains that row’s change.'

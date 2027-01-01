@@ -143,7 +143,7 @@ pub(super) fn is_updated(latest: Option<&Entry>, last_snapshot: Option<NaiveDate
 
 /// Today's date or earlier, as a date. An empty date means today, so the
 /// screen can open without asking the browser what day it is.
-pub(super) fn parse_screen_date(date: &str, today: NaiveDate) -> ScreenResult<NaiveDate> {
+pub(crate) fn parse_screen_date(date: &str, today: NaiveDate) -> ScreenResult<NaiveDate> {
     if date.trim().is_empty() {
         return Ok(today);
     }

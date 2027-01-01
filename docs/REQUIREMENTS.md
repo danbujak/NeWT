@@ -74,7 +74,7 @@ Phase numbers refer to the plan in the [README](../README.md).
 
 - **Must:** Export everything to CSV or JSON at any time.
 - **Must:** Export all data to a single backup file, and import that file to restore it, on the same device or a new one. Export then import gives back exactly the same data: every account, entry, part, FX rate, note, check-in and ID. The backup file is a copy of the database; restoring replaces all current data, after saving a safety copy of it.
-- **Should:** Save a PDF of where things stand, with pages that fit a phone screen, to read away from the computer: offered after recording a snapshot, and from a button beside it ([spec 045](specs/045-snapshot-pdf.md)).
+- **Should:** Save a PDF of where things stand, with pages that fit a phone screen, to read away from the computer: made from any snapshot, as of its date ([spec 045](specs/045-snapshot-pdf.md)).
 - **Should:** Treat databases as ordinary documents: open, close, make a new one, save under a new name, rename (each database stores its name, shown in the sidebar and window title), and pick from a recent list. **Load Sample** builds a database of made-up data at a file the user chooses; afterwards it is treated like any other database (no banner, no special rules). The last database is reopened at the next start. See [spec 025](specs/025-databases-as-documents.md).
 - **Must:** A backup is written automatically once a day to a folder the user picks, and old daily backups are pruned.
 - **Should (phase 5):** Paste or attach statements and CSVs in the chat, which an LLM reads into draft entries you confirm, including a brokerage account's holdings and their values. It never saves by itself ([spec 039](specs/039-ai-chat.md)).

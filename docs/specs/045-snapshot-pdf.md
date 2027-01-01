@@ -3,7 +3,7 @@
 Status: Done
 Phase: 3
 Depends on: [010 Record snapshot](010-update-all.md), [022 allocation tab](022-allocation-tab.md), [030 projection](030-projections.md), [037 milestones](037-milestones-from-allocation.md), [041 why it changed](041-why-it-changed.md)
-Last updated: 2026-12-31
+Last updated: 2027-01-01
 
 ## Goal
 
@@ -11,7 +11,7 @@ The owner looks at where things stand on a phone, from a synced folder, without 
 
 ## Scope
 
-In: a PDF of the app's figures on phone-shaped pages; offering it after Record snapshot; a button to make it at any time.
+In: a PDF of the app's figures on phone-shaped pages; a button on each snapshot to make it.
 
 Out: uploading it anywhere; editing from the phone; the History log; beneficiaries (the [estate summary](042-estate-summary.md) has them); account numbers.
 
@@ -19,15 +19,20 @@ Out: uploading it anywhere; editing from the phone; the History log; beneficiari
 
 ### Saving
 
-- **Record snapshot** records the snapshot first, then opens the system save window. Cancelling it saves no PDF and keeps the snapshot.
-- A small **PDF** button beside Record snapshot in the sidebar opens the same window at any time and records nothing.
-- The window suggests `NeWT snapshot <today>.pdf`, in the folder of the last PDF saved on this computer when that folder is still there (`local_settings`, `snapshot_pdf_folder`).
-- After saving, the panel reads "PDF saved to <path>". A failure shows its message there.
+- Each row of the [Snapshots screen](014-snapshots-list.md) has a **PDF** button beside its date, so it shows without scrolling sideways. It opens the system save window; cancelling saves nothing. Recording a snapshot does not ask for a PDF.
+- The window suggests `NeWT snapshot <snapshot date>.pdf`, in the folder of the last PDF saved on this computer when that folder is still there (`local_settings`, `snapshot_pdf_folder`).
+- After saving, the screen reads "PDF saved to <path>". A failure shows its message there.
+
+### The date
+
+- The file is the figures as of the snapshot's date. "Today" in the pages below means that date.
+- For a date before today, `newt_core::report` works on a throwaway copy of the database (in the system's temporary folder, removed afterwards) without anything dated after it: entries, snapshots, exchange rates, assessed values, notes on dates, income lines, and typed totals of years not over by then. Accounts that hadn't started are left out, and accounts closed since show as open. The database itself is not changed.
+- Targets are the set in force on that date. Milestones, series, projection and retirement settings, names and classes are as they are today, which the first page says. The plan is only ever today's, so it is left out.
 
 ### The file
 
 - Pages are 390 by 780 points, so one fits a phone screen. Each has "NeWT snapshot · <date>" at the top and its number at the foot. A block that doesn't fit starts the next page, and a table repeats its column headings.
-- It shows today's figures, in the currency picked in the app, as the screens work them out: `newt_core::report` reads the same `screens` functions the UI does and adds no rules. Amounts are in whole dollars.
+- It shows the figures of that date, in the currency picked in the app, as the screens work them out: `newt_core::report` reads the same `screens` functions the UI does and adds no rules. Amounts are in whole dollars.
 - A section with nothing to show is left out. Where a screen names a missing exchange rate, the section says so and the rest is still written.
 - Characters outside the Windows-1252 set print as `?`.
 
@@ -47,12 +52,12 @@ Out: uploading it anywhere; editing from the phone; the History log; beneficiari
 
 ### Tauri commands
 
-`snapshot_pdf_suggestion()` and `export_snapshot_pdf(path)`.
+`snapshot_pdf_suggestion(date)` and `export_snapshot_pdf(path, date)`.
 
 ## Acceptance criteria
 
-- [x] Recording a snapshot offers the PDF, and cancelling keeps the snapshot
-- [x] The button makes the PDF without recording a snapshot
+- [x] Each snapshot row makes its PDF, and cancelling saves nothing
+- [x] A past snapshot's PDF leaves out what came after it and the plan, and the database is unchanged
 - [x] The last folder is suggested while it exists
 - [x] Pages 1 to 5 are written from the sample database
 - [x] The remaining pages

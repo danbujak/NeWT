@@ -31,12 +31,14 @@ In:
 - New core functions in `newt_core::screens::snapshots` and a Tauri command for each.
 
 Out (and where it goes instead):
-- Recording a snapshot: Record snapshot in the sidebar (spec 010, 026).
+- Recording a snapshot: Record snapshot at the top right of this screen (spec 010, 026).
 - Editing balances: the account screen (spec 007) and the Accounts list (spec 026).
 - Undoing a delete: a deleted snapshot is recorded again with Record snapshot on the same date. An imported one comes back by running the import again.
 - Asset allocation at each snapshot: phase 2.
 
 ## Design
+
+The heading row has **Record snapshot** at the top right ([spec 026](026-inline-balance-update.md)). Each row has **PDF** ([spec 045](045-snapshot-pdf.md)) beside its date.
 
 ### Terms
 
