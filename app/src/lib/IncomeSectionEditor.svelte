@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onMount, tick, type Snippet } from 'svelte';
+	import { onMount, tick } from 'svelte';
 	import {
 		commands,
 		type IncomeEditor,
@@ -14,33 +14,25 @@
 	import IncomeCategories from './IncomeCategories.svelte';
 	import Details from './Details.svelte';
 
-	// The income sections and, of the one picked, every category on one page
+	// Of the income section picked above, every category on one page
 	// (spec 036). The core reads, checks, totals and saves what is typed.
 
 	let {
-		section = $bindable(null),
+		section,
 		dirty = $bindable(false),
 		busy = $bindable(false),
-		typed = false,
-		typedDirty = false,
-		totalsView,
-		ontyped,
-		onchange
+		onchange,
+		ondeleted
 	}: {
-		/** The ID of the section shown; `null` shows the latest. */
-		section?: string | null;
+		/** The ID of the section shown. */
+		section: string;
 		/** Something typed isn't saved. */
 		dirty?: boolean;
 		/** Saving, or the categories are open, so Done and Cancel wait. */
 		busy?: boolean;
-		/** Past years' typed totals are shown in place of a section. */
-		typed?: boolean;
-		typedDirty?: boolean;
-		totalsView?: Snippet;
-		/** Turns the typed totals on or off; without it there is no choice. */
-		ontyped?: (on: boolean) => void;
-		/** Something was stored that the charts above show. */
+		/** Something was stored that the figures above show. */
 		onchange?: () => void;
+		ondeleted?: () => void;
 	} = $props();
 
 	let alert = $state<HTMLElement>();
@@ -171,16 +163,15 @@
 		totals = next.totals;
 	}
 
-	async function load(id = section) {
+	async function load() {
 		const mine = ++loads;
 		try {
-			let next = await commands.incomeSectionEditor(id);
+			let next = await commands.incomeSectionEditor(section);
 			if (next.section && next.categories.length === 0) {
 				await commands.addStarterCategories();
-				next = await commands.incomeSectionEditor(id);
+				next = await commands.incomeSectionEditor(section);
 			}
 			if (mine !== loads) return;
-			section = next.section?.id ?? null;
 			show(next);
 			error = null;
 		} catch (e) {
@@ -250,13 +241,11 @@
 	}
 
 	async function removeSection() {
-		if (saving || !section) return;
+		if (saving) return;
 		saving = true;
 		try {
 			await commands.deleteIncomeSection(section);
-			section = null;
-			await load(null);
-			onchange?.();
+			ondeleted?.();
 		} catch (e) {
 			error = screenError(e).message;
 			deleting = false;
@@ -405,35 +394,7 @@
 	>
 {/snippet}
 
-{#if editor?.sections.length || ontyped}
-	<div class="card picker">
-		<select
-			aria-label="Entry"
-			value={typed ? '' : section}
-			disabled={changed || typedDirty || saving || choosing !== null}
-			onchange={(event) => {
-				const next = event.currentTarget.value;
-				ontyped?.(next === '');
-				if (next !== '' && next !== section) load(next);
-			}}
-		>
-			{#each editor?.sections ?? [] as each (each.value)}
-				<option value={each.value}>{each.label}</option>
-			{/each}
-			{#if ontyped}<option value="">Typed totals</option>{/if}
-		</select>
-	</div>
-{/if}
-
 {#if error}<p class="alert" role="alert" bind:this={alert}>{error}</p>{/if}
-
-{#if typed}
-	{@render totalsView?.()}
-{:else}
-
-{#if editor && !editor.section}
-	<p class="muted">No income entries yet. Press Cancel, then Add.</p>
-{/if}
 
 {#if editor?.section && form}
 	<div class="top">
@@ -595,7 +556,6 @@
 		</table>
 	</div>
 {/if}
-{/if}
 
 <style>
 	td {
@@ -673,10 +633,6 @@
 	input:disabled {
 		color: var(--ink2);
 		background: var(--panel);
-	}
-	.picker {
-		display: flex;
-		margin-bottom: 16px;
 	}
 	.fields {
 		display: flex;

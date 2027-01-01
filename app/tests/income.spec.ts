@@ -13,7 +13,11 @@ const fakes = {
 		currency: 'CAD',
 		columns: [],
 		rows: [],
-		charts: { summary: [], lines: [], growth: [] },
+		entries: [
+			{ id: 'q1', name: '2030-Q1', year: 2030 },
+			{ id: 'y29', name: '2029', year: 2029 }
+		],
+		charts: { summary_year: null, years: [] },
 		note: null
 	},
 	fetch_income_rates: { saved: false, error: null },
@@ -79,7 +83,7 @@ async function switchesStay(page: Page) {
 	await page.getByRole('button', { name: 'Cancel' }).click();
 
 	await page.getByRole('button', { name: 'Sankey' }).click();
-	await expect(page.getByLabel('Entry')).toBeVisible();
+	await expect(page.getByRole('combobox', { name: 'Shown year' })).toBeVisible();
 	expect(await places(page, 'View')).toEqual(years);
 	expect(await add.boundingBox()).toEqual(main);
 

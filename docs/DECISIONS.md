@@ -5,7 +5,7 @@ Newest first. Each entry records what was decided and why. To change a decision,
 | Date | Decision | Why |
 | --- | --- | --- |
 <<<<<<< HEAD
-| 2027-01-01 | Income has two views, Years and Sankey (was Money flow). One Add and one Edit button: Add is a pop-up that can start from an earlier entry's rows, and Edit shows the entries and the typed totals under the charts until Done or Cancel. Both views pick from the same dropdown in a card at the top. This replaces the Details view and the Edit button under each year. | The owner found two views of the same figures, and two ways to start an entry, confusing. |
+| 2027-01-01 | Income has two views, Years and Sankey (was Money flow). One Add and one Edit button: Add is a pop-up that can start from an earlier entry's rows, and Edit shows the entries and the typed totals under the charts until Done or Cancel. The summary card, with the one year dropdown, stays on both views and while editing; the charts are left out while editing. This replaces the Details view and the Edit button under each year. | The owner found two views of the same figures, and two ways to start an entry, confusing. |
 =======
 | 2027-01-01 | Allocation and Milestones list "(not split)" only when another class below the same parent is listed. Alone, it and the "Within" line are left out. | The row then only repeats its parent. Beside other classes it explains why they don't add up to the parent. |
 >>>>>>> origin/main

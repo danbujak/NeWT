@@ -1,6 +1,7 @@
-import { fireEvent, render, screen } from '@testing-library/svelte';
+import { render, screen } from '@testing-library/svelte';
 import { expect, test, vi } from 'vitest';
 import IncomeCharts from './IncomeCharts.svelte';
+import IncomeSummary from './IncomeSummary.svelte';
 import { growthSourceOption, incomeByYearOption } from './charts.ts';
 import type { IncomeChartYear } from './bindings.ts';
 
@@ -26,20 +27,35 @@ const years = [
 	year({ year: 2031, so_far: true, investment_growth: money('-500', '-500') })
 ];
 
-test('summarises the chosen year and shows only the charts that have figures', async () => {
+test('summarises the picked year, with a dash for a figure it lacks', () => {
 	const two = [
 		year({ year: 2030, investment_growth: money('-500', '-500') }),
 		year({ year: 2031, so_far: true, gross: money('2000', '2,000') })
 	];
-	render(IncomeCharts, { charts: { summary_year: 2030, years: two } });
+	render(IncomeSummary, {
+		screen: {
+			currency: 'CAD',
+			columns: [{ year: 2031, so_far: true, typed: false, form: null as never, section: 'y' }],
+			rows: [],
+			charts: { summary_year: 2030, years: two },
+			entries: [
+				{ id: 'q', name: '2031-Q1', year: 2031 },
+				{ id: 'y', name: '2031', year: 2031 }
+			],
+			note: null
+		},
+		picked: 'y:2030',
+		onpick: () => {}
+	});
 	const card = screen.getByRole('region', { name: 'Year summary' });
 	expect(card).toHaveTextContent('Investment growth -$500');
 	expect(card).toHaveTextContent('Gross income —');
-	await fireEvent.change(screen.getByLabelText('Summary year'), { target: { value: '2031' } });
-	expect(card).toHaveTextContent('Gross income $2,000');
-	expect(card).toHaveTextContent('Investment growth —');
-	expect(screen.getByRole('option', { name: '2031 so far' })).toBeInTheDocument();
-	expect(screen.getByRole('region', { name: 'Where net worth growth came from' })).toBeInTheDocument();
+	// A year is one choice; another of its entries follows by name.
+	expect(screen.getAllByRole('option').map((o) => o.textContent?.trim())).toEqual([
+		'2031 so far',
+		'2031-Q1',
+		'2030'
+	]);
 });
 
 test('leaves out a chart with no figures', () => {

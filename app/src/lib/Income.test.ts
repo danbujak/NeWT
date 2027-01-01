@@ -38,6 +38,7 @@ const shown: IncomeScreen = {
 		{ kind: 'plain', label: 'Growth', field: null, cells: [cell('5,000')] }
 	],
 	charts: { summary_year: null, years: [] },
+	entries: [],
 	note: null
 };
 
@@ -52,7 +53,7 @@ test('edits the typed figures and adds a past year', async () => {
 
 	await fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
 	await screen.findByRole('option', { name: 'Typed totals' });
-	await fireEvent.change(screen.getByLabelText('Entry'), { target: { value: '' } });
+	await fireEvent.change(screen.getByRole('combobox', { name: 'Shown year' }), { target: { value: 'typed' } });
 	await fireEvent.input(screen.getByLabelText('Gross income Salary 2030'), {
 		target: { value: '120000' }
 	});
@@ -94,7 +95,7 @@ test('asks before deleting a year, and says when there is nothing', async () => 
 	render(Income);
 	await fireEvent.click(await screen.findByRole('button', { name: 'Edit' }));
 	await screen.findByRole('option', { name: 'Typed totals' });
-	await fireEvent.change(screen.getByLabelText('Entry'), { target: { value: '' } });
+	await fireEvent.change(screen.getByRole('combobox', { name: 'Shown year' }), { target: { value: 'typed' } });
 	await fireEvent.click(screen.getByRole('button', { name: 'Delete typed figures for 2030' }));
 	expect(calls.some((c) => c.cmd === 'delete_income_figures')).toBe(false);
 	await fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
@@ -135,4 +136,43 @@ test('adds an entry from a pop-up, starting from the latest, and opens it', asyn
 	);
 	expect(await screen.findByRole('button', { name: 'Done' })).toBeInTheDocument();
 	expect(screen.queryByRole('dialog')).toBeNull();
+});
+
+test('picks the entry in the card, on both tabs and while editing', async () => {
+	const calls = fakeCore({
+		income_screen: {
+			...shown,
+			entries: [
+				{ id: 'sec-q1', name: '2030-Q1', year: 2030 },
+				{ id: 'sec-2029', name: '2029', year: 2029 }
+			]
+		},
+		income_lines_screen: () => ({
+			currency: 'CAD',
+			sections: [],
+			section: 'sec-2029',
+			name: '2029',
+			flow: null,
+			rental: null,
+			note: null
+		}),
+		income_section_editor: none
+	});
+	render(Income);
+	const pick = await screen.findByRole('combobox', { name: 'Shown year' });
+	await fireEvent.change(pick, { target: { value: 'sec-2029' } });
+	await fireEvent.click(screen.getByRole('button', { name: 'Sankey' }));
+	await vi.waitFor(() =>
+		expect(calls.findLast((c) => c.cmd === 'income_lines_screen')?.args).toEqual({
+			section: 'sec-2029'
+		})
+	);
+	expect(screen.getByRole('region', { name: 'Year summary' })).toBeInTheDocument();
+	await fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+	await vi.waitFor(() =>
+		expect(calls.findLast((c) => c.cmd === 'income_section_editor')?.args).toEqual({
+			section: 'sec-2029'
+		})
+	);
+	expect(screen.getAllByRole('combobox', { name: 'Shown year' })).toHaveLength(1);
 });

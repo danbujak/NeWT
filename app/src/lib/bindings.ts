@@ -1616,6 +1616,13 @@ export type IncomeEditor = {
 	totals: IncomeSectionTotal[],
 };
 
+/**  A section, as the year list offers it. */
+export type IncomeEntry = {
+	id: string,
+	name: string,
+	year: number,
+};
+
 /**  A pension or other income's fields, as typed. An empty ID adds one. */
 export type IncomeInput = {
 	id: string,
@@ -1714,6 +1721,8 @@ export type IncomeScreen = {
 	columns: IncomeColumn[],
 	rows: IncomeTableRow[],
 	charts: IncomeCharts,
+	/**  Every section, the latest first, for the year list. */
+	entries: IncomeEntry[],
 	/**  One line naming the years that lack a rate. */
 	note?: string | null,
 };

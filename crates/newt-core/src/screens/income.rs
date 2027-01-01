@@ -99,6 +99,15 @@ pub struct IncomeCharts {
     pub years: Vec<IncomeChartYear>,
 }
 
+/// A section, as the year list offers it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct IncomeEntry {
+    pub id: String,
+    pub name: String,
+    pub year: i32,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct IncomeScreen {
@@ -107,6 +116,8 @@ pub struct IncomeScreen {
     pub columns: Vec<IncomeColumn>,
     pub rows: Vec<IncomeTableRow>,
     pub charts: IncomeCharts,
+    /// Every section, the latest first, for the year list.
+    pub entries: Vec<IncomeEntry>,
     /// One line naming the years that lack a rate.
     pub note: Option<String>,
 }
@@ -343,6 +354,14 @@ pub fn income_screen(db: &Db, today: NaiveDate) -> ScreenResult<IncomeScreen> {
         rows: table_rows(&table, currency == Currency::CAD),
         charts: charts(&table, currency, today),
         columns,
+        entries: all_sections
+            .iter()
+            .map(|s| IncomeEntry {
+                id: s.id.to_string(),
+                name: s.name.clone(),
+                year: s.year(),
+            })
+            .collect(),
         note: (!lacking.is_empty())
             .then(|| format!("No USD to CAD rate for {}.", lacking.join(", "))),
     })

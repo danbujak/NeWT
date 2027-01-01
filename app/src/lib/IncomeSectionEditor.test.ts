@@ -74,7 +74,7 @@ test('starts in the currency of the year before and saves only the lines filled 
 		income_year_totals: editor.totals,
 		save_income_section_lines: null
 	});
-	const { component } = render(IncomeSectionEditor);
+	const { component } = render(IncomeSectionEditor, { section: 'sec-2030' });
 
 	const salary = await screen.findByLabelText('Salary amount');
 	expect(screen.getByLabelText('Salary currency')).toHaveValue('USD');
@@ -103,7 +103,7 @@ test('adds a dated payment, and marks a typed year and a refused amount', async 
 			throw { field: '1.amount', message: '"x" is not a number' };
 		}
 	});
-	const { component } = render(IncomeSectionEditor);
+	const { component } = render(IncomeSectionEditor, { section: 'sec-2030' });
 
 	expect(await screen.findByText(/typed totals/)).toBeInTheDocument();
 	await fireEvent.click(screen.getByRole('button', { name: 'Add a row to Food' }));
@@ -131,7 +131,7 @@ test('adds a category with amounts unsaved, and keeps them', async () => {
 		},
 		save_income_section_lines: null
 	});
-	const { component } = render(IncomeSectionEditor);
+	const { component } = render(IncomeSectionEditor, { section: 'sec-2030' });
 
 	await fireEvent.input(await screen.findByLabelText('Salary amount'), {
 		target: { value: '6000' }
@@ -163,7 +163,7 @@ test('counts what is left and removes a stored row', async () => {
 		income_year_totals: editor.totals,
 		save_income_section_lines: null
 	});
-	const { component } = render(IncomeSectionEditor);
+	const { component } = render(IncomeSectionEditor, { section: 'sec-2030' });
 
 	expect(await screen.findByText('0 of 2 filled in', { selector: 'strong' })).toBeInTheDocument();
 	await fireEvent.input(screen.getByLabelText('Food 1 amount'), { target: { value: '0' } });
@@ -179,12 +179,4 @@ test('counts what is left and removes a stored row', async () => {
 	const saved = await sent(calls, 'save_income_section_lines');
 	// The removed row is left out, which deletes it.
 	expect(saved.args.lines).toEqual([row('one', 'Groceries', '0')]);
-});
-
-test('holds the other entries while unsaved', async () => {
-	fakeCore({ income_section_editor: editor, income_year_totals: editor.totals });
-	render(IncomeSectionEditor);
-
-	await fireEvent.input(await screen.findByLabelText('Salary amount'), { target: { value: '1' } });
-	expect(screen.getByLabelText('Entry')).toBeDisabled();
 });

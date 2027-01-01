@@ -6,6 +6,7 @@
 	import { holdUnsaved } from './unsaved.svelte.ts';
 	import { onDataChanged } from './dataChanged.svelte.ts';
 	import IncomeCharts from './IncomeCharts.svelte';
+	import IncomeSummary, { yearOptions } from './IncomeSummary.svelte';
 	import IncomeTable, { type Draft } from './IncomeTable.svelte';
 	import IncomeSectionEditor from './IncomeSectionEditor.svelte';
 	import IncomeNewEntry from './IncomeNewEntry.svelte';
@@ -18,8 +19,9 @@
 	let view = $state<'years' | 'flow'>('years');
 	/** What the Sankey view writes on its diagrams. */
 	let flowShow = $state<FlowShow>('amounts');
-	/** The section picked when editing or on Sankey. */
-	let section = $state<string | null>(null);
+	/** What is picked in the card: an entry's ID, or `y:2030` for a year without
+	 * one. `null` until something is picked. */
+	let chosen = $state<string | null>(null);
 	/** Whether the entries are shown for editing in place of the table. */
 	let editing = $state(false);
 	/** Whether the pop-up for a new entry is open. */
@@ -52,6 +54,16 @@
 	);
 	const dirty = $derived(sectionDirty || typedDirty);
 
+	const options = $derived(screen ? yearOptions(screen) : []);
+	/** The one picked, else the latest finished year with figures. */
+	const picked = $derived(
+		options.find((o) => o.value === chosen) ??
+			options.find((o) => !o.part && o.year === screen?.charts.summary_year) ??
+			options[0]
+	);
+	/** The entry picked; a year with only typed totals has none. */
+	const section = $derived(picked && !picked.value.startsWith('y:') ? picked.value : null);
+
 	holdCurrency(() => draft !== null);
 	holdUnsaved(() => typedDirty);
 
@@ -79,10 +91,22 @@
 		if (next === 'years') load();
 	}
 
-	function edit(id: string | null = section) {
-		section = id;
+	function edit() {
 		view = 'years';
 		editing = true;
+		// A year with no entry has only its typed totals to edit.
+		if (section === null && screen!.columns.some((c) => c.year === picked?.year && c.typed)) {
+			startTyped();
+		}
+	}
+
+	function pick(value: string) {
+		if (value === 'typed') {
+			if (!draft) startTyped();
+			return;
+		}
+		cancelTyped();
+		chosen = value;
 	}
 
 	/** Back to the overview, dropping anything not saved. */
@@ -100,11 +124,6 @@
 		} else if (editor && !(await editor.save())) return;
 		leave();
 		await load();
-	}
-
-	function showTyped(on: boolean) {
-		if (!on) cancelTyped();
-		else if (!draft) startTyped();
 	}
 
 	/** The rates lacking come from the Bank of Canada, once. */
@@ -293,38 +312,65 @@
 	{#if creating}
 		<IncomeNewEntry
 			onclose={() => (creating = false)}
-			oncreated={(id) => {
+			oncreated={async (id) => {
 				creating = false;
-				edit(id);
-				load();
+				await load();
+				chosen = id;
+				edit();
 			}}
 		/>
 	{/if}
 
+	{#if picked}
+		<IncomeSummary
+			{screen}
+			picked={draft ? 'typed' : picked.value}
+			disabled={bankEditing || dirty || editorBusy || saving}
+			typedTotals={editing}
+			onpick={pick}
+		/>
+	{/if}
+
 	{#if view === 'flow'}
-		<MoneyFlow bind:section bind:editing={bankEditing} bind:show={flowShow} />
+		{#if section}
+			{#key section}
+				<MoneyFlow {section} bind:editing={bankEditing} bind:show={flowShow} />
+			{/key}
+		{:else}
+			<p class="muted">
+				{picked ? `No amounts entered for ${picked.year}.` : 'No amounts entered yet.'}
+			</p>
+		{/if}
 	{:else}
 		{#if screen.note}<p class="note" role="status">{screen.note}</p>{/if}
 		{#if rateError}<p class="note" role="status">{rateError}</p>{/if}
-		{#if screen.columns.length > 0}
-			<IncomeCharts charts={screen.charts} />
-		{/if}
 		{#if editing}
-			<IncomeSectionEditor
-				bind:this={editor}
-				bind:section
-				bind:dirty={sectionDirty}
-				bind:busy={editorBusy}
-				typed={draft !== null}
-				{typedDirty}
-				totalsView={totals}
-				ontyped={showTyped}
-				onchange={() => load()}
-			/>
-		{:else if screen.columns.length === 0}
-			<p class="muted">No income yet.</p>
+			{#if draft}
+				{@render totals()}
+			{:else if section}
+				{#key section}
+					<IncomeSectionEditor
+						bind:this={editor}
+						{section}
+						bind:dirty={sectionDirty}
+						bind:busy={editorBusy}
+						onchange={() => load()}
+						ondeleted={() => {
+							chosen = null;
+							load();
+						}}
+					/>
+				{/key}
+			{:else}
+				<p class="muted">No income entry here yet. Press Cancel, then Add.</p>
+			{/if}
 		{:else}
-			<IncomeTable {screen} draft={null} invalid="" ondelete={() => {}} />
+			{#if screen.columns.length > 0}
+				<IncomeCharts charts={screen.charts} />
+				<IncomeTable {screen} draft={null} invalid="" ondelete={() => {}} />
+			{:else}
+				<p class="muted">No income yet.</p>
+			{/if}
 		{/if}
 	{/if}
 {/if}

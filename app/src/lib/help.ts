@@ -188,7 +188,7 @@ export const helpTopics: HelpTopic[] = [
 				heading: 'Enter figures',
 				steps: [
 					'Press Add for a new entry. It can start with an earlier one’s rows, with blank amounts.',
-					'Press Edit to change entries, and pick one from the dropdown.',
+					'Press Edit to change entries, and pick one in the card at the top.',
 					'Fill in each row. Source and Note say what it is, and + Add a row adds another under a category.',
 					'Pick CAD or USD on each row. Type a minus for money back, and 0 if there was nothing.',
 					'A row with a source or note is kept while its amount is empty, and is yellow. Show only what’s left lists those.',
@@ -209,7 +209,7 @@ export const helpTopics: HelpTopic[] = [
 			{
 				heading: 'Earlier years',
 				points: [
-					'Press Edit, pick Typed totals, to change yearly totals, in CAD. + Add a past year adds a column.',
+					'Press Edit, pick Typed totals in the card at the top, to change yearly totals, in CAD. + Add a past year adds a column.',
 					'If a year has typed totals, the table keeps them, and payments you enter feed only Sankey.'
 				]
 			},
@@ -225,11 +225,11 @@ export const helpTopics: HelpTopic[] = [
 			{
 				heading: 'Sankey',
 				points: [
-					'Draws a diagram of one entry from its lines. Pick the entry from the dropdown.',
+					'Draws a diagram of one entry from its lines. It draws the entry picked in the card at the top.',
 					'To add or change amounts, press Edit, type them and press Done.',
 					'Change in bank balance is how much your checking and credit card balances improved, less last year’s tax refund. Small differences is the rest.',
 					'Type the figures if your balances weren’t recorded near the start and end, and to give the refund.',
-					'Before sharing a diagram, choose Percent or Hidden above it to leave dollar amounts off it. The bands keep their widths.',
+					'Before sharing a diagram, choose % or ✕ at its top right to leave dollar amounts off it. The bands keep their widths.',
 					'A year with only typed totals has no diagram until its amounts are entered.'
 				]
 			}
