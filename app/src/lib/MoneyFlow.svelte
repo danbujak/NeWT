@@ -4,7 +4,6 @@
 	import { screenError } from './api.ts';
 	import { onDataChanged } from './dataChanged.svelte.ts';
 	import IncomeFlow from './IncomeFlow.svelte';
-	import Details from './Details.svelte';
 	import BankChange from './BankChange.svelte';
 	import type { FlowShow } from './charts.ts';
 
@@ -101,23 +100,13 @@
 		</div>
 	{/if}
 
-	<p class="muted">
-		{show === 'percent'
-			? 'Percentages are of the Income box, or of Rental income for rental.'
-			: 'Drawn from the amounts entered in each section.'}
-	</p>
-	<Details>
-		<p>To add or change amounts, press Edit beside the section, type them and Save.</p>
-		<p>A year with only totals on Years has no diagram until its amounts are entered.</p>
-	</Details>
-
 	{#if screen.note}<p class="note" role="status">{screen.note}</p>{/if}
 	{#if rateError}<p class="note" role="status">{rateError}</p>{/if}
 
 	{#if screen.section == null}
 		<p class="muted">No amounts entered yet.</p>
 	{:else if !screen.flow && !screen.rental && !screen.note}
-		<p class="muted">Nothing to draw for {screen.name} yet.</p>
+		<p class="muted">No amounts entered for {screen.name} yet.</p>
 	{:else}
 		<!-- On its own line, so that it fits the narrowest window. -->
 		<div class="seg figures" role="group" aria-label="Figures on the diagrams">
@@ -128,6 +117,9 @@
 				>
 			{/each}
 		</div>
+		{#if show === 'percent'}
+			<p class="muted">Percentages are of the Income box, or of Rental income for rental.</p>
+		{/if}
 		<IncomeFlow name={screen.name!} flow={screen.flow ?? null} rental={screen.rental ?? null} {show} />
 		{#if screen.bank}
 			{#key screen.section}
