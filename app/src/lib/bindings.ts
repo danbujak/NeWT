@@ -1460,6 +1460,8 @@ export type IncomeBand = {
 	tone: string,
 	value: string,
 	text: string,
+	/**  Its share of the middle box (all that came in), such as `12.5%`. */
+	percent: string,
 };
 
 /**  One box of a money-flow diagram. */
@@ -1473,6 +1475,8 @@ export type IncomeBox = {
 	tone: string,
 	value: string,
 	text: string,
+	/**  Its share of the middle box (all that came in), such as `12.5%`. */
+	percent: string,
 };
 
 /**  The category form. */

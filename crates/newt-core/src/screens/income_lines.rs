@@ -2,7 +2,7 @@
 //! one-page editor of a year's lines, and the categories.
 
 use chrono::{Datelike, NaiveDate};
-use rust_decimal::Decimal;
+use rust_decimal::{Decimal, RoundingStrategy};
 use serde::{Deserialize, Serialize};
 
 use super::income::shown;
@@ -105,6 +105,8 @@ pub struct IncomeBox {
     pub tone: String,
     pub value: String,
     pub text: String,
+    /// Its share of the middle box (all that came in), such as `12.5%`.
+    pub percent: String,
 }
 
 /// A band between two boxes, as wide as its value.
@@ -116,6 +118,8 @@ pub struct IncomeBand {
     pub tone: String,
     pub value: String,
     pub text: String,
+    /// Its share of the middle box (all that came in), such as `12.5%`.
+    pub percent: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -257,6 +261,21 @@ fn line_form(line: &Line, category: &Category) -> IncomeLineInput {
     }
 }
 
+/// `value` as a share of `whole`, to one decimal.
+fn share(value: Decimal, whole: Decimal) -> String {
+    let percent = value
+        .checked_div(whole)
+        .unwrap_or_default()
+        .saturating_mul(Decimal::ONE_HUNDRED)
+        .round_dp_with_strategy(1, RoundingStrategy::MidpointAwayFromZero)
+        .normalize();
+    if percent.is_zero() && !value.is_zero() {
+        "<0.1%".to_string()
+    } else {
+        format!("{percent}%")
+    }
+}
+
 /// `exact` says nothing in it was converted, so cents are shown.
 fn diagram(flow: Flow, exact: bool) -> IncomeDiagram {
     let tone = |tone: FlowTone| {
@@ -269,6 +288,12 @@ fn diagram(flow: Flow, exact: bool) -> IncomeDiagram {
         }
         .to_string()
     };
+    // The Income or Rental income box, alone in column 1.
+    let whole = flow
+        .boxes
+        .iter()
+        .find(|b| b.column == 1)
+        .map_or(Decimal::ZERO, |b| b.value);
     IncomeDiagram {
         boxes: flow
             .boxes
@@ -280,6 +305,7 @@ fn diagram(flow: Flow, exact: bool) -> IncomeDiagram {
                 tone: tone(b.tone),
                 value: b.value.normalize().to_string(),
                 text: shown(b.value, exact),
+                percent: share(b.value, whole),
             })
             .collect(),
         bands: flow
@@ -291,6 +317,7 @@ fn diagram(flow: Flow, exact: bool) -> IncomeDiagram {
                 tone: tone(b.tone),
                 value: b.value.normalize().to_string(),
                 text: shown(b.value, exact),
+                percent: share(b.value, whole),
             })
             .collect(),
     }
@@ -897,4 +924,17 @@ pub fn delete_income_category(db: &mut Db, id: &str) -> ScreenResult<()> {
     let id: IncomeCategoryId = parse_id("id", id)?;
     db.write(|w| w.delete_income_category(id))?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_share_too_small_to_round_is_still_shown() {
+        let whole = Decimal::from(10_000);
+        assert_eq!(share(Decimal::ONE, whole), "<0.1%");
+        assert_eq!(share(Decimal::from(5), whole), "0.1%");
+        assert_eq!(share(Decimal::from(2_500), whole), "25%");
+    }
 }

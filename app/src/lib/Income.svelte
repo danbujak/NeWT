@@ -9,11 +9,14 @@
 	import IncomeTable, { type Draft } from './IncomeTable.svelte';
 	import IncomeSectionEditor from './IncomeSectionEditor.svelte';
 	import MoneyFlow from './MoneyFlow.svelte';
+	import type { FlowShow } from './charts.ts';
 
 	// The Income screen (spec 036). The core works out every figure; this
 	// screen sends what is typed to it and shows what comes back.
 
 	let view = $state<'years' | 'sections' | 'flow'>('years');
+	/** What Money flow writes on its diagrams. */
+	let flowShow = $state<FlowShow>('amounts');
 	/** The section picked on Details or Money flow. */
 	let section = $state<string | null>(null);
 	/** A year without a section, to offer a new one for. */
@@ -216,7 +219,7 @@
 	{#if view === 'sections'}
 		<IncomeSectionEditor bind:section bind:dirty={sectionDirty} adding={adding_section} />
 	{:else if view === 'flow'}
-		<MoneyFlow bind:section onedit={(id) => open(id)} />
+		<MoneyFlow bind:section onedit={(id) => open(id)} bind:show={flowShow} />
 	{:else}
 		{#if screen.note}<p class="note" role="status">{screen.note}</p>{/if}
 		{#if rateError}<p class="note" role="status">{rateError}</p>{/if}

@@ -228,6 +228,7 @@ export const helpTopics: HelpTopic[] = [
 				points: [
 					'Draws a diagram of one section from its lines. Pick the section with its button.',
 					'Edit amounts opens the section shown.',
+					'Before sharing a diagram, choose Percent or Hidden above it to leave dollar amounts off it. The bands keep their widths.',
 					'A year with only typed totals has no diagram.'
 				]
 			}

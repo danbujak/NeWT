@@ -49,8 +49,24 @@ async function places(page: Page, name: string) {
 	return Promise.all((await buttons.all()).map((b) => b.boundingBox()));
 }
 
-test('the Income switches stay where they are on every view', async ({ page }) => {
-	await fakeTauri(page, fakes);
+for (const width of [900, 1280]) {
+	test(`the Income switches stay where they are on every view at ${width}`, async ({ page }) => {
+		await page.setViewportSize({ width, height: 720 });
+		await switchesStay(page);
+	});
+}
+
+async function switchesStay(page: Page) {
+	const diagram = {
+		boxes: [
+			{ id: 'income', name: 'Income', column: 1, tone: 'source', value: '1', text: '1', percent: '100%' }
+		],
+		bands: []
+	};
+	await fakeTauri(page, {
+		...fakes,
+		income_lines_screen: { ...fakes.income_lines_screen, flow: diagram }
+	});
 	await page.goto('/income');
 	const years = await places(page, 'View');
 
@@ -63,7 +79,15 @@ test('the Income switches stay where they are on every view', async ({ page }) =
 	expect(await places(page, 'View')).toEqual(years);
 	expect(await places(page, 'Section')).toEqual(picker);
 
+	// The figures switch stays put when clicked.
+	const figures = await places(page, 'Figures on the diagrams');
+	await page.getByRole('button', { name: 'Percent' }).click();
+	expect(await places(page, 'Figures on the diagrams')).toEqual(figures);
+	expect(await places(page, 'View')).toEqual(years);
+	await page.getByRole('button', { name: 'Hidden' }).click();
+	expect(await places(page, 'Figures on the diagrams')).toEqual(figures);
+
 	await page.getByRole('button', { name: 'Years', exact: true }).click();
 	await expect(page.getByRole('button', { name: 'Add a past year' })).toBeVisible();
 	expect(await places(page, 'View')).toEqual(years);
-});
+}

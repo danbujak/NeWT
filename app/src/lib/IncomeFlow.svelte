@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { IncomeDiagram } from './bindings.ts';
-	import { moneyFlowOption } from './charts.ts';
+	import { moneyFlowOption, type FlowShow } from './charts.ts';
 	import Chart from './Chart.svelte';
 
 	// The money-flow diagrams of one section (spec 036). The core returns the
@@ -9,8 +9,14 @@
 	let {
 		name,
 		flow,
-		rental
-	}: { name: string; flow: IncomeDiagram | null; rental: IncomeDiagram | null } = $props();
+		rental,
+		show
+	}: {
+		name: string;
+		flow: IncomeDiagram | null;
+		rental: IncomeDiagram | null;
+		show: FlowShow;
+	} = $props();
 
 	const cards = $derived(
 		[
@@ -35,7 +41,7 @@
 				<Chart
 					label={card.title}
 					height={height(card.diagram)}
-					option={(resolve) => moneyFlowOption(card.diagram, resolve)}
+					option={(resolve) => moneyFlowOption(card.diagram, resolve, show)}
 				/>
 			</div>
 		</div>

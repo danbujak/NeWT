@@ -5,19 +5,28 @@
 	import { onDataChanged } from './dataChanged.svelte.ts';
 	import IncomeFlow from './IncomeFlow.svelte';
 	import Details from './Details.svelte';
+	import type { FlowShow } from './charts.ts';
 
 	// The Money flow view (spec 036): one section's diagrams. Lines are edited on
 	// Details.
 
 	let {
 		section = $bindable(null),
-		onedit
+		onedit,
+		show = $bindable('amounts')
 	}: {
 		section?: string | null;
 		/** Opens a section's editor. */
 		onedit: (section: string) => void;
+		/** What is written on the diagrams. */
+		show?: FlowShow;
 	} = $props();
 
+	const shows: [FlowShow, string][] = [
+		['amounts', 'Amounts'],
+		['percent', 'Percent'],
+		['hidden', 'Hidden']
+	];
 	let screen = $state<IncomeLinesScreen | null>(null);
 	let error = $state<string | null>(null);
 	let rateError = $state<string | null>(null);
@@ -83,7 +92,11 @@
 		</div>
 	{/if}
 
-	<p class="muted">Drawn from the amounts entered in each section.</p>
+	<p class="muted">
+		{show === 'percent'
+			? 'Percentages are of the Income box, or of Rental income for rental.'
+			: 'Drawn from the amounts entered in each section.'}
+	</p>
 	<Details>
 		<p>To add or change amounts, press Edit beside the section, type them and Save.</p>
 		<p>A year with only totals on Years has no diagram until its amounts are entered.</p>
@@ -97,7 +110,15 @@
 	{:else if !screen.flow && !screen.rental && !screen.note}
 		<p class="muted">Nothing to draw for {screen.name} yet.</p>
 	{:else}
-		<IncomeFlow name={screen.name!} flow={screen.flow ?? null} rental={screen.rental ?? null} />
+		<!-- On its own line, so that it fits the narrowest window. -->
+		<div class="seg figures" role="group" aria-label="Figures on the diagrams">
+			{#each shows as [value, label] (value)}
+				<button type="button" aria-pressed={show === value} onclick={() => (show = value)}
+					>{label}</button
+				>
+			{/each}
+		</div>
+		<IncomeFlow name={screen.name!} flow={screen.flow ?? null} rental={screen.rental ?? null} {show} />
 	{/if}
 {/if}
 
@@ -107,5 +128,8 @@
 	}
 	.picker .seg {
 		flex-wrap: wrap;
+	}
+	.figures {
+		margin-bottom: 12px;
 	}
 </style>

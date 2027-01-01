@@ -8,6 +8,7 @@ import {
 	classPieOption,
 	compactTick,
 	compositionOption,
+	moneyFlowOption,
 	netWorthOption,
 	projectionOption,
 	trendOption,
@@ -202,4 +203,34 @@ test('the projection time axis shows the age under each year', () => {
 	expect(label(new Date(2031, 6, 1).getTime())).toBe('Jul');
 	expect(label(new Date(2031, 6, 15).getTime())).toBe('15');
 	expect(axis(null).axisLabel).toBeUndefined();
+});
+
+test('a money-flow diagram writes amounts, shares or names alone', () => {
+	const diagram = {
+		boxes: [
+			{ id: 'a', name: 'Salary', column: 0, tone: 'source', value: '100', text: '100', percent: '100%' },
+			{ id: 'income', name: 'Income', column: 1, tone: 'source', value: '100', text: '100', percent: '100%' }
+		],
+		bands: [
+			{ from: 'a', to: 'income', tone: 'source', value: '100', text: '100', percent: '100%' }
+		]
+	};
+	type Box = { formatter: (p: unknown) => string };
+	const written = (show: 'amounts' | 'percent' | 'hidden') => {
+		const option = moneyFlowOption(diagram, resolve, show) as unknown as {
+			tooltip: Box;
+			series: { label: Box; links: { figure: string }[] };
+		};
+		const link = option.series.links[0];
+		return [
+			option.series.label.formatter({ name: 'a' }),
+			option.tooltip.formatter({
+				dataType: 'edge',
+				data: { source: 'a', target: 'income', figure: link.figure }
+			})
+		];
+	};
+	expect(written('amounts')).toEqual(['Salary {v|$100}', 'Salary to Income $100']);
+	expect(written('percent')).toEqual(['Salary {v|100%}', 'Salary to Income 100%']);
+	expect(written('hidden')).toEqual(['Salary', 'Salary to Income']);
 });
