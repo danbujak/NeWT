@@ -449,7 +449,7 @@
 	</p>
 {/if}
 
-<!-- One style for all of them (spec 026); Record snapshot is in the sidebar. -->
+<!-- One style for all of them (spec 026); Record snapshot is on the Snapshots screen. -->
 <div class="bar">
 	{#if overview && overview.open_count > 0}
 		{#if updateMode.on}

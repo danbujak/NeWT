@@ -64,7 +64,7 @@ The display currency for "your share" is passed by the UI to each read: the CAD 
 - the closed accounts as their own list, when `show_closed` is set;
 - the FX pairs that had no stored rate, if any.
 
-Each account row also says `updated_today` (the latest entry is dated today), `updated_this_week` (dated within the last 7 days, today included), `inline_editable` (the account is open and its latest entry has at most one part and no holdings) and `edit_amount` (that single part's amount as stored). The list's **Updated** column is shaded green when `updated_this_week`, with dark green text and "today" added when `updated_today`, and a last column holds each open account's **Update** button: it turns the Balance cell into a text box with a green check, a red x and a yellow pencil, or goes straight to the account's entry form (for today, started from its latest entry, with the typed amount carried into a single part) when the account isn't `inline_editable`. When net worth can't be worked out for want of a USD to CAD rate, the note under the list header has a box to type the rate and a **Fetch rate** button. A **Record snapshot** button sits above the list. See [spec 026](026-inline-balance-update.md).
+Each account row also says `updated_today` (the latest entry is dated today), `updated_this_week` (dated within the last 7 days, today included), `inline_editable` (the account is open and its latest entry has at most one part and no holdings) and `edit_amount` (that single part's amount as stored). The list's **Updated** column is shaded green when `updated_this_week`, with dark green text and "today" added when `updated_today`, and a last column holds each open account's **Update** button: it turns the Balance cell into a text box with a green check, a red x and a yellow pencil, or goes straight to the account's entry form (for today, started from its latest entry, with the typed amount carried into a single part) when the account isn't `inline_editable`. When net worth can't be worked out for want of a USD to CAD rate, the note under the list header has a box to type the rate and a **Fetch rate** button. See [spec 026](026-inline-balance-update.md).
 
 Grouping is one of:
 
@@ -87,7 +87,7 @@ Each account row carries: name, the last 4 digits of the account number if set, 
 
 **Sorting by a column.** Every column heading is a button. Clicking one replaces the grouped list with one flat list of the open accounts sorted by that column, with no section rows or subtotals, and marks the heading with ▲ or ▼; clicking it again reverses the order. The first click sorts text A to Z, and Yours, Balance, Your share and Updated biggest or newest first. The flat list has the Institution, Type and Tax treatment columns, all three, with slightly tighter cells so they fit. No Group by button is pressed while sorted; clicking one brings that grouping back. `accounts_overview` takes an optional `sort` (column and direction) and then returns the rows in `sorted` with no sections. Balance compares what each balance is worth in the display currency, at the latest stored rate. Rows with nothing in the sorted column (and balances in a currency with no rate) go last in either direction; equal rows are in name order. Closed accounts stay in their own list at the bottom, sorted the same way. The Type filter and update mode work as before. The grouping and sort are kept while the app is open (they survive a visit to an account) and are not stored.
 
-The screen has the Group by switch and a "Show closed" checkbox (both inside the table's card, drawn smaller than the buttons above it), an **Add account** button, and a **Manage groups** link; Record snapshot is in the sidebar ([spec 026](026-inline-balance-update.md); the **Update all** button added by spec 010 was removed). Clicking an account name opens its screen. Debts show as negative, as the Details under the table say.
+The screen has the Group by switch and a "Show closed" checkbox (both inside the table's card, drawn smaller than the buttons above it), an **Add account** button, and a **Manage groups** link; Record snapshot is on the Snapshots screen ([spec 026](026-inline-balance-update.md); the **Update all** button added by spec 010 was removed). Clicking an account name opens its screen. Debts show as negative, as the Details under the table say.
 
 ### Account screen
 
@@ -193,7 +193,7 @@ All buttons have one shape. The colour says what a button does, in light and dar
 | Delete buttons | Red edge and red text |
 | Everything else (rarely used, such as Edit account, Close account, and Add account on the Accounts page) | White (the page background) |
 
-Record snapshot in the sidebar is the exception and stays solid green. The accept, cancel and pencil icons on the Accounts list keep the colours of [spec 026](026-inline-balance-update.md).
+Record snapshot is a main action, green like the others. The accept, cancel and pencil icons on the Accounts list keep the colours of [spec 026](026-inline-balance-update.md).
 
 Beneficiaries on the account form and screen, and the list's "Export estate summary" button, are in [spec 042](042-estate-summary.md).
 

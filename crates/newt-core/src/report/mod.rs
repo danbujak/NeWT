@@ -11,6 +11,7 @@ use crate::error::Error;
 use crate::screens::{self, ScreenResult};
 use crate::store::Queries;
 
+mod as_of;
 mod canvas;
 mod pages;
 mod pages_more;
@@ -21,30 +22,51 @@ use canvas::Canvas;
 /// The `local_settings` key holding the folder the last PDF was saved in.
 const FOLDER_KEY: &str = "snapshot_pdf_folder";
 
-/// The file name offered for the PDF of `today`.
-pub fn file_name(today: NaiveDate) -> String {
-    format!("NeWT snapshot {today}.pdf")
+/// The date of the snapshot a PDF is asked for, as the screens send it.
+pub fn snapshot_date(text: &str, today: NaiveDate) -> ScreenResult<NaiveDate> {
+    screens::parse_screen_date(text, today)
+}
+
+/// The file name offered for the PDF of the snapshot dated `date`.
+pub fn file_name(date: NaiveDate) -> String {
+    format!("NeWT snapshot {date}.pdf")
 }
 
 /// What the save window starts with: the file name, in the folder the last PDF
 /// went to when that folder is still there.
-pub fn suggested_path(db: &Db, today: NaiveDate) -> ScreenResult<String> {
+pub fn suggested_path(db: &Db, date: NaiveDate) -> ScreenResult<String> {
     let folder = db
         .local_setting(FOLDER_KEY)?
         .map(PathBuf::from)
         .filter(|f| f.is_dir());
-    let name = file_name(today);
+    let name = file_name(date);
     Ok(match folder {
         Some(folder) => folder.join(name).to_string_lossy().into_owned(),
         None => name,
     })
 }
 
-/// The bytes of the PDF as of `today`, in the currency picked in the app.
-pub fn render(db: &Db, today: NaiveDate) -> ScreenResult<Vec<u8>> {
+/// The bytes of the PDF of `date`, in the currency picked in the app. For a
+/// date before `today` it is worked out from what was there then, without the
+/// plan; milestones and other settings are today's.
+pub fn render(db: &Db, date: NaiveDate, today: NaiveDate) -> ScreenResult<Vec<u8>> {
+    if date < today {
+        as_of::with_copy(db, date, today, |copy| pages_of(copy, date, true))
+    } else {
+        pages_of(db, date, false)
+    }
+}
+
+fn pages_of(db: &Db, today: NaiveDate, past: bool) -> ScreenResult<Vec<u8>> {
     let currency = screens::dashboard_currency(db)?;
     let mut canvas = Canvas::new(format!("NeWT snapshot · {}", today.format("%B %-d, %Y")));
     pages::summary(&mut canvas, db, &currency, today)?;
+    if past {
+        parts::note(
+            &mut canvas,
+            "Milestones and retirement settings are today's.",
+        );
+    }
     pages::projection(&mut canvas, db, today)?;
     pages::changes(&mut canvas, db, &currency, today)?;
     pages::allocation(&mut canvas, db, &currency, today)?;
@@ -60,8 +82,8 @@ pub fn render(db: &Db, today: NaiveDate) -> ScreenResult<Vec<u8>> {
 
 /// Writes the PDF at `path`, replacing any file there, and remembers its
 /// folder on this computer. Returns the path written.
-pub fn export(db: &mut Db, path: &str, today: NaiveDate) -> ScreenResult<String> {
-    let bytes = render(db, today)?;
+pub fn export(db: &mut Db, path: &str, date: NaiveDate, today: NaiveDate) -> ScreenResult<String> {
+    let bytes = render(db, date, today)?;
     fs::write(path, bytes).map_err(|source| Error::Io {
         path: path.to_string(),
         source,

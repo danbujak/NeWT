@@ -18,6 +18,10 @@ use crate::money::{Currency, Money};
 use crate::past_mix::PastMixPeriod;
 use crate::store::Queries;
 
+/// A `local_settings` key set only in the throwaway copy behind an old
+/// snapshot's PDF (spec 045): the real today, for the past asset mix.
+pub(crate) const MIX_TODAY_KEY: &str = "mix_today";
+
 /// Growth "per month" means per 30 days, as in the spreadsheet's History tab.
 pub const DAYS_PER_MONTH: i64 = 30;
 /// How far after the day growth looks back to a snapshot may still be and count
@@ -631,6 +635,8 @@ pub struct Ledger {
     currency_securities: HashMap<Currency, Security>,
     /// The past asset mix (spec 040).
     past_mix: Vec<PastMixPeriod>,
+    /// Set in a PDF's copy ([`MIX_TODAY_KEY`]).
+    mix_today: Option<NaiveDate>,
 }
 
 impl Ledger {
@@ -638,6 +644,7 @@ impl Ledger {
     pub fn load(q: &impl Queries) -> Result<Ledger> {
         let mut ledger = Ledger::with_entries(q, q.entries()?)?;
         ledger.past_mix = q.past_mix()?;
+        ledger.mix_today = q.local_setting(MIX_TODAY_KEY)?.and_then(|d| d.parse().ok());
         Ok(ledger)
     }
 
@@ -674,6 +681,7 @@ impl Ledger {
             general: q.general_securities()?,
             currency_securities,
             past_mix: Vec::new(),
+            mix_today: None,
         })
     }
 
@@ -857,6 +865,7 @@ impl Ledger {
         currency: Currency,
         today: NaiveDate,
     ) -> Result<Allocation> {
+        let today = self.mix_today.unwrap_or(today);
         let mix = self
             .past_mix
             .iter()

@@ -28,7 +28,6 @@ In:
 - "Net worth over time": one large chart stacked by type with net worth as a line, the 1Y, 3Y, 5Y and All ranges, a tooltip, and "Show as a table".
 - Trends: a carousel of single-total charts (one per asset type, total debt, and the change at each snapshot), with arrow buttons, arrow keys and swipe. [Spec 024](024-charts.md) adds four more cards after these and a Choose charts button that hides cards on this computer.
 - The CAD / USD switch, remembered on this computer.
-- Loading again after a snapshot is recorded from the sidebar ([spec 026](026-inline-balance-update.md)).
 - The account screen's chart: the account's value over time in its own currency, with cost basis as a dashed line when it has one.
 - An ECharts wrapper component used by every chart.
 
@@ -124,7 +123,7 @@ A two-button switch. The switch sits at the bottom of the sidebar ([spec 032](03
 
 ### Record snapshot
 
-The dashboard has no button of its own: Record snapshot is in the sidebar ([spec 026](026-inline-balance-update.md)). After the panel records, marks accounts unchanged or undoes, the dashboard loads again.
+The dashboard has no button of its own: Record snapshot is on the Snapshots screen ([spec 026](026-inline-balance-update.md)).
 
 ### Empty and error states
 
@@ -217,7 +216,7 @@ On both screens the large chart pans through history when its range is shorter t
 - [x] Trends: one card per asset type shown, total debt, and the snapshot bars, with the right summaries (core test); the carousel scrolls with the buttons and the arrow keys and wraps at both ends (component test and Playwright).
 - [x] The CAD / USD switch changes every amount on the dashboard, and the choice survives closing and reopening the app (core test for the setting; component test that every amount comes back in USD).
 - [x] A missing rate on an old date leaves that date out with the note; a missing rate today shows net worth as unavailable with the note; nothing is guessed (core tests).
-- [x] The dashboard updates after a snapshot is recorded from the sidebar (component test).
+- [x] The dashboard loads again when data changes (component test).
 - [x] The account screen shows its value chart, with cost basis dashed for an account that has one (core test for the points; component test for the option).
 - [x] Each chart gets the right series from made-up data (component tests on the option builders), and every amount shown comes from the core.
 - [x] Empty database, accounts with no entries, and a failed command each show their message (component tests).

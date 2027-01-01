@@ -2,7 +2,7 @@ import { untrack } from 'svelte';
 
 /**
  * Says that stored data changed from outside the screen being shown: the
- * sidebar's Record snapshot panel (spec 010) records check-ins and entries
+ * Snapshots screen's Record snapshot panel (spec 010) records check-ins and entries
  * while any screen is open, and that screen has to load again.
  */
 const changes = $state({ count: 0 });

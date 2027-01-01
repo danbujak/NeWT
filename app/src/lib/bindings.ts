@@ -248,9 +248,9 @@ export const commands = {
 	/** Saves the estate summary (spec 042) as a PDF at `path`. */
 	exportEstateSummary: (path: string, displayCurrency: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("export_estate_summary", { path, displayCurrency }, options),
 	/** What the save window for the snapshot PDF (spec 045) starts with. */
-	snapshotPdfSuggestion: (options?: InvokeOptions) => __TAURI_INVOKE<string>("snapshot_pdf_suggestion", undefined, options),
+	snapshotPdfSuggestion: (date: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("snapshot_pdf_suggestion", { date }, options),
 	/** Saves the snapshot PDF at `path`. */
-	exportSnapshotPdf: (path: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("export_snapshot_pdf", { path }, options),
+	exportSnapshotPdf: (path: string, date: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("export_snapshot_pdf", { path, date }, options),
 	/** Which database file is open. */
 	databaseInfo: (options?: InvokeOptions) => __TAURI_INVOKE<DatabaseInfo>("database_info", undefined, options),
 	/** Opens a NeWT database file the user picked. */

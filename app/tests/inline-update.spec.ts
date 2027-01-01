@@ -82,9 +82,13 @@ test('update a balance, undo, cancel, and keep the boxes through the entry form'
 	await expect(page.getByRole('button', { name: 'Done' })).toBeVisible();
 });
 
-test('Record snapshot opens from the sidebar', async ({ page }) => {
-	await fakeTauri(page, {}, core);
-	await page.goto('/accounts');
+test('Record snapshot opens on the Snapshots screen', async ({ page }) => {
+	await fakeTauri(
+		page,
+		{ snapshots_screen: { display_currency: 'CAD', today: '2026-12-20', missing_rates: [], categories: [], rows: [] } },
+		core
+	);
+	await page.goto('/snapshots');
 	await page.getByRole('button', { name: /Record snapshot/ }).click();
 	await expect(page.getByRole('group', { name: 'Record snapshot' })).toBeVisible();
 });

@@ -24,7 +24,7 @@ In:
 - Where every job of the Update all page goes (the table below), including accounts a single box can't represent.
 - Removing the Update all page and its sidebar link, and the core code and commands only it used.
 - Two additions to the entry form so nothing from Update all is lost: it can start from the last balance and holdings, and its holdings mode gets the optional **Statement total** check.
-- A **Record snapshot** button in the sidebar, above Settings, and the USD to CAD rate box moving to the Accounts list's missing-rate note.
+- A **Record snapshot** button (now on the Snapshots screen), and the USD to CAD rate box moving to the Accounts list's missing-rate note.
 
 Out:
 - Saving several accounts in one action. Each account is accepted on its own.
@@ -36,7 +36,7 @@ Out:
 | --- | --- |
 | Type a balance for an account and **Save** | **Update**, type, green check (or Enter). Same entry as before: dated today, no check-in, keeps the account's ownership and book value |
 | **Balance unchanged** | Press the green check with the box left as it was. If the account is stale, this saves the last balance again, dated today (spec 010's Balance unchanged). If it was already updated since the last snapshot, the check does nothing and the box closes |
-| **Mark the rest unchanged** and **Record snapshot** | The Record snapshot panel (spec 010), opened from the **Record snapshot** button in the sidebar. Mark the rest unchanged stays inside it. Rows with a box open and unsaved are skipped, as unsaved rows were |
+| **Mark the rest unchanged** and **Record snapshot** | The Record snapshot panel (spec 010), opened from the **Record snapshot** button on the Snapshots screen. Mark the rest unchanged stays inside it. Rows with a box open and unsaved are skipped, as unsaved rows were |
 | **Undo** after a save | A small "Saved · Undo" beside the row's balance until the page is left or the list is reloaded by a change; same undo as before |
 | Screen date (back-dating) | Dropped from the list: Update always records today. Another date is entered with the entry form (the pencil, or Add entry on the account page), which already has a date |
 | "6 of 9 accounts updated" bar, "Change since the last snapshot" bar | Dropped. The Record snapshot panel already lists the accounts not updated since the last snapshot and the change; the Updated column shows each account's date, shaded green for the last week |
@@ -50,7 +50,7 @@ Out:
 
 ### Update mode
 
-Under the title and net worth line, one row of buttons holds, from the left: **Update**, **Manage groups** and **Add account**, all in the ordinary bordered style. Update shows when there is at least one open account. Rows have no Update button of their own. While update mode is on, Update reads **Done**. The Group by switch and Show closed sit inside the table's card, with a smaller switch, so they don't read as more buttons. **Record snapshot** is not in this row: it is in the sidebar (below).
+Under the title and net worth line, one row of buttons holds, from the left: **Update**, **Manage groups** and **Add account**, all in the ordinary bordered style. Update shows when there is at least one open account. Rows have no Update button of their own. While update mode is on, Update reads **Done**. The Group by switch and Show closed sit inside the table's card, with a smaller switch, so they don't read as more buttons. **Record snapshot** is not in this row: it is on the Snapshots screen (below).
 
 Pressing **Update** switches the list into update mode and saves nothing. The button reads **Done** while it is on. A column appears at the right of the table for each row's small buttons.
 
@@ -102,9 +102,9 @@ The cell shows the date of the latest entry, shaded in three steps by how recent
 
 In dark mode the background is a deep green, today's text a light green and the week's text the normal light text. The core computes both flags; `updated_this_week` is also true for today. A stale account's date is not coloured; "stale" in the sense of spec 010 stays in the Record snapshot panel.
 
-### Record snapshot in the sidebar
+### Record snapshot on the Snapshots screen
 
-A green **Record snapshot** button sits at the bottom of the sidebar, just above Settings, on every screen. It is the only one: the Accounts page and the dashboard have none of their own. It opens the `RecordSnapshot.svelte` panel (spec 010) floating beside the sidebar, starting at today's date. It shows even when there are no accounts yet. Pressing the button again, pressing Escape or going to another screen closes it. Its `skip` prop is the accounts with an amount typed on the Accounts list and not accepted, and the account whose entry form is open, so Mark the rest unchanged can't take the date the form is about to save. After it records, marks accounts unchanged or undoes either, the screen being shown loads again.
+A green **Record snapshot** button sits at the top right of the [Snapshots screen](014-snapshots-list.md). It is the only one: the sidebar, the Accounts page and the dashboard have none. It opens the `RecordSnapshot.svelte` panel (spec 010) under the button, starting at today's date. It shows even when there are no accounts yet. Pressing the button again, pressing Escape or going to another screen closes it. Its `skip` prop is the accounts with an amount typed on the Accounts list and not accepted, and the account whose entry form is open, so Mark the rest unchanged can't take the date the form is about to save. After it records, marks accounts unchanged or undoes either, the Snapshots list loads again.
 
 ### Removals
 
@@ -152,10 +152,10 @@ The Update all route, the `UpdateAll.svelte` component and its tests, the sideba
 - [ ] `updated_today` is true exactly when the latest entry is dated today, and `updated_this_week` when it is dated 0 to 7 days before today; the Updated cell is green with dark green text and says "today" for today, green with black text for the rest of the week, and plain otherwise (core test; component test).
 - [ ] A refused save (amount that doesn't read, closed account, account not editable inline) writes nothing and shows its message under the box.
 - [ ] The entry form's holdings mode shows Statement total and the check; Paste holdings fills it; a typed total never blocks Save (core and component tests).
-- [ ] The Record snapshot button above Settings in the sidebar opens the panel, skips accounts with an unaccepted amount, and the screen shown loads again afterwards (component and flow tests).
+- [ ] The Record snapshot button on the Snapshots screen opens the panel, skips accounts with an unaccepted amount, and the screen shown loads again afterwards (component and flow tests).
 - [ ] The missing-rate note shows the rate box (tag, typed field, Fetch rate) and the list's net worth appears once a rate is stored.
 - [ ] The Update all route, component, sidebar link, button and the commands only it used are gone; `cargo test`, `npm run check`, `npm run test` and the Playwright flows pass; `bindings.ts` is regenerated.
-- [ ] Manual check: on the imported database, update one account's balance, press the check on an untouched box, cancel one, open the pencil, update a brokerage account from its entry form with Paste holdings and a statement total, record a snapshot from the sidebar, and see Updated turn green for today's updates.
+- [ ] Manual check: on the imported database, update one account's balance, press the check on an untouched box, cancel one, open the pencil, update a brokerage account from its entry form with Paste holdings and a statement total, record a snapshot from the Snapshots screen, and see Updated turn green for today's updates.
 
 ## Open questions
 

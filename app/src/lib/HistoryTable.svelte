@@ -30,7 +30,7 @@
 
 	load();
 
-	// Entries may be gone and a delete warning out of date (the sidebar's panel).
+	// Entries may be gone and a delete warning out of date (another screen's doing).
 	onDataChanged(async () => {
 		check = null;
 		await load();

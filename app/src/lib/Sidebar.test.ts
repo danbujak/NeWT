@@ -3,7 +3,7 @@ import { clearMocks } from '@tauri-apps/api/mocks';
 import { afterEach, expect, test, vi } from 'vitest';
 import Sidebar from './Sidebar.svelte';
 import { helpTopics } from './help.ts';
-import { fakeCore, snapshotCheck } from './testing.ts';
+import { fakeCore } from './testing.ts';
 import { updateMode, startUpdate, endUpdate } from './updateMode.svelte.ts';
 
 afterEach(() => clearMocks());
@@ -96,24 +96,6 @@ test('has a History link after Snapshots, highlighted on its screen', () => {
 	const links = screen.getAllByRole('link').map((a) => a.textContent);
 	expect(links.indexOf('History')).toBe(links.indexOf('Snapshots') + 1);
 	expect(screen.getByRole('link', { name: 'History' })).toHaveAttribute('aria-current', 'page');
-});
-
-test('has Record snapshot just above Settings, and it skips amounts typed but not accepted', async () => {
-	const calls = fakeCore({ app_version: '9.9.9', snapshot_check: snapshotCheck() });
-	startUpdate();
-	updateMode.typed['acc-1'] = { value: '5', base: '4', name: 'Example' };
-	updateMode.typed['acc-2'] = { value: '4', base: '4', name: 'Example' };
-	render(Sidebar, { path: '/history' });
-	const button = screen.getByRole('button', { name: 'Record snapshot' });
-	const settings = screen.getByRole('link', { name: 'Settings' });
-	expect(button.closest('.snapshot')?.nextElementSibling).toBe(settings.closest('.foot'));
-	await fireEvent.click(button);
-	await screen.findByRole('group', { name: 'Record snapshot' });
-	expect(calls.find((c) => c.cmd === 'snapshot_check')?.args.skip).toEqual(['acc-1']);
-	// Escape works wherever the focus is.
-	await fireEvent.keyDown(document.body, { key: 'Escape' });
-	expect(screen.queryByRole('group', { name: 'Record snapshot' })).toBeNull();
-	endUpdate();
 });
 
 test('Quit asks before closing, even with nothing typed', async () => {
