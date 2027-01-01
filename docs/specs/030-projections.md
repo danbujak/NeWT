@@ -3,7 +3,7 @@
 Status: Done
 Phase: 3
 Depends on: [029 goals](029-goals.md) (built), [PHASE_3_PLAN.md](../PHASE_3_PLAN.md) (step 2)
-Last updated: 2026-12-26
+Last updated: 2027-01-01
 
 ## Goal
 
@@ -24,12 +24,12 @@ Out: a target worked out from a retirement income (retirement levels, step 3); s
 
 ### Screen
 
-The sidebar has **Charts**, after Targets (`/charts`). It holds the projection, then, under a horizontal rule, every dashboard chart at full size:
+The sidebar has **Charts**, after Targets (`/charts`). It holds the projection, then, under a horizontal rule, every dashboard chart at full size, and last the income charts ([spec 036](036-income.md)) under **Income**:
 
 1. **Net worth over time** as on the dashboard ([spec 011](011-dashboard.md)), with its own range and **Hover values** switch.
 2. Under the heading **Trends**, one card per Trends card ([spec 011](011-dashboard.md), [spec 024](024-charts.md)), full width and one below the other, in the dashboard's order, each with its title and summary line, and its table where the dashboard's card has one. Each card has its own **1Y / 3Y / 5Y / All** switch beside its title (default All), which changes that card alone; **Allocation by class** is today's only and has none. A card with nothing to draw in its chosen range stays in place with its switch and "Nothing in this range." The notes about left-out figures describe the All range. Every card with something to draw over All is shown, those hidden on the dashboard too. **Assets and appreciation** and the two allocation cards have a legend under the chart. The heading is left out when there is no card.
 
-The chart area is left out when there are no entries. The core's `charts_screen` returns what `dashboard_screen` does, with no card hidden.
+**Sections.** **Projection**, **Net worth over time**, **Trends** and **Income** each sit under a heading that closes and opens it (▾ open, ▸ closed); the headings replace the titles inside the projection and the net worth chart. All are open at first, and which are closed is remembered on this computer. A link to a chart opens its section for that visit without changing what is remembered. The chart area is left out when there are no entries; the income charts show whenever there are income years. The core's `charts_screen` returns what `dashboard_screen` does, with no card hidden.
 
 **Panning.** When a chart's range is 1Y, 3Y or 5Y and history is longer than that, the chart can be moved left and right through all of history, keeping its width: by dragging it, by a sideways swipe or wheel over it, or with the scrollbar under it. Up and down scrolling still scrolls the page. It opens at the latest, on exactly the dates of its range, and moves alone. Picking another range, or switching currency, goes back to the latest; any other change on the screen leaves it where it was. A column chart with only one column in its range opens on two, so it can be moved. The amount axis fits all of history, so it stays still while the chart moves. The title's summary line still describes today, and the table lists all of history. All has nothing to move. The dashboard's large net worth chart pans too ([spec 011](011-dashboard.md)); its Trends cards don't.
 

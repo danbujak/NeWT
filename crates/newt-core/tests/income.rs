@@ -785,6 +785,30 @@ fn the_summary_opens_on_the_last_finished_year_and_charts_run_oldest_first() {
 }
 
 #[test]
+fn a_part_that_took_away_from_growth_has_no_share() {
+    let mut db = Db::open_in_memory().unwrap();
+    let year = |y, close, saved| input(y, &[("at_close", close), ("savings_growth", saved)]);
+    add(&mut db, year(2028, "100000", "0"));
+    // Growth 30000: 20000 saved, 10000 invested.
+    add(&mut db, year(2029, "130000", "20000"));
+    // Growth 10000: 20000 saved, investments lost 10000.
+    add(&mut db, year(2030, "140000", "20000"));
+    let years = screen(&db).charts.years;
+    let shares: Vec<_> = years
+        .iter()
+        .map(|y| (y.savings_share.as_deref(), y.investment_share.as_deref()))
+        .collect();
+    assert_eq!(
+        shares,
+        [
+            (None, None),
+            (Some("67%"), Some("33%")),
+            (Some("100%"), None)
+        ]
+    );
+}
+
+#[test]
 fn the_summary_opens_on_this_year_when_no_finished_year_has_its_figures() {
     let mut db = Db::open_in_memory().unwrap();
     add(&mut db, input(2030, &[("salary", "90000")]));

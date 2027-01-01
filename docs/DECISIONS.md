@@ -4,6 +4,7 @@ Newest first. Each entry records what was decided and why. To change a decision,
 
 | Date | Decision | Why |
 | --- | --- | --- |
+| 2027-01-01 | A share on the growth chart is of what grew net worth: a negative part has none and the other is 100% | A loss added nothing to the growth, so all of it came from the other part. |
 | 2027-01-01 | Each holding can store its total cost, and the dashboard shows what is untaxed: all of a pre-tax account, and the unsold gains elsewhere except tax-free accounts. Cost comes with the holdings (typed, pasted or drafted); purchase lots are not tracked ([spec 047](specs/047-cost-and-untaxed.md)) | The owner wants the untaxed part of net worth. Total cost is on every statement; lots would have to be copied in again after each trade. |
 | 2027-01-01 | Allocation and Milestones list "(not split)" only when another class below the same parent is listed. Alone, it and the "Within" line are left out. | The row then only repeats its parent. Beside other classes it explains why they don't add up to the parent. |
 | 2027-01-01 | Money flow splits what is left over into Change in bank balance (checking and credit cards, less last year's refund) and Small differences. A tax refund stays in the year it is for. | Money arriving in the bank is then explained instead of looking lost, and each year's tax stays right. Savings and investments are left out of the balances because moves between them would distort it. |

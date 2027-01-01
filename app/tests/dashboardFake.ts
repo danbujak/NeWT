@@ -42,6 +42,7 @@ handlers.dashboard_screen = ({ range, trendsRange, displayCurrency }) => {
       { key: 'allocation-pie', title: 'Allocation by class', shown: true, has_data: true }],
     missing_rates: [], notes: [] };
 };
+handlers.income_screen = () => ({ currency: 'CAD', columns: [], rows: [], charts: { years: [] } });
 // The Charts screen: every card, hidden or not, above an empty projection.
 handlers.charts_screen = (args) => {
   const was = localStorage.getItem('hidden');

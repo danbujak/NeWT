@@ -18,11 +18,15 @@ vi.mock('./echarts.ts', () => ({
 
 import Charts from './Charts.svelte';
 
-afterEach(() => clearMocks());
+afterEach(() => {
+	clearMocks();
+	localStorage.clear();
+});
 
 function core() {
 	return fakeCore({
 		dashboard_currency: () => 'CAD',
+		income_screen: () => ({ currency: 'CAD', columns: [], rows: [], charts: { years: [] } }),
 		charts_screen: () => dashboardScreen,
 		projection_screen: () => ({
 			input: { target: '', saving: '', growth: '', birth_year: '' },
@@ -71,6 +75,7 @@ test('a link sets the range of its card only, and its switch asks the core again
 test('a card with nothing in its range stays, so it can be switched back', async () => {
 	fakeCore({
 		dashboard_currency: () => 'CAD',
+		income_screen: () => ({ currency: 'CAD', columns: [], rows: [], charts: { years: [] } }),
 		charts_screen: (args: unknown) => {
 			const { trendsRange } = args as { trendsRange: string };
 			return trendsRange === 'all'
@@ -104,6 +109,7 @@ test('a card with nothing in its range stays, so it can be switched back', async
 test('a card keeps its drawing while a new range is on the way, or fails', async () => {
 	fakeCore({
 		dashboard_currency: () => 'CAD',
+		income_screen: () => ({ currency: 'CAD', columns: [], rows: [], charts: { years: [] } }),
 		charts_screen: (args: unknown) => {
 			const { trendsRange } = args as { trendsRange: string };
 			if (trendsRange === '1y') throw { kind: 'db', message: 'Could not read' };
@@ -140,6 +146,7 @@ test('allocation over time says when a date is estimated', async () => {
 	const [first, last] = extra.allocation_time!.columns;
 	fakeCore({
 		dashboard_currency: () => 'CAD',
+		income_screen: () => ({ currency: 'CAD', columns: [], rows: [], charts: { years: [] } }),
 		charts_screen: () => ({
 			...dashboardScreen,
 			extra_charts: {
@@ -166,4 +173,31 @@ test('allocation over time says when a date is estimated', async () => {
 	const card = within(document.querySelector<HTMLElement>('[data-chart="allocation-time"]')!);
 	expect(card.getByRole('cell', { name: `≈ ${first.date}` })).toBeInTheDocument();
 	expect(card.getByRole('cell', { name: last.date })).toBeInTheDocument();
+});
+
+test('a section closes, stays closed, and opens for a link into it', async () => {
+	core();
+	const first = render(Charts, { goto: vi.fn() });
+	const trends = await screen.findByRole('button', { name: 'Trends' });
+	const card = screen.getByRole('heading', { name: 'Year-over-year growth' });
+	await fireEvent.click(trends);
+	expect(trends).toHaveAttribute('aria-expanded', 'false');
+	expect(card).not.toBeVisible();
+	first.unmount();
+
+	const second = render(Charts, { goto: vi.fn() });
+	expect(await screen.findByRole('button', { name: 'Trends' })).toHaveAttribute(
+		'aria-expanded',
+		'false'
+	);
+	second.unmount();
+
+	render(Charts, { goto: vi.fn(), show: 'yoy' });
+	expect(await screen.findByRole('button', { name: 'Trends' })).toHaveAttribute(
+		'aria-expanded',
+		'true'
+	);
+	// Closing another section keeps what is remembered about the linked one.
+	await fireEvent.click(screen.getByRole('button', { name: 'Projection' }));
+	expect(JSON.parse(localStorage.getItem('charts-closed')!)).toEqual(['trends', 'projection']);
 });

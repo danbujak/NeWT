@@ -138,14 +138,15 @@ export const helpTopics: HelpTopic[] = [
 	{
 		id: 'charts',
 		title: 'Charts',
-		summary: 'Your net worth carried forward, and the dashboard’s charts at full size.',
+		summary: 'Your net worth carried forward, and the dashboard and income charts at full size.',
 		sections: [
 			{
 				points: [
 					'The projection runs from today: still saving, coasting (no more saving) and your trendline.',
 					'Change the target, saving and growth fields to see the effect. Each is saved as you leave it. Inflation is not included.',
 					'Click a line’s name to hide or show it.',
-					'The range buttons zoom. Drag a zoomed chart to move back and forth.'
+					'The range buttons zoom. Drag a zoomed chart to move back and forth.',
+					'Click a section’s heading to close or open it. It stays that way.'
 				]
 			}
 		]
@@ -178,6 +179,10 @@ export const helpTopics: HelpTopic[] = [
 		title: 'Income',
 		summary: 'What came in each year and where it went.',
 		sections: [
+			{
+				heading: 'Charts',
+				points: ['Click a chart to see it large on Charts, with a table of its figures.']
+			},
 			{
 				heading: 'Details',
 				points: [

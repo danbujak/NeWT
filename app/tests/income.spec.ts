@@ -91,3 +91,38 @@ async function switchesStay(page: Page) {
 	await expect(page.getByRole('button', { name: 'Add a past year' })).toBeVisible();
 	expect(await places(page, 'View')).toEqual(years);
 }
+
+test('a click on an income chart opens it large on Charts', async ({ page }) => {
+	const money = (amount: string) => ({ amount, text: amount, currency: 'CAD' });
+	const years = [2029, 2030].map((year) => ({
+		year,
+		so_far: false,
+		gross: money('100000'),
+		savings_growth: money('30000'),
+		investment_growth: money('10000'),
+		savings_share: '75%',
+		investment_share: '25%'
+	}));
+	await fakeTauri(page, {
+		...fakes,
+		income_screen: {
+			...fakes.income_screen,
+			columns: [{ year: 2030, form: { year: '2030', usd_rate: '', figures: {} } }],
+			charts: { summary_year: 2030, years }
+		},
+		dashboard_currency: 'CAD',
+		charts_screen: { has_entries: false, chart: null, hover_values: true, notes: [] },
+		projection_screen: {
+			input: { target: '', saving: '', growth: '', birth_year: '' },
+			display_currency: 'CAD',
+			today_value: null,
+			chart: null
+		}
+	});
+	await page.goto('/income');
+	await page.getByRole('link', { name: 'Where net worth growth came from' }).click();
+	await expect(page).toHaveURL(/\/charts\?chart=income-growth/);
+	const card = page.getByRole('region', { name: 'Where net worth growth came from' });
+	await expect(card).toBeInViewport();
+	await expect(card.getByRole('img').getByText('75%').first()).toBeVisible();
+});

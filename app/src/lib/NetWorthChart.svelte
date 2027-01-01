@@ -17,7 +17,8 @@
 		href,
 		goto,
 		pan,
-		table = chart
+		table = chart,
+		titled = true
 	}: {
 		chart: NetWorthChart;
 		range: string;
@@ -30,6 +31,8 @@
 		pan?: Pan;
 		/** What the table lists, when it isn't everything the chart can show. */
 		table?: NetWorthChart;
+		/** `false` where a heading above already names the chart. */
+		titled?: boolean;
 	} = $props();
 
 	/** Where the pointer went down, to tell a drag from a click. */
@@ -54,7 +57,11 @@
 
 <div class="card" data-chart="net-worth">
 	<div class="top">
-		<h2>{#if href}<a {href} title="Show full size">Net worth over time</a>{:else}Net worth over time{/if}</h2>
+		{#if titled}
+			<h2>{#if href}<a {href} title="Show full size">Net worth over time</a>{:else}Net worth over time{/if}</h2>
+		{:else}
+			<span></span>
+		{/if}
 		<label class="switch">
 			<input
 				type="checkbox"

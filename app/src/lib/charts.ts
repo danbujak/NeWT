@@ -542,10 +542,13 @@ export function classHistoryOption(card: ClassHistory, _resolve: Resolve): EChar
 
 // --- Spec 036: income ------------------------------------------------------
 
-export type IncomeSeries = {
-	key: Exclude<keyof IncomeChartYear, 'year' | 'so_far'>;
+export type ShareKey = 'savings_share' | 'investment_share';
+type IncomeSeries = {
+	key: Exclude<keyof IncomeChartYear, 'year' | 'so_far' | ShareKey>;
 	name: string;
 	color: string;
+	/** The part's share of the stack, written in it and on hover. */
+	share?: ShareKey;
 };
 
 export const incomeLines: IncomeSeries[] = [
@@ -557,17 +560,29 @@ export const incomeLines: IncomeSeries[] = [
 ];
 
 export const growthBars: IncomeSeries[] = [
-	{ key: 'savings_growth', name: 'Savings growth', color: '--s-type-2' },
-	{ key: 'investment_growth', name: 'Investment growth', color: '--s-type-3' }
+	{ key: 'savings_growth', name: 'Savings growth', color: '--s-type-2', share: 'savings_share' },
+	{
+		key: 'investment_growth',
+		name: 'Investment growth',
+		color: '--s-type-3',
+		share: 'investment_share'
+	}
 ];
 
 function yearly(
 	type: 'line' | 'bar',
 	lines: IncomeSeries[],
 	years: IncomeChartYear[],
-	resolve: Resolve
+	resolve: Resolve,
+	labels = false
 ): EChartsOption {
 	const label = (y: IncomeChartYear) => (y.so_far ? `${y.year} so far` : String(y.year));
+	// A share is written only in a part tall enough to hold it. Amounts are
+	// numbers here only to compare heights, as the chart itself does.
+	const stacks = years.map((y) => lines.map((line) => Number(y[line.key]?.amount ?? 0)));
+	const top = Math.max(0, ...stacks.map((s) => s.reduce((t, v) => t + Math.max(v, 0), 0)));
+	const bottom = Math.min(0, ...stacks.map((s) => s.reduce((t, v) => t + Math.min(v, 0), 0)));
+	const room = (top - bottom) * 0.06;
 	return {
 		animation: false,
 		...axes(4),
@@ -584,7 +599,10 @@ function yearly(
 				if (!y) return '';
 				const rows = lines.flatMap((line) => {
 					const value = y[line.key];
-					return value ? [`${line.name} ${esc(value.text)} ${esc(value.currency)}`] : [];
+					const share = line.share && y[line.share];
+				if (!value) return [];
+				const part = share ? ` (${share})` : '';
+				return [`${line.name} ${esc(value.text)} ${esc(value.currency)}${part}`];
 				});
 				return [`<b>${esc(label(y))}</b>`, ...rows].join('<br>');
 			}
@@ -598,7 +616,21 @@ function yearly(
 				itemStyle: { color },
 				...(type === 'line'
 					? { lineStyle: { width: 2.5, color }, symbol: 'circle', symbolSize: 7, connectNulls: true }
-					: { stack: 'growth', barMaxWidth: 40 }),
+					: { stack: 'growth', barMaxWidth: 60 }),
+				...(labels && line.share
+					? {
+							label: {
+								show: true,
+								color: '#fff',
+								fontWeight: 600,
+								formatter: (p: { dataIndex: number }) => {
+									const y = years[p.dataIndex];
+									const tall = Number(y?.[line.key]?.amount ?? 0) > room;
+									return (tall && y[line.share!]) || '';
+								}
+							}
+						}
+					: {}),
 				data: years.map((y) => y[line.key]?.amount ?? null)
 			};
 		})
@@ -609,9 +641,14 @@ export function incomeByYearOption(years: IncomeChartYear[], resolve: Resolve): 
 	return yearly('line', incomeLines, years, resolve);
 }
 
-/** Stacked, with negative parts below zero. */
-export function growthSourceOption(years: IncomeChartYear[], resolve: Resolve): EChartsOption {
-	return yearly('bar', growthBars, years, resolve);
+/** Stacked, with negative parts below zero. `labels` writes each part's share
+ * in it. */
+export function growthSourceOption(
+	years: IncomeChartYear[],
+	resolve: Resolve,
+	labels = false
+): EChartsOption {
+	return yearly('bar', growthBars, years, resolve, labels);
 }
 
 const flowColors: Record<string, string> = {
