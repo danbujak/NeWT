@@ -177,7 +177,7 @@ export const helpTopics: HelpTopic[] = [
 		summary: 'What came in each year and where it went.',
 		sections: [
 			{
-				heading: 'Sections',
+				heading: 'Details',
 				points: [
 					'A section holds the figures of one period: a year, a quarter or any dates within one year. Name it what you like, such as 2030 or 2030-Q1.',
 					'Each earlier year with payments is already a section named after it.',
@@ -187,9 +187,9 @@ export const helpTopics: HelpTopic[] = [
 			{
 				heading: 'Enter figures',
 				steps: [
-					'Press Sections and pick one, or press + New section.',
+					'Press Details and pick a section, or press + New section.',
 					'Copy from starts a new section with an earlier one’s rows and blank amounts.',
-					'Fill in each row. Source and Note say what it is, and + Add a row adds another under a category. The amounts of an earlier section show beside yours.',
+					'Fill in each row. Source and Note say what it is, and + Add a row adds another under a category.',
 					'Pick CAD or USD on each row. Type a minus for money back, and 0 if there was nothing.',
 					'A row with a source or note is kept while its amount is empty, and is yellow. Show only what’s left lists those.',
 					'Each row covers From to To. Whole year, or Whole period, is all of the section’s dates; untick it to set others. × takes a row away.',
@@ -228,7 +228,7 @@ export const helpTopics: HelpTopic[] = [
 				points: [
 					'Draws a diagram of one section from its lines. Pick the section with its button.',
 					'Edit amounts opens the section shown.',
-					'Only sections with amounts are listed. A year with only typed totals has no diagram.'
+					'A year with only typed totals has no diagram.'
 				]
 			}
 		]

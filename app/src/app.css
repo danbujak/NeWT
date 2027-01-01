@@ -183,7 +183,7 @@ h1:not(:has(+ .sub, + details), .top > h1) {
 .seg button[aria-pressed='true'] {
 	background: var(--ink);
 	color: var(--bg);
-	font-weight: 600;
+	/* No bold: it would widen the choice and shift the ones beside it. */
 }
 
 .btn:focus-visible,

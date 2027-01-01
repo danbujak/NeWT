@@ -49,9 +49,7 @@ const editor: IncomeEditor = {
 	counted_by: null,
 	typed: false,
 	lines: [line('line-food', 'cat-food', '1000')],
-	before: [''],
-	compared: '2029',
-	previous: [{ category_id: 'cat-salary', text: '5,000 USD', currency: 'USD' }],
+	previous: [{ category_id: 'cat-salary', currency: 'USD' }],
 	categories: [
 		category('cat-salary', 'Salary', 'income'),
 		category('cat-food', 'Food', 'spending')
@@ -70,7 +68,7 @@ const sent = (calls: ReturnType<typeof fakeCore>, cmd: string) =>
 		return call!;
 	});
 
-test('shows the year before and saves only the lines filled in', async () => {
+test('starts in the currency of the year before and saves only the lines filled in', async () => {
 	const calls = fakeCore({
 		income_section_editor: editor,
 		income_year_totals: editor.totals,
@@ -79,7 +77,6 @@ test('shows the year before and saves only the lines filled in', async () => {
 	render(IncomeSectionEditor);
 
 	const salary = await screen.findByLabelText('Salary amount');
-	expect(screen.getByText('5,000 USD')).toBeInTheDocument();
 	expect(screen.getByLabelText('Salary currency')).toHaveValue('USD');
 	await fireEvent.input(salary, { target: { value: '6000' } });
 	// Emptied: sent so that the core deletes it.
@@ -162,14 +159,13 @@ test('counts what is left and removes a stored row', async () => {
 	});
 	const lines = [row('one', 'Groceries', ''), row('two', 'Cafes', '')];
 	const calls = fakeCore({
-		income_section_editor: { ...editor, lines, before: ['70 CAD', ''] },
+		income_section_editor: { ...editor, lines },
 		income_year_totals: editor.totals,
 		save_income_section_lines: null
 	});
 	render(IncomeSectionEditor);
 
 	expect(await screen.findByText('0 of 2 filled in', { selector: 'strong' })).toBeInTheDocument();
-	expect(screen.getByText('70 CAD')).toBeInTheDocument();
 	await fireEvent.input(screen.getByLabelText('Food 1 amount'), { target: { value: '0' } });
 	expect(screen.getByText('1 of 2 filled in', { selector: 'strong' })).toBeInTheDocument();
 	await fireEvent.click(screen.getByRole('button', { name: "Show only what's left" }));

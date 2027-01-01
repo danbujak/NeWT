@@ -42,8 +42,6 @@
 	interface Row {
 		key: number;
 		line: IncomeLineInput;
-		/** What the year before had, beside a stored row. */
-		before: string | null;
 		/** Removed, and sent empty so that the core deletes it. */
 		gone: boolean;
 	}
@@ -131,10 +129,9 @@
 	const usualCurrency = (from: IncomeEditor, category: string) =>
 		from.previous.find((p) => p.category_id === category)?.currency ?? 'CAD';
 
-	const row = (line: IncomeLineInput, before: string | null = null): Row => ({
+	const row = (line: IncomeLineInput): Row => ({
 		key: ++keys,
 		line: { ...line },
-		before,
 		gone: false
 	});
 
@@ -153,7 +150,7 @@
 		invalid = null;
 		deleting = false;
 		form = next.section ? { ...next.section } : null;
-		rows = next.lines.map((line, at) => row(line, next.before[at]));
+		rows = next.lines.map(row);
 		rows.push(...blanks(next).map((line) => row(line)));
 		loaded = $state.snapshot(rows.map((r) => r.line)) as IncomeLineInput[];
 		editor = next;
@@ -219,7 +216,7 @@
 
 	function addRow(category: string) {
 		const last = rows.findLast((r) => !r.gone && r.line.category_id === category)!;
-		rows.splice(rows.indexOf(last) + 1, 0, row(blank(category, last.line.currency), ''));
+		rows.splice(rows.indexOf(last) + 1, 0, row(blank(category, last.line.currency)));
 	}
 
 	function remove(r: Row) {
@@ -548,7 +545,6 @@
 			Use a row for each number you gather, and say what it is in Source and Note. A row with
 			either is kept while its amount is empty, and is yellow until you fill it in.
 		</p>
-		{#if editor.compared}<p>The {editor.compared} column is there to compare.</p>{/if}
 		<p>After Save, open Money flow and pick {editor.section.name} to see the diagram.</p>
 	</Details>
 
@@ -586,7 +582,6 @@
 					<th>Note</th>
 					<th class="n">{editor.section.name}</th>
 					<th>Currency</th>
-					<th class="n">{editor.compared ?? ''}</th>
 					<th></th>
 				</tr>
 			</thead>
@@ -596,16 +591,15 @@
 					<tr class="grp">
 						<td colspan="6">{type.label}</td>
 						<td class="n">{totals.find((t) => t.kind === type.value)?.text ?? ''}</td>
-						<td colspan="3" class="n count">{count.of ? `${count.done} of ${count.of} filled in` : ''}</td>
+						<td colspan="2" class="n count">{count.of ? `${count.done} of ${count.of} filled in` : ''}</td>
 					</tr>
 					{#if help[type.value] && !onlyLeft}
 						<tr>
-							<td class="help" colspan="10">{help[type.value]}</td>
+							<td class="help" colspan="9">{help[type.value]}</td>
 						</tr>
 					{/if}
 					{#each editor.categories.filter((c) => c.form.kind === type.value) as c (c.form.id)}
 						{const own = $derived(rows.filter((r) => !r.gone && r.line.category_id === c.form.id))}
-						{const total_before = $derived(editor!.previous.find((p) => p.category_id === c.form.id)?.text ?? '')}
 						{#each own as r, i (r.key)}
 							{const name = $derived(own.length === 1 ? c.form.name : `${c.form.name} ${i + 1}`)}
 							{#if !left || left.includes(r.key)}
@@ -614,7 +608,6 @@
 										{#if i === 0 || onlyLeft}{c.form.name}{/if}
 									</td>
 									{@render cells(r, name)}
-									<td class="n before">{r.before ?? (i === 0 ? total_before : '')}</td>
 									<td class="n">{@render cross(r, name)}</td>
 								</tr>
 							{/if}
@@ -622,7 +615,7 @@
 						{#if !onlyLeft}
 							<tr class="adding">
 								<td></td>
-								<td colspan="9">
+								<td colspan="8">
 									<button
 										class="link"
 										type="button"
@@ -635,7 +628,7 @@
 					{/each}
 					{#if !onlyLeft}
 						<tr>
-							<td colspan="10">
+							<td colspan="9">
 								<button
 									class="link"
 									type="button"
@@ -705,9 +698,6 @@
 		color: var(--ink2);
 		font-size: 14px;
 	}
-	.before {
-		color: var(--ink2);
-	}
 	.tick {
 		text-align: center;
 	}
@@ -739,6 +729,10 @@
 		gap: 8px 14px;
 		align-items: center;
 		margin-bottom: 12px;
+	}
+	/* Where Money flow has the same switch, so it doesn't move between them. */
+	.sections {
+		align-items: flex-start;
 	}
 	.sections .seg {
 		flex-wrap: wrap;

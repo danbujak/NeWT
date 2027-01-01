@@ -521,7 +521,7 @@ fn the_year_editor_signs_amounts_saves_changes_and_deletes_emptied_lines() {
 }
 
 #[test]
-fn a_section_shows_the_one_before_and_each_year_column_says_which_to_open() {
+fn a_section_takes_currencies_from_the_one_before_and_each_year_column_says_which_to_open() {
     let mut db = Db::open_in_memory().unwrap();
     let empty = income_section_editor(&db, None, date(TODAY)).unwrap();
     assert!(empty.section.is_none() && empty.sections.is_empty());
@@ -536,9 +536,7 @@ fn a_section_shows_the_one_before_and_each_year_column_says_which_to_open() {
 
     let found = editor(&mut db, 2031);
     assert!(found.lines.is_empty());
-    assert_eq!(found.compared.as_deref(), Some("2030"));
     assert_eq!(found.previous.len(), 1);
-    assert_eq!(found.previous[0].text, "120 CAD + 5 USD");
     assert_eq!(found.previous[0].currency, "CAD");
 
     let columns = screen(&db).columns;
@@ -641,7 +639,6 @@ fn a_new_section_copies_rows_blank_and_moves_their_dates_and_years() {
     assert_eq!(next.lines[0].date, "2031-03-10");
     assert_eq!(next.lines[1].note, "2031 tax return");
     assert_eq!(next.lines[1].date, "2031-12-31");
-    assert_eq!(next.before, ["100 CAD", "10 CAD"]);
     // Nothing copied is added up.
     assert_eq!(lines(&db).unwrap().len(), 2);
 
@@ -1064,7 +1061,6 @@ fn a_described_row_is_kept_until_filled_and_zero_means_nothing() {
     assert_eq!(stored[0].amount, dec!(0));
     assert_eq!(editor(&mut db, 2030).lines[0].id, opened.lines[0].id);
     assert_eq!(editor(&mut db, 2030).lines[0].amount, "0");
-    assert_eq!(editor(&mut db, 2031).before, ["0 CAD"]);
 
     // Emptied again, it stays; without its description it goes.
     let shown = editor(&mut db, 2030).lines;

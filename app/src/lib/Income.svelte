@@ -14,7 +14,7 @@
 	// screen sends what is typed to it and shows what comes back.
 
 	let view = $state<'years' | 'sections' | 'flow'>('years');
-	/** The section picked on Sections or Money flow. */
+	/** The section picked on Details or Money flow. */
 	let section = $state<string | null>(null);
 	/** A year without a section, to offer a new one for. */
 	let adding_section = $state<number | null>(null);
@@ -61,7 +61,7 @@
 		if (next === 'years') load();
 	}
 
-	/** Opens a section on Sections; without one, a new one for `year`. */
+	/** Opens a section on Details; without one, a new one for `year`. */
 	function open(id: string | null, year: number | null = null) {
 		section = id;
 		adding_section = id === null ? year : null;
@@ -160,26 +160,28 @@
 
 {#if screen}
 	<div class="top">
-		<h1>Income</h1>
-		<div class="seg" role="group" aria-label="View">
-			<button
-				type="button"
-				aria-pressed={view === 'years'}
-				disabled={sectionDirty && view === 'sections'}
-				onclick={() => show('years')}>Years</button
-			>
-			<button
-				type="button"
-				aria-pressed={view === 'sections'}
-				disabled={draft !== null || adding !== null}
-				onclick={() => show('sections')}>Sections</button
-			>
-			<button
-				type="button"
-				aria-pressed={view === 'flow'}
-				disabled={draft !== null || adding !== null || (sectionDirty && view === 'sections')}
-				onclick={() => show('flow')}>Money flow</button
-			>
+		<div class="title">
+			<h1>Income</h1>
+			<div class="seg" role="group" aria-label="View">
+				<button
+					type="button"
+					aria-pressed={view === 'years'}
+					disabled={sectionDirty && view === 'sections'}
+					onclick={() => show('years')}>Years</button
+				>
+				<button
+					type="button"
+					aria-pressed={view === 'sections'}
+					disabled={draft !== null || adding !== null}
+					onclick={() => show('sections')}>Details</button
+				>
+				<button
+					type="button"
+					aria-pressed={view === 'flow'}
+					disabled={draft !== null || adding !== null || (sectionDirty && view === 'sections')}
+					onclick={() => show('flow')}>Money flow</button
+				>
+			</div>
 		</div>
 		<div class="actions" hidden={view !== 'years'}>
 			{#if adding !== null}
@@ -251,6 +253,20 @@
 {/if}
 
 <style>
+	/* The switch sits by the title and the row hangs from the top, so nothing
+	   the view adds or takes away on the right can move it. */
+	.top {
+		align-items: flex-start;
+	}
+	.title {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 12px 20px;
+	}
+	.title h1 {
+		margin: 0;
+	}
 	.actions[hidden] {
 		display: none;
 	}

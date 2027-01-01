@@ -1563,10 +1563,6 @@ export type IncomeEditor = {
 	typed: boolean,
 	/**  By category, then date. */
 	lines: IncomeLineInput[],
-	/**  For each of `lines`, what to show of the compared section beside it. */
-	before: string[],
-	/**  The name of the section compared with. */
-	compared?: string | null,
 	previous: IncomePrevious[],
 	categories: IncomeCategoryRow[],
 	types: IncomeTypeChoice[],
@@ -1633,12 +1629,9 @@ export type IncomeLinesScreen = {
 	note?: string | null,
 };
 
-/**  What the year before had in one category. */
+/**  The currency an earlier section used in one category, for its new rows. */
 export type IncomePrevious = {
 	category_id: string,
-	/**  Such as `1,000 CAD`, or one amount per currency joined by `+`. */
-	text: string,
-	/**  The currency a new line of this category starts in. */
 	currency: string,
 };
 

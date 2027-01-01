@@ -100,7 +100,7 @@ pub(crate) fn not_counted(all: &[Section], year: i32) -> Option<String> {
     };
     Some(format!(
         "{year}: the lines would not be counted in Years, because of the section {}. \
-         In Sections, make the whole of {year} the counted one first",
+         In Details, make the whole of {year} the counted one first",
         blocking.name
     ))
 }
