@@ -1038,3 +1038,33 @@ fn a_described_row_is_kept_until_filled_and_zero_means_nothing() {
     save(&mut db, 2030, &gone, &shown);
     assert!(editor(&db, 2030).lines.is_empty());
 }
+
+#[test]
+fn a_line_from_before_ranges_keeps_the_first_day_when_its_last_moves() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("newt.db");
+    let mut db = Db::open(&path).unwrap();
+    let row = IncomeLineInput {
+        whole_year: true,
+        ..line(&mut db, 2030, "Salary", "100")
+    };
+    add_line(&mut db, &row);
+    drop(db);
+    rusqlite::Connection::open(&path)
+        .unwrap()
+        .execute("UPDATE income_lines SET from_date = NULL", [])
+        .unwrap();
+
+    let mut db = Db::open(&path).unwrap();
+    let shown = editor(&db, 2030).lines;
+    assert_eq!(shown[0].from, "2030-01-01");
+    let mut edited = shown.clone();
+    edited[0].whole_year = false;
+    edited[0].date = "2030-03-31".into();
+    save(&mut db, 2030, &edited, &shown);
+    let now = &editor(&db, 2030).lines[0];
+    assert_eq!(
+        (now.from.as_str(), now.date.as_str()),
+        ("2030-01-01", "2030-03-31")
+    );
+}

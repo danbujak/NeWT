@@ -109,6 +109,8 @@
 
 	/** Every stored line, and a blank row for each category without one. */
 	function show(next: IncomeEditor) {
+		// The rows are new ones, so a list of what was left no longer fits.
+		left = null;
 		rows = next.lines.map((line, at) => row(line, next.before[at]));
 		rows.push(...blanks(next).map((line) => row(line)));
 		loaded = $state.snapshot(rows.map((r) => r.line)) as IncomeLineInput[];
@@ -395,7 +397,7 @@
 
 	{const all = $derived(progress(rows))}
 	<div class="progress">
-		{#if all.of}
+		{#if all.of || left}
 			<strong>{all.done} of {all.of} filled in</strong>
 			<progress max={all.of} value={all.done} aria-label="Rows filled in"></progress>
 			<button class="btn" type="button" aria-pressed={onlyLeft} onclick={showLeft}

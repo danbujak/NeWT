@@ -384,7 +384,14 @@ fn plan_line(
 /// Whether two lines say the same thing, whatever their IDs.
 fn same_line(a: &Line, b: &Line) -> bool {
     let id = IncomeLineId::default();
-    Line { id, ..a.clone() } == Line { id, ..b.clone() }
+    // A file says no first day, so one set in the editor doesn't count.
+    let from = a.from;
+    Line { id, ..a.clone() }
+        == Line {
+            id,
+            from,
+            ..b.clone()
+        }
 }
 
 /// Reads the categories and lines of the file into the plan. Each year with

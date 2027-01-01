@@ -467,6 +467,25 @@ impl Writer<'_> {
         Ok(found)
     }
 
+    /// A line's columns as stored. One from before lines had a first day has
+    /// none, and saving it must write one even if it is the day worked out.
+    fn stored_line_columns(&self, line: &Line) -> Result<Columns> {
+        let unset: bool = self.conn().query_row(
+            "SELECT from_date IS NULL FROM income_lines WHERE id = ?1",
+            [line.id.to_string()],
+            |r| r.get(0),
+        )?;
+        let mut columns = line_columns(line);
+        if unset {
+            for (name, value) in &mut columns {
+                if *name == "from_date" {
+                    *value = Val::opt(None::<String>);
+                }
+            }
+        }
+        Ok(columns)
+    }
+
     /// Adds or changes a line.
     pub fn save_income_line(&mut self, line: &Line) -> Result<()> {
         if !(1900..=2200).contains(&line.year) {
@@ -490,7 +509,7 @@ impl Writer<'_> {
                     "income_lines",
                     "id",
                     &line.id.to_string(),
-                    &line_columns(&old),
+                    &self.stored_line_columns(&old)?,
                     &line_columns(line),
                 )?;
                 Ok(())
