@@ -57,7 +57,7 @@
 	let rows = $state<Row[]>([]);
 	let totals = $state<IncomeSectionTotal[]>([]);
 	let error = $state<string | null>(null);
-	/** The section's name, period and whether it is counted, as typed. */
+	/** The section's name and period, as typed. */
 	let form = $state<IncomeSectionInput | null>(null);
 	let deleting = $state(false);
 	const year = $derived(editor?.year ?? new Date().getFullYear());

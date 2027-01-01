@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onMount, tick } from 'svelte';
+	import { onMount, tick, untrack } from 'svelte';
 	import { commands, type IncomeScreen, type IncomeYearInput } from './bindings.ts';
 	import { screenError } from './api.ts';
 	import { holdCurrency } from './currencyHold.svelte.ts';
@@ -63,6 +63,10 @@
 	);
 	/** The section picked; typed totals with no section have none. */
 	const section = $derived(picked && !picked.id.startsWith('y:') ? picked.id : null);
+	// Typed totals with no section have only themselves to edit.
+	$effect(() => {
+		if (editing && picked && section === null) untrack(() => draft ?? startTyped());
+	});
 
 	holdCurrency(() => draft !== null);
 	holdUnsaved(() => typedDirty);
@@ -94,8 +98,8 @@
 	function edit() {
 		view = 'years';
 		editing = true;
-		// Typed totals with no section have only themselves to edit.
-		if (picked && section === null) startTyped();
+		// What is edited stays picked, even if it is renamed.
+		chosen = picked?.id ?? null;
 	}
 
 	function pick(value: string) {
@@ -326,6 +330,7 @@
 			typed={draft !== null}
 			disabled={bankEditing || dirty || editorBusy || saving}
 			typedTotals={editing}
+			masked={view === 'flow' && flowShow !== 'amounts'}
 			onpick={pick}
 		/>
 	{/if}

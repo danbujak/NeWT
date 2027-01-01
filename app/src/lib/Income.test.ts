@@ -183,3 +183,16 @@ test('picks the entry in the card, on both tabs and while editing', async () => 
 	);
 	expect(screen.getAllByRole('combobox', { name: 'Income entry' })).toHaveLength(1);
 });
+
+test('shows typed totals when a year with no section is picked while editing', async () => {
+	fakeCore({
+		income_screen: { ...shown, entries: [entry('sec-a', '2031'), entry('y:2030', '2030')] },
+		income_section_editor: none
+	});
+	render(Income);
+	await fireEvent.click(await screen.findByRole('button', { name: 'Edit' }));
+	await fireEvent.change(screen.getByRole('combobox', { name: 'Income entry' }), {
+		target: { value: 'y:2030' }
+	});
+	expect(await screen.findByLabelText('Gross income Salary 2030')).toBeInTheDocument();
+});

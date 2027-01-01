@@ -52,7 +52,7 @@ A database starts with no categories. When the first section is made or shown wi
 
 | Field | Meaning |
 | --- | --- |
-| name | Any text, unique ignoring capitals, such as `2030` or `2030-Q1`. The section named after its year (`2030`) **is that year** in the Years table and charts; any other only draws its own money flow, so nothing is added up twice |
+| name | Any text, unique ignoring capitals, such as `2030` or `2030-Q1`. The section named after its year (`2030`) **is that year** in the Years table and charts; any other only draws its own money flow, so nothing is added up twice. A name that is a year needs dates in that year (the Add pop-up sets them) |
 | from, to | The first and last day of the period, both in the same year |
 
 **Line.** One amount in one section:
@@ -122,7 +122,7 @@ In the USD view growth is the difference of the two converted closes.
 A sidebar entry **Income**, after Retirement, with a **Years / Sankey** switch beside the title. It opens on Years. On the right of the title row, on both views, are **Add** and **Edit**; while editing they are **Done** and **Cancel** in the same place, and the row stays at the top of the window as the page scrolls. "Section" below is the record; the screen calls it an entry.
 
 - **Add** opens a pop-up in the middle of the window, **Add income**: **Name**, **From**, **To** (this year to begin with) and **Start with the rows of** (Nothing, or any section; the latest to begin with), then **Create** and **Cancel**. To can't be in a later year than this one. Create makes the section and opens it for editing.
-- **Edit** opens the editor ([Editing](#editing)) in place of what is under the charts, showing the section picked in the card. The charts are left out while editing. From Sankey it switches to Years. A year with only typed totals opens on Typed totals.
+- **Edit** opens the editor ([Editing](#editing)) in place of what is under the summary card, showing the section picked in the card. The charts are left out while editing. From Sankey it switches to Years. A year with only typed totals opens on Typed totals.
 - **Done** saves what is typed and goes back to the table; a refused save stays in the editor. **Cancel** drops what is typed and goes back. While something is unsaved, the Sankey switch is held.
 
 **Years:**
@@ -138,11 +138,11 @@ A sidebar entry **Income**, after Retirement, with a **Years / Sankey** switch b
 
 Charts skip blank values: a chart with no figures at all is left out, and a line joins the years on either side of a gap. The charts run from the oldest year to the newest and include the current one, labelled "so far". In the USD view a year with no rate has no figures, so the summary card lists only the years that can be shown. With no years and no lines the screen says "No income yet."
 
-**Sankey:** under the summary card, for the section picked in it, **Where 2030-Q1's money came from and went** (made-up section) and, if it has rental lines, a second **Rental** diagram. Nothing is edited here: **Edit** opens the shown section. A small **$ / % / ✕** switch (Amounts, Percent, Hidden) at the top right of the first diagram's card chooses what the diagrams write, on the boxes and on hover: the dollar amount, the share of the middle box (**Income**, or **Rental income** for rental), or the names alone. No dollar amount shows anywhere on the view in the last two, so a diagram can be shared; the bands keep their widths. It starts on Amounts each time the Income screen is opened. The snapshot PDF is not affected. For a year with no section it says "No amounts entered for 2030.", and for a section with nothing to draw, "No amounts to draw for 2030-Q1 yet."
+**Sankey:** under the summary card, for the section picked in it, **Where 2030-Q1's money came from and went** (made-up section) and, if it has rental lines, a second **Rental** diagram. Nothing is edited here: **Edit** opens the shown section. A small **$ / % / ✕** switch (Amounts, Percent, Hidden) at the top right of the first diagram's card chooses what the diagrams write, on the boxes and on hover: the dollar amount, the share of the middle box (**Income**, or **Rental income** for rental), or the names alone. No dollar amount shows anywhere on the view in the last two (the summary card's figures read •••), so a diagram can be shared; the bands keep their widths. It starts on Amounts each time the Income screen is opened. The snapshot PDF is not affected. For a year with no section it says "No amounts entered for 2030.", and for a section with nothing to draw, "No amounts to draw for 2030-Q1 yet."
 
 ### Editing
 
-The editor sits under the summary card, and shows the section picked there. For a year with no section and no typed totals it says "No income entry here yet. Press Cancel, then Add."
+The editor sits under the summary card, and shows the section picked there. For a year with no section and no typed totals it says "No income entries yet. Press Cancel, then Add."
 
 - Copying brings every row of the chosen section, with blank amounts and its category, source, note and currency. A row for the whole period covers the new period. A dated row keeps its place in the period (the same day a year later, say) if it still fits inside, else it covers the whole period. From one year to another, years named in notes are moved on by the same number. The new section and its rows are saved at once.
 - The first section made on an empty category list creates the starting categories (above).
@@ -277,7 +277,7 @@ A stored line that already says what a file's line says is kept rather than repl
 - [x] Every line of a year converts at the typed rate, else the year's average, in both directions
 - [x] Total tax is taxes on deductions plus rental tax, less refunds; net rental is before tax; insurance is listed and not counted
 - [x] The screen has the summary card, both charts, the table, both diagrams, the editor and Edit categories
-- [x] The screen has only Years and Sankey; Add is a pop-up, and Edit shows the editor under the charts until Done or Cancel
+- [x] The screen has only Years and Sankey; Add is a pop-up, and Edit shows the editor under the summary card until Done or Cancel
 - [x] The editor saves only changed lines, deletes emptied ones and refuses a stale save
 - [x] Both diagrams balance: every box's inflow equals its outflow or it is an end box
 - [x] `import-income` never changes a sign without a `sign = "opposite"` answer, and `--dry-run` writes nothing

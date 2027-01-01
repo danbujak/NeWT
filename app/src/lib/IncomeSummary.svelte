@@ -10,6 +10,7 @@
 		typed = false,
 		disabled = false,
 		typedTotals = false,
+		masked = false,
 		onpick
 	}: {
 		entries: IncomeEntry[];
@@ -20,6 +21,8 @@
 		disabled?: boolean;
 		/** Whether to offer the typed totals, while editing. */
 		typedTotals?: boolean;
+		/** Leaves the dollar amounts off, as the diagram below does. */
+		masked?: boolean;
 		/** An entry's ID, or `typed`. */
 		onpick: (value: string) => void;
 	} = $props();
@@ -50,9 +53,13 @@
 		{#each metrics as metric (metric.key)}
 			<div>
 				<dt>{metric.label}</dt>
-				<dd class={{ neg: shown?.[metric.key]?.text.startsWith('-') }}>
-					{shown?.[metric.key]?.text.replace(/^(-?)/, '$1$') ?? '—'}
-				</dd>
+				{#if masked}
+					<dd>•••</dd>
+				{:else}
+					<dd class={{ neg: shown?.[metric.key]?.text.startsWith('-') }}>
+						{shown?.[metric.key]?.text.replace(/^(-?)/, '$1$') ?? '—'}
+					</dd>
+				{/if}
 			</div>
 		{/each}
 	</dl>

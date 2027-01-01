@@ -118,6 +118,17 @@ impl Writer<'_> {
         if !(1900..=2200).contains(&new.year()) {
             return Err(Error::invalid("to", "that is not a year"));
         }
+        if new.name.len() == 4
+            && new
+                .name
+                .parse::<i32>()
+                .is_ok_and(|named| named != new.year())
+        {
+            return Err(Error::invalid(
+                "to",
+                format!("an entry named {} needs dates in {}", new.name, new.name),
+            ));
+        }
         let all = self.income_sections()?;
         if all
             .iter()

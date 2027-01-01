@@ -23,6 +23,15 @@
 	let error = $state<string | null>(null);
 	let saving = $state(false);
 
+	/** A name that is a year is that year, so its dates follow. */
+	function named() {
+		const name = form.name.trim();
+		if (/^\d{4}$/.test(name)) {
+			form.from = `${name}-01-01`;
+			form.to = `${name}-12-31`;
+		}
+	}
+
 	// The latest entry is the one offered to start from.
 	onMount(async () => {
 		try {
@@ -63,7 +72,9 @@
 >
 	<h2 id="new-entry">Add income</h2>
 	<form onsubmit={create}>
-		<label>Name <input type="text" bind:value={form.name} placeholder="{year}-Q1" /></label>
+		<label
+			>Name <input type="text" bind:value={form.name} oninput={named} placeholder="{year}-Q1" /></label
+		>
 		<label>From <input type="date" bind:value={form.from} /></label>
 		<label>To <input type="date" bind:value={form.to} /></label>
 		<label
