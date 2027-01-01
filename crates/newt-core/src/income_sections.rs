@@ -1,8 +1,6 @@
 //! Named income sections (spec 036): each holds the lines of one period within
 //! a year, such as a whole year or a quarter.
 
-use std::collections::BTreeSet;
-
 use chrono::{Datelike, Months, NaiveDate};
 
 use crate::db::{Columns, Db, Val, Writer};
@@ -17,9 +15,6 @@ pub struct Section {
     /// The first and last day it covers, both in one year.
     pub from: NaiveDate,
     pub to: NaiveDate,
-    /// Whether the Years table and charts add up its lines. No two counted
-    /// sections share a day.
-    pub counted: bool,
 }
 
 impl Section {
@@ -33,8 +28,11 @@ impl Section {
             && (self.to.month(), self.to.day()) == (12, 31)
     }
 
-    fn overlaps(&self, other: &Section) -> bool {
-        self.from <= other.to && other.from <= self.to
+    /// Whether it is named after its year, such as 2030. That one is the year
+    /// in the Years table and charts; any other only draws its own money flow.
+    /// Names are unique, so nothing is added up twice.
+    pub fn counted(&self) -> bool {
+        self.name.trim() == self.year().to_string()
     }
 }
 
@@ -53,7 +51,7 @@ pub fn sections(db: &Db) -> Result<Vec<Section>> {
 fn read_sections(conn: &rusqlite::Connection) -> Result<Vec<Section>> {
     let mut found = rows(
         conn,
-        "SELECT id, name, from_date, to_date, counted
+        "SELECT id, name, from_date, to_date
          FROM income_sections WHERE deleted_at IS NULL ORDER BY id",
         [],
     )?
@@ -64,7 +62,6 @@ fn read_sections(conn: &rusqlite::Connection) -> Result<Vec<Section>> {
             name: r.text(1)?,
             from: r.parse(2)?,
             to: r.parse(3)?,
-            counted: r.int(4)? != 0,
         })
     })
     .collect::<Result<Vec<_>>>()?;
@@ -73,48 +70,9 @@ fn read_sections(conn: &rusqlite::Connection) -> Result<Vec<Section>> {
     Ok(found)
 }
 
-/// The counted section whose days `section` would share.
-pub fn counted_over<'a>(all: &'a [Section], section: &Section) -> Option<&'a Section> {
-    all.iter()
-        .find(|o| o.id != section.id && o.counted && o.overlaps(section))
-}
-
-/// The section that stands for the whole of `year`: a whole-year one, the
-/// counted one if there are several.
+/// The section that is `year` in the Years table: the one named after it.
 pub fn year_section(all: &[Section], year: i32) -> Option<&Section> {
-    let whole = || all.iter().filter(|s| s.year() == year && s.is_whole_year());
-    whole().find(|s| s.counted).or_else(|| whole().next())
-}
-
-/// Why a file's lines or rows for `year` wouldn't be added into the Years
-/// table, if they wouldn't: they go in its whole-year section, which isn't
-/// counted, or would be made beside a counted part of the year.
-pub(crate) fn not_counted(all: &[Section], year: i32) -> Option<String> {
-    let blocking = match year_section(all, year) {
-        Some(found) if found.counted => return None,
-        Some(found) => all
-            .iter()
-            .find(|s| s.counted && s.overlaps(found))
-            .unwrap_or(found),
-        None => all.iter().find(|s| s.counted && s.year() == year)?,
-    };
-    Some(format!(
-        "{year}: the lines would not be counted in Years, because of the section {}. \
-         In Details, make the whole of {year} the counted one first",
-        blocking.name
-    ))
-}
-
-/// `name`, or `name (2)` and so on if it is taken.
-fn free_name(all: &[Section], name: &str) -> String {
-    let taken: BTreeSet<String> = all.iter().map(|s| s.name.to_lowercase()).collect();
-    let mut found = name.to_string();
-    let mut n = 2;
-    while taken.contains(&found.to_lowercase()) {
-        found = format!("{name} ({n})");
-        n += 1;
-    }
-    found
+    all.iter().find(|s| s.year() == year && s.counted())
 }
 
 /// The same day as `date`, moved by as far as `to` is from `from`.
@@ -134,7 +92,7 @@ fn section_columns(s: &Section) -> Columns {
         ("name", Val::text(&s.name)),
         ("from_date", Val::text(s.from)),
         ("to_date", Val::text(s.to)),
-        ("counted", Val::Int(s.counted.into())),
+        ("counted", Val::Int(s.counted().into())),
     ]
 }
 
@@ -168,17 +126,6 @@ impl Writer<'_> {
             return Err(Error::invalid(
                 "name",
                 "there is already one with that name",
-            ));
-        }
-        if new.counted
-            && let Some(other) = counted_over(&all, &new)
-        {
-            return Err(Error::invalid(
-                "counted",
-                format!(
-                    "{} already counts these dates: untick it there first",
-                    other.name
-                ),
             ));
         }
         match all.iter().find(|s| s.id == new.id) {
@@ -224,22 +171,20 @@ impl Writer<'_> {
         self.soft_delete_row("income_sections", &id.to_string())
     }
 
-    /// The section a line of `year` with none goes in, made if there is no
-    /// whole-year one. It is named after the year.
+    /// The section a line of `year` with none goes in: the one named after the
+    /// year, made if there is none.
     pub(crate) fn year_section(&mut self, year: i32) -> Result<IncomeSectionId> {
         let all = self.income_sections()?;
         if let Some(found) = year_section(&all, year) {
             return Ok(found.id);
         }
         let (from, to) = year_period(year)?;
-        let mut section = Section {
+        let section = Section {
             id: IncomeSectionId::new(),
-            name: free_name(&all, &year.to_string()),
+            name: year.to_string(),
             from,
             to,
-            counted: true,
         };
-        section.counted = counted_over(&all, &section).is_none();
         self.save_income_section(&section)?;
         Ok(section.id)
     }

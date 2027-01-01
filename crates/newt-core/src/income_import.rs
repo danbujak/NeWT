@@ -18,7 +18,7 @@ use crate::income::{Figure, IncomeYear, income_years};
 use crate::income_lines::{
     Category, CategoryType, CountsAs, Direction, Line, categories, first_day, lines,
 };
-use crate::income_sections::{not_counted, sections, year_section};
+use crate::income_sections::{sections, year_section};
 use crate::money::{Currency, parse_decimal};
 
 #[derive(Deserialize)]
@@ -426,10 +426,7 @@ fn plan_lines(db: &Db, file: &File, plan: &mut IncomePlan) -> Result<()> {
     let stored = lines(db)?;
     let all_sections = sections(db)?;
     for (year, mut new) in new_lines {
-        if let Some(why) = not_counted(&all_sections, year) {
-            return Err(bad(why));
-        }
-        // A file's lines replace those of the year's whole-year section.
+        // A file's lines replace those of the entry named after the year.
         let section = year_section(&all_sections, year).map(|s| s.id);
         for line in &mut new {
             line.section_id = section;

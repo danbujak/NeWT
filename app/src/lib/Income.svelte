@@ -6,7 +6,7 @@
 	import { holdUnsaved } from './unsaved.svelte.ts';
 	import { onDataChanged } from './dataChanged.svelte.ts';
 	import IncomeCharts from './IncomeCharts.svelte';
-	import IncomeSummary, { yearOptions } from './IncomeSummary.svelte';
+	import IncomeSummary from './IncomeSummary.svelte';
 	import IncomeTable, { type Draft } from './IncomeTable.svelte';
 	import IncomeSectionEditor from './IncomeSectionEditor.svelte';
 	import IncomeNewEntry from './IncomeNewEntry.svelte';
@@ -19,8 +19,7 @@
 	let view = $state<'years' | 'flow'>('years');
 	/** What the Sankey view writes on its diagrams. */
 	let flowShow = $state<FlowShow>('amounts');
-	/** What is picked in the card: an entry's ID, or `y:2030` for a year without
-	 * one. `null` until something is picked. */
+	/** The entry picked in the card; `null` until one is. */
 	let chosen = $state<string | null>(null);
 	/** Whether the entries are shown for editing in place of the table. */
 	let editing = $state(false);
@@ -54,15 +53,14 @@
 	);
 	const dirty = $derived(sectionDirty || typedDirty);
 
-	const options = $derived(screen ? yearOptions(screen) : []);
-	/** The one picked, else the latest finished year with figures. */
+	/** The one picked, else the latest finished year's. */
 	const picked = $derived(
-		options.find((o) => o.value === chosen) ??
-			options.find((o) => !o.part && o.year === screen?.charts.summary_year) ??
-			options[0]
+		screen?.entries.find((e) => e.id === chosen) ??
+			screen?.entries.find((e) => e.id === screen?.summary_entry) ??
+			screen?.entries[0]
 	);
-	/** The entry picked; a year with only typed totals has none. */
-	const section = $derived(picked && !picked.value.startsWith('y:') ? picked.value : null);
+	/** The section picked; typed totals with no section have none. */
+	const section = $derived(picked && !picked.id.startsWith('y:') ? picked.id : null);
 
 	holdCurrency(() => draft !== null);
 	holdUnsaved(() => typedDirty);
@@ -94,10 +92,8 @@
 	function edit() {
 		view = 'years';
 		editing = true;
-		// A year with no entry has only its typed totals to edit.
-		if (section === null && screen!.columns.some((c) => c.year === picked?.year && c.typed)) {
-			startTyped();
-		}
+		// Typed totals with no section have only themselves to edit.
+		if (picked && section === null) startTyped();
 	}
 
 	function pick(value: string) {
@@ -323,8 +319,9 @@
 
 	{#if picked}
 		<IncomeSummary
-			{screen}
-			picked={draft ? 'typed' : picked.value}
+			entries={screen.entries}
+			picked={picked.id}
+			typed={draft !== null}
 			disabled={bankEditing || dirty || editorBusy || saving}
 			typedTotals={editing}
 			onpick={pick}
@@ -338,7 +335,7 @@
 			{/key}
 		{:else}
 			<p class="muted">
-				{picked ? `No amounts entered for ${picked.year}.` : 'No amounts entered yet.'}
+				{picked ? `No amounts entered for ${picked.name}.` : 'No amounts entered yet.'}
 			</p>
 		{/if}
 	{:else}
@@ -362,7 +359,7 @@
 					/>
 				{/key}
 			{:else}
-				<p class="muted">No income entry here yet. Press Cancel, then Add.</p>
+				<p class="muted">No income entries yet. Press Cancel, then Add.</p>
 			{/if}
 		{:else}
 			{#if screen.columns.length > 0}

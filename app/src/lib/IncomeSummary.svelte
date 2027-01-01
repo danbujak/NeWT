@@ -1,22 +1,26 @@
 <script lang="ts">
-	import type { IncomeChartYear, IncomeScreen } from './bindings.ts';
+	import type { IncomeEntry } from './bindings.ts';
 
-	// The card at the top of the Income screen (spec 036): the one place a year,
-	// or an entry of it, is picked, with that year's four figures.
+	// The card at the top of the Income screen (spec 036): the one place an
+	// entry is picked, with its four figures.
 
 	let {
-		screen,
+		entries,
 		picked,
+		typed = false,
 		disabled = false,
 		typedTotals = false,
 		onpick
 	}: {
-		screen: IncomeScreen;
-		/** An entry's ID, `y:2030` for a year without one, or `typed`. */
+		entries: IncomeEntry[];
+		/** The ID of the entry shown. */
 		picked: string;
+		/** The typed totals are chosen; the figures stay on `picked`. */
+		typed?: boolean;
 		disabled?: boolean;
 		/** Whether to offer the typed totals, while editing. */
 		typedTotals?: boolean;
+		/** An entry's ID, or `typed`. */
 		onpick: (value: string) => void;
 	} = $props();
 
@@ -27,80 +31,27 @@
 		{ key: 'investment_growth', label: 'Investment growth' }
 	] as const;
 
-	const options = $derived(yearOptions(screen));
-	const year = $derived(options.find((o) => o.value === picked)?.year);
-	// The typed totals are for every year: the figures stay on the one before.
-	let last = $state<number | undefined>(undefined);
-	$effect(() => {
-		if (year !== undefined) last = year;
-	});
-	const figures = $derived(screen.charts.years.find((y) => y.year === (year ?? last)));
-	/** A part of a year is picked, so the figures cover more than it. */
-	const part = $derived(options.find((o) => o.value === picked)?.part ?? false);
-	const text = (key: (typeof metrics)[number]['key'], shown: IncomeChartYear | undefined) =>
-		shown?.[key]?.text;
+	const shown = $derived(entries.find((e) => e.id === picked));
 </script>
 
-<script lang="ts" module>
-	export interface YearOption {
-		value: string;
-		label: string;
-		year: number;
-		/** One of several entries of a year, beside the year's own. */
-		part: boolean;
-	}
-
-	/** Every year with figures or an entry, newest first. A year is one choice,
-	 * standing for its main entry; any others follow it by name. */
-	export function yearOptions(screen: IncomeScreen): YearOption[] {
-		const years = new Set([
-			...screen.charts.years.map((y) => y.year),
-			...screen.columns.map((c) => c.year),
-			...screen.entries.map((e) => e.year)
-		]);
-		return [...years]
-			.sort((a, b) => b - a)
-			.flatMap((year) => {
-				const own = screen.entries.filter((e) => e.year === year);
-				const main =
-					screen.columns.find((c) => c.year === year)?.section ?? own[own.length - 1]?.id;
-				const soFar = screen.columns.find((c) => c.year === year)?.so_far;
-				return [
-					{
-						value: main ?? `y:${year}`,
-						label: `${year}${soFar ? ' so far' : ''}`,
-						year,
-						part: false
-					},
-					...own
-						.filter((e) => e.id !== main)
-						.map((e) => ({ value: e.id, label: e.name, year, part: true }))
-				];
-			});
-	}
-</script>
-
-<section class="card summary" aria-label="Year summary">
-	<div class="pick">
-		<select
-			aria-label="Shown year"
-			value={picked}
-			{disabled}
-			onchange={(event) => onpick(event.currentTarget.value)}
-		>
-			{#each options as o (o.value)}
-				<option value={o.value}>{o.label}</option>
-			{/each}
-			{#if typedTotals}<option value="typed">Typed totals</option>{/if}
-		</select>
-		{#if part}<span class="muted">Figures are for all of {year}.</span>{/if}
-	</div>
+<section class="card summary" aria-label="Summary">
+	<select
+		aria-label="Income entry"
+		value={typed ? 'typed' : picked}
+		{disabled}
+		onchange={(event) => onpick(event.currentTarget.value)}
+	>
+		{#each entries as entry (entry.id)}
+			<option value={entry.id}>{entry.name}</option>
+		{/each}
+		{#if typedTotals}<option value="typed">Typed totals</option>{/if}
+	</select>
 	<dl>
 		{#each metrics as metric (metric.key)}
 			<div>
 				<dt>{metric.label}</dt>
-				<dd class={{ neg: text(metric.key, figures)?.startsWith('-') }}>
-					{text(metric.key, figures)?.replace(/^(-?)/, '$1$') ?? '—'}
+				<dd class={{ neg: shown?.[metric.key]?.text.startsWith('-') }}>
+					{shown?.[metric.key]?.text.replace(/^(-?)/, '$1$') ?? '—'}
 				</dd>
 			</div>
 		{/each}
@@ -110,12 +61,6 @@
 <style>
 	.summary {
 		margin: 0 0 16px;
-	}
-	.pick {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: 12px;
 	}
 	dl {
 		display: grid;

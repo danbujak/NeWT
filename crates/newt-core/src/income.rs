@@ -11,8 +11,8 @@ use crate::db::{Columns, Db, Val, Writer};
 use crate::error::{Error, Result};
 use crate::fx::FIRST_AVERAGE_YEAR;
 use crate::goals::in_range;
-use crate::ids::{IncomeRateId, IncomeYearId};
-use crate::income_lines::{CategoryType, Converter, CountsAs, Line, categories, lines};
+use crate::ids::{IncomeCategoryId, IncomeRateId, IncomeSectionId, IncomeYearId};
+use crate::income_lines::{Category, CategoryType, Converter, CountsAs, Line, categories, lines};
 use crate::income_sections::sections;
 use crate::money::Currency;
 use crate::store::rows;
@@ -329,6 +329,47 @@ struct Counted {
     amount: Option<Decimal>,
 }
 
+fn counted_lines(
+    lines: &[Line],
+    kinds: &BTreeMap<IncomeCategoryId, Category>,
+    converter: &Converter,
+) -> Vec<Counted> {
+    lines
+        .iter()
+        .filter_map(|line| {
+            let category = kinds.get(&line.category_id)?;
+            Some(Counted {
+                kind: category.kind,
+                counts_as: category.counts_as,
+                amount: converter.convert(line),
+            })
+        })
+        .collect()
+}
+
+/// The figures of one section, worked out from its own lines. Net worth and
+/// what follows from it belong to whole years, so they aren't here.
+pub fn section_figures(
+    db: &Db,
+    currency: Currency,
+    section: IncomeSectionId,
+) -> Result<BTreeMap<Figure, Decimal>> {
+    let ledger = Ledger::load(db)?;
+    let converter = line_converter(db, &ledger, currency)?;
+    let kinds: BTreeMap<_, _> = categories(db)?.into_iter().map(|c| (c.id, c)).collect();
+    let own: Vec<Line> = lines(db)?
+        .into_iter()
+        .filter(|l| l.section_id == Some(section))
+        .collect();
+    Ok(worked_out(&counted_lines(&own, &kinds, &converter))
+        .into_iter()
+        .filter_map(|(figure, sum)| match sum {
+            Sum::Of(value) => Some((figure, value.round_dp(2))),
+            Sum::Blank | Sum::Unconverted => None,
+        })
+        .collect())
+}
+
 /// The figures of a year worked out from its lines, leaving out net worth.
 fn worked_out(lines: &[Counted]) -> [(Figure, Sum); 12] {
     let sum = |pick: &dyn Fn(&Counted) -> bool| {
@@ -381,7 +422,7 @@ pub fn year_table(db: &Db, currency: Currency) -> Result<Vec<YearFigures>> {
     let mut by_year: BTreeMap<i32, Vec<Line>> = BTreeMap::new();
     let uncounted: BTreeSet<_> = sections(db)?
         .into_iter()
-        .filter(|s| !s.counted)
+        .filter(|s| !s.counted())
         .map(|s| s.id)
         .collect();
     for line in lines(db)? {
@@ -438,19 +479,11 @@ pub fn year_table(db: &Db, currency: Currency) -> Result<Vec<YearFigures>> {
                 lacking = [found.unconverted; 4];
             }
             None => {
-                let counted: Vec<Counted> = by_year
-                    .get(&number)
-                    .into_iter()
-                    .flatten()
-                    .filter_map(|line| {
-                        let category = kinds.get(&line.category_id)?;
-                        Some(Counted {
-                            kind: category.kind,
-                            counts_as: category.counts_as,
-                            amount: converter.convert(line),
-                        })
-                    })
-                    .collect();
+                let counted = counted_lines(
+                    by_year.get(&number).map_or(&[][..], Vec::as_slice),
+                    &kinds,
+                    &converter,
+                );
                 found.unconverted = counted.iter().any(|l| l.amount.is_none());
                 for (figure, sum) in worked_out(&counted) {
                     match sum {

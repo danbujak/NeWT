@@ -412,16 +412,10 @@
 		<label>Entry name <input type="text" bind:value={form.name} /></label>
 		<label>From <input type="date" bind:value={form.from} onchange={periodChanged} /></label>
 		<label>To <input type="date" bind:value={form.to} onchange={periodChanged} /></label>
-		<label
-			><input type="checkbox" bind:checked={form.counted} /> Counts in Years and charts</label
-		>
 		<button class="btn danger" type="button" disabled={changed} onclick={() => (deleting = true)}
 			>Delete entry</button
 		>
 	</div>
-	{#if editor.counted_by && !form.counted}
-		<p class="note" role="status">{editor.counted_by} already counts these dates.</p>
-	{/if}
 	{#if deleting}
 		<div class="actions confirm" role="group" aria-label="Delete entry">
 			<span>Delete {editor.section.name} and all its rows?</span>
@@ -433,7 +427,7 @@
 	{/if}
 	{#if editor.typed}
 		<p class="note" role="status">
-			The Years table keeps {year}'s typed totals. These entries feed Sankey only.
+			The yearly table keeps {year}'s typed totals. These entries feed Sankey only.
 		</p>
 	{/if}
 	<p class="muted">

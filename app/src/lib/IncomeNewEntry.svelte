@@ -16,8 +16,7 @@
 		id: '',
 		name: '',
 		from: `${year}-01-01`,
-		to: `${year}-12-31`,
-		counted: true
+		to: `${year}-12-31`
 	});
 	let from = $state('');
 	let sections = $state<{ value: string; label: string }[] | null>(null);
