@@ -1565,8 +1565,9 @@ export type IncomeChartYear = {
 	savings_growth?: Amount | null,
 	investment_growth?: Amount | null,
 	/**
-	 *  Each part's share of the year's growth, such as "60%". Both are `None`
-	 *  unless both parts are known, neither is negative and one is above zero.
+	 *  Each part's share of what grew net worth that year, such as "60%". A
+	 *  negative part has none and the other is "100%". Both are `None` unless
+	 *  both parts are known and one is above zero.
 	 */
 	savings_share?: string | null,
 	investment_share?: string | null,

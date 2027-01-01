@@ -785,7 +785,7 @@ fn the_summary_opens_on_the_last_finished_year_and_charts_run_oldest_first() {
 }
 
 #[test]
-fn growth_parts_have_shares_only_when_both_added_to_it() {
+fn a_part_that_took_away_from_growth_has_no_share() {
     let mut db = Db::open_in_memory().unwrap();
     let year = |y, close, saved| input(y, &[("at_close", close), ("savings_growth", saved)]);
     add(&mut db, year(2028, "100000", "0"));
@@ -800,7 +800,11 @@ fn growth_parts_have_shares_only_when_both_added_to_it() {
         .collect();
     assert_eq!(
         shares,
-        [(None, None), (Some("67%"), Some("33%")), (None, None)]
+        [
+            (None, None),
+            (Some("67%"), Some("33%")),
+            (Some("100%"), None)
+        ]
     );
 }
 

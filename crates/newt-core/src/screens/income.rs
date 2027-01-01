@@ -86,8 +86,9 @@ pub struct IncomeChartYear {
     pub capital_gains: Option<Amount>,
     pub savings_growth: Option<Amount>,
     pub investment_growth: Option<Amount>,
-    /// Each part's share of the year's growth, such as "60%". Both are `None`
-    /// unless both parts are known, neither is negative and one is above zero.
+    /// Each part's share of what grew net worth that year, such as "60%". A
+    /// negative part has none and the other is "100%". Both are `None` unless
+    /// both parts are known and one is above zero.
     pub savings_share: Option<String>,
     pub investment_share: Option<String>,
 }
@@ -254,8 +255,8 @@ fn charts(table: &[YearFigures], currency: Currency, today: NaiveDate) -> Income
                 y.investment_growth,
             );
             IncomeChartYear {
-                savings_share: shares.as_ref().map(|s| s.0.clone()),
-                investment_share: shares.map(|s| s.1),
+                savings_share: shares.0,
+                investment_share: shares.1,
                 year: y.year,
                 so_far: y.year == today.year(),
                 gross: figure(Figure::Gross),
@@ -291,24 +292,28 @@ fn charts(table: &[YearFigures], currency: Currency, today: NaiveDate) -> Income
     }
 }
 
-/// The two parts of a year's growth as whole percentages that add up to 100.
-/// A year where one part took away from the other has none: shares of the
-/// total would pass 100% or turn negative.
+/// The two parts of a year's growth as whole percentages of what grew it,
+/// adding up to 100. A part that took away counts as nothing and has none.
 fn growth_shares(
     savings: Option<Decimal>,
     investment: Option<Decimal>,
-) -> Option<(String, String)> {
-    let (savings, investment) = (savings?, investment?);
-    let total = savings + investment;
-    if savings < Decimal::ZERO || investment < Decimal::ZERO || total <= Decimal::ZERO {
-        return None;
+) -> (Option<String>, Option<String>) {
+    let (Some(savings), Some(investment)) = (savings, investment) else {
+        return (None, None);
+    };
+    let grew = savings.max(Decimal::ZERO) + investment.max(Decimal::ZERO);
+    if grew.is_zero() {
+        return (None, None);
     }
-    let first = (savings * Decimal::ONE_HUNDRED / total)
+    let first = (savings.max(Decimal::ZERO) * Decimal::ONE_HUNDRED / grew)
         .round_dp_with_strategy(0, RoundingStrategy::MidpointAwayFromZero);
-    Some((
-        format!("{}%", first.normalize()),
-        format!("{}%", (Decimal::ONE_HUNDRED - first).normalize()),
-    ))
+    let text = |part: Decimal, share: Decimal| {
+        (part >= Decimal::ZERO).then(|| format!("{}%", share.normalize()))
+    };
+    (
+        text(savings, first),
+        text(investment, Decimal::ONE_HUNDRED - first),
+    )
 }
 
 fn form(year: &IncomeYear) -> IncomeYearInput {
