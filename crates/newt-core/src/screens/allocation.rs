@@ -381,7 +381,10 @@ fn flatten(allocation: &Allocation, comparison: &TargetComparison) -> Vec<Keyed>
                 .unwrap_or(kids.len());
             kids.insert(at, zero_line(child.id, 1, Some(&parent)));
         }
-        lines.extend(kids);
+        // "(not split)" with no class beside it only repeats the parent.
+        if kids.iter().any(|(k, _)| k.is_some()) {
+            lines.extend(kids);
+        }
     };
     for top in classes.iter().filter(|c| c.parent_id.is_none()) {
         let in_rows = allocation

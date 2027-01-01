@@ -4,6 +4,7 @@ Newest first. Each entry records what was decided and why. To change a decision,
 
 | Date | Decision | Why |
 | --- | --- | --- |
+| 2027-01-01 | Allocation and Milestones list "(not split)" only when another class below the same parent is listed. Alone, it and the "Within" line are left out. | The row then only repeats its parent. Beside other classes it explains why they don't add up to the parent. |
 | 2027-01-01 | Money flow splits what is left over into Change in bank balance (checking and credit cards, less last year's refund) and Small differences. A tax refund stays in the year it is for. | Money arriving in the bank is then explained instead of looking lost, and each year's tax stays right. Savings and investments are left out of the balances because moves between them would distort it. |
 | 2027-01-01 | Money flow can write amounts, percentages or nothing on its diagrams ([spec 036](specs/036-income.md)). A percentage is of the Income or Rental income box, bands keep their widths, the choice is not saved, and the snapshot PDF keeps amounts | So a diagram can be shared without dollar figures; opening the screen on Amounts means a figure is never missing by surprise |
 | 2027-01-01 | The income section editor shows no other section's amounts ([spec 036](specs/036-income.md)) | A column of the year before's figures, some per row and some a category total, read as the total of the rows being typed |
