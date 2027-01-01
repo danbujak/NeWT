@@ -240,3 +240,27 @@ fn a_paste_reads_cost_and_combined_lines_need_all_of_them() {
     let review = read_pasted_holdings(&db, &broker, &bad, &[], "2026-12-01").unwrap();
     assert!(!review.can_fill);
 }
+
+#[test]
+fn a_paste_without_cost_keeps_it_while_the_units_are_the_same() {
+    let mut db = Db::open_in_memory().unwrap();
+    let broker = account(&mut db, "Broker", "Investment", None);
+    let up = security(&mut db, SecurityKind::Invested, "UP");
+    let mut first = held(&up, "500", "300");
+    first.quantity = "10".into();
+    save_entry(&mut db, &entry(&broker, vec![first])).unwrap();
+
+    let paste = |units: &str| {
+        format!(
+            r#"{{"newt_holdings":1,"holdings":[{{"symbol":"UP","name":"Example UP","kind":"invested","currency":"CAD","value":"600","units":"{units}"}}]}}"#
+        )
+    };
+    let read = |db: &Db, units: &str| {
+        read_pasted_holdings(db, &broker, &paste(units), &[], "2026-12-15").unwrap()
+    };
+    assert_eq!(
+        read(&db, "10").lines[0].cost.as_ref().unwrap().text,
+        "300.00"
+    );
+    assert_eq!(read(&db, "12").lines[0].cost, None);
+}

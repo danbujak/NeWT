@@ -188,6 +188,8 @@
 	}
 
 	async function pick(i: number, value: string) {
+		// A cost belongs to the security it was typed for.
+		if (rows[i].security_id && value !== rows[i].security_id) rows[i].cost = '';
 		if (value !== NEW) {
 			rows[i].security_id = value;
 			if (noUnits(value)) {
@@ -235,6 +237,7 @@
 			await onsecuritycreated?.();
 			setup = await commands.securitiesScreen();
 			rows[target].security_id = id;
+			if (fresh.kind === 'currency') rows[target].cost = '';
 			creating = null;
 			onchange?.();
 		} catch (e) {

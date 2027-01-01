@@ -572,6 +572,32 @@ fn match_lines(securities: &[Security], pasted: &Pasted) -> (Vec<Merged>, Vec<Un
     (merged, unreadable)
 }
 
+/// A statement often leaves the cost out. A line for a security the account
+/// already holds, in the same number of units, keeps that holding's cost
+/// (spec 047).
+fn keep_costs(db: &Db, account: AccountId, merged: &mut [Merged]) -> ScreenResult<()> {
+    let Some(latest) = db
+        .entries_for_account(account)?
+        .into_iter()
+        .max_by_key(|e| e.date)
+    else {
+        return Ok(());
+    };
+    for m in merged.iter_mut() {
+        let Found::Matched(Some(id)) = &m.found else {
+            continue;
+        };
+        if m.line.cost.is_none() && m.line.units.is_some() {
+            m.line.cost = latest
+                .holdings
+                .iter()
+                .find(|h| h.security_id == *id && h.quantity == m.line.units)
+                .and_then(|h| h.cost);
+        }
+    }
+    Ok(())
+}
+
 /// The class a hint names: a full label, then a top-level name, then a
 /// second-level name only one class has.
 fn pick_class(classes: &[AssetClass], hint: &str) -> Option<AssetClassId> {
@@ -659,7 +685,8 @@ fn read(
     let securities = db.securities()?;
     let classes = db.asset_classes()?;
     let cash = cash_class(&classes);
-    let (merged, unreadable) = match_lines(&securities, &pasted);
+    let (mut merged, unreadable) = match_lines(&securities, &pasted);
+    keep_costs(db, account.id, &mut merged)?;
     let by_id: HashMap<SecurityId, &Security> = securities.iter().map(|s| (s.id, s)).collect();
     let mut choices = security_choices(db, account.currency)?;
     super::entries::add_general_choices(&mut choices, current);

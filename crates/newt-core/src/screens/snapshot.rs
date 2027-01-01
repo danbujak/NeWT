@@ -191,6 +191,16 @@ pub fn undo_mark_unchanged(
                     .into_iter()
                     .filter(|e| e.date < entry.date)
                     .max_by_key(|e| e.date);
+                // What each security holds, units and cost included.
+                let holdings = |e: &crate::model::Entry| {
+                    let mut list: Vec<_> = e
+                        .holdings
+                        .iter()
+                        .map(|h| (h.security_id, h.value, h.quantity, h.cost))
+                        .collect();
+                    list.sort();
+                    list
+                };
                 let same = |a: &crate::model::Entry, b: &crate::model::Entry| {
                     a.ownership == b.ownership
                         && a.book_value == b.book_value
@@ -200,6 +210,7 @@ pub fn undo_mark_unchanged(
                             .iter()
                             .zip(&b.parts)
                             .all(|(p, q)| p.kind == q.kind && p.value == q.value)
+                        && holdings(a) == holdings(b)
                 };
                 if earlier.is_some_and(|e| !same(&entry, &e)) {
                     continue;

@@ -78,7 +78,13 @@ pub(super) fn untaxed(db: &Db, ledger: &Ledger, v: &Valuation) -> ScreenResult<O
                 ..Share::default()
             },
             Some(TaxClass::TaxFree) => continue,
-            Some(TaxClass::Taxable) | None => taxable(ledger, v, &general, &account, entry, lines),
+            Some(TaxClass::Taxable) | None => {
+                // A rate is missing: show nothing rather than a wrong figure.
+                let Some(share) = taxable(ledger, v, &general, &account, entry, lines) else {
+                    return Ok(None);
+                };
+                share
+            }
         };
         let row = |kind: &str, amount| UntaxedRow {
             account_id: account.id.to_string(),
@@ -134,14 +140,13 @@ fn taxable(
     account: &crate::model::Account,
     entry: &Entry,
     lines: &[&Line],
-) -> Share {
+) -> Option<Share> {
     let ownership = entry.ownership.value();
-    // Converted at the rate the valuation used; a currency with no line in the
-    // entry has no rate to need.
+    // Converted at the rate the valuation used.
     let mine = |amount: Decimal, currency: Currency| {
         ledger
             .convert(v.date, Money::new(amount, currency), v.currency)
-            .map_or(Decimal::ZERO, |m| m.amount * ownership)
+            .map(|m| m.amount * ownership)
     };
     let not_cash: Decimal = lines
         .iter()
@@ -154,7 +159,7 @@ fn taxable(
         for h in &entry.holdings {
             if let Some((kind, currency)) = general.get(&h.security_id) {
                 if *kind != PartKind::Cash {
-                    share.unknown += mine(h.value, *currency);
+                    share.unknown += mine(h.value, *currency)?;
                 }
                 continue;
             }
@@ -162,24 +167,24 @@ fn taxable(
                 continue;
             };
             match h.cost {
-                Some(cost) => gains += mine(h.value - cost, security.currency),
+                Some(cost) => gains += mine(h.value - cost, security.currency)?,
                 None if security.kind == SecurityKind::Invested => {
-                    share.unknown += mine(h.value, security.currency);
+                    share.unknown += mine(h.value, security.currency)?;
                 }
                 None => {}
             }
         }
         share.gains = Some(gains);
-        return share;
+        return Some(share);
     }
-    match entry.book_value {
+    Some(match entry.book_value {
         Some(book) if !not_cash.is_zero() => Share {
-            gains: Some(not_cash - mine(book, account.currency)),
+            gains: Some(not_cash - mine(book, account.currency)?),
             ..Share::default()
         },
         _ => Share {
             unknown: not_cash,
             ..Share::default()
         },
-    }
+    })
 }

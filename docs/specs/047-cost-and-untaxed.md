@@ -2,7 +2,7 @@
 
 Status: Done
 Phase: 6
-Depends on: [spec 017](017-holdings-model.md) (holdings), [spec 020](020-paste-holdings.md) (the JSON format), [spec 027](027-holdings-only-balances.md) (the entry form), [spec 011](011-net-worth-dashboard.md) (dashboard), [spec 039](039-ai-chat.md) (chat drafts)
+Depends on: [spec 017](017-holdings-model.md) (holdings), [spec 020](020-paste-holdings.md) (the JSON format), [spec 027](027-holdings-only-balances.md) (the entry form), [spec 011](011-dashboard.md) (dashboard), [spec 039](039-ai-chat.md) (chat drafts)
 Last updated: 2027-01-01
 
 ## Goal
@@ -37,8 +37,8 @@ The holdings table has a **Cost** box on each line that can have one, after **To
 
 - The [spec 020](020-paste-holdings.md#the-json-format-version-1) format gains the optional field `cost`, read like `value` but never negative. The version stays 1: older pastes still read. The prompt asks for the total cost basis and says not to give a price or average cost per unit.
 - Combined lines sum their costs. If any of them has none, the sum has none.
-- The review shows a **Cost** column. A paste replaces the lines, so a line without a cost has no cost.
-- Chat drafts take the same field.
+- The review shows a **Cost** column. A paste replaces the lines. A line without a cost keeps the cost of the account's latest holding of that security when both have the same number of units; otherwise it has none.
+- Chat drafts take the same field, and the draft card shows each line's cost.
 
 ### Account screen
 
@@ -68,7 +68,7 @@ Under the two cards at the top, shown when there is an untaxed figure or an unkn
 - When costs are unknown, one line: "Cost missing for *n* accounts."
 - **Details...**: a table of the accounts that add to the figure (account, pre-tax or gains, amount), then each account with an unknown cost and the value left out.
 
-A missing exchange rate hides the card, as the dashboard's other figures are already left out with a note.
+A missing exchange rate, even one needed only for a cost, hides the card, as the dashboard's other figures are already left out with a note.
 
 ## Acceptance criteria
 
