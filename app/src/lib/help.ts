@@ -180,8 +180,11 @@ export const helpTopics: HelpTopic[] = [
 				heading: 'Enter a year',
 				steps: [
 					'On Years, press Enter or Edit above the table for last year or this year.',
-					'Type one total per category. For separate payments, press More, then Add another payment. The year before’s figures show beside yours.',
-					'Pick CAD or USD on each row. Type a minus for money back. Leave boxes that don’t apply empty.',
+					'Fill in each row. Source and Note say what it is, and + Add a row adds another under a category. The year before’s figures show beside yours.',
+					'A new year is empty: Copy rows brings last year’s rows over with blank amounts.',
+					'Pick CAD or USD on each row. Type a minus for money back, and 0 if there was nothing.',
+					'A row with a source or note is kept while its amount is empty, and is yellow. Show only what’s left lists those.',
+					'Each row covers From to To. Whole year is 1 January to 31 December; untick it to set other dates. × takes a row away.',
 					'Missing a category? Press + Add a category. What you have typed stays.',
 					'Press Save.'
 				]

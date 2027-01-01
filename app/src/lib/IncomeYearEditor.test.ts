@@ -20,6 +20,7 @@ const category = (id: string, name: string, kind: string): IncomeCategoryRow => 
 
 const line = (id: string, category_id: string, amount: string): IncomeLineInput => ({
 	id,
+	from: '2030-01-01',
 	date: '2030-12-31',
 	category_id,
 	amount,
@@ -34,6 +35,9 @@ const editor: IncomeEditor = {
 	so_far: true,
 	typed: false,
 	lines: [line('line-food', 'cat-food', '1000')],
+	before: [''],
+	copy: [],
+	copy_before: [],
 	previous_year: 2029,
 	previous: [{ category_id: 'cat-salary', text: '5,000 USD', currency: 'USD' }],
 	categories: [
@@ -78,7 +82,7 @@ test('shows the year before and saves only the lines filled in', async () => {
 		shown: editor.lines,
 		lines: [
 			{ ...editor.lines[0], amount: '' },
-			{ ...line('', 'cat-salary', '6000'), date: '', currency: 'USD' }
+			{ ...line('', 'cat-salary', '6000'), currency: 'USD' }
 		]
 	});
 	await vi.waitFor(() => expect(onclose).toHaveBeenCalled());
@@ -95,9 +99,11 @@ test('adds a dated payment, and marks a typed year and a refused amount', async 
 	render(IncomeYearEditor, { year: 2030, onclose: () => {} });
 
 	expect(await screen.findByText(/typed totals/)).toBeInTheDocument();
-	await fireEvent.click(screen.getByRole('button', { name: 'More for Food' }));
-	await fireEvent.click(screen.getByRole('button', { name: '+ Add another payment to Food' }));
-	expect(screen.getByLabelText('Food 2 date')).toHaveValue('2030-06-30');
+	await fireEvent.click(screen.getByRole('button', { name: 'Add a row to Food' }));
+	expect(screen.getByLabelText('Food 2 to')).toBeDisabled();
+	expect(screen.getByLabelText('Food 2 to')).toHaveValue('2030-12-31');
+	await fireEvent.click(screen.getByLabelText('Food 2 whole year'));
+	expect(screen.getByLabelText('Food 2 from')).toBeEnabled();
 	await fireEvent.input(screen.getByLabelText('Food 2 2030'), { target: { value: 'x' } });
 	await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
 
@@ -137,4 +143,42 @@ test('adds a category with amounts unsaved, and keeps them', async () => {
 	const saved = await sent(calls, 'save_income_year_lines');
 	expect(saved.args.shown).toEqual(editor.lines);
 	expect(saved.args.lines).toHaveLength(3);
+});
+
+test('counts what is left, copies the year before and removes a row', async () => {
+	const row = (id: string, note: string, amount: string) => ({
+		...line(id, 'cat-food', amount),
+		note
+	});
+	const calls = fakeCore({
+		income_year_editor: {
+			...editor,
+			lines: [],
+			before: [],
+			copy: [row('', 'Groceries', ''), row('', 'Cafes', '')],
+			copy_before: ['70 CAD', '']
+		},
+		income_year_totals: editor.totals,
+		save_income_year_lines: null
+	});
+	render(IncomeYearEditor, { year: 2030, onclose: () => {} });
+
+	await fireEvent.click(await screen.findByRole('button', { name: 'Copy 2029 rows' }));
+	expect(screen.getByText('0 of 2 filled in', { selector: 'strong' })).toBeInTheDocument();
+	expect(screen.queryByRole('button', { name: 'Copy 2029 rows' })).not.toBeInTheDocument();
+	expect(screen.getByText('70 CAD')).toBeInTheDocument();
+
+	await fireEvent.input(screen.getByLabelText('Food 1 2030'), { target: { value: '0' } });
+	expect(screen.getByText('1 of 2 filled in', { selector: 'strong' })).toBeInTheDocument();
+	await fireEvent.click(screen.getByRole('button', { name: "Show only what's left" }));
+	expect(screen.queryByLabelText('Salary 2030')).not.toBeInTheDocument();
+	expect(screen.getByLabelText('Food 2 note')).toHaveValue('Cafes');
+	// Typing into a row doesn't take it off the page.
+	await fireEvent.input(screen.getByLabelText('Food 2 2030'), { target: { value: '1' } });
+	expect(screen.getByLabelText('Food 2 2030')).toBeInTheDocument();
+
+	await fireEvent.click(screen.getByRole('button', { name: 'Remove Food 2' }));
+	await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+	const saved = await sent(calls, 'save_income_year_lines');
+	expect(saved.args.lines).toEqual([row('', 'Groceries', '0')]);
 });

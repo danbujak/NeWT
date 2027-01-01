@@ -211,6 +211,17 @@ enum Command {
         #[command(flatten)]
         db: DbArg,
     },
+    /// Set up blank income rows to fill in, from a file (after a safety
+    /// backup). No amount is written or changed.
+    AddIncomeRows {
+        /// The rows file (TOML). Keep it outside the repository.
+        file: PathBuf,
+        /// Show what would change without saving anything.
+        #[arg(long)]
+        dry_run: bool,
+        #[command(flatten)]
+        db: DbArg,
+    },
     /// Bring in yearly income figures and lines from a file (after a safety
     /// backup). The listed years' figures and lines are replaced.
     ImportIncome {
@@ -507,6 +518,7 @@ fn main() -> ExitCode {
             db,
             valet_url,
         }) => import_income(&file, dry_run, &db, valet_url),
+        Some(Command::AddIncomeRows { file, dry_run, db }) => add_income_rows(&file, dry_run, &db),
         Some(Command::ImportPastMix { file, dry_run, db }) => import_past_mix(&file, dry_run, &db),
         Some(Command::Projection { fields, db }) => projection(fields, &db),
         Some(Command::Retirement { db }) => retirement(&db),
@@ -1269,6 +1281,48 @@ fn import_income(
         .map_err(|e| e.to_string())?;
     println!("Saved.");
     fetch_year_rates(&mut db, valet_url);
+    Ok(())
+}
+
+fn add_income_rows(file: &Path, dry_run: bool, db: &DbArg) -> Result<(), String> {
+    use newt_core::income_rows::{RowOutcome, plan_rows};
+    let text =
+        std::fs::read_to_string(file).map_err(|e| format!("can't read {}: {e}", file.display()))?;
+    let mut db = db.open()?;
+    let plan = plan_rows(&db, &text).map_err(|e| e.to_string())?;
+    if dry_run {
+        println!("Dry run.");
+    }
+    for row in &plan.rows {
+        let what = match row.outcome {
+            RowOutcome::Added => "add     ",
+            RowOutcome::Described => "describe",
+            RowOutcome::Kept => "keep    ",
+        };
+        let amount = row.amount.as_deref().unwrap_or("blank");
+        println!("  {what}  {}  {amount}", row.label);
+    }
+    for entry in &plan.unmatched {
+        println!("  not in the file, left alone  {entry}");
+    }
+    if dry_run {
+        println!("Nothing was saved.");
+        return Ok(());
+    }
+    if plan.is_empty() {
+        println!("Nothing to change.");
+        return Ok(());
+    }
+    let copy = newt_core::backup::write_safety_copy(
+        &db,
+        "before-income-rows",
+        newt_core::screens::now_local(),
+    )
+    .map_err(|e| e.to_string())?;
+    println!("Safety backup: {}", copy.display());
+    db.write(|w| w.add_income_rows(&plan))
+        .map_err(|e| e.to_string())?;
+    println!("Saved.");
     Ok(())
 }
 

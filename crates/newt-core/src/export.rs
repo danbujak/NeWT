@@ -66,8 +66,8 @@ pub const TABLES: [&str; 32] = [
 /// `goal_years` (spec 037). 14 adds `goal_classes` (spec 037).
 /// 15 adds `past_mix` (spec 040). 16 adds `beneficiaries` (spec 042). 17 adds
 /// `retirement_incomes` (spec 043). 18 adds `plan_steps` and `plan_holds`
-/// (spec 044).
-const FORMAT_VERSION: u32 = 18;
+/// (spec 044). 19 adds the `blank` of an income line (spec 036).
+const FORMAT_VERSION: u32 = 19;
 
 /// A UTF-8 byte order mark, so Excel reads accented names correctly.
 const BOM: &[u8] = "\u{FEFF}".as_bytes();

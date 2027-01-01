@@ -15,7 +15,9 @@ use crate::error::{Error, Result};
 use crate::goals::in_range;
 use crate::ids::{IncomeCategoryId, IncomeLineId};
 use crate::income::{Figure, IncomeYear, income_years};
-use crate::income_lines::{Category, CategoryType, CountsAs, Direction, Line, categories, lines};
+use crate::income_lines::{
+    Category, CategoryType, CountsAs, Direction, Line, categories, first_day, lines,
+};
 use crate::money::{Currency, parse_decimal};
 
 #[derive(Deserialize)]
@@ -357,12 +359,14 @@ fn plan_line(
         id: IncomeLineId::new(),
         year,
         date,
+        from: first_day(date, entry.whole_year),
         category_id: category.id,
         amount,
         currency,
         source: optional_text(entry.source.as_deref()),
         note,
         whole_year: entry.whole_year,
+        blank: false,
     };
     let planned = PlannedLine {
         year,
@@ -380,7 +384,14 @@ fn plan_line(
 /// Whether two lines say the same thing, whatever their IDs.
 fn same_line(a: &Line, b: &Line) -> bool {
     let id = IncomeLineId::default();
-    Line { id, ..a.clone() } == Line { id, ..b.clone() }
+    // A file says no first day, so one set in the editor doesn't count.
+    let from = a.from;
+    Line { id, ..a.clone() }
+        == Line {
+            id,
+            from,
+            ..b.clone()
+        }
 }
 
 /// Reads the categories and lines of the file into the plan. Each year with

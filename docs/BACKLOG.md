@@ -2,13 +2,14 @@
 
 Last updated: 26 Dec 2026.
 
-Ideas and later work, with a first take on each. Open items are grouped into Phase 6 (less typing, more insight), Phase 7 (more devices and people) and the remaining backlog, each with a priority. Give a new item the next number (76 is next) and put it in one of those groups. Numbers are never reused: 35, 36, 48, 51 and 52 were removed because [spec 039](specs/039-ai-chat.md) (the chat reads statements) and [spec 037](specs/037-milestones-from-allocation.md) (milestones replaced goal buckets) replaced them. When an idea is settled, it moves to [DECISIONS.md](DECISIONS.md) and, if it adds a requirement, to [REQUIREMENTS.md](REQUIREMENTS.md).
+Ideas and later work, with a first take on each. Open items are grouped into Phase 6 (less typing, more insight), Phase 7 (more devices and people) and the remaining backlog, each with a priority. Give a new item the next number (77 is next) and put it in one of those groups. Numbers are never reused: 35, 36, 48, 51 and 52 were removed because [spec 039](specs/039-ai-chat.md) (the chat reads statements) and [spec 037](specs/037-milestones-from-allocation.md) (milestones replaced goal buckets) replaced them. When an idea is settled, it moves to [DECISIONS.md](DECISIONS.md) and, if it adds a requirement, to [REQUIREMENTS.md](REQUIREMENTS.md).
 
 ## Phase 6: less typing, more insight
 
 | # | Priority | Idea | Added | Status | First take |
 | --- | --- | --- | --- | --- | --- |
 | 66 | High | Draft other figures from a statement | 2026-12-26 | Backlog | Income lines, cost basis, assessed values and FX rates from the chat, beyond the balances and holdings of [spec 039](specs/039-ai-chat.md). |
+| 76 | High | Named income sections for any period | 2027-01-01 | Next | Make a section, give it a name (such as 2030 or 2030-Q1) and a period, and enter that period's figures in it, starting from another section's rows if wanted. Replaces one page per calendar year in [spec 036](specs/036-income.md); money flow then draws a section. Rows already carry From and To dates. |
 | 60 | High | Help gathering each year's income figures | 2026-12-23 | Backlog, to be scoped | Make it easier to collect a new year's lines for [spec 036](specs/036-income.md), for example a fill-in sheet or a prompt for the owner's own LLM. |
 | 61 | High | Bring yearly spending in from Actual Budget | 2026-12-23 | Backlog | Fill a year's spending lines from an [Actual Budget](https://actualbudget.org) export instead of typing each total. |
 | 65 | Med | Keep chats after NeWT quits | 2026-12-26 | Backlog | [Spec 039](specs/039-ai-chat.md) keeps a chat only until New chat, a database switch or quitting. |

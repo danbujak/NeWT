@@ -109,3 +109,86 @@ fn import_income_previews_lines_and_waits_for_sign_answers() {
     assert!(ok, "{err}");
     assert!(out.contains("Nothing to change."), "{out}");
 }
+
+#[test]
+fn add_income_rows_describes_what_is_typed_and_adds_the_rest_blank() {
+    use newt_core::income_lines::rows_of_lines;
+
+    let dir = tempfile::tempdir().expect("temp dir");
+    let db_path = dir.path().join("newt.db");
+    let typed = dir.path().join("income.toml");
+    std::fs::write(
+        &typed,
+        FILE.replace("amount = \"200\"", "amount = \"-200\"")
+            .replace(
+                "whole_year = true",
+                "whole_year = true\nsign = \"as-typed\"",
+            ),
+    )
+    .expect("file");
+    let (ok, _, err) = run(&db_path, &typed, &[]);
+    assert!(ok, "{err}");
+
+    let rows = dir.path().join("rows.toml");
+    std::fs::write(
+        &rows,
+        r#"
+[[row]]
+year = 2019
+type = "deductions"
+category = "Income tax"
+currency = "USD"
+source = "Example Employer"
+note = "Tax withheld"
+
+[[row]]
+year = 2019
+type = "deductions"
+category = "Income tax"
+currency = "USD"
+source = "Example Employer"
+note = "2020 tax return"
+"#,
+    )
+    .expect("file");
+    let add = |extra: &[&str]| {
+        let output = Command::cargo_bin("newt-cli")
+            .expect("the newt-cli binary is built")
+            .arg("add-income-rows")
+            .arg(&rows)
+            .arg("--db")
+            .arg(&db_path)
+            .args(extra)
+            .output()
+            .expect("newt-cli runs");
+        assert!(output.status.success(), "{output:?}");
+        String::from_utf8(output.stdout).expect("UTF-8")
+    };
+    let stored = || rows_of_lines(&Db::open(&db_path).expect("database")).expect("rows");
+
+    let before = stored();
+    assert!(add(&["--dry-run"]).contains("Nothing was saved."));
+    assert_eq!(stored(), before);
+
+    add(&[]);
+    let after = stored();
+    assert_eq!(after.len(), before.len() + 1);
+    assert_eq!(
+        lines(&Db::open(&db_path).expect("database"))
+            .expect("lines")
+            .len(),
+        2
+    );
+    let described = after
+        .iter()
+        .find(|l| l.note.as_deref() == Some("Tax withheld"))
+        .expect("the typed line");
+    assert!(!described.blank);
+    assert!(
+        before
+            .iter()
+            .any(|l| l.id == described.id && l.amount == described.amount)
+    );
+
+    assert!(add(&[]).contains("Nothing to change."));
+}

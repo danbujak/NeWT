@@ -53,13 +53,14 @@ A database starts with no categories. The first time a year editor is opened on 
 | Field | Meaning |
 | --- | --- |
 | year | The year it counts in. Starts as the date's year, and can differ: a tax refund is counted in the year it is for, not the year it arrives |
-| date | A date |
+| from, date | The first and last day it covers. A single payment has both the same |
 | category | As above |
 | amount | Exact decimal, **signed: money in is positive, money out is negative** |
 | currency | CAD or USD |
 | whole year | Whether the amount is a total for the whole year rather than a payment on its date |
 | source | Optional short text: who paid or was paid |
 | note | Optional |
+| blank | A row still to be filled in. Its amount is 0, and nothing adds it up, draws it or imports over it |
 
 **Year.** At most one record per year, with an optional **typed USD to CAD rate** (overrides the year's average) and optional typed figures, all in CAD: salary, gross rent, interest and dividends, gross, net salary, net rental, net interest and dividends, net, total tax, take home, capital gains, net worth at close, savings growth. A year with any typed figure is a **typed year**.
 
@@ -132,10 +133,14 @@ One page for a year's lines, titled "2030 income", with **Edit categories**, **S
 - Under the title: "Enter each amount once: income before tax under Income, then where it went. Type a minus for money back." **Details…** says where it went (Deductions, Saving or Spending, with Rental separate), how stock pay is entered, that money put into savings or investments is Saving, what is left out (other transfers between own accounts, credit card payments, investments rising or falling in value), that a large "Left over" or "From savings" usually means something is missing or counted twice, that empty boxes are left out, each row is CAD or USD, the year before is there to compare, and that the diagram is on Money flow after Save.
 - Each section has one line on what goes in it and where to find it: pay statements and tax slips (income), the last pay statement (deductions), pay and account statements (saving), a budgeting app or bank and card statements (spending), rental records (rental).
 - A table with a section for each type (income, deductions, saving, spending, rental), listing every category, including those with nothing in them.
-- Columns: category, date, the year's amount, currency, and the year before's amounts (one figure per currency, such as "1,000 CAD + 20 USD").
-- A category with one line, or none, is a single row. One with several lines has a row per line and **+ Add another payment**. A new row is a whole-year total in the currency the category had the year before, else CAD. **Add another payment** makes a dated line (today's date for the current year, else 31 December) in the currency of the last.
-- The date box shows only for dated lines. **More** holds the **Whole year total** tick box, source, note and **Add another payment**.
-- Amounts are in the category's usual direction: a minus means money going the other way, such as a tax refund. An empty box is no line, and emptying one deletes it on Save. Zero is refused.
+- Columns: category, source, from, to, whole year, note, the year's amount, currency, and the year before's amounts. Beside a row is the year before's amount for the same source and note (years named in them don't count). A category whose earlier amounts don't all match a row shows its total on its first row, one figure per currency, such as "1,000 CAD + 20 USD".
+- Each line is a row under its category, and a category with none has one empty row. **+ Add a row** under every category adds a whole-year total in the currency of its last row.
+- Every row has **From** and **To** dates and a **Whole year** tick box. Ticked, the dates are 1 January and 31 December of the year, greyed out; new rows start so. Unticked, they can be set, and From can't be after To.
+- **×** at the end of a row removes it. Nothing is deleted until Save.
+- Amounts are in the category's usual direction: a minus means money going the other way, such as a tax refund. 0 means there was nothing.
+- A row with an empty amount and a source or note is kept on Save as a row to fill in, shown in yellow. It adds to no total, table or diagram. One with neither is no line, and emptying such a line deletes it.
+- Above the table, **N of M filled in** counts the rows that have an amount, a source, a note or were saved, and **Show only what's left** hides the rest. Each section's heading counts its own.
+- A year with no rows offers **Copy <year before> rows**: every row of the year before that has a source or note, with blank amounts, dated rows on the same day a year later, and years named in notes moved on by one. Nothing is stored until Save.
 - Each section's heading shows the total of what is typed, in the display currency; rental has none. A section with a line that can't be converted shows none.
 - On a typed year a note says the Years table keeps its typed totals and these entries feed Money flow only.
 - **+ Add a category** under each section, and **Edit categories**, open the category list. A category can be added with amounts unsaved; what is typed stays and the new category gets an empty row. Opened from a section, the list closes once the category is added. Changing, moving and deleting existing categories wait until nothing is unsaved, so that a change never reinterprets what is typed, and the list says so. The table and Save wait until the list is closed.
@@ -214,10 +219,13 @@ sign = "opposite"
 
 A stored line that already says what a file's line says is kept rather than replaced. After saving, the average rate is fetched for each year with a USD line that lacks one; a failed fetch says so and leaves the import saved.
 
+`newt-cli add-income-rows <file.toml> --db <path> [--dry-run]` sets up a year's rows to fill in from a private file of `[[row]]` entries (`year`, `type`, `category`, `currency`, `source`, `note`, optional `date`). It writes and changes no amount. Each row takes at most one stored row of that year and category: one with the same source and note, else one with neither, which is given the row's. The rest are added blank. Categories must exist. A safety backup is written first.
+
 `--dry-run` lists the categories matched and created; per year, the typed figures to be set and the totals of the lines by type; every line marked whole year, and every other line dated 31 December; every "Money back" line; and every line against the usual direction with its answer, or "needs an answer" and the year's totals both ways.
 
 ## Acceptance criteria
 
+- [x] A row with a source or note is kept with no amount, counts for nothing, and can be copied to a year with no rows
 - [x] A typed year shows exactly the typed figures; empty ones are blank
 - [x] A year without typed figures is worked out as in the table above, with blanks where there are no lines
 - [x] Growth, % growth, investment growth and the running totals follow the rules above
