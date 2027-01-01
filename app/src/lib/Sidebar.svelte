@@ -180,6 +180,8 @@
 		top: 0;
 		z-index: 10;
 		height: 100vh;
+		/* A short window scrolls the pane, so the icons stay reachable. */
+		overflow-y: auto;
 	}
 	.logo {
 		font-weight: 800;
