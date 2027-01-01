@@ -38,6 +38,9 @@
 		return () => (editing = false);
 	});
 
+	/** The sign goes before the dollar sign. */
+	const dollars = (text: string) => (text.startsWith('-') ? `-$${text.slice(1)}` : `$${text}`);
+
 	function edit() {
 		shown = { ...bank.form };
 		draft = { ...bank.form };
@@ -77,7 +80,7 @@
 				{#each bank.rows as row (row.label)}
 					<tr>
 						<th scope="row">{row.label}</th>
-						<td>{show === 'amounts' ? `$${row.text}` : row.percent}</td>
+						<td>{show === 'amounts' ? dollars(row.text) : row.percent}</td>
 					</tr>
 				{/each}
 			</tbody>
