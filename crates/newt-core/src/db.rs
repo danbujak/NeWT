@@ -46,6 +46,7 @@ const MIGRATIONS: &[(i64, &str)] = &[
     ),
     (20, include_str!("../migrations/0020_plan.sql")),
     (21, include_str!("../migrations/0021_income_blank_rows.sql")),
+    (22, include_str!("../migrations/0022_income_sections.sql")),
 ];
 
 /// The newest schema version this code knows.
@@ -53,6 +54,9 @@ pub const SCHEMA_VERSION: i64 = MIGRATIONS[MIGRATIONS.len() - 1].0;
 
 /// The first schema version with calculated series.
 const CALCULATED_SERIES_VERSION: i64 = 10;
+
+/// The first schema version with income sections.
+const INCOME_SECTIONS_VERSION: i64 = 22;
 
 /// An open NeWT database.
 pub struct Db {
@@ -117,6 +121,14 @@ impl Db {
             && crate::series::has_old_plan(&conn)?
         {
             crate::backup::write_series_backup(&conn, path, chrono::Local::now().naive_local())?;
+        } else if !convert
+            && backup
+            && let Some(path) = path
+            && current_version(&conn).is_ok_and(|v| v < INCOME_SECTIONS_VERSION)
+            && has_income_lines(&conn)
+        {
+            // Income lines are about to move into sections (spec 036).
+            crate::backup::write_sections_backup(&conn, path, chrono::Local::now().naive_local())?;
         }
         migrate(
             &mut conn,
@@ -146,6 +158,7 @@ impl Db {
         }
         crate::series::carry_old_plan(&mut db)?;
         crate::retirement_carry::carry_bucket_sources(&mut db)?;
+        crate::income_sections::carry_lines(&mut db)?;
         Ok(db)
     }
 
@@ -211,6 +224,16 @@ impl Db {
         self.clock.set(Hlc::resume(&self.conn)?);
         Ok(())
     }
+}
+
+/// Whether there are income lines; false for a file from before they existed.
+fn has_income_lines(conn: &Connection) -> bool {
+    conn.query_row(
+        "SELECT EXISTS (SELECT 1 FROM income_lines WHERE deleted_at IS NULL)",
+        [],
+        |row| row.get(0),
+    )
+    .unwrap_or(false)
 }
 
 /// Brings the schema up to date, as far as version `upto`.

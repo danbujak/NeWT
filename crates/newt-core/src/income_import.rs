@@ -13,11 +13,12 @@ use serde::Deserialize;
 use crate::db::{Db, Writer};
 use crate::error::{Error, Result};
 use crate::goals::in_range;
-use crate::ids::{IncomeCategoryId, IncomeLineId};
+use crate::ids::{IncomeCategoryId, IncomeLineId, IncomeSectionId};
 use crate::income::{Figure, IncomeYear, income_years};
 use crate::income_lines::{
     Category, CategoryType, CountsAs, Direction, Line, categories, first_day, lines,
 };
+use crate::income_sections::{not_counted, sections, year_section};
 use crate::money::{Currency, parse_decimal};
 
 #[derive(Deserialize)]
@@ -156,8 +157,8 @@ pub struct IncomePlan {
     new_categories: Vec<Category>,
     add: Vec<Line>,
     remove: Vec<IncomeLineId>,
-    /// The stored lines of each listed year when the plan was made.
-    lines_were: BTreeMap<i32, Vec<Line>>,
+    /// The stored lines of each listed year's section when the plan was made.
+    lines_were: Vec<(IncomeSectionId, Vec<Line>)>,
     /// The year records that change, as they would be stored.
     years: Vec<IncomeYear>,
     /// The same records as they were when the plan was made.
@@ -367,6 +368,7 @@ fn plan_line(
         note,
         whole_year: entry.whole_year,
         blank: false,
+        section_id: None,
     };
     let planned = PlannedLine {
         year,
@@ -384,12 +386,13 @@ fn plan_line(
 /// Whether two lines say the same thing, whatever their IDs.
 fn same_line(a: &Line, b: &Line) -> bool {
     let id = IncomeLineId::default();
-    // A file says no first day, so one set in the editor doesn't count.
-    let from = a.from;
+    // A file says no first day or section, so those set here don't count.
+    let (from, section_id) = (a.from, a.section_id);
     Line { id, ..a.clone() }
         == Line {
             id,
             from,
+            section_id,
             ..b.clone()
         }
 }
@@ -421,8 +424,21 @@ fn plan_lines(db: &Db, file: &File, plan: &mut IncomePlan) -> Result<()> {
         }
     }
     let stored = lines(db)?;
-    for (year, new) in new_lines {
-        let were: Vec<Line> = stored.iter().filter(|l| l.year == year).cloned().collect();
+    let all_sections = sections(db)?;
+    for (year, mut new) in new_lines {
+        if let Some(why) = not_counted(&all_sections, year) {
+            return Err(bad(why));
+        }
+        // A file's lines replace those of the year's whole-year section.
+        let section = year_section(&all_sections, year).map(|s| s.id);
+        for line in &mut new {
+            line.section_id = section;
+        }
+        let were: Vec<Line> = stored
+            .iter()
+            .filter(|l| section.is_some() && l.section_id == section)
+            .cloned()
+            .collect();
         let mut unmatched: Vec<&Line> = were.iter().collect();
         let before = plan.add.len();
         for line in new {
@@ -462,7 +478,9 @@ fn plan_lines(db: &Db, file: &File, plan: &mut IncomePlan) -> Result<()> {
                 });
             }
         }
-        plan.lines_were.insert(year, were);
+        if let Some(section) = section {
+            plan.lines_were.push((section, were));
+        }
     }
     Ok(())
 }
@@ -547,8 +565,8 @@ impl Writer<'_> {
             }
             self.save_income_year(year)?;
         }
-        for (&year, were) in &plan.lines_were {
-            if self.income_lines_of(year)? != *were {
+        for (section, were) in &plan.lines_were {
+            if self.income_lines_with_amounts(*section)? != *were {
                 return Err(changed());
             }
         }

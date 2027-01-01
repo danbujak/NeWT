@@ -562,6 +562,16 @@ pub(crate) fn write_series_backup(
     write_upgrade_backup(conn, db_path, "plan-to-series", now)
 }
 
+/// The safety backup that comes before income lines move into sections
+/// (spec 036).
+pub(crate) fn write_sections_backup(
+    conn: &Connection,
+    db_path: &Path,
+    now: NaiveDateTime,
+) -> Result<PathBuf> {
+    write_upgrade_backup(conn, db_path, "income-sections", now)
+}
+
 fn write_upgrade_backup(
     conn: &Connection,
     db_path: &Path,

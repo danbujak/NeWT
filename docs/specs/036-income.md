@@ -19,20 +19,20 @@ In:
 
 - Past years kept exactly as typed.
 - Yearly lines (one amount per category, or several that add up), from which new years are worked out.
-- A table of years, four headline figures, two charts and a money-flow diagram for each year.
-- A one-page editor of a year's lines.
+- A table of years, four headline figures, two charts and a money-flow diagram for each section.
+- Named sections, each holding the lines of one period within a year, with a one-page editor and a way to start one from another's rows.
 - Bringing both spreadsheets' figures in from a private file.
 
 Out:
 
 - Help with gathering each year's figures, and importing from a budgeting app ([backlog](../BACKLOG.md)).
-- Entering single transactions or months.
+- Entering single transactions.
 - Tax calculation.
 - Any change to Targets, Retirement or their typed rental income ([spec 029](029-goals.md)).
 
 ## Design
 
-### Three kinds of record
+### The records
 
 **Category.** Something lines are filed under. It has:
 
@@ -46,18 +46,27 @@ Out:
 
 `salary`, `interest` and `capital_gains` are allowed only on `income`; `rent`, `rental_cost` and `rental_tax` only on `rental`; `not_tax` only on `deductions`. A deductions category is a **Tax** unless it is **Not tax**, such as insurance: it is still listed and drawn, but is not part of total tax or take home. Saving needs no "counts as": the whole type is savings growth.
 
-A database starts with no categories. The first time a year editor is opened on an empty list, these are created, all editable: income (Salary and Bonus as `salary`, Interest and dividends as `interest`, Capital gains as `capital_gains`, Employer match and Other income as `none`), deductions (Income tax, Payroll tax, Benefits as `not_tax`), saving (Investments, Retirement savings, Cash savings), spending (Housing, Food, Transport, Other spending), rental (Rent as `rent`, Rental expenses as `rental_cost`, Rental tax as `rental_tax`, Mortgage prepayment as `none`). Income and Rent are `in`; the rest are `out`.
+A database starts with no categories. When the first section is made or shown with an empty list, these are created, all editable: income (Salary and Bonus as `salary`, Interest and dividends as `interest`, Capital gains as `capital_gains`, Employer match and Other income as `none`), deductions (Income tax, Payroll tax, Benefits as `not_tax`), saving (Investments, Retirement savings, Cash savings), spending (Housing, Food, Transport, Other spending), rental (Rent as `rent`, Rental expenses as `rental_cost`, Rental tax as `rental_tax`, Mortgage prepayment as `none`). Income and Rent are `in`; the rest are `out`.
 
-**Line.** One amount in one year:
+**Section.** The lines of one period:
 
 | Field | Meaning |
 | --- | --- |
-| year | The year it counts in. Starts as the date's year, and can differ: a tax refund is counted in the year it is for, not the year it arrives |
+| name | Any text, unique ignoring capitals, such as `2030` or `2030-Q1` |
+| from, to | The first and last day of the period, both in the same year |
+| counted | Whether the Years table and charts add up its lines. No two counted sections share a day, so that a quarter beside its full year can't count twice |
+
+**Line.** One amount in one section:
+
+| Field | Meaning |
+| --- | --- |
+| section | The section it is in |
+| year | The year it counts in: its section's. A row's own dates can differ, so a tax refund is entered in the section for the year it is for, not the year it arrives |
 | from, date | The first and last day it covers. A single payment has both the same |
 | category | As above |
 | amount | Exact decimal, **signed: money in is positive, money out is negative** |
 | currency | CAD or USD |
-| whole year | Whether the amount is a total for the whole year rather than a payment on its date |
+| whole period | Whether the amount is a total for the section's whole period rather than a payment on its dates |
 | source | Optional short text: who paid or was paid |
 | note | Optional |
 | blank | A row still to be filled in. Its amount is 0, and nothing adds it up, draws it or imports over it |
@@ -66,7 +75,7 @@ A database starts with no categories. The first time a year editor is opened on 
 
 **Average rate.** One per year, worked out by NeWT and never typed (below).
 
-All four are written through the core's write path with `changes` rows, use UUIDv7 ids and are in the JSON export. Old backups restore with none.
+All of these are written through the core's write path with `changes` rows, use UUIDv7 ids and are in the JSON export. Old backups restore with none.
 
 ### Converting currencies
 
@@ -82,7 +91,7 @@ Figures follow the app's CAD / USD switch ([spec 032](032-display-currency.md)).
 
 A **typed year** shows its figures exactly as typed, including ones that aren't the sum of their parts. An empty figure stays empty. Lines for that year feed only the money flow.
 
-Any other year that has lines is **worked out**. A "sum" below adds the signed, converted lines:
+Any other year that has lines in a counted section is **worked out**. A "sum" below adds the signed, converted lines of its counted sections:
 
 | Figure | Worked out as |
 | --- | --- |
@@ -111,7 +120,7 @@ In the USD view growth is the difference of the two converted closes.
 
 ### The Income screen
 
-A sidebar entry **Income**, after Retirement, with a **Years / Money flow** switch.
+A sidebar entry **Income**, after Retirement, with a **Years / Sections / Money flow** switch. It opens on Years.
 
 **Years:**
 
@@ -119,42 +128,54 @@ A sidebar entry **Income**, after Retirement, with a **Years / Money flow** swit
 - Chart **Income by year**: lines for Gross, Salary (gross), Net, Take home and Capital gains.
 - Chart **Where net worth growth came from**: stacked bars of savings growth and investment growth, negative parts below zero.
 - The table: a column per year, newest first, scrolling sideways with the row names kept in view. Rows, under headings: *Gross income* (Salary, Rental (gross), Interest + dividends, **Gross**), *Net income* (Salary, Rental, Interest + dividends, **Net**, Total tax, **Take home**, Capital gains), *Net worth* (**At close**, Growth, % growth, Savings growth, Investment growth), *Added up over all years shown* (Salary, Gross, Net, Take home). The year's rate is the first row, muted when it is the average. The current year's heading says "so far".
-- Every year in the table has **Edit <year>** in its column heading (**Edit <year> detail** for a typed year), which opens the [year editor](#the-year-editor). Above the table are buttons for last year and this year, in that order, each **Edit <year>** if the year has a column and **Enter <year>** if not. Last year's is the main button, since it is the one to finish.
+- Every year in the table has **Edit <year>** in its column heading (**Edit <year> detail** for a typed year), which opens the year's section on [Sections](#sections): the whole-year one, else a counted part of it. A year with no section opens the new section form, filled in for that year.
 - **Edit typed totals** turns the typed figures and rates into fields, with **Save** and **Cancel**. The fields are in CAD in either view, and the currency switch is held while editing. Only years that were changed are saved, and a year saved elsewhere since editing started is refused. Emptying every figure of a year is refused: use **Delete typed figures**, which takes effect at once. A rate can be typed for any year shown; left empty, the average is used. **Add a past year** (up to the current year) adds a typed column for a year that has no lines; it needs at least one figure. **Delete typed figures** on a typed year (asks first, and says the year will then be worked out from its lines, or disappear if it has none) keeps the rate.
 
 Charts skip blank values: a chart with no figures at all is left out, and a line joins the years on either side of a gap. The charts run from the oldest year to the newest and include the current one, labelled "so far". In the USD view a year with no rate has no figures, so the summary card lists only the years that can be shown. With no years and no lines the screen says "No income yet."
 
-**Money flow:** a switch of the years that have lines, the newest selected, and below it **Where 2030's money came from and went** (made-up year) and, if the year has rental lines, a second **Rental** diagram. Nothing is edited here: **Edit <year> amounts** opens the shown year's editor, and closing it returns to the same year. A short line says the diagrams are drawn from the amounts entered for each year; **Details…** says how to add a year, and that a year with only typed totals has no diagram. With no lines it says "No amounts entered yet."
+**Money flow:** a switch of the sections that have amounts, the latest selected, and below it **Where 2030-Q1's money came from and went** (made-up section) and, if it has rental lines, a second **Rental** diagram. Nothing is edited here: **Edit <name> amounts** opens the shown section. A short line says the diagrams are drawn from the amounts entered in each section; **Details…** says how to change them, and that a year with only typed totals has no diagram. With no amounts it says "No amounts entered yet."
 
-### The year editor
+### Sections
 
-One page for a year's lines, titled "2030 income", with **Edit categories**, **Save** and **Cancel**.
+At the top, a button for each section (the latest period first, a whole year before the parts that end with it), **+ New section** and **Copy from…**. The latest is shown to begin with. With none it says "No income sections yet."
 
-- Under the title: "Enter each amount once: income before tax under Income, then where it went. Type a minus for money back." **Details…** says where it went (Deductions, Saving or Spending, with Rental separate), how stock pay is entered, that money put into savings or investments is Saving, what is left out (other transfers between own accounts, credit card payments, investments rising or falling in value), that a large "Left over" or "From savings" usually means something is missing or counted twice, that empty boxes are left out, each row is CAD or USD, the year before is there to compare, and that the diagram is on Money flow after Save.
-- Each section has one line on what goes in it and where to find it: pay statements and tax slips (income), the last pay statement (deductions), pay and account statements (saving), a budgeting app or bank and card statements (spending), rental records (rental).
-- A table with a section for each type (income, deductions, saving, spending, rental), listing every category, including those with nothing in them.
-- Columns: category, source, from, to, whole year, note, the year's amount, currency, and the year before's amounts. Beside a row is the year before's amount for the same source and note (years named in them don't count). A category whose earlier amounts don't all match a row shows its total on its first row, one figure per currency, such as "1,000 CAD + 20 USD".
-- Each line is a row under its category, and a category with none has one empty row. **+ Add a row** under every category adds a whole-year total in the currency of its last row.
-- Every row has **From** and **To** dates and a **Whole year** tick box. Ticked, the dates are 1 January and 31 December of the year, greyed out; new rows start so. Unticked, they can be set, and From can't be after To.
+- **+ New section** opens a form with **Section name**, **From**, **To** (this year to begin with) and **Copy from** (Nothing, or any section), then **Create** and **Cancel**. **Copy from…** opens the same form with the shown section chosen. To can't be in a later year than this one.
+- A new section counts unless a counted section already has some of its days. When it is not counted, one line says which section does.
+- Copying brings every row of the chosen section, with blank amounts and its category, source, note and currency. A row for the whole period covers the new period. A dated row keeps its place in the period (the same day a year later, say) if it still fits inside, else it covers the whole period. From one year to another, years named in notes are moved on by the same number. The new section and its rows are saved at once.
+- The first section made on an empty category list creates the starting categories (above).
+
+Below the buttons is the shown section:
+
+- Titled "2030 income", with **Edit categories**, **Save** and **Cancel** (which puts back what was saved).
+- **Section name**, **From**, **To**, **Counts in Years and charts** and **Delete section** (asks first; deletes the section and its rows). Changing the period moves the rows that cover the whole period with it. Ticking a section whose days a counted one already has is refused on Save, naming it.
+- With something unsaved, the other sections, the new section buttons and the Years and Money flow switches are held.
+- Under that: "Enter each amount once: income before tax under Income, then where it went. Type a minus for money back." **Details…** says where it went (Deductions, Saving or Spending, with Rental separate), how stock pay is entered, that money put into savings or investments is Saving, what is left out (other transfers between own accounts, credit card payments, investments rising or falling in value), that a large "Left over" or "From savings" usually means something is missing or counted twice, that empty boxes are left out, each row is CAD or USD, which section is there to compare, and that the diagram is on Money flow after Save.
+- Each type has one line on what goes in it and where to find it: pay statements and tax slips (income), the last pay statement (deductions), pay and account statements (saving), a budgeting app or bank and card statements (spending), rental records (rental).
+- A table with a part for each type (income, deductions, saving, spending, rental), listing every category, including those with nothing in them.
+- Columns: category, source, from, to, whole year (**Whole period** when the section isn't a calendar year), note, the section's amount, currency, and the compared section's amounts. The compared section is the one with the same days a year earlier, else the latest that ended before this one started. Beside a row is its amount for the same source and note (the row's own year and the next, named in them, don't count). A category whose earlier amounts don't all match a row shows its total on its first row, one figure per currency, such as "1,000 CAD + 20 USD".
+- Each line is a row under its category, and a category with none has one empty row. **+ Add a row** under every category adds a whole-period total in the currency of its last row.
+- Every row has **From** and **To** dates and the tick box. Ticked, the dates are the section's, greyed out; new rows start so. Unticked, they can be set, and From can't be after To.
 - **×** at the end of a row removes it. Nothing is deleted until Save.
 - Amounts are in the category's usual direction: a minus means money going the other way, such as a tax refund. 0 means there was nothing.
-- A row with an empty amount and a source or note is kept on Save as a row to fill in, shown in yellow. It adds to no total, table or diagram. One with neither is no line, and emptying such a line deletes it.
-- Above the table, **N of M filled in** counts the rows that have an amount, a source, a note or were saved, and **Show only what's left** hides the rest. Each section's heading counts its own.
-- A year with no rows offers **Copy <year before> rows**: every row of the year before that has a source or note, with blank amounts, dated rows on the same day a year later, and years named in notes moved on by one. Nothing is stored until Save.
-- Each section's heading shows the total of what is typed, in the display currency; rental has none. A section with a line that can't be converted shows none.
+- A row with an empty amount and a source or note is kept on Save as a row to fill in, shown in yellow. It adds to no total, table or diagram. One with neither is no line, and emptying such a line deletes it; a copied row that never had either stays until it is removed.
+- Above the table, **N of M filled in** counts the rows that have an amount, a source, a note or were saved, and **Show only what's left** hides the rest. Each part's heading counts its own.
+- Each part's heading shows the total of what is typed, in the display currency; rental has none. One with a line that can't be converted shows none.
 - On a typed year a note says the Years table keeps its typed totals and these entries feed Money flow only.
-- **+ Add a category** under each section, and **Edit categories**, open the category list. A category can be added with amounts unsaved; what is typed stays and the new category gets an empty row. Opened from a section, the list closes once the category is added. Changing, moving and deleting existing categories wait until nothing is unsaved, so that a change never reinterprets what is typed, and the list says so. The table and Save wait until the list is closed.
+- **+ Add a category** under each part, and **Edit categories**, open the category list. A category can be added with amounts unsaved; what is typed stays and the new category gets an empty row. Opened from a part, the list closes once the category is added. Changing, moving and deleting existing categories wait until nothing is unsaved, so that a change never reinterprets what is typed, and the list says so. The table and Save wait until the list is closed.
 - With something unsaved, the currency switch is held and the lines stay as opened.
-- **Save** writes the changed lines in one write and returns to the table. A line left as it was is not rewritten. If the year's lines were changed elsewhere since the page was opened, the save is refused. A refused line is marked.
-- A year with no column is added with **Add a past year** first, unless it is this year or last. Its column then has the button that opens this page.
+- **Save** writes the section and the changed lines in one write. A line left as it was is not rewritten. If the section or its lines were changed elsewhere since it was opened, the save is refused. A refused line is marked.
 
 **Edit categories:** add, rename, change what it counts as and its usual direction, reorder within a type, and delete. A category with lines can't be deleted and its type can't change. Changing the usual direction changes how amounts are shown, not the stored amounts.
 
+### Lines from before sections
+
+Opening a database that has lines in no section makes, for each of their years, one counted section named after the year and covering it, and puts the lines in it. Nothing else of a line changes, and it is written through the core's write path like any other change. Upgrading a file that has income lines writes a safety backup (`newt-before-income-sections-…`) first.
+
 ### The diagrams
 
-The Years table, the charts and the diagrams add up from the same lines. The diagrams also show what is not in the table's totals, such as insurance under Deductions; rental tax is drawn in the rental diagram.
+A diagram draws one section's lines; the Years table and the charts add up the counted sections of a year. The diagrams also show what is not in the table's totals, such as insurance under Deductions; rental tax is drawn in the rental diagram.
 
-Each category's lines for the year are first netted into one signed, converted amount. Categories netting to zero are left out.
+Each category's lines in the section are first netted into one signed, converted amount. Categories netting to zero are left out.
 
 *Main diagram*, left to right: sources → **Income** → **Deductions**, **Saving**, **Spending** → categories.
 
@@ -206,10 +227,11 @@ sign = "opposite"
 ```
 
 - Amounts are strings. A line's `amount` carries **the sign it has in the spreadsheet**. A year's figures are copied as typed; a dash or an empty cell is left out.
+- Lines go in the year's whole-year section (the counted one if there are several), which is made if there is none; other sections of that year are left alone. Where that section wouldn't be counted (it is unticked, or a counted section already has part of the year), the file is refused, naming the section, so that nothing is brought in unseen. `add-income-rows` does the same.
 - `whole_year` defaults to `false` and is never guessed from the date. A whole-year total is dated 31 December of its year.
 - A line may also have `source` and `note`. Its `date`, `type`, `category`, `amount` and `currency` are required, and a zero amount is refused. Amounts have no thousands separators.
 - `counts_as` defaults to `none`; `direction` defaults to `in` for income and `out` otherwise. Categories are matched by type and name ignoring capitals; an existing one keeps its settings, except that a `counts_as` the file gives replaces its own (the preview says so). A line naming a category that is neither there nor in the file refuses the import.
-- Both `[[year]]` entries and lines are **replaced by year**: a year in the file's `[[year]]` list has its typed figures and rate set to the file's; a year that has `[[line]]` entries has all its lines replaced by them. Other years are untouched.
+- Both `[[year]]` entries and lines are **replaced by year**: a year in the file's `[[year]]` list has its typed figures and rate set to the file's; a year that has `[[line]]` entries has all the lines of its whole-year section replaced by them. Other years and sections are untouched.
 - A safety backup is written first, then everything in one write. A file that changes nothing writes nothing.
 
 **Signs are never changed silently.** A line is *against the usual direction* when an `out` category has a positive amount or an `in` category a negative one.
@@ -219,20 +241,23 @@ sign = "opposite"
 
 A stored line that already says what a file's line says is kept rather than replaced. After saving, the average rate is fetched for each year with a USD line that lacks one; a failed fetch says so and leaves the import saved.
 
-`newt-cli add-income-rows <file.toml> --db <path> [--dry-run]` sets up a year's rows to fill in from a private file of `[[row]]` entries (`year`, `type`, `category`, `currency`, `source`, `note`, optional `date`). It writes and changes no amount. Each row takes at most one stored row of that year and category: one with the same source and note, else one with neither, which is given the row's. The rest are added blank. Categories must exist. A safety backup is written first.
+`newt-cli add-income-rows <file.toml> --db <path> [--dry-run]` sets up a year's rows to fill in from a private file of `[[row]]` entries (`year`, `type`, `category`, `currency`, `source`, `note`, optional `date`). It writes and changes no amount. Rows go in the year's whole-year section. Each row takes at most one stored row of that section and category: one with the same source and note, else one with neither, which is given the row's. The rest are added blank. Categories must exist. A safety backup is written first.
 
 `--dry-run` lists the categories matched and created; per year, the typed figures to be set and the totals of the lines by type; every line marked whole year, and every other line dated 31 December; every "Money back" line; and every line against the usual direction with its answer, or "needs an answer" and the year's totals both ways.
 
 ## Acceptance criteria
 
-- [x] A row with a source or note is kept with no amount, counts for nothing, and can be copied to a year with no rows
+- [x] A row with a source or note is kept with no amount and counts for nothing
+- [x] A section can be made with any name and period in one year, empty or with another's rows blank
+- [x] A quarter beside its full year is not counted twice, and each section draws its own money flow
+- [x] Lines from before sections are put in one section per year, nothing else of them changed
 - [x] A typed year shows exactly the typed figures; empty ones are blank
 - [x] A year without typed figures is worked out as in the table above, with blanks where there are no lines
 - [x] Growth, % growth, investment growth and the running totals follow the rules above
 - [x] Every line of a year converts at the typed rate, else the year's average, in both directions
 - [x] Total tax is taxes on deductions plus rental tax, less refunds; net rental is before tax; insurance is listed and not counted
-- [x] The screen has the summary card, both charts, the table, both diagrams, the year editor and Edit categories
-- [x] The year editor saves only changed lines, deletes emptied ones and refuses a stale save
+- [x] The screen has the summary card, both charts, the table, both diagrams, the Sections editor and Edit categories
+- [x] The editor saves only changed lines, deletes emptied ones and refuses a stale save
 - [x] Both diagrams balance: every box's inflow equals its outflow or it is an end box
 - [x] `import-income` never changes a sign without a `sign = "opposite"` answer, and `--dry-run` writes nothing
 - [x] `cargo fmt`, `cargo clippy -- -D warnings`, `cargo test` and the UI checks and tests pass
@@ -240,7 +265,7 @@ A stored line that already says what a file's line says is kept rather than repl
 
 ## Open questions
 
-None. The owner approved the plan and the mockups, and decided that new years are worked out from yearly lines, that spending is one total per category, and that there is a new diagram every year. The owner later chose one rate per year for every line, total tax as above, and refunds counted in the year they are for, so that the table and the diagrams give one set of numbers.
+None. The owner approved the plan and the mockups, and decided that new years are worked out from yearly lines, that spending is one total per category, and that there is a new diagram every year. The owner later chose named sections, with any name and period, each copyable to start another; one rate per year for every line, total tax as above, and refunds counted in the year they are for, so that the table and the diagrams give one set of numbers.
 
 ## Lesson
 

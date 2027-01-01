@@ -25,14 +25,14 @@ use newt_core::screens::{
     AllocationScreen, ClassInput, DashboardScreen, DatabaseInfo, DeleteCheck, EntryForm,
     EntryInput, FormChoices, GroupInput, GroupRow, Grouping, HistoryScreen, HoldingField,
     HoldingInput, HoldingSolved, HoldingsPreview, IncomeCategoryInput, IncomeEditor, IncomeInput,
-    IncomeLineInput, IncomeLinesScreen, IncomeRates, IncomeScreen, IncomeSectionTotal,
-    IncomeYearInput, InlineSaved, LevelInput, ListsScreen, MarkedUnchanged, MilestoneEdit,
-    MilestonesScreen, PasteApplied, PasteApply, PasteReview, PlanHoldInput, PlanScreen,
-    PlanStepInput, ProjectionInput, ProjectionScreen, RateBox, RateView, RestorePreview,
-    RetirementScreen, RowUndo, ScreenError, ScreenResult, SecuritiesScreen, SecurityChoice,
-    SecurityInput, SeriesInput, SettingsScreen, SnapshotCheck, SnapshotInput, SnapshotRecorded,
-    SnapshotsScreen, SourcesEdit, StatementCheck, SuggestedPaths, TargetEditor, TargetsCheck,
-    TargetsInput, TaxTreatmentInput, TodayRate, TypeColour, TypeInput, WhyScreen,
+    IncomeLineInput, IncomeLinesScreen, IncomeRates, IncomeScreen, IncomeSectionInput,
+    IncomeSectionTotal, IncomeYearInput, InlineSaved, LevelInput, ListsScreen, MarkedUnchanged,
+    MilestoneEdit, MilestonesScreen, PasteApplied, PasteApply, PasteReview, PlanHoldInput,
+    PlanScreen, PlanStepInput, ProjectionInput, ProjectionScreen, RateBox, RateView,
+    RestorePreview, RetirementScreen, RowUndo, ScreenError, ScreenResult, SecuritiesScreen,
+    SecurityChoice, SecurityInput, SeriesInput, SettingsScreen, SnapshotCheck, SnapshotInput,
+    SnapshotRecorded, SnapshotsScreen, SourcesEdit, StatementCheck, SuggestedPaths, TargetEditor,
+    TargetsCheck, TargetsInput, TaxTreatmentInput, TodayRate, TypeColour, TypeInput, WhyScreen,
 };
 use specta_typescript::Typescript;
 use tauri::{Manager, State};
@@ -1115,13 +1115,13 @@ async fn fetch_income_rates(db: State<'_, Database>) -> Result<IncomeRates, Scre
     })
 }
 
-/// The lines of one year, for the Money flow view.
+/// The lines of one section, for the Money flow view.
 #[tauri::command]
 fn income_lines_screen(
     db: State<'_, Database>,
-    year: Option<i32>,
+    section: Option<String>,
 ) -> Result<IncomeLinesScreen, ScreenError> {
-    db.with(|db| screens::income_lines_screen(db, year))
+    db.with(|db| screens::income_lines_screen(db, section.as_deref()))
 }
 
 /// Creates the starting income categories, if there are none.
@@ -1130,10 +1130,28 @@ fn add_starter_categories(db: State<'_, Database>) -> Result<(), ScreenError> {
     db.with(screens::add_starter_categories)
 }
 
-/// The one-page editor of a year's income lines.
+/// The one-page editor of a section's income lines.
 #[tauri::command]
-fn income_year_editor(db: State<'_, Database>, year: i32) -> Result<IncomeEditor, ScreenError> {
-    db.with(|db| screens::income_year_editor(db, year, screens::today()))
+fn income_section_editor(
+    db: State<'_, Database>,
+    section: Option<String>,
+) -> Result<IncomeEditor, ScreenError> {
+    db.with(|db| screens::income_section_editor(db, section.as_deref(), screens::today()))
+}
+
+/// Makes an income section, with another's rows if asked.
+#[tauri::command]
+fn new_income_section(
+    db: State<'_, Database>,
+    section: IncomeSectionInput,
+    copy_from: Option<String>,
+) -> Result<String, ScreenError> {
+    db.with(|db| screens::new_income_section(db, &section, copy_from.as_deref(), screens::today()))
+}
+
+#[tauri::command]
+fn delete_income_section(db: State<'_, Database>, id: String) -> Result<(), ScreenError> {
+    db.with(|db| screens::delete_income_section(db, &id))
 }
 
 /// The totals of the lines being typed.
@@ -1146,15 +1164,25 @@ fn income_year_totals(
     db.with(|db| screens::income_year_totals(db, year, &lines))
 }
 
-/// Saves a year's income lines.
+/// Saves a section and its income lines.
 #[tauri::command]
-fn save_income_year_lines(
+fn save_income_section_lines(
     db: State<'_, Database>,
-    year: i32,
+    section: IncomeSectionInput,
+    shown_section: IncomeSectionInput,
     lines: Vec<IncomeLineInput>,
     shown: Vec<IncomeLineInput>,
 ) -> Result<(), ScreenError> {
-    db.with(|db| screens::save_income_year_lines(db, year, &lines, &shown, screens::today()))
+    db.with(|db| {
+        screens::save_income_section_lines(
+            db,
+            &section,
+            &shown_section,
+            &lines,
+            &shown,
+            screens::today(),
+        )
+    })
 }
 
 #[tauri::command]
@@ -1653,9 +1681,11 @@ fn specta_builder() -> Builder<tauri::Wry> {
             fetch_income_rates,
             income_lines_screen,
             add_starter_categories,
-            income_year_editor,
+            income_section_editor,
+            new_income_section,
+            delete_income_section,
             income_year_totals,
-            save_income_year_lines,
+            save_income_section_lines,
             save_income_category,
             move_income_category,
             delete_income_category,

@@ -3,18 +3,18 @@
 	import { moneyFlowOption } from './charts.ts';
 	import Chart from './Chart.svelte';
 
-	// The money-flow diagrams of one year (spec 036). The core returns the
+	// The money-flow diagrams of one section (spec 036). The core returns the
 	// boxes and bands; ECharts draws them.
 
 	let {
-		year,
+		name,
 		flow,
 		rental
-	}: { year: number; flow: IncomeDiagram | null; rental: IncomeDiagram | null } = $props();
+	}: { name: string; flow: IncomeDiagram | null; rental: IncomeDiagram | null } = $props();
 
 	const cards = $derived(
 		[
-			{ title: `Where ${year}'s money came from and went`, diagram: flow },
+			{ title: `Where ${name}'s money came from and went`, diagram: flow },
 			{ title: 'Rental', diagram: rental }
 		].filter((card): card is { title: string; diagram: IncomeDiagram } => card.diagram !== null)
 	);

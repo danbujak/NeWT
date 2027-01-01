@@ -9,6 +9,7 @@ use crate::db::Db;
 use crate::error::{Error, Result};
 use crate::ids::IncomeLineId;
 use crate::income_lines::{Category, CategoryType, Line, categories, first_day, rows_of_lines};
+use crate::income_sections::{not_counted, sections, year_section};
 use crate::money::Currency;
 
 #[derive(Deserialize)]
@@ -138,11 +139,20 @@ pub fn plan_rows(db: &Db, file: &str) -> Result<RowPlan> {
             note: text(&entry.note),
             whole_year: entry.date.is_none(),
             blank: true,
+            section_id: None,
         };
         if line.source.is_none() && line.note.is_none() {
             return Err(Error::invalid("note", "a row needs a source or a note"));
         }
         wanted.push((line, category));
+    }
+    // Rows go in, and are matched with, each year's whole-year section.
+    let all_sections = sections(db)?;
+    for (line, _) in &mut wanted {
+        if let Some(why) = not_counted(&all_sections, line.year) {
+            return Err(Error::invalid("year", why));
+        }
+        line.section_id = year_section(&all_sections, line.year).map(|s| s.id);
     }
 
     let mut taken = vec![false; stored.len()];
@@ -157,7 +167,8 @@ pub fn plan_rows(db: &Db, file: &str) -> Result<RowPlan> {
             let found = (0..stored.len()).find(|&i| {
                 let have = &stored[i];
                 !taken[i]
-                    && have.year == row.year
+                    && row.section_id.is_some()
+                    && have.section_id == row.section_id
                     && have.category_id == row.category_id
                     && have.currency == row.currency
                     && (!same_date || have.date == row.date)
@@ -205,9 +216,11 @@ pub fn plan_rows(db: &Db, file: &str) -> Result<RowPlan> {
         });
     }
     for (i, have) in stored.iter().enumerate() {
-        let listed = wanted
-            .iter()
-            .find(|(row, _)| row.year == have.year && row.category_id == have.category_id);
+        let listed = wanted.iter().find(|(row, _)| {
+            row.section_id.is_some()
+                && row.section_id == have.section_id
+                && row.category_id == have.category_id
+        });
         if let (false, Some((_, category))) = (taken[i], listed) {
             let said = label(
                 have.year,

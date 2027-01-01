@@ -13,6 +13,7 @@ use crate::fx::FIRST_AVERAGE_YEAR;
 use crate::goals::in_range;
 use crate::ids::{IncomeRateId, IncomeYearId};
 use crate::income_lines::{CategoryType, Converter, CountsAs, Line, categories, lines};
+use crate::income_sections::sections;
 use crate::money::Currency;
 use crate::store::rows;
 
@@ -376,7 +377,15 @@ pub fn year_table(db: &Db, currency: Currency) -> Result<Vec<YearFigures>> {
     let converter = line_converter(db, &ledger, currency)?;
     let kinds: BTreeMap<_, _> = categories(db)?.into_iter().map(|c| (c.id, c)).collect();
     let mut by_year: BTreeMap<i32, Vec<Line>> = BTreeMap::new();
+    let uncounted: BTreeSet<_> = sections(db)?
+        .into_iter()
+        .filter(|s| !s.counted)
+        .map(|s| s.id)
+        .collect();
     for line in lines(db)? {
+        if line.section_id.is_some_and(|id| uncounted.contains(&id)) {
+            continue;
+        }
         by_year.entry(line.year).or_default().push(line);
     }
     let listed: BTreeSet<i32> = records

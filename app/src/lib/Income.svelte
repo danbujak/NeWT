@@ -7,17 +7,18 @@
 	import { onDataChanged } from './dataChanged.svelte.ts';
 	import IncomeCharts from './IncomeCharts.svelte';
 	import IncomeTable, { type Draft } from './IncomeTable.svelte';
-	import IncomeYearEditor from './IncomeYearEditor.svelte';
+	import IncomeSectionEditor from './IncomeSectionEditor.svelte';
 	import MoneyFlow from './MoneyFlow.svelte';
 
 	// The Income screen (spec 036). The core works out every figure; this
 	// screen sends what is typed to it and shows what comes back.
 
-	let view = $state<'years' | 'flow'>('years');
-	/** The year picked on Money flow, kept while its editor is open. */
-	let flowYear = $state<number | null>(null);
-	/** The year whose editor is open. */
-	let entering = $state<number | null>(null);
+	let view = $state<'years' | 'sections' | 'flow'>('years');
+	/** The section picked on Sections or Money flow. */
+	let section = $state<string | null>(null);
+	/** A year without a section, to offer a new one for. */
+	let adding_section = $state<number | null>(null);
+	let sectionDirty = $state(false);
 	let screen = $state<IncomeScreen | null>(null);
 	let error = $state<string | null>(null);
 	let rateError = $state<string | null>(null);
@@ -53,16 +54,18 @@
 		}
 	}
 
-	function show(next: 'years' | 'flow') {
+	function show(next: 'years' | 'sections' | 'flow') {
 		if (view === next) return;
+		adding_section = null;
 		view = next;
 		if (next === 'years') load();
 	}
 
-	/** Back from the year editor, whose lines change the worked-out years. */
-	function closeEditor() {
-		entering = null;
-		load();
+	/** Opens a section on Sections; without one, a new one for `year`. */
+	function open(id: string | null, year: number | null = null) {
+		section = id;
+		adding_section = id === null ? year : null;
+		view = 'sections';
 	}
 
 	/** The rates lacking come from the Bank of Canada, once. */
@@ -155,21 +158,26 @@
 	<p class="alert" role="alert">{error}</p>
 {/if}
 
-{#if entering !== null}
-	<IncomeYearEditor year={entering} onclose={closeEditor} />
-{:else if screen}
+{#if screen}
 	<div class="top">
 		<h1>Income</h1>
 		<div class="seg" role="group" aria-label="View">
 			<button
 				type="button"
 				aria-pressed={view === 'years'}
+				disabled={sectionDirty && view === 'sections'}
 				onclick={() => show('years')}>Years</button
 			>
 			<button
 				type="button"
-				aria-pressed={view === 'flow'}
+				aria-pressed={view === 'sections'}
 				disabled={draft !== null || adding !== null}
+				onclick={() => show('sections')}>Sections</button
+			>
+			<button
+				type="button"
+				aria-pressed={view === 'flow'}
+				disabled={draft !== null || adding !== null || (sectionDirty && view === 'sections')}
 				onclick={() => show('flow')}>Money flow</button
 			>
 		</div>
@@ -194,13 +202,6 @@
 					}}>Add a past year</button
 				>
 			{/if}
-			{#if !draft && adding === null}
-				{#each screen.enter as { year, started }, i (year)}
-					<button class={['btn', { pri: i === 0 }]} type="button" onclick={() => (entering = year)}
-						>{started ? 'Edit' : 'Enter'} {year}</button
-					>
-				{/each}
-			{/if}
 			{#if draft}
 				<button class="btn pri" type="button" disabled={saving} onclick={save}>Save</button>
 				<button class="btn cancel" type="button" onclick={cancel}>Cancel</button>
@@ -210,8 +211,10 @@
 		</div>
 	</div>
 
-	{#if view === 'flow'}
-		<MoneyFlow bind:year={flowYear} onedit={(year) => (entering = year)} />
+	{#if view === 'sections'}
+		<IncomeSectionEditor bind:section bind:dirty={sectionDirty} adding={adding_section} />
+	{:else if view === 'flow'}
+		<MoneyFlow bind:section onedit={(id) => open(id)} />
 	{:else}
 		{#if screen.note}<p class="note" role="status">{screen.note}</p>{/if}
 		{#if rateError}<p class="note" role="status">{rateError}</p>{/if}
@@ -239,7 +242,9 @@
 				{draft}
 				invalid={saveError?.field ?? ''}
 				ondelete={(year) => (deleting = year)}
-				onenter={adding === null ? (year) => (entering = year) : undefined}
+				onenter={adding === null
+					? (year) => open(screen!.columns.find((c) => c.year === year)?.section ?? null, year)
+					: undefined}
 			/>
 		{/if}
 	{/if}

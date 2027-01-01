@@ -52,6 +52,7 @@ pub mod income_flow;
 pub mod income_import;
 pub mod income_lines;
 pub mod income_rows;
+pub mod income_sections;
 pub mod merge;
 pub mod model;
 pub mod money;
