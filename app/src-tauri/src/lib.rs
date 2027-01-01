@@ -19,6 +19,7 @@ use assistant::Assistant;
 use newt_core::Db;
 use newt_core::fx::BankOfCanada;
 use newt_core::recent::RecentEntry;
+use newt_core::report;
 use newt_core::screens::{
     self, AccountChart, AccountDetail, AccountInput, AccountSort, AccountsOverview,
     AllocationScreen, ClassInput, DashboardScreen, DatabaseInfo, DeleteCheck, EntryForm,
@@ -1461,6 +1462,18 @@ fn export_estate_summary(
     db.with(|db| screens::export_estate_summary(db, &path, &display_currency, screens::today()))
 }
 
+/// What the save window for the snapshot PDF (spec 045) starts with.
+#[tauri::command]
+fn snapshot_pdf_suggestion(db: State<'_, Database>) -> Result<String, ScreenError> {
+    db.with(|db| report::suggested_path(db, screens::today()))
+}
+
+/// Saves the snapshot PDF at `path`.
+#[tauri::command(async)]
+fn export_snapshot_pdf(db: State<'_, Database>, path: String) -> Result<String, ScreenError> {
+    db.with(|db| report::export(db, &path, screens::today()))
+}
+
 /// Which database file is open.
 #[tauri::command]
 fn database_info(db: State<'_, Database>) -> Result<DatabaseInfo, ScreenError> {
@@ -1685,6 +1698,8 @@ fn specta_builder() -> Builder<tauri::Wry> {
             export_json,
             export_csv,
             export_estate_summary,
+            snapshot_pdf_suggestion,
+            export_snapshot_pdf,
             database_info,
             open_database_file,
             new_database_file,

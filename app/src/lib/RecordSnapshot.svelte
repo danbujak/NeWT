@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { save } from '@tauri-apps/plugin-dialog';
 	import { onCurrencyPicked } from './dataChanged.svelte.ts';
 	import { untrack } from 'svelte';
 	import {
@@ -39,10 +40,33 @@
 	let marked = $state<MarkedUnchanged | null>(null);
 	let error = $state<string | null>(null);
 	let busy = $state(false);
+	/** Where the PDF was saved, or why it wasn't. */
+	let pdf = $state<{ path: string } | { error: string } | null>(null);
+	let saving = $state(false);
 	/** Counts the checks sent, so an answer to an older date is ignored. */
 	let sent = 0;
 
+	/** Asks where to put the snapshot PDF and saves it there. Cancelling the
+	 * save window saves nothing. */
+	async function savePdf() {
+		if (saving) return;
+		saving = true;
+		pdf = null;
+		try {
+			const path = await save({
+				defaultPath: await commands.snapshotPdfSuggestion(),
+				filters: [{ name: 'PDF', extensions: ['pdf'] }]
+			});
+			if (typeof path === 'string') pdf = { path: await commands.exportSnapshotPdf(path) };
+		} catch (e) {
+			pdf = { error: screenError(e).message };
+		} finally {
+			saving = false;
+		}
+	}
+
 	function toggle() {
+		pdf = null;
 		if (open) {
 			open = false;
 			return;
@@ -66,8 +90,9 @@
 	// Listens on the window: a clicked button doesn't take the focus in WebKit.
 	// An Escape something else has used (an Accounts balance box) is left alone.
 	function escape(event: KeyboardEvent) {
-		if (!open || event.key !== 'Escape' || event.defaultPrevented) return;
+		if ((!open && !pdf) || event.key !== 'Escape' || event.defaultPrevented) return;
 		open = false;
+		pdf = null;
 		button?.focus();
 	}
 
@@ -93,6 +118,7 @@
 
 	async function record() {
 		busy = true;
+		let done = false;
 		const asked = day;
 		try {
 			const answer = await commands.recordSnapshot(asked, $state.snapshot(rate), await commands.dashboardCurrency());
@@ -100,6 +126,7 @@
 			if (asked === day) recorded = answer;
 			marked = null;
 			error = null;
+			done = true;
 			await refresh();
 			onchange?.();
 		} catch (e) {
@@ -107,6 +134,8 @@
 		} finally {
 			busy = false;
 		}
+		// After the snapshot is saved, so cancelling here keeps it.
+		if (done) await savePdf();
 	}
 
 	// The amounts shown are in the currency picked beside this panel.
@@ -188,15 +217,44 @@
 
 <svelte:window onkeydown={escape} />
 
+{#snippet saved()}
+	{#if pdf && 'path' in pdf}
+		<p class="path" role="status">PDF saved to {pdf.path}</p>
+	{:else if pdf}
+		<p class="err" role="alert">{pdf.error}</p>
+	{/if}
+{/snippet}
+
 <div class="snap">
-	<button
-		class="btn pri"
-		type="button"
-		bind:this={button}
-		onclick={toggle}
-		aria-expanded={open}
-		>Record snapshot</button
-	>
+	<div class="row">
+		<button
+			class="btn pri"
+			type="button"
+			bind:this={button}
+			onclick={toggle}
+			aria-expanded={open}
+			>Record snapshot</button
+		>
+		<button
+			class="pdf"
+			type="button"
+			aria-label="Snapshot PDF"
+			title="Snapshot PDF"
+			onclick={savePdf}
+			disabled={saving}
+		>
+			<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+				<path d="M6 3h8l4 4v14H6z M14 3v4h4 M12 11v6 M9.5 14.5 12 17l2.5-2.5" />
+			</svg>
+			<span>PDF</span>
+		</button>
+	</div>
+	{#if pdf && !open}
+		<div class="panel" role="group" aria-label="Snapshot PDF">
+			{@render saved()}
+			<p><button class="btn" type="button" onclick={() => (pdf = null)}>Close</button></p>
+		</div>
+	{/if}
 	{#if open}
 		<div class="panel" role="group" aria-label="Record snapshot">
 			<label class="f"
@@ -218,6 +276,7 @@
 				{#if check.missing_rates.length > 0}
 					<p class="muted">No rate for {check.missing_rates.join(', ')}.</p>
 				{/if}
+				{#if pdf}{@render saved()}{/if}
 				{#if recorded}
 					<p role="status">
 						Snapshot recorded for {recorded.date}{#if recorded.net_worth}:
@@ -299,8 +358,38 @@
 		margin: 4px 0 10px;
 		padding-left: 20px;
 	}
+	.row {
+		display: flex;
+		gap: 6px;
+	}
+	.row > .btn.pri {
+		flex: 1;
+	}
+	.pdf {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
+		width: 40px;
+		padding: 2px;
+		border: 1px solid #2f4a40;
+		border-radius: 8px;
+		background: #14261f;
+		color: #dfe9e5;
+		cursor: pointer;
+		font-size: 9px;
+		font-weight: 700;
+	}
+	.pdf svg {
+		fill: none;
+		stroke: currentColor;
+		stroke-width: 1.8;
+	}
+	.path {
+		overflow-wrap: anywhere;
+	}
 	/* The sidebar button stays solid green on every screen. */
-	.snap > .btn.pri {
+	.row > .btn.pri {
 		background: var(--accent);
 		border-color: var(--accent);
 		color: #04140d;

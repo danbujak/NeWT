@@ -59,6 +59,7 @@ pub mod past_mix_import;
 pub mod plan;
 pub mod recent;
 pub mod rename;
+pub mod report;
 pub mod restate;
 pub mod retirement;
 mod retirement_carry;
