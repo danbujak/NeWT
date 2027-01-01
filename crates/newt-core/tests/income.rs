@@ -1283,3 +1283,34 @@ fn a_missing_balance_leaves_the_change_unknown_and_names_the_account() {
         Some("No balance near the start or end of 2030 for Example Checking.")
     );
 }
+
+#[test]
+fn rental_cash_is_not_counted_as_unexplained_and_usd_balances_ask_for_the_rate() {
+    let mut db = Db::open_in_memory().unwrap();
+    for (name, amount) in [("Salary", "1000"), ("Rent", "200")] {
+        let line = line(&mut db, 2030, name, amount);
+        add_line(&mut db, &line);
+    }
+    let balances = [("2029-12-31", 0), ("2030-12-31", 1200)];
+    bank_account(&mut db, "Example Chequing", "Cash", &balances);
+    assert_eq!(
+        working(&db),
+        pairs(&[
+            ("Bank and card balances went up", "1,200"),
+            ("Less rental cash, counted under Rental", "-200"),
+            ("Kept from 2030 income", "1,000"),
+            ("Small differences", "0"),
+            ("Total left over", "1,000"),
+        ])
+    );
+
+    let wanted = |db: &Db| years_needing_average(db, date(TODAY), Currency::CAD).unwrap();
+    assert!(wanted(&db).is_empty());
+    let id = section_of(&mut db, 2030);
+    let shown = flow_screen(&db).bank.unwrap().form;
+    let mut typed = shown.clone();
+    typed.refund = "10".into();
+    typed.refund_currency = "USD".into();
+    save_income_bank(&mut db, &id, &typed, &shown).unwrap();
+    assert_eq!(wanted(&db), [2030]);
+}

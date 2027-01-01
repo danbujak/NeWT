@@ -417,16 +417,38 @@ pub fn income_lines_screen(
         }
     }
     let typed = bank_change::typed(db)?;
+    // Rent and rental costs go through the bank too, and have their own
+    // diagram.
+    let rental_cash = (!lacking[1]).then(|| {
+        amounts
+            .iter()
+            .filter(|(id, _)| {
+                all_categories
+                    .iter()
+                    .any(|c| c.id == *id && c.kind == CategoryType::Rental)
+            })
+            .fold(Decimal::ZERO, |sum, (_, v)| sum.saturating_add(*v))
+    });
     let bank = shown
         .filter(|_| !lacking[0])
         .zip(left_over(&all_categories, &amounts))
         .map(|(section, left)| {
             let typed = typed.get(&section.id).copied().unwrap_or_default();
-            bank_view(&ledger, &converter, section, typed, left, today)
+            bank_view(
+                &ledger,
+                &converter,
+                section,
+                typed,
+                left,
+                rental_cash,
+                today,
+            )
         });
     let kept = bank.as_ref().and_then(|b| b.kept);
     // Cents are shown only when nothing was converted.
-    exact[0] &= bank.as_ref().is_none_or(|b| !b.converted);
+    exact[0] &= bank
+        .as_ref()
+        .is_none_or(|b| b.kept.is_none() || !b.converted);
     let flow = main_flow(&all_categories, &amounts, kept)
         .filter(|_| !lacking[0])
         .map(|f| diagram(f, exact[0]));
@@ -488,6 +510,7 @@ fn bank_view(
     section: &Section,
     typed: Typed,
     left: Decimal,
+    rental_cash: Option<Decimal>,
     today: NaiveDate,
 ) -> BankView {
     let mut note;
@@ -549,7 +572,14 @@ fn bank_view(
     }
     // A refund that can't be converted would leave the split wrong.
     let change = change.filter(|_| typed.refund.is_none() || refund.is_some());
-    let kept = change.map(|change| change - refund.unwrap_or_default());
+    if rental_cash.is_none() {
+        note = Some("No USD to CAD rate for some rental lines.".to_string());
+    }
+    let change = change.filter(|_| rental_cash.is_some());
+    let rental = rental_cash
+        .unwrap_or_default()
+        .round_dp_with_strategy(2, RoundingStrategy::MidpointAwayFromZero);
+    let kept = change.map(|change| change - refund.unwrap_or_default() - rental);
     let mut rows = Vec::new();
     let mut values = Vec::new();
     if let Some((change, kept)) = change.zip(kept) {
@@ -574,6 +604,13 @@ fn bank_view(
                     -refund,
                 );
             }
+        }
+        if rental > Decimal::ZERO {
+            row("Less rental cash, counted under Rental".into(), -rental);
+        } else if rental < Decimal::ZERO {
+            row("Add back the rental shortfall".into(), -rental);
+        }
+        if refund.is_some() || !rental.is_zero() {
             let label = if kept < Decimal::ZERO {
                 format!("Taken from the bank in {}", section.name)
             } else {

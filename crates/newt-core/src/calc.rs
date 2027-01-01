@@ -1484,8 +1484,6 @@ impl Ledger {
             .pop())
     }
 
-    /// The account's latest live entry on or before `date`, whether or not
-    /// the account has closed since.
     /// Each account with its type's name and category, and its entries, oldest
     /// first.
     pub(crate) fn accounts_with_entries(
@@ -1502,6 +1500,8 @@ impl Ledger {
         })
     }
 
+    /// The account's latest live entry on or before `date`, whether or not
+    /// the account has closed since.
     pub fn latest_entry(&self, account: AccountId, date: NaiveDate) -> Option<&Entry> {
         let list = self.entries.get(&account)?;
         let after = list.partition_point(|e| e.date <= date);

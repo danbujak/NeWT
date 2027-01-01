@@ -183,6 +183,38 @@ pub fn balances(ledger: &Ledger, from: NaiveDate, to: NaiveDate, today: NaiveDat
     }
 }
 
+/// The years whose bank figures may need converting from USD: every one of
+/// `line_years` when a counted account holds USD, else those with a figure
+/// typed in USD.
+pub fn usd_years(db: &Db, line_years: &[i32]) -> Result<Vec<i32>> {
+    let ledger = Ledger::load(db)?;
+    let holds_usd = ledger
+        .accounts_with_entries()
+        .filter(|(account, type_name, category, _)| counts(account, type_name, *category))
+        .any(|(.., entries)| {
+            entries
+                .iter()
+                .flat_map(|e| &e.parts)
+                .any(|p| p.value.currency == Currency::USD)
+        });
+    if holds_usd {
+        return Ok(line_years.to_vec());
+    }
+    let typed = typed(db)?;
+    Ok(crate::income_sections::sections(db)?
+        .into_iter()
+        .filter(|s| {
+            typed.get(&s.id).is_some_and(|t| {
+                [t.change, t.refund]
+                    .iter()
+                    .flatten()
+                    .any(|m| m.currency == Currency::USD)
+            })
+        })
+        .map(|s| s.year())
+        .collect())
+}
+
 /// What is typed for each section that has something typed.
 pub fn typed(db: &Db) -> Result<BTreeMap<IncomeSectionId, Typed>> {
     let found = rows(

@@ -94,8 +94,8 @@
 			investments are left out, so moving money between them changes nothing here.
 		</p>
 		<p>
-			Last year's tax refund counts in last year's income, so it is taken off here. Small differences
-			is what is still unexplained.
+			Last year's tax refund counts in last year's income, so it is taken off here, and so is rental
+			cash, which Rental shows. Small differences is what is still unexplained.
 		</p>
 		{#if bank.accounts.length > 0 && show === 'amounts'}
 			<table>
