@@ -13,6 +13,7 @@ use crate::store::Queries;
 
 mod canvas;
 mod pages;
+mod pages_more;
 mod parts;
 
 use canvas::Canvas;
@@ -48,6 +49,12 @@ pub fn render(db: &Db, today: NaiveDate) -> ScreenResult<Vec<u8>> {
     pages::changes(&mut canvas, db, &currency, today)?;
     pages::allocation(&mut canvas, db, &currency, today)?;
     pages::milestones(&mut canvas, db, today)?;
+    pages_more::snapshots(&mut canvas, db, &currency, today)?;
+    pages_more::trends(&mut canvas, db, &currency, today)?;
+    pages_more::retirement(&mut canvas, db, today)?;
+    pages_more::income(&mut canvas, db, today)?;
+    pages_more::accounts(&mut canvas, db, &currency, today)?;
+    pages_more::plan(&mut canvas, db, today)?;
     Ok(canvas.finish())
 }
 

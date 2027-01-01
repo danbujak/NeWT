@@ -1,6 +1,6 @@
 # 045: Snapshot PDF
 
-Status: In progress
+Status: Done
 Phase: 3
 Depends on: [010 Record snapshot](010-update-all.md), [022 allocation tab](022-allocation-tab.md), [030 projection](030-projections.md), [037 milestones](037-milestones-from-allocation.md), [041 why it changed](041-why-it-changed.md)
 Last updated: 2026-12-31
@@ -38,8 +38,12 @@ Out: uploading it anywhere; editing from the phone; the History log; beneficiari
 3. **What changed** since the last snapshot, by cause and account.
 4. **Allocation:** every class with what is held, the target amount and share, and how far over or under; a ring of today's mix.
 5. **Milestones:** the next one by class, then all of them.
-
-The second part adds snapshots, trend charts, retirement, income, accounts, holdings and the plan.
+6. **Snapshots:** the newest 12 with their change, growth figures, change by category and notes; charts of the change and year-over-year growth at the last 8; then every snapshot with its net worth, change and year-over-year percentage.
+7. **Trends:** each of the Charts screen's type and debt charts over all history, allocation over time (the last 8 snapshots) and assets and appreciation.
+8. **Retirement:** current income, next milestones, what the money pays today and from the last age something changes, income levels with their progress, net worth needed for the desired income, pensions and other income, and sources.
+9. **Income:** the last three years of the income table, net worth growth by year, and the latest year's money flow and rental flow.
+10. **Accounts and holdings:** every open account by institution with your share and when it was updated; then the holdings of each account that has more than a plain balance, in the account's own currency.
+11. **Plan:** the steps to do, the things not to buy and the notes.
 
 ### Tauri commands
 
@@ -51,7 +55,7 @@ The second part adds snapshots, trend charts, retirement, income, accounts, hold
 - [x] The button makes the PDF without recording a snapshot
 - [x] The last folder is suggested while it exists
 - [x] Pages 1 to 5 are written from the sample database
-- [ ] The remaining pages
+- [x] The remaining pages
 - [x] Core and UI tests cover these
 
 ## Open questions

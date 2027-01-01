@@ -19,6 +19,13 @@ fn the_sample_database_makes_every_page() {
         "Allocation",
         "Next milestone by class",
         "All milestones",
+        "Snapshots",
+        "Allocation over time",
+        "Retirement",
+        "Income",
+        "Accounts",
+        "Holdings",
+        "Plan",
     ] {
         assert!(text.contains(title), "{title} is missing");
     }

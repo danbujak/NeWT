@@ -475,6 +475,77 @@ pub fn chart(c: &mut Canvas, chart: &Chart) {
     c.advance(h + 24);
 }
 
+/// Columns above (or, for a loss, below) a zero line, each with its label
+/// under it and its figure over it.
+pub fn columns(c: &mut Canvas, values: &[(String, Decimal, String)]) {
+    if values.is_empty() {
+        return;
+    }
+    let high = values
+        .iter()
+        .map(|v| v.1)
+        .max()
+        .unwrap_or_default()
+        .max(Decimal::ZERO);
+    let low = values
+        .iter()
+        .map(|v| v.1)
+        .min()
+        .unwrap_or_default()
+        .min(Decimal::ZERO);
+    let span = (high - low).max(Decimal::ONE);
+    let height = 100;
+    c.need(height + 34);
+    let top = c.y + 14;
+    let zero = top + scale(high, span, height);
+    c.block(LEFT, zero, RIGHT - LEFT, 1, GREY);
+    let step = (RIGHT - LEFT) / i16::try_from(values.len()).unwrap_or(1).max(1);
+    let mut x = LEFT;
+    for (label, v, text) in values {
+        let h = scale(v.abs(), span, height).max(1);
+        let (y, color) = if *v < Decimal::ZERO {
+            (zero, RED)
+        } else {
+            (zero - h, BRIGHT)
+        };
+        c.block(x + step / 5, y, step * 3 / 5, h, color);
+        let figure_y = if *v < Decimal::ZERO {
+            zero + h + 9
+        } else {
+            y - 3
+        };
+        c.text_centre(x + step / 2, figure_y, false, 7, MUTED, text);
+        c.text_centre(x + step / 2, top + height + 16, false, 7, MUTED, label);
+        x += step;
+    }
+    c.advance(height + 34);
+}
+
+/// A column a date, each split into shares that add up to the whole. Shares
+/// below zero are left out.
+pub fn stacked(c: &mut Canvas, values: &[(String, Vec<(Decimal, Color)>)]) {
+    if values.is_empty() {
+        return;
+    }
+    let height = 160;
+    c.need(height + 22);
+    let top = c.y + 6;
+    let step = (RIGHT - LEFT) / i16::try_from(values.len()).unwrap_or(1).max(1);
+    let mut x = LEFT;
+    for (label, shares) in values {
+        let total: Decimal = shares.iter().map(|s| s.0.max(Decimal::ZERO)).sum();
+        let mut y = top + height;
+        for (v, color) in shares {
+            let h = scale(v.max(&Decimal::ZERO).to_owned(), total, height);
+            y -= h;
+            c.block(x + step / 6, y, step * 2 / 3, h, *color);
+        }
+        c.text_centre(x + step / 2, top + height + 12, false, 7, MUTED, label);
+        x += step;
+    }
+    c.advance(height + 22);
+}
+
 #[cfg(test)]
 mod tests {
     use rust_decimal::dec;

@@ -9,11 +9,11 @@ use super::parts::*;
 use crate::db::Db;
 use crate::screens::{self, Amount, MilestoneKind, ProjectionPoint, ScreenResult, TargetStatus};
 
-fn money(a: &Amount) -> Cell {
+pub(super) fn money(a: &Amount) -> Cell {
     cell(whole(value(a)))
 }
 
-fn change(a: Option<&Amount>) -> Cell {
+pub(super) fn change(a: Option<&Amount>) -> Cell {
     match a {
         Some(a) => cell(signed(value(a))).color(gain_color(value(a))).bold(),
         None => cell("-").color(MUTED),
@@ -21,7 +21,7 @@ fn change(a: Option<&Amount>) -> Cell {
 }
 
 /// "Dec 31, 2026" from the screens' `2026-12-31`.
-fn day(date: &str) -> String {
+pub(super) fn day(date: &str) -> String {
     NaiveDate::parse_from_str(date, "%Y-%m-%d")
         .map_or_else(|_| date.to_string(), |d| d.format("%b %-d, %Y").to_string())
 }
@@ -207,7 +207,13 @@ fn gap_color(text: &str) -> Color {
     }
 }
 
-fn dated(points: &[ProjectionPoint]) -> Vec<(NaiveDate, Decimal)> {
+/// A dated figure for a chart.
+pub(super) fn dated_value(date: &str, amount: &Amount) -> Option<(NaiveDate, Decimal)> {
+    let date = NaiveDate::parse_from_str(date, "%Y-%m-%d").ok()?;
+    Some((date, value(amount)))
+}
+
+pub(super) fn dated(points: &[ProjectionPoint]) -> Vec<(NaiveDate, Decimal)> {
     points
         .iter()
         .filter_map(|p| {
@@ -420,7 +426,8 @@ pub fn changes(c: &mut Canvas, db: &Db, currency: &str, today: NaiveDate) -> Scr
 }
 
 /// A colour for each top-level class, in the order they are listed.
-const CLASS_COLORS: [Color; 9] = [BLUE, ORANGE, BRIGHT, PURPLE, AMBER, WINE, RED, INK, GREY];
+pub(super) const CLASS_COLORS: [Color; 9] =
+    [BLUE, ORANGE, BRIGHT, PURPLE, AMBER, WINE, RED, INK, GREY];
 
 pub fn allocation(c: &mut Canvas, db: &Db, currency: &str, today: NaiveDate) -> ScreenResult<()> {
     let screen = screens::allocation_screen(db, None, currency, today)?;
