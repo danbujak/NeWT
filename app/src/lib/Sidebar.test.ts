@@ -160,6 +160,7 @@ test('the quit question is a modal dialog with Cancel focused', async () => {
 	await fireEvent.click(screen.getByRole('button', { name: 'Quit' }));
 	expect(screen.getByRole('dialog', { name: 'Quit NeWT?' })).toBeInTheDocument();
 	expect(modal).toHaveBeenCalledOnce();
+	await vi.waitFor(() => expect(screen.getByRole('button', { name: 'Cancel' })).toHaveFocus());
 	await fireEvent.keyDown(window, { key: 'Escape' });
 	expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 	modal.mockRestore();
