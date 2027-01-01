@@ -136,6 +136,7 @@
 						<li>
 							<span>{#if line.status === 'new'}<b>New:&nbsp;</b>{/if}{line.label}</span>
 							<span class="value">{line.value ? money(line.value) : ''}</span>
+							{#if line.cost}<span class="muted">cost {money(line.cost)}</span>{/if}
 							{#if line.status === 'new' && open}
 								<select
 									aria-label="Class for {line.label}"

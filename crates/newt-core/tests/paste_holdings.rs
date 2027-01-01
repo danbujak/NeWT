@@ -399,16 +399,19 @@ fn applying_creates_only_new_securities_in_one_write_and_fills_the_lines() {
             security_id: exa.id.to_string(),
             value: "1".into(),
             quantity: String::new(),
+            cost: String::new(),
         },
         HoldingInput {
             security_id: exb.id.to_string(),
             value: "3000".into(),
             quantity: String::new(),
+            cost: String::new(),
         },
         HoldingInput {
             security_id: cad.id.to_string(),
             value: "1000".into(),
             quantity: String::new(),
+            cost: String::new(),
         },
     ];
     let review =
@@ -756,6 +759,7 @@ fn a_held_security_that_may_still_be_chosen_is_not_listed_as_removed() {
         security_id: nyse.id.to_string(),
         value: "9".into(),
         quantity: String::new(),
+        cost: String::new(),
     }];
     let r = read_pasted_holdings(
         &app.db,

@@ -34,6 +34,7 @@ pub(super) fn input_schema() -> Value {
             "currency": text("3-letter code."),
             "value": text("Market value in that currency."),
             "units": text("Units held, if shown."),
+            "cost": text("Total cost basis of the position, if shown. Not a per-unit price."),
             "class": text(
                 "Guess: Canadian equity, US equity, International equity, Fixed income, \
                  Real estate, Cash or Other."
@@ -103,7 +104,7 @@ fn no_numbers(value: &Value) -> Result<(), String> {
         Value::Number(_) => Err("Write every amount and number of units as a string.".into()),
         Value::Array(list) => list.iter().try_for_each(no_numbers),
         Value::Object(map) => map.iter().try_for_each(|(key, v)| {
-            let amount = matches!(key.as_str(), "value" | "units" | "statement_total");
+            let amount = matches!(key.as_str(), "value" | "units" | "cost" | "statement_total");
             match v.as_str() {
                 Some(text) if amount && !plain_commas(text) => Err(COMMAS.to_string()),
                 _ => no_numbers(v),

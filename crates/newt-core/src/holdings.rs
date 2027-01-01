@@ -49,6 +49,7 @@ fn holding_columns(entry_id: EntryId, h: &Holding) -> Columns {
         ("security_id", Val::text(h.security_id)),
         ("value", Val::text(zero_unsigned(h.value))),
         ("quantity", Val::opt(h.quantity.map(zero_unsigned))),
+        ("cost", Val::opt(h.cost.map(zero_unsigned))),
     ]
 }
 
@@ -245,7 +246,7 @@ pub(crate) fn load_holdings(
     for r in rows(
         conn,
         &format!(
-            "SELECT h.entry_id, h.id, h.security_id, h.value, h.quantity
+            "SELECT h.entry_id, h.id, h.security_id, h.value, h.quantity, h.cost
              FROM entry_holdings h JOIN entries e ON e.id = h.entry_id
              JOIN securities s ON s.id = h.security_id
              WHERE h.deleted_at IS NULL AND e.deleted_at IS NULL
@@ -263,6 +264,7 @@ pub(crate) fn load_holdings(
             security_id: r.parse(2)?,
             value: r.decimal(3)?,
             quantity: r.opt_decimal(4)?,
+            cost: r.opt_decimal(5)?,
         });
     }
     Ok(out)
@@ -891,6 +893,7 @@ impl Writer<'_> {
             security_id,
             value,
             quantity: None,
+            cost: None,
         };
         let id = holding.id.to_string();
         self.insert_row(
@@ -910,7 +913,7 @@ impl Writer<'_> {
         let mut stored: HashMap<(PartKind, Currency), (String, Holding)> = HashMap::new();
         for r in rows(
             self.conn(),
-            "SELECT h.id, h.security_id, s.kind, s.currency, h.value, h.quantity
+            "SELECT h.id, h.security_id, s.kind, s.currency, h.value, h.quantity, h.cost
              FROM entry_holdings h JOIN securities s ON s.id = h.security_id
              WHERE h.entry_id = ?1 AND h.deleted_at IS NULL AND s.general = 1",
             [&id],
@@ -927,6 +930,7 @@ impl Writer<'_> {
                         security_id: r.parse(1)?,
                         value: r.decimal(4)?,
                         quantity: r.opt_decimal(5)?,
+                        cost: r.opt_decimal(6)?,
                     },
                 ),
             );
@@ -964,6 +968,7 @@ impl Writer<'_> {
                         security_id,
                         value: part.value.amount,
                         quantity: None,
+                        cost: None,
                     };
                     self.insert_row(
                         "entry_holdings",
@@ -1013,6 +1018,9 @@ impl Writer<'_> {
                 if h.quantity.is_some() {
                     return Err(Error::invalid("holdings", "a general balance has no units"));
                 }
+                if h.cost.is_some() {
+                    return Err(Error::invalid("holdings", "a general balance has no cost"));
+                }
                 continue;
             }
             let security = self
@@ -1023,6 +1031,20 @@ impl Writer<'_> {
                     "holdings",
                     format!("{} is listed twice: combine its holdings", security.name),
                 ));
+            }
+            if let Some(cost) = h.cost {
+                if cost < Decimal::ZERO {
+                    return Err(Error::invalid(
+                        "holdings",
+                        format!("{}: cost can't be negative", security.name),
+                    ));
+                }
+                if security.kind == SecurityKind::Currency {
+                    return Err(Error::invalid(
+                        "holdings",
+                        format!("{}: cash has no cost", security.name),
+                    ));
+                }
             }
             if let Some(q) = h.quantity {
                 if q < Decimal::ZERO {
