@@ -880,6 +880,7 @@ fn fill_income(db: &mut Db, today: NaiveDate) -> Result<()> {
                 source: None,
                 note: None,
                 whole_year,
+                blank: false,
             });
         }
         if let Some(category) = categories.iter().find(|c| c.name == "Other income") {
@@ -893,6 +894,7 @@ fn fill_income(db: &mut Db, today: NaiveDate) -> Result<()> {
                 source: Some("Example Client".to_string()),
                 note: None,
                 whole_year,
+                blank: false,
             });
         }
     }

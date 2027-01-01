@@ -14,7 +14,9 @@ use crate::db::Db;
 use crate::ids::{IncomeCategoryId, IncomeLineId};
 use crate::income::{income_years, line_converter};
 use crate::income_flow::{Flow, FlowTone, main_flow, rental_flow};
-use crate::income_lines::{Category, CategoryType, CountsAs, Direction, Line, categories, lines};
+use crate::income_lines::{
+    Category, CategoryType, CountsAs, Direction, Line, categories, lines, rows_of_lines,
+};
 
 /// One line as the year editor shows and sends it.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -27,7 +29,8 @@ pub struct IncomeLineInput {
     pub date: String,
     pub category_id: String,
     /// In the category's usual direction, so a minus is money going the other
-    /// way. Empty removes the line.
+    /// way. Empty keeps a row that has a source or note, to fill in later,
+    /// and removes any other.
     pub amount: String,
     pub currency: String,
     pub source: String,
@@ -155,6 +158,10 @@ pub struct IncomeEditor {
     pub typed: bool,
     /// By category, then date.
     pub lines: Vec<IncomeLineInput>,
+    /// For each of `lines`, what to show of the year before beside it.
+    pub before: Vec<String>,
+    /// The year before's rows with no amounts, offered to a year with none.
+    pub copy: Vec<IncomeLineInput>,
     pub previous_year: i32,
     pub previous: Vec<IncomePrevious>,
     pub categories: Vec<IncomeCategoryRow>,
@@ -219,7 +226,13 @@ fn line_form(line: &Line, category: &Category) -> IncomeLineInput {
         id: line.id.to_string(),
         date: line.date.to_string(),
         category_id: line.category_id.to_string(),
-        amount: typed_amount(category.direction.apply(line.amount)),
+        amount: if line.blank {
+            String::new()
+        } else if line.amount.is_zero() {
+            "0".to_string()
+        } else {
+            typed_amount(category.direction.apply(line.amount))
+        },
         currency: line.currency.to_string(),
         source: line.source.clone().unwrap_or_default(),
         note: line.note.clone().unwrap_or_default(),
@@ -351,8 +364,137 @@ fn type_choices() -> Vec<IncomeTypeChoice> {
         .collect()
 }
 
-/// The lines of one year as the editor shows them.
-fn year_forms(all_categories: &[Category], all_lines: &[Line], year: i32) -> Vec<IncomeLineInput> {
+/// Such as `1,000 CAD`, or one amount per currency joined by `+`.
+fn summed<'a>(category: &Category, found: impl Iterator<Item = &'a Line>) -> Option<String> {
+    let mut sums: Vec<(Currency, Decimal)> = Vec::new();
+    for line in found {
+        let amount = if line.amount.is_zero() {
+            Decimal::ZERO
+        } else {
+            category.direction.apply(line.amount)
+        };
+        match sums.iter_mut().find(|(c, _)| *c == line.currency) {
+            Some((_, sum)) => *sum += amount,
+            None => sums.push((line.currency, amount)),
+        }
+    }
+    let text: Vec<String> = sums
+        .into_iter()
+        .map(|(currency, sum)| format!("{} {currency}", shown(sum, true)))
+        .collect();
+    (!text.is_empty()).then(|| text.join(" + "))
+}
+
+/// What `year` had in each category.
+fn previous(all_categories: &[Category], all_lines: &[Line], year: i32) -> Vec<IncomePrevious> {
+    all_categories
+        .iter()
+        .filter_map(|category| {
+            let found = || {
+                all_lines
+                    .iter()
+                    .filter(|l| l.year == year && l.category_id == category.id)
+            };
+            Some(IncomePrevious {
+                category_id: category.id.to_string(),
+                text: summed(category, found())?,
+                currency: found().next()?.currency.to_string(),
+            })
+        })
+        .collect()
+}
+
+/// What a row is for, so that it can be found in another year: years named in
+/// a note, such as a tax return's, don't count.
+fn described(source: Option<&str>, note: Option<&str>) -> (String, String) {
+    let plain = |text: Option<&str>| {
+        text.unwrap_or_default()
+            .to_lowercase()
+            .chars()
+            .filter(|c| !c.is_ascii_digit())
+            .collect::<String>()
+    };
+    (plain(source), plain(note))
+}
+
+fn key_of(line: &Line) -> (String, String) {
+    described(line.source.as_deref(), line.note.as_deref())
+}
+
+/// Beside each row of a year, the year before's amount for the same thing. A
+/// category whose earlier amounts don't all match a row shows its total on its
+/// first row instead.
+fn before(
+    all_categories: &[Category],
+    all_lines: &[Line],
+    rows: &[(&Line, &Category)],
+    year: i32,
+) -> Vec<String> {
+    let mut found = vec![String::new(); rows.len()];
+    for category in all_categories {
+        let earlier: Vec<&Line> = all_lines
+            .iter()
+            .filter(|l| !l.blank && l.year == year && l.category_id == category.id)
+            .collect();
+        let here: Vec<usize> = (0..rows.len())
+            .filter(|&at| rows[at].1.id == category.id)
+            .collect();
+        let matched = earlier
+            .iter()
+            .all(|l| here.iter().any(|&at| key_of(rows[at].0) == key_of(l)));
+        if !matched {
+            if let Some(&first) = here.first() {
+                found[first] = summed(category, earlier.iter().copied()).unwrap_or_default();
+            }
+            continue;
+        }
+        let mut seen = BTreeSet::new();
+        for &at in &here {
+            let key = key_of(rows[at].0);
+            if seen.insert(key.clone()) {
+                let same = earlier.iter().copied().filter(|l| key_of(l) == key);
+                found[at] = summed(category, same).unwrap_or_default();
+            }
+        }
+    }
+    found
+}
+
+/// A note for the next year: "2030 tax return" becomes "2031 tax return".
+fn next_note(note: &str, from: i32) -> String {
+    note.replace(&(from + 1).to_string(), &(from + 2).to_string())
+        .replace(&from.to_string(), &(from + 1).to_string())
+}
+
+/// The year before's described rows, with no amounts, for a year with none.
+fn copied(all_categories: &[Category], all_lines: &[Line], year: i32) -> Vec<IncomeLineInput> {
+    ordered(all_categories, all_lines, year - 1)
+        .into_iter()
+        .filter(|(line, _)| line.source.is_some() || line.note.is_some())
+        .map(|(line, category)| {
+            // The same day a year on; 29 February becomes the 28th.
+            let date = line
+                .date
+                .checked_add_months(chrono::Months::new(12))
+                .unwrap_or(line.date);
+            let form = line_form(line, category);
+            IncomeLineInput {
+                id: String::new(),
+                date: date.to_string(),
+                amount: String::new(),
+                note: next_note(&form.note, year - 1),
+                ..form
+            }
+        })
+        .collect()
+}
+
+/// The rows of one year in the editor's order.
+fn ordered<'a>(
+    all_categories: &'a [Category],
+    all_lines: &'a [Line],
+    year: i32,
+) -> Vec<(&'a Line, &'a Category)> {
     let mut found: Vec<(usize, &Line, &Category)> = all_lines
         .iter()
         .filter(|l| l.year == year)
@@ -364,39 +506,14 @@ fn year_forms(all_categories: &[Category], all_lines: &[Line], year: i32) -> Vec
         })
         .collect();
     found.sort_by_key(|(at, line, _)| (*at, line.date, line.id));
-    found
-        .into_iter()
-        .map(|(_, line, category)| line_form(line, category))
-        .collect()
+    found.into_iter().map(|(_, l, c)| (l, c)).collect()
 }
 
-/// What `year` had in each category, one amount per currency.
-fn previous(all_categories: &[Category], all_lines: &[Line], year: i32) -> Vec<IncomePrevious> {
-    all_categories
-        .iter()
-        .filter_map(|category| {
-            let mut sums: Vec<(Currency, Decimal)> = Vec::new();
-            for line in all_lines
-                .iter()
-                .filter(|l| l.year == year && l.category_id == category.id)
-            {
-                let amount = category.direction.apply(line.amount);
-                match sums.iter_mut().find(|(c, _)| *c == line.currency) {
-                    Some((_, sum)) => *sum += amount,
-                    None => sums.push((line.currency, amount)),
-                }
-            }
-            let currency = sums.first()?.0.to_string();
-            let text: Vec<String> = sums
-                .into_iter()
-                .map(|(currency, sum)| format!("{} {currency}", shown(sum, true)))
-                .collect();
-            Some(IncomePrevious {
-                category_id: category.id.to_string(),
-                text: text.join(" + "),
-                currency,
-            })
-        })
+/// The lines of one year as the editor shows them.
+fn year_forms(all_categories: &[Category], all_lines: &[Line], year: i32) -> Vec<IncomeLineInput> {
+    ordered(all_categories, all_lines, year)
+        .into_iter()
+        .map(|(line, category)| line_form(line, category))
         .collect()
 }
 
@@ -415,6 +532,9 @@ pub fn income_year_totals(
         .iter()
         .filter_map(|input| {
             let line = checked_line(input, year, &all_categories).ok()??;
+            if line.blank {
+                return None;
+            }
             let category = all_categories.iter().find(|c| c.id == line.category_id)?;
             Some((line, category))
         })
@@ -456,8 +576,20 @@ pub fn income_year_totals(
 pub fn income_year_editor(db: &Db, year: i32, today: NaiveDate) -> ScreenResult<IncomeEditor> {
     check_year(year, today)?;
     let all_categories = categories(db)?;
+    let every_row = rows_of_lines(db)?;
     let all_lines = lines(db)?;
-    let forms = year_forms(&all_categories, &all_lines, year);
+    let forms = year_forms(&all_categories, &every_row, year);
+    let beside = before(
+        &all_categories,
+        &all_lines,
+        &ordered(&all_categories, &every_row, year),
+        year - 1,
+    );
+    let copy = if forms.is_empty() {
+        copied(&all_categories, &every_row, year)
+    } else {
+        Vec::new()
+    };
     Ok(IncomeEditor {
         year,
         so_far: year == today.year(),
@@ -466,6 +598,8 @@ pub fn income_year_editor(db: &Db, year: i32, today: NaiveDate) -> ScreenResult<
             .any(|y| y.year == year && y.is_typed()),
         totals: income_year_totals(db, year, &forms)?,
         lines: forms,
+        before: beside,
+        copy,
         previous_year: year - 1,
         previous: previous(&all_categories, &all_lines, year - 1),
         categories: category_rows(&all_categories, &all_lines),
@@ -505,13 +639,15 @@ fn stale(what: &str) -> ScreenError {
     ))
 }
 
-/// Reads one line of the editor; `None` when its amount is empty.
+/// Reads one line of the editor. With an empty amount it is a row to fill in
+/// later if it says what it is for, else `None`.
 fn checked_line(
     input: &IncomeLineInput,
     year: i32,
     all_categories: &[Category],
 ) -> ScreenResult<Option<Line>> {
-    if input.amount.trim().is_empty() {
+    let blank = input.amount.trim().is_empty();
+    if blank && input.source.trim().is_empty() && input.note.trim().is_empty() {
         return Ok(None);
     }
     let id: Option<IncomeLineId> = optional_id("id", &input.id)?;
@@ -526,10 +662,12 @@ fn checked_line(
         .iter()
         .find(|c| c.id == category_id)
         .ok_or_else(|| ScreenError::field("category_id", "choose one from the list"))?;
-    let amount = parse_amount("amount", &input.amount)?;
-    if amount == Decimal::ZERO {
-        return Err(ScreenError::field("amount", "leave it empty rather than 0"));
-    }
+    // 0 says there was nothing, unlike a row not filled in yet.
+    let amount = if blank {
+        Decimal::ZERO
+    } else {
+        parse_amount("amount", &input.amount)?
+    };
     if !crate::goals::in_range(amount) {
         return Err(ScreenError::field("amount", "that amount is too large"));
     }
@@ -539,11 +677,16 @@ fn checked_line(
         year,
         date,
         category_id,
-        amount: category.direction.apply(amount),
+        amount: if amount.is_zero() {
+            Decimal::ZERO
+        } else {
+            category.direction.apply(amount)
+        },
         currency,
         source: optional_text(&input.source),
         note: optional_text(&input.note),
         whole_year: input.whole_year,
+        blank,
     }))
 }
 
@@ -559,10 +702,11 @@ pub fn save_income_year_lines(
 ) -> ScreenResult<()> {
     check_year(year, today)?;
     let all_categories = categories(db)?;
-    let now = year_forms(&all_categories, &lines(db)?, year);
+    let now = year_forms(&all_categories, &rows_of_lines(db)?, year);
     let by_id = |forms: &[IncomeLineInput]| {
         forms
             .iter()
+            .filter(|f| !f.id.is_empty())
             .map(|f| (f.id.clone(), f.clone()))
             .collect::<std::collections::BTreeMap<_, _>>()
     };

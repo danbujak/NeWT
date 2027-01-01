@@ -363,6 +363,7 @@ fn plan_line(
         source: optional_text(entry.source.as_deref()),
         note,
         whole_year: entry.whole_year,
+        blank: false,
     };
     let planned = PlannedLine {
         year,

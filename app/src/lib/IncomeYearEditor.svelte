@@ -31,6 +31,10 @@
 		key: number;
 		line: IncomeLineInput;
 		open: boolean;
+		/** What the year before had, beside a stored row. */
+		before: string | null;
+		/** Removed, and sent empty so that the core deletes it. */
+		gone: boolean;
 	}
 
 	let editor = $state<IncomeEditor | null>(null);
@@ -42,11 +46,16 @@
 	/** The categories panel, and the type to add one to. */
 	let choosing = $state<{ adding: string | null } | null>(null);
 	let saving = $state(false);
+	let onlyLeft = $state(false);
 	let keys = 0;
 	let loads = 0;
 	let sums = 0;
 
-	const filled = (line: IncomeLineInput) => line.id !== '' || line.amount.trim() !== '';
+	/** A row that says what it is for is kept without an amount, to fill in. */
+	const described = (line: IncomeLineInput) =>
+		line.source.trim() !== '' || line.note.trim() !== '';
+	const filled = (line: IncomeLineInput) =>
+		line.id !== '' || line.amount.trim() !== '' || described(line);
 	const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 	const sent = () => $state.snapshot(rows.map((r) => r.line).filter(filled)) as IncomeLineInput[];
 
@@ -81,19 +90,25 @@
 	const usualCurrency = (from: IncomeEditor, category: string) =>
 		from.previous.find((p) => p.category_id === category)?.currency ?? 'CAD';
 
-	const row = (line: IncomeLineInput): Row => ({ key: ++keys, line: { ...line }, open: false });
+	const row = (line: IncomeLineInput, before: string | null = null): Row => ({
+		key: ++keys,
+		line: { ...line },
+		open: false,
+		before,
+		gone: false
+	});
 
 	/** A blank row for each category without a row. */
 	function blanks(from: IncomeEditor) {
 		return from.categories
-			.filter(({ form }) => !rows.some((r) => r.line.category_id === form.id))
+			.filter(({ form }) => !rows.some((r) => !r.gone && r.line.category_id === form.id))
 			.map(({ form }) => blank(form.id, usualCurrency(from, form.id)));
 	}
 
 	/** Every stored line, and a blank row for each category without one. */
 	function show(next: IncomeEditor) {
-		rows = next.lines.map(row);
-		rows.push(...blanks(next).map(row));
+		rows = next.lines.map((line, at) => row(line, next.before[at]));
+		rows.push(...blanks(next).map((line) => row(line)));
 		loaded = $state.snapshot(rows.map((r) => r.line)) as IncomeLineInput[];
 		editor = next;
 		totals = next.totals;
@@ -124,7 +139,7 @@
 			const next = await commands.incomeYearEditor(year);
 			if (mine !== loads) return;
 			const added = blanks(next);
-			rows.push(...added.map(row));
+			rows.push(...added.map((line) => row(line)));
 			loaded.push(...added);
 			editor = { ...editor!, categories: next.categories, types: next.types };
 			void total();
@@ -155,13 +170,50 @@
 		}
 	}
 
-	function addPayment(category: string) {
-		const last = rows.findLast((r) => r.line.category_id === category)!;
-		const line = blank(category, last.line.currency);
-		line.whole_year = false;
-		line.date = editor!.payment_date;
-		rows.splice(rows.indexOf(last) + 1, 0, row(line));
+	function addRow(category: string) {
+		const last = rows.findLast((r) => !r.gone && r.line.category_id === category)!;
+		rows.splice(rows.indexOf(last) + 1, 0, row(blank(category, last.line.currency), ''));
 	}
+
+	function remove(r: Row) {
+		const { category_id, currency } = r.line;
+		if (r.line.id) {
+			r.gone = true;
+			r.line = { ...r.line, amount: '', source: '', note: '' };
+		} else rows.splice(rows.indexOf(r), 1);
+		if (!rows.some((o) => !o.gone && o.line.category_id === category_id)) {
+			rows.push(row(blank(category_id, currency)));
+		}
+		void total();
+	}
+
+	/** The year before's rows, all to be filled in. */
+	function copy() {
+		for (const line of editor!.copy) {
+			const own = rows.filter((r) => r.line.category_id === line.category_id);
+			// The category's untouched empty row makes way.
+			const empty = own.find((r) => !filled(r.line));
+			if (empty) rows.splice(rows.indexOf(empty), 1, row(line, ''));
+			else rows.splice(rows.indexOf(own[own.length - 1]) + 1, 0, row(line, ''));
+		}
+		void total();
+	}
+
+	const copied = $derived(rows.some((r) => r.line.id === '' && described(r.line)));
+
+	/** Rows still to fill in, and how many there are to fill at all. */
+	function progress(list: Row[]) {
+		const counted = list.filter((r) => !r.gone && filled(r.line));
+		return {
+			of: counted.length,
+			done: counted.filter((r) => r.line.amount.trim() !== '').length
+		};
+	}
+	const todo = (r: Row) => filled(r.line) && r.line.amount.trim() === '';
+	const ofKind = (kind: string) => {
+		const ids = editor!.categories.filter((c) => c.form.kind === kind).map((c) => c.form.id);
+		return rows.filter((r) => ids.includes(r.line.category_id));
+	};
 
 	/** A line marked as a payment needs a date to start from. */
 	function markWhole(line: IncomeLineInput) {
@@ -194,6 +246,14 @@
 
 {#snippet cells(r: Row, name: string)}
 	<td>
+		<input
+			class="source"
+			type="text"
+			aria-label={`${name} source`}
+			bind:value={r.line.source}
+		/>
+	</td>
+	<td>
 		{#if !r.line.whole_year}
 			<input
 				type="date"
@@ -204,9 +264,13 @@
 			/>
 		{/if}
 	</td>
+	<td>
+		<input class="what" type="text" aria-label={`${name} note`} bind:value={r.line.note} />
+	</td>
 	<td class="n">
 		<input
-			class="amount"
+			class={['amount', { todo: todo(r) }]}
+			
 			type="text"
 			inputmode="decimal"
 			aria-label={`${name} ${year}`}
@@ -242,7 +306,7 @@
 	{#if r.open}
 		<tr class="details">
 			<td></td>
-			<td colspan="5">
+			<td colspan="7">
 				<div class="extra">
 					<label class="check"
 						><input
@@ -251,11 +315,7 @@
 							onchange={() => markWhole(r.line)}
 						/> Whole year total</label
 					>
-					<label class="f">Source <input type="text" bind:value={r.line.source} /></label>
-					<label class="f">Note <input type="text" bind:value={r.line.note} /></label>
-					<button class="link" type="button" onclick={() => addPayment(r.line.category_id)}
-						>+ Add another payment to {name}</button
-					>
+					<button class="link" type="button" onclick={() => remove(r)}>Remove {name}</button>
 				</div>
 			</td>
 		</tr>
@@ -288,7 +348,7 @@
 	{/if}
 	<p class="muted">
 		Enter each amount once: income before tax under Income, then where it went. Type a minus for
-		money back.
+		money back, and 0 if there was nothing.
 	</p>
 	<Details>
 		<p>Where it went is Deductions, Saving or Spending. Rental is separate.</p>
@@ -304,7 +364,10 @@
 			A large "Left over" or "From savings" in Money flow usually means something is missing or
 			counted twice.
 		</p>
-		<p>Enter one total per category. Empty boxes are left out. Set CAD or USD on each row.</p>
+		<p>
+			Use a row for each number you gather, and say what it is in Source and Note. A row with
+			either is kept while its amount is empty, and is yellow until you fill it in.
+		</p>
 		<p>The {editor.previous_year} column is there to compare.</p>
 		<p>After Save, open Money flow and pick {year} to see the diagram.</p>
 	</Details>
@@ -319,13 +382,29 @@
 		/>
 	{/if}
 
+	{const all = $derived(progress(rows))}
+	<div class="progress">
+		{#if all.of}
+			<strong>{all.done} of {all.of} filled in</strong>
+			<progress max={all.of} value={all.done} aria-label="Rows filled in"></progress>
+			<button class="btn" type="button" aria-pressed={onlyLeft} onclick={() => (onlyLeft = !onlyLeft)}
+				>{onlyLeft ? 'Show every row' : "Show only what's left"}</button
+			>
+		{/if}
+		{#if editor.copy.length && !copied}
+			<button class="btn" type="button" onclick={copy}>Copy {editor.previous_year} rows</button>
+		{/if}
+	</div>
+
 	<!-- Still while categories are edited or a save is on its way. -->
 	<div class="card scroll" inert={choosing !== null || saving}>
 		<table aria-label={`${year} income`}>
 			<thead>
 				<tr>
 					<th>Category</th>
+					<th>Source</th>
 					<th>Date</th>
+					<th>Note</th>
 					<th class="n">{year}</th>
 					<th>Currency</th>
 					<th class="n">{editor.previous_year}</th>
@@ -334,60 +413,60 @@
 			</thead>
 			<tbody>
 				{#each editor.types as type (type.value)}
+					{const count = $derived(progress(ofKind(type.value)))}
 					<tr class="grp">
-						<td colspan="2">{type.label}</td>
+						<td colspan="4">{type.label}</td>
 						<td class="n">{totals.find((t) => t.kind === type.value)?.text ?? ''}</td>
-						<td colspan="3"></td>
+						<td colspan="3" class="n count">{count.of ? `${count.done} of ${count.of} filled in` : ''}</td>
 					</tr>
-					{#if help[type.value]}
+					{#if help[type.value] && !onlyLeft}
 						<tr>
-							<td class="help" colspan="6">{help[type.value]}</td>
+							<td class="help" colspan="8">{help[type.value]}</td>
 						</tr>
 					{/if}
 					{#each editor.categories.filter((c) => c.form.kind === type.value) as c (c.form.id)}
-						{const own = $derived(rows.filter((r) => r.line.category_id === c.form.id))}
-						{const before = $derived(editor!.previous.find((p) => p.category_id === c.form.id)?.text ?? '')}
-						{#if own.length === 1}
-							<tr>
-								<td class="ind">{c.form.name}</td>
-								{@render cells(own[0], c.form.name)}
-								<td class="n before">{before}</td>
-								<td class="n">{@render more(own[0], c.form.name)}</td>
-							</tr>
-							{@render details(own[0], c.form.name)}
-						{:else}
-							<tr>
-								<td class="ind">{c.form.name}</td>
-								<td colspan="3">
-									<button class="link" type="button" onclick={() => addPayment(c.form.id)}
-										>+ Add another payment</button
-									>
-								</td>
-								<td class="n before">{before}</td>
-								<td></td>
-							</tr>
-							{#each own as r, i (r.key)}
-								{const name = $derived(`${c.form.name} ${i + 1}`)}
-								<tr>
-									<td></td>
+						{const own = $derived(rows.filter((r) => !r.gone && r.line.category_id === c.form.id))}
+						{const total_before = $derived(editor!.previous.find((p) => p.category_id === c.form.id)?.text ?? '')}
+						{#each own as r, i (r.key)}
+							{const name = $derived(own.length === 1 ? c.form.name : `${c.form.name} ${i + 1}`)}
+							{#if !onlyLeft || todo(r)}
+								<tr class={{ first: i === 0 }}>
+									<td class="ind">
+										{#if i === 0 || onlyLeft}{c.form.name}{/if}
+									</td>
 									{@render cells(r, name)}
-									<td></td>
+									<td class="n before">{r.before ?? (i === 0 ? total_before : '')}</td>
 									<td class="n">{@render more(r, name)}</td>
 								</tr>
 								{@render details(r, name)}
-							{/each}
+							{/if}
+						{/each}
+						{#if !onlyLeft}
+							<tr class="adding">
+								<td></td>
+								<td colspan="7">
+									<button
+										class="link"
+										type="button"
+										aria-label={`Add a row to ${c.form.name}`}
+										onclick={() => addRow(c.form.id)}>+ Add a row</button
+									>
+								</td>
+							</tr>
 						{/if}
 					{/each}
-					<tr>
-						<td colspan="6">
-							<button
-								class="link"
-								type="button"
-								aria-label={`Add a ${type.label} category`}
-								onclick={() => (choosing = { adding: type.value })}>+ Add a category</button
-							>
-						</td>
-					</tr>
+					{#if !onlyLeft}
+						<tr>
+							<td colspan="8">
+								<button
+									class="link"
+									type="button"
+									aria-label={`Add a ${type.label} category`}
+									onclick={() => (choosing = { adding: type.value })}>+ Add a category</button
+								>
+							</td>
+						</tr>
+					{/if}
 				{/each}
 			</tbody>
 		</table>
@@ -397,11 +476,46 @@
 <style>
 	td {
 		vertical-align: middle;
-		padding: 5px 10px;
+		padding: 4px 6px;
+	}
+	/* A category and its rows read as one block. */
+	tbody tr:not(.first, .grp) td {
+		border-top: none;
+		border-bottom: none;
+	}
+	.source {
+		width: 8.5em;
+	}
+	.what {
+		width: 100%;
+		min-width: 13em;
+	}
+	.todo {
+		background: var(--todo-bg);
+		border-color: var(--warn);
+	}
+	input[type='date'] {
+		width: 9.5em;
+	}
+	.adding td {
+		padding-top: 0;
+		font-size: 14px;
+	}
+	.progress {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 8px 18px;
+		align-items: center;
+		margin-bottom: 12px;
+	}
+	.count {
+		font-weight: 400;
+		font-size: 13px;
+		color: var(--ink2);
 	}
 	.amount {
 		text-align: right;
-		width: 9em;
+		width: 7em;
 	}
 	input,
 	select {
