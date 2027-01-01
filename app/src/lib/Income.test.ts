@@ -51,7 +51,8 @@ test('edits the typed figures and adds a past year', async () => {
 	expect(await screen.findByText('100,000')).toBeInTheDocument();
 
 	await fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
-	await fireEvent.click(await screen.findByRole('button', { name: 'Typed totals' }));
+	await screen.findByRole('option', { name: 'Typed totals' });
+	await fireEvent.change(screen.getByLabelText('Entry'), { target: { value: '' } });
 	await fireEvent.input(screen.getByLabelText('Gross income Salary 2030'), {
 		target: { value: '120000' }
 	});
@@ -92,7 +93,8 @@ test('asks before deleting a year, and says when there is nothing', async () => 
 	});
 	render(Income);
 	await fireEvent.click(await screen.findByRole('button', { name: 'Edit' }));
-	await fireEvent.click(await screen.findByRole('button', { name: 'Typed totals' }));
+	await screen.findByRole('option', { name: 'Typed totals' });
+	await fireEvent.change(screen.getByLabelText('Entry'), { target: { value: '' } });
 	await fireEvent.click(screen.getByRole('button', { name: 'Delete typed figures for 2030' }));
 	expect(calls.some((c) => c.cmd === 'delete_income_figures')).toBe(false);
 	await fireEvent.click(screen.getByRole('button', { name: 'Delete' }));

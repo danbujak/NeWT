@@ -4,7 +4,6 @@
 	import { screenError } from './api.ts';
 	import { onDataChanged } from './dataChanged.svelte.ts';
 	import IncomeFlow from './IncomeFlow.svelte';
-	import Details from './Details.svelte';
 	import BankChange from './BankChange.svelte';
 	import type { FlowShow } from './charts.ts';
 
@@ -75,29 +74,30 @@
 
 {#if screen}
 	{#if screen.sections.length > 0}
-		<div class="top picker">
-			<div class="seg" role="group" aria-label="Section">
+		<!-- Looks and sits like the card at the top of Years. -->
+		<div class="card picker">
+			<select
+				aria-label="Entry"
+				value={screen.section}
+				disabled={editing}
+				onchange={(event) => pick(event.currentTarget.value)}
+			>
 				{#each screen.sections as each (each.value)}
+					<option value={each.value}>{each.label}</option>
+				{/each}
+			</select>
+			<div class="seg" role="group" aria-label="Figures on the diagrams">
+				{#each shows as [value, label] (value)}
 					<button
 						type="button"
-						aria-pressed={each.value === screen.section}
+						aria-pressed={show === value}
 						disabled={editing}
-						onclick={() => pick(each.value)}>{each.label}</button
+						onclick={() => (show = value)}>{label}</button
 					>
 				{/each}
 			</div>
 		</div>
 	{/if}
-
-	<p class="muted">
-		{show === 'percent'
-			? 'Percentages are of the Income box, or of Rental income for rental.'
-			: 'Drawn from the amounts entered in each section.'}
-	</p>
-	<Details>
-		<p>To add or change amounts, press Edit, type them and press Done.</p>
-		<p>A year with only typed totals has no diagram until its amounts are entered.</p>
-	</Details>
 
 	{#if screen.note}<p class="note" role="status">{screen.note}</p>{/if}
 	{#if rateError}<p class="note" role="status">{rateError}</p>{/if}
@@ -105,17 +105,8 @@
 	{#if screen.section == null}
 		<p class="muted">No amounts entered yet.</p>
 	{:else if !screen.flow && !screen.rental && !screen.note}
-		<p class="muted">Nothing to draw for {screen.name} yet.</p>
+		<p class="muted">No amounts to draw for {screen.name} yet.</p>
 	{:else}
-		<!-- On its own line, so that it fits the narrowest window. -->
-		<div class="seg figures" role="group" aria-label="Figures on the diagrams">
-			{#each shows as [value, label] (value)}
-				<button type="button" aria-pressed={show === value} disabled={editing}
-					onclick={() => (show = value)}
-					>{label}</button
-				>
-			{/each}
-		</div>
 		<IncomeFlow name={screen.name!} flow={screen.flow ?? null} rental={screen.rental ?? null} {show} />
 		{#if screen.bank}
 			{#key screen.section}
@@ -133,12 +124,11 @@
 
 <style>
 	.picker {
-		align-items: flex-start;
-	}
-	.picker .seg {
+		display: flex;
 		flex-wrap: wrap;
-	}
-	.figures {
-		margin-bottom: 12px;
+		gap: 12px 20px;
+		justify-content: space-between;
+		align-items: center;
+		margin-bottom: 16px;
 	}
 </style>

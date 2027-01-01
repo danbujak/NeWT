@@ -186,5 +186,5 @@ test('holds the other entries while unsaved', async () => {
 	render(IncomeSectionEditor);
 
 	await fireEvent.input(await screen.findByLabelText('Salary amount'), { target: { value: '1' } });
-	expect(screen.getByRole('button', { name: '2029' })).toBeDisabled();
+	expect(screen.getByLabelText('Entry')).toBeDisabled();
 });

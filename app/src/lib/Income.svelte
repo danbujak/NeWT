@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onMount, tick } from 'svelte';
 	import { commands, type IncomeScreen, type IncomeYearInput } from './bindings.ts';
 	import { screenError } from './api.ts';
 	import { holdCurrency } from './currencyHold.svelte.ts';
@@ -27,6 +27,7 @@
 	let editor = $state<ReturnType<typeof IncomeSectionEditor>>();
 	let sectionDirty = $state(false);
 	let editorBusy = $state(false);
+	let saveAlert = $state<HTMLElement>();
 	/** Whether the Sankey view's bank figures are being typed. */
 	let bankEditing = $state(false);
 	let screen = $state<IncomeScreen | null>(null);
@@ -162,6 +163,8 @@
 		} catch (e) {
 			const { field, message } = screenError(e);
 			saveError = { field: field ?? '', message };
+			await tick();
+			saveAlert?.scrollIntoView?.({ block: 'center' });
 			return false;
 		} finally {
 			saving = false;
@@ -199,7 +202,7 @@
 		{#if screen.currency !== 'CAD'}
 			<p class="note" role="status">Boxes are in CAD; other rows are in {screen.currency}.</p>
 		{/if}
-		{#if saveError}<p class="alert" role="alert">{saveError.message}</p>{/if}
+		{#if saveError}<p class="alert" role="alert" bind:this={saveAlert}>{saveError.message}</p>{/if}
 		{#if deleting !== null}
 			<div class="actions confirm" role="group" aria-label="Delete typed figures">
 				<span
@@ -293,6 +296,7 @@
 			oncreated={(id) => {
 				creating = false;
 				edit(id);
+				load();
 			}}
 		/>
 	{/if}
@@ -315,6 +319,7 @@
 				{typedDirty}
 				totalsView={totals}
 				ontyped={showTyped}
+				onchange={() => load()}
 			/>
 		{:else if screen.columns.length === 0}
 			<p class="muted">No income yet.</p>

@@ -342,7 +342,7 @@ fn a_missing_rate_gives_the_dashboards_wording_and_no_rows_but_keeps_the_dates()
 }
 
 #[test]
-fn value_on_a_split_class_itself_shows_a_not_split_child() {
+fn not_split_shows_only_beside_a_class_below() {
     let mut db = Db::open_in_memory().unwrap();
     let mut a = Account::new("Brokerage RRSP", type_id(&db, "Investment"), Currency::CAD);
     a.asset_class_id = Some(class(&db, "Equities").id);
@@ -359,11 +359,29 @@ fn value_on_a_split_class_itself_shows_a_not_split_child() {
     let s = screen(&db, None, "CAD").unwrap();
     assert_eq!(amount_of(&s, "Equities"), dec!(48000));
     assert_eq!(amount_of(&s, "Cash"), dec!(2000));
+    // Alone, it would only repeat Equities, so it is left out.
+    assert!(s.rows.iter().all(|l| l.depth == 0));
+    assert_eq!(
+        parts_of(&s, "Equities"),
+        vec![("Brokerage RRSP".to_string(), dec!(48000))]
+    );
+    assert_adds_up(&s);
+    let mut us = Account::new("US fund", type_id(&db, "Investment"), Currency::CAD);
+    us.asset_class_id = Some(class(&db, "US equity").id);
+    db.write(|w| w.create_account(&us)).unwrap();
+    plain(
+        &mut db,
+        &us,
+        "2027-03-31",
+        PartKind::Invested,
+        cad(dec!(12000)),
+    );
+    let s = screen(&db, None, "CAD").unwrap();
     let child = s.rows.iter().find(|l| l.label == "(not split)").unwrap();
     assert_eq!(child.depth, 1);
     assert_eq!(child.parent_label.as_deref(), Some("Equities"));
     assert_eq!(child.amount.amount, "48000");
-    assert_eq!(child.share_text.as_deref(), Some("100.0%"));
+    assert_eq!(child.share_text.as_deref(), Some("80.0%"));
     assert!(!s.has_unclassified);
     assert_adds_up(&s);
 }

@@ -497,3 +497,37 @@ fn a_passed_milestone_fills_the_unknown_from_the_past_mix() {
     assert_eq!(row(&recorded, "Equities"), [["700", "710", "+10"]]);
     assert!(recorded.rows.iter().all(|r| !r.cells[0].estimated));
 }
+
+#[test]
+fn not_split_has_a_row_only_beside_a_class_below() {
+    let mut db = Db::open_in_memory().unwrap();
+    let class_id = |db: &Db, name: &str| {
+        db.asset_classes()
+            .unwrap()
+            .iter()
+            .find(|c| c.name == name)
+            .unwrap()
+            .id
+    };
+    let hold = |db: &mut Db, name: &str, class: &str, value| {
+        let mut a = Account::new(name, type_id(db, "Investment"), Currency::CAD);
+        a.asset_class_id = Some(class_id(db, class));
+        db.write(|w| w.create_account(&a)).unwrap();
+        let e = Entry::new(
+            &a,
+            d("2027-03-31"),
+            vec![EntryPart::new(PartKind::Invested, cad(value))],
+        );
+        db.write(|w| w.save_entry(&e)).unwrap();
+    };
+    hold(&mut db, "Brokerage", "Equities", dec!(48000));
+    save_milestone(&mut db, &edit("", "2027-12-31", "100,000")).unwrap();
+    let labels =
+        |db: &Db| -> Vec<String> { screen(db).rows.into_iter().map(|r| r.label).collect() };
+    assert_eq!(labels(&db), ["Equities", "Net worth"]);
+    hold(&mut db, "US fund", "US equity", dec!(12000));
+    assert_eq!(
+        labels(&db),
+        ["Equities", "US equity", "(not split)", "Net worth"]
+    );
+}

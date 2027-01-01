@@ -79,7 +79,7 @@ async function switchesStay(page: Page) {
 	await page.getByRole('button', { name: 'Cancel' }).click();
 
 	await page.getByRole('button', { name: 'Sankey' }).click();
-	await expect(page.getByRole('group', { name: 'Section' })).toBeVisible();
+	await expect(page.getByLabel('Entry')).toBeVisible();
 	expect(await places(page, 'View')).toEqual(years);
 	expect(await add.boundingBox()).toEqual(main);
 

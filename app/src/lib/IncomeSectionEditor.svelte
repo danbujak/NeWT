@@ -24,7 +24,8 @@
 		typed = false,
 		typedDirty = false,
 		totalsView,
-		ontyped
+		ontyped,
+		onchange
 	}: {
 		/** The ID of the section shown; `null` shows the latest. */
 		section?: string | null;
@@ -38,7 +39,11 @@
 		totalsView?: Snippet;
 		/** Turns the typed totals on or off; without it there is no choice. */
 		ontyped?: (on: boolean) => void;
+		/** Something was stored that the charts above show. */
+		onchange?: () => void;
 	} = $props();
+
+	let alert = $state<HTMLElement>();
 
 	/** What goes in each section, and where to find it. */
 	const help: Record<string, string> = {
@@ -186,6 +191,7 @@
 	/** After a category change. What is typed stays, and so do the lines as
 	 * opened, which Save checks against. */
 	async function reload() {
+		onchange?.();
 		if (!changed) return load();
 		const mine = ++loads;
 		try {
@@ -250,6 +256,7 @@
 			await commands.deleteIncomeSection(section);
 			section = null;
 			await load(null);
+			onchange?.();
 		} catch (e) {
 			error = screenError(e).message;
 			deleting = false;
@@ -308,6 +315,9 @@
 			invalid = refused ? { key: refused.key, field: name } : null;
 			// The refused row may be one that isn't among what's left.
 			if (refused) left = null;
+			// Done stays at the top of the window, so bring the reason to it.
+			await tick();
+			alert?.scrollIntoView?.({ block: 'center' });
 			return false;
 		} finally {
 			saving = false;
@@ -395,33 +405,31 @@
 	>
 {/snippet}
 
-<div class="sections">
-	{#if editor?.sections.length || ontyped}
-		<div class="seg" role="group" aria-label="Section">
+{#if editor?.sections.length || ontyped}
+	<div class="card picker">
+		<select
+			aria-label="Entry"
+			value={typed ? '' : section}
+			disabled={changed || typedDirty || saving || choosing !== null}
+			onchange={(event) => {
+				const next = event.currentTarget.value;
+				ontyped?.(next === '');
+				if (next !== '' && next !== section) load(next);
+			}}
+		>
 			{#each editor?.sections ?? [] as each (each.value)}
-				<button
-					type="button"
-					aria-pressed={!typed && each.value === section}
-					disabled={typedDirty || (changed && each.value !== section)}
-					onclick={() => {
-						ontyped?.(false);
-						if (each.value !== section) load(each.value);
-					}}>{each.label}</button
-				>
+				<option value={each.value}>{each.label}</option>
 			{/each}
-			{#if ontyped}
-				<button type="button" aria-pressed={typed} disabled={changed} onclick={() => ontyped(true)}
-					>Typed totals</button
-				>
-			{/if}
-		</div>
-	{/if}
-</div>
+			{#if ontyped}<option value="">Typed totals</option>{/if}
+		</select>
+	</div>
+{/if}
+
+{#if error}<p class="alert" role="alert" bind:this={alert}>{error}</p>{/if}
 
 {#if typed}
 	{@render totalsView?.()}
 {:else}
-{#if error}<p class="alert" role="alert">{error}</p>{/if}
 
 {#if editor && !editor.section}
 	<p class="muted">No income entries yet. Press Cancel, then Add.</p>
@@ -666,16 +674,16 @@
 		color: var(--ink2);
 		background: var(--panel);
 	}
-	.sections,
+	.picker {
+		display: flex;
+		margin-bottom: 16px;
+	}
 	.fields {
 		display: flex;
 		flex-wrap: wrap;
 		gap: 8px 14px;
 		align-items: center;
 		margin-bottom: 12px;
-	}
-	.sections .seg {
-		flex-wrap: wrap;
 	}
 	.fields label {
 		display: inline-flex;

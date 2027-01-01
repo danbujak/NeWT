@@ -54,9 +54,14 @@
 	}
 </script>
 
-<svelte:window onkeydown={(e) => e.key === 'Escape' && onclose()} />
+<svelte:window onkeydown={(e) => e.key === 'Escape' && !saving && onclose()} />
 
-<dialog aria-labelledby="new-entry" {@attach openModal} {onclose}>
+<dialog
+	aria-labelledby="new-entry"
+	{@attach openModal}
+	oncancel={(e) => saving && e.preventDefault()}
+	{onclose}
+>
 	<h2 id="new-entry">Add income</h2>
 	<form onsubmit={create}>
 		<label>Name <input type="text" bind:value={form.name} placeholder="{year}-Q1" /></label>
@@ -74,7 +79,8 @@
 		{#if error}<p class="alert" role="alert">{error}</p>{/if}
 		<div class="actions">
 			<button class="btn pri" type="submit" disabled={saving || !sections}>Create</button>
-			<button class="btn cancel" type="button" onclick={onclose}>Cancel</button>
+			<button class="btn cancel" type="button" disabled={saving} onclick={onclose}
+				>Cancel</button>
 		</div>
 	</form>
 </dialog>

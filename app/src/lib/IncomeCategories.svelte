@@ -105,7 +105,7 @@
 	</div>
 	{#if error}<p class="alert" role="alert">{error}</p>{/if}
 	{#if addOnly}
-		<p class="note" role="status">Save your amounts to change existing categories.</p>
+		<p class="note" role="status">Press Done to change existing categories.</p>
 	{/if}
 
 	{#if editing}
