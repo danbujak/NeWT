@@ -440,7 +440,7 @@
 		</div>
 	</div>
 	<div class="fields">
-		<label>Name <input type="text" bind:value={form.name} /></label>
+		<label>Entry name <input type="text" bind:value={form.name} /></label>
 		<label>From <input type="date" bind:value={form.from} onchange={periodChanged} /></label>
 		<label>To <input type="date" bind:value={form.to} onchange={periodChanged} /></label>
 		<label
