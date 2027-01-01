@@ -1,6 +1,6 @@
 # 046: Help
 
-Status: In progress
+Status: Done
 Phase: 5
 Depends on: the screens it describes
 Last updated: 2027-01-01
@@ -24,14 +24,15 @@ Out:
 - The **?** button opens Help at the topic of the screen you are on. Account and group screens open Accounts, Why it changed opens Dashboard, the screens under Settings open Settings, and anything else opens the overview.
 - Topics are listed on the left: Overview, then the sidebar screens in sidebar order. One topic shows at a time: its title, a one-line summary, short headed lists and a link to the screen.
 - The text is data in `app/src/lib/help.ts`. It uses no real figures, names or institutions. A change to what a screen does updates its topic in the same PR.
+- **?** is a link like the other sidebar items, so it leaves a half-filled form as they do.
 - The screen reads nothing from the database and calls no command.
 
 ## Acceptance criteria
 
-- [ ] Every sidebar screen has a topic, checked by a test
-- [ ] **?** opens the topic of the current screen
-- [ ] UI tests and `svelte-check` pass
-- [ ] Docs updated (DECISIONS, REQUIREMENTS, AGENTS)
+- [x] Every sidebar screen has a topic, checked by a test
+- [x] **?** opens the topic of the current screen
+- [x] UI tests and `svelte-check` pass
+- [x] Docs updated (DECISIONS, REQUIREMENTS, AGENTS)
 
 ## Open questions
 

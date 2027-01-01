@@ -24,13 +24,13 @@ export const helpTopics: HelpTopic[] = [
 				steps: [
 					'On Accounts, press Update and enter what changed.',
 					'Press Record snapshot. It lists the accounts you haven’t updated and can mark them unchanged.',
-					'Press PDF if you want a copy to read on a phone.'
+					'NeWT then offers to save a PDF to read on a phone. Cancel if you don’t want it; the snapshot is already saved.'
 				]
 			},
 			{
 				heading: 'On every screen',
 				points: [
-					'CAD / USD at the bottom of the sidebar changes the currency of the whole app.',
+					'CAD / USD at the bottom of the sidebar changes the currency totals are shown in. Each account keeps its own.',
 					'The chat button asks an AI assistant about your figures. Set it up in Settings.',
 					'Your data is a file on this computer. Settings has backups.'
 				]
@@ -48,7 +48,7 @@ export const helpTopics: HelpTopic[] = [
 					'Why? splits that change into exchange rate, market prices, property and money in or out.',
 					'The ring shows what your money is in. Click a slice to list those accounts.',
 					'Trends holds the smaller charts. Click one to see it full size on Charts.',
-					'Due next lists the steps from Plan that are coming up.'
+					'Due next shows the next two steps from Plan and what not to buy yet.'
 				]
 			}
 		]
@@ -70,6 +70,7 @@ export const helpTopics: HelpTopic[] = [
 			{
 				heading: 'Holdings',
 				points: [
+					'Open an account and press Add entry, or press ✎ while updating. If you see one balance box, press Use holdings instead.',
 					'Manual input starts from your last holdings, ready to change.',
 					'JSON input takes what your own AI assistant makes from a pasted statement, using the prompt NeWT gives you.',
 					'Statement total checks that nothing is missing.'
@@ -140,7 +141,7 @@ export const helpTopics: HelpTopic[] = [
 			{
 				points: [
 					'The projection runs from today: still saving, coasting (no more saving) and your trendline.',
-					'Change the target, saving and growth fields to try something else. Inflation is not included.',
+					'Change the target, saving and growth fields to see the effect. Each is saved as you leave it. Inflation is not included.',
 					'Click a line’s name to hide or show it.',
 					'The range buttons zoom. Drag a zoomed chart to move back and forth.'
 				]
@@ -157,14 +158,14 @@ export const helpTopics: HelpTopic[] = [
 				steps: [
 					'Under Sources, press Edit. Group asset classes into sources and give each a yearly rate.',
 					'Add income levels: the yearly incomes you care about.',
-					'Add pensions or other income with the age they start.'
+					'Add pensions or other income with the age they start, and your birth year below them. Without it they aren’t counted.'
 				]
 			},
 			{
 				heading: 'Reading it',
 				points: [
 					'Each level shows how far it is covered, counted four ways, from cash income only to including your home.',
-					'Show me switches between today and a later age.',
+					'Show me switches between today and a later age. It appears when a pension starts or ends later.',
 					'Type a desired income to see the net worth it needs.'
 				]
 			}
@@ -178,10 +179,18 @@ export const helpTopics: HelpTopic[] = [
 			{
 				heading: 'Enter a year',
 				steps: [
-					'On Years, press Enter or Edit for the year.',
-					'Type one total per category, or add payments one at a time. Last year’s figures show as a guide.',
+					'On Years, press Enter or Edit for this year or last year.',
+					'Type one total per category. For separate payments, press More, then Add another payment. The year before’s figures show beside yours.',
 					'Pick CAD or USD on each row. Type a minus for money back. Leave boxes that don’t apply empty.',
 					'Press Save.'
+				]
+			},
+			{
+				heading: 'Earlier years',
+				points: [
+					'Add a past year adds a column for yearly totals, in CAD. Edit typed totals changes them.',
+					'If a year has typed totals, the table keeps them, and payments you enter feed only Money flow.',
+					'Payments for an earlier year can only be entered if it already has some.'
 				]
 			},
 			{
@@ -197,7 +206,7 @@ export const helpTopics: HelpTopic[] = [
 				heading: 'Money flow',
 				points: [
 					'Draws a diagram of one year from its lines. Pick the year with its button.',
-					'A year with only typed totals has figures in the table but no diagram until you add lines.'
+					'Only years with payments are listed. A year with only typed totals has no diagram.'
 				]
 			}
 		]
@@ -211,7 +220,7 @@ export const helpTopics: HelpTopic[] = [
 				points: [
 					'Record one with the button in the sidebar.',
 					'Each row shows net worth, the change since the one before and growth figures.',
-					'Edit changes notes or the date. Delete removes the date from charts but keeps the balances.',
+					'Edit changes the notes or the date (an imported one keeps its date). Delete removes the date from charts but keeps the balances.',
 					'Why? explains that row’s change.'
 				]
 			}
@@ -225,6 +234,7 @@ export const helpTopics: HelpTopic[] = [
 			{
 				points: [
 					'A cell is filled only if that account was entered on that date, with the change from its entry before.',
+					'Tick Show closed to include closed accounts.',
 					'Tick a date, an account or a single balance, then Delete selected. Undo shows right after.'
 				]
 			}

@@ -1,19 +1,15 @@
 import { render, screen } from '@testing-library/svelte';
 import { describe, expect, it } from 'vitest';
 import Help from './Help.svelte';
-import { helpTopicFor, helpTopics } from './help.ts';
+import { helpTopicFor } from './help.ts';
 
-// Every screen in the sidebar (spec 046).
+// Every screen in the sidebar (spec 046; Sidebar.test.ts checks the list).
 const screens = [
 	'dashboard', 'accounts', 'allocation', 'plan', 'targets', 'charts',
 	'retirement', 'income', 'snapshots', 'history', 'settings'
 ];
 
 describe('Help', () => {
-	it('has the overview and then one topic per screen, in sidebar order', () => {
-		expect(helpTopics.map((t) => t.id)).toEqual(['overview', ...screens]);
-	});
-
 	it('opens at the screen you came from', () => {
 		for (const id of screens) expect(helpTopicFor(`/${id}`)).toBe(id);
 		expect(helpTopicFor('/accounts/abc/edit')).toBe('accounts');
