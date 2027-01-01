@@ -19,6 +19,8 @@ const year = (over: Partial<IncomeChartYear>): IncomeChartYear => ({
 	capital_gains: null,
 	savings_growth: null,
 	investment_growth: null,
+	savings_share: null,
+	investment_share: null,
 	...over
 });
 const years = [

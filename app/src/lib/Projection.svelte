@@ -15,11 +15,14 @@
 
 	let {
 		addSeries,
-		onready
+		onready,
+		titled = true
 	}: {
 		addSeries: () => void;
 		/** Called once the first answer is on screen, so its height is known. */
 		onready?: () => void;
+		/** `false` where a heading above already names the chart. */
+		titled?: boolean;
 	} = $props();
 
 	const ranges = [
@@ -234,7 +237,7 @@
 {/snippet}
 
 {#if screen && input}
-	<h2>Projection</h2>
+	{#if titled}<h2>Projection</h2>{/if}
 	<p class="sub">Your milestones and series from Targets, beside your net worth.</p>
 
 	{#if note}<p class="note" role="status">{note}</p>{/if}

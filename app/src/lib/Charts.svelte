@@ -1,8 +1,10 @@
 <script lang="ts">
 	import { onMount, tick, untrack } from 'svelte';
-	import { commands, type DashboardScreen } from './bindings.ts';
+	import { commands, type DashboardScreen, type IncomeScreen } from './bindings.ts';
 	import { screenError } from './api.ts';
 	import Details from './Details.svelte';
+	import Fold from './Fold.svelte';
+	import IncomeCards from './IncomeCards.svelte';
 	import Projection from './Projection.svelte';
 	import NetWorthChart from './NetWorthChart.svelte';
 	import { onDataChanged } from './dataChanged.svelte.ts';
@@ -11,7 +13,8 @@
 	import { panColumns, panDates, panNetWorth, type Pan } from './pan.ts';
 
 	// The Charts screen: the projection (spec 030) and, under a rule, every
-	// dashboard chart at full size (specs 011 and 024).
+	// dashboard chart (specs 011 and 024) and income chart (spec 036) at full
+	// size.
 
 	let {
 		goto,
@@ -19,7 +22,7 @@
 		showRange = null
 	}: {
 		goto: (path: string) => void;
-		/** The chart to scroll to, as a dashboard link names it. */
+		/** The chart to scroll to, as a link from a small chart names it. */
 		show?: string | null;
 		/** The range that chart had on the dashboard. */
 		showRange?: string | null;
@@ -31,6 +34,34 @@
 		['5y', '5Y'],
 		['all', 'All']
 	] as const;
+
+	/** The sections closed on this computer. */
+	const CLOSED = 'charts-closed';
+	let closed = $state<string[]>(
+		untrack(() => {
+			try {
+				const saved = JSON.parse(localStorage.getItem(CLOSED) ?? '[]');
+				// A link opens the section its chart is in, without saving that.
+				const linked = !show
+					? null
+					: show === NET_WORTH
+						? 'net-worth'
+						: show.startsWith('income-')
+							? 'income'
+							: 'trends';
+				return Array.isArray(saved) ? saved.filter((s) => s !== linked) : [];
+			} catch {
+				return [];
+			}
+		})
+	);
+
+	function toggle(section: string) {
+		closed = closed.includes(section)
+			? closed.filter((s) => s !== section)
+			: [...closed, section];
+		localStorage.setItem(CLOSED, JSON.stringify(closed));
+	}
 
 	// The link only sets where the screen starts.
 	const asked = untrack(() => ranges.find(([key]) => key === showRange)?.[0]);
@@ -50,8 +81,10 @@
 	/** The All answer: it has every card, all of history in each, and
 	 * everything that isn't a card. */
 	let screen = $state<DashboardScreen | null>(null);
+	let income = $state<IncomeScreen | null>(null);
 	let error = $state<string | null>(null);
-	let projectionReady = $state(false);
+	// A closed projection is not drawn, so there is nothing to wait for.
+	let projectionReady = $state(untrack(() => closed.includes('projection')));
 	let scrolled = false;
 	let charts = $state<HTMLDivElement>();
 	/** Counts the loads sent, so an answer to an older request is ignored. */
@@ -77,8 +110,12 @@
 			const picked = { ...cardRanges };
 			const large = range;
 			const wanted = [...new Set(['all', large, ...Object.values(picked)])];
-			const next = await Promise.all(wanted.map((r) => commands.chartsScreen(r, r, currency)));
+			const [nextIncome, ...next] = await Promise.all([
+				commands.incomeScreen(),
+				...wanted.map((r) => commands.chartsScreen(r, r, currency))
+			]);
 			if (mine !== sent) return;
+			income = nextIncome;
 			answers = Object.fromEntries(wanted.map((r, i) => [r, next[i]]));
 			screen = next[0];
 			shownRange = large;
@@ -212,10 +249,13 @@
 
 <h1>Charts</h1>
 
-<Projection
-	addSeries={() => goto('/targets?add=1')}
-	onready={() => (projectionReady = true)}
-/>
+<Fold title="Projection" open={!closed.includes('projection')} ontoggle={() => toggle('projection')}>
+	<Projection
+		titled={false}
+		addSeries={() => goto('/targets?add=1')}
+		onready={() => (projectionReady = true)}
+	/>
+</Fold>
 
 <hr />
 
@@ -232,37 +272,57 @@
 {/if}
 <div bind:this={charts}>
 	{#if screen && netWorth && screen.has_entries}
-		<NetWorthChart
-			chart={netWorth.chart}
-			pan={netWorth.pan}
-			{range}
-			onrange={pickRange}
-			hoverValues={screen.hover_values}
-			onhover={setHoverValues}
-		/>
+		<Fold
+			title="Net worth over time"
+			open={!closed.includes('net-worth')}
+			ontoggle={() => toggle('net-worth')}
+		>
+			<NetWorthChart
+				titled={false}
+				chart={netWorth.chart}
+				pan={netWorth.pan}
+				{range}
+				onrange={pickRange}
+				hoverValues={screen.hover_values}
+				onhover={setHoverValues}
+			/>
+		</Fold>
 
 		{#if cards.length > 0}
-			<h2>Trends</h2>
-			{#each cards as card (card.key)}
-				{#if card.empty}
-					<div class="card" data-chart={card.key}>
-						<div class="head">
-							<h3>{card.title}</h3>
-							{@render rangeSwitch(card.key, card.title)}
+			<Fold title="Trends" open={!closed.includes('trends')} ontoggle={() => toggle('trends')}>
+				{#each cards as card (card.key)}
+					{#if card.empty}
+						<div class="card" data-chart={card.key}>
+							<div class="head">
+								<h3>{card.title}</h3>
+								{@render rangeSwitch(card.key, card.title)}
+							</div>
+							<p class="muted">Nothing in this range.</p>
 						</div>
-						<p class="muted">Nothing in this range.</p>
-					</div>
-				{:else}
-					<TrendCards
-						trends={card.trends}
-						extra={card.extra}
-						pans={card.pans}
-						tools={rangeSwitch}
-						full
-					/>
-				{/if}
-			{/each}
+					{:else}
+						<TrendCards
+							trends={card.trends}
+							extra={card.extra}
+							pans={card.pans}
+							tools={rangeSwitch}
+							full
+						/>
+					{/if}
+				{/each}
+			</Fold>
 		{/if}
+	{/if}
+	{#if income && income.charts.years.length > 0}
+		<Fold title="Income" open={!closed.includes('income')} ontoggle={() => toggle('income')}>
+			{#if income.note}<p class="note" role="status">{income.note}</p>{/if}
+			<IncomeCards
+				years={income.charts.years}
+				ranges={shownRanges}
+				currency={income.currency}
+				tools={rangeSwitch}
+				full
+			/>
+		</Fold>
 	{/if}
 </div>
 
@@ -271,9 +331,6 @@
 		border: 0;
 		border-top: 2px solid var(--line);
 		margin: 36px 0;
-	}
-	h2 {
-		margin: 24px 0 14px;
 	}
 	.head {
 		display: flex;

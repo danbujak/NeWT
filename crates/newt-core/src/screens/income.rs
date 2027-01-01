@@ -86,6 +86,10 @@ pub struct IncomeChartYear {
     pub capital_gains: Option<Amount>,
     pub savings_growth: Option<Amount>,
     pub investment_growth: Option<Amount>,
+    /// Each part's share of the year's growth, such as "60%". Both are `None`
+    /// unless both parts are known, neither is negative and one is above zero.
+    pub savings_share: Option<String>,
+    pub investment_share: Option<String>,
 }
 
 /// The summary card and both charts.
@@ -245,7 +249,13 @@ fn charts(table: &[YearFigures], currency: Currency, today: NaiveDate) -> Income
         .rev()
         .map(|y| {
             let figure = |f| amount(y.values.get(&f).copied(), exact);
+            let shares = growth_shares(
+                y.values.get(&Figure::SavingsGrowth).copied(),
+                y.investment_growth,
+            );
             IncomeChartYear {
+                savings_share: shares.as_ref().map(|s| s.0.clone()),
+                investment_share: shares.map(|s| s.1),
                 year: y.year,
                 so_far: y.year == today.year(),
                 gross: figure(Figure::Gross),
@@ -279,6 +289,26 @@ fn charts(table: &[YearFigures], currency: Currency, today: NaiveDate) -> Income
         summary_year,
         years,
     }
+}
+
+/// The two parts of a year's growth as whole percentages that add up to 100.
+/// A year where one part took away from the other has none: shares of the
+/// total would pass 100% or turn negative.
+fn growth_shares(
+    savings: Option<Decimal>,
+    investment: Option<Decimal>,
+) -> Option<(String, String)> {
+    let (savings, investment) = (savings?, investment?);
+    let total = savings + investment;
+    if savings < Decimal::ZERO || investment < Decimal::ZERO || total <= Decimal::ZERO {
+        return None;
+    }
+    let first = (savings * Decimal::ONE_HUNDRED / total)
+        .round_dp_with_strategy(0, RoundingStrategy::MidpointAwayFromZero);
+    Some((
+        format!("{}%", first.normalize()),
+        format!("{}%", (Decimal::ONE_HUNDRED - first).normalize()),
+    ))
 }
 
 fn form(year: &IncomeYear) -> IncomeYearInput {
