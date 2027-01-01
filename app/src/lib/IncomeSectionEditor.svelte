@@ -538,7 +538,7 @@
 			your own accounts, credit card payments, and investments rising or falling in value.
 		</p>
 		<p>
-			A large "Left over" or "From savings" in Money flow usually means something is missing or
+			Large "Small differences" (or "Left over") in Money flow usually means something is missing or
 			counted twice.
 		</p>
 		<p>

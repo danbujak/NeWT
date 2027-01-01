@@ -1484,6 +1484,22 @@ impl Ledger {
             .pop())
     }
 
+    /// Each account with its type's name and category, and its entries, oldest
+    /// first.
+    pub(crate) fn accounts_with_entries(
+        &self,
+    ) -> impl Iterator<Item = (&Account, &str, Category, &[Entry])> {
+        self.accounts.iter().filter_map(|account| {
+            let account_type = self.types.get(&account.type_id)?;
+            Some((
+                account,
+                account_type.name.as_str(),
+                account_type.category,
+                self.entries.get(&account.id).map_or(&[][..], Vec::as_slice),
+            ))
+        })
+    }
+
     /// The account's latest live entry on or before `date`, whether or not
     /// the account has closed since.
     pub fn latest_entry(&self, account: AccountId, date: NaiveDate) -> Option<&Entry> {

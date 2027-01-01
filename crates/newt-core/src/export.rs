@@ -69,8 +69,9 @@ pub const TABLES: [&str; 33] = [
 /// `retirement_incomes` (spec 043). 18 adds `plan_steps` and `plan_holds`
 /// (spec 044). 19 adds the `blank` of an income line (spec 036).
 /// 20 adds `income_sections` and the `section_id` of an income line. 21 adds
-/// the `cost` of a holding (spec 047).
-const FORMAT_VERSION: u32 = 21;
+/// the bank change and refund typed for a section. 22 adds the `cost` of a
+/// holding (spec 047).
+const FORMAT_VERSION: u32 = 22;
 
 /// A UTF-8 byte order mark, so Excel reads accented names correctly.
 const BOM: &[u8] = "\u{FEFF}".as_bytes();

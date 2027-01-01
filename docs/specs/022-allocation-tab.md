@@ -50,7 +50,7 @@ Route `/allocation`, sidebar item **Allocation** between Accounts and Snapshots.
 
    Top-level rows (Unclassified among them) are set apart from the classes under them by a shaded background, bold text and a coloured stripe on the left. Each group of classes under a top-level class opens with a caption ("Within Equities: % of Equities"), and their percentages are smaller, quieter and set in from the top-level ones. The Total row reads 100.0% under Actual % (when shares are shown) and, with targets, reads "100.0% / 100.0%" under Actual / target.
 
-   Rows are in the classes' sort order, each top-level class followed by its children, with **Unclassified** last. Classes with no value on the date are left out (spec 018). A top-level class with children and some value placed on itself directly shows a child row "(not split)", exactly as the core returns it. The last row is **Total**, equal to net worth.
+   Rows are in the classes' sort order, each top-level class followed by its children, with **Unclassified** last. Classes with no value on the date are left out (spec 018). A top-level class with some value placed on itself directly shows a child row "(not split)" only when another class below it is listed too. Alone, that row would only repeat the parent, so it and the "Within" line are left out. The last row is **Total**, equal to net worth.
 4. **Shares are not shown** (a dash instead) when net worth, or the parent's amount, is zero or negative, as spec 017 says.
 5. **Unclassified hint.** When the Unclassified row is shown, a note below the table says "Some value has no asset class." with a link to Accounts. Its Details read: "It shows as Unclassified. Give the account a class on its account form, or enter its holdings, so it is counted in the right place."
 6. **Empty state.** When there is no value at all on the chosen date (no entries yet), the screen says "Nothing to show on this date." and shows no table.
@@ -122,7 +122,7 @@ A Tauri command `allocation_screen(date: Option<String>, display_currency: Strin
 - [x] A past snapshot date shows that date's allocation, including a class that had value then and none now (and the reverse).
 - [x] A future date is refused with a field error; a missing FX rate gives the dashboard's error and no table.
 - [x] The date list holds Today and every snapshot date newest first, none in the future.
-- [x] Unclassified shows last and only when it has value, with the hint; "(not split)" shows only where the core returns it.
+- [x] Unclassified shows last and only when it has value, with the hint; "(not split)" shows only beside another class below the same parent.
 - [x] Opening a row lists its accounts and holdings, which add up to its amount; a top-level class includes those of the classes below it.
 - [x] The currency switch is shared with the dashboard, and switching reloads the table in the new currency.
 - [x] Component tests for the table (indentation, negative amounts, dashes for missing shares, Unclassified hint, empty state, error state) and for the date and currency controls; a Playwright flow: open Allocation, pick a snapshot, switch currency.

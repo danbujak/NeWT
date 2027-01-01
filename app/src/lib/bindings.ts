@@ -152,6 +152,8 @@ export const commands = {
 	incomeYearTotals: (year: number, lines: IncomeLineInput[], options?: InvokeOptions) => __TAURI_INVOKE<IncomeSectionTotal[]>("income_year_totals", { year, lines }, options),
 	/** Saves a section and its income lines. */
 	saveIncomeSectionLines: (section: IncomeSectionInput, shownSection: IncomeSectionInput, lines: IncomeLineInput[], shown: IncomeLineInput[], options?: InvokeOptions) => __TAURI_INVOKE<null>("save_income_section_lines", { section, shownSection, lines, shown }, options),
+	/** Saves what is typed about a section's bank balances. */
+	saveIncomeBank: (section: string, bank: IncomeBankInput, shown: IncomeBankInput, options?: InvokeOptions) => __TAURI_INVOKE<null>("save_income_bank", { section, bank, shown }, options),
 	saveIncomeCategory: (category: IncomeCategoryInput, shown: IncomeCategoryInput | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("save_income_category", { category, shown }, options),
 	moveIncomeCategory: (id: string, up: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("move_income_category", { id, up }, options),
 	deleteIncomeCategory: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("delete_income_category", { id }, options),
@@ -1475,6 +1477,47 @@ export type IncomeBand = {
 	percent: string,
 };
 
+/**  "Change in bank balance" under the money flow. */
+export type IncomeBank = {
+	form: IncomeBankInput,
+	/**  Empty when the change isn't known, so nothing is split out. */
+	rows: IncomeBankRow[],
+	/**  One line saying why the change isn't known. */
+	note?: string | null,
+	/**  Where the change came from: typed, or balances of these dates. */
+	basis?: string | null,
+	/**  The accounts the balances came from; empty when the change is typed. */
+	accounts: IncomeBankAccount[],
+};
+
+/**  The balances used for one account, in its own currency. */
+export type IncomeBankAccount = {
+	name: string,
+	start: string,
+	start_text: string,
+	end: string,
+	end_text: string,
+};
+
+/**
+ *  What is typed about a section's bank balances, as its form shows and sends
+ *  it. An empty amount means not typed.
+ */
+export type IncomeBankInput = {
+	change: string,
+	change_currency: string,
+	refund: string,
+	refund_currency: string,
+};
+
+/**  One figure of the bank change's working, in the display currency. */
+export type IncomeBankRow = {
+	label: string,
+	text: string,
+	/**  Of the Income box, as on the diagram. */
+	percent: string,
+};
+
 /**  One box of a money-flow diagram. */
 export type IncomeBox = {
 	/**  Unique within its diagram. */
@@ -1640,6 +1683,8 @@ export type IncomeLinesScreen = {
 	flow?: IncomeDiagram | null,
 	/**  The same for rental alone. */
 	rental?: IncomeDiagram | null,
+	/**  Present with `flow`. */
+	bank?: IncomeBank | null,
 	/**  One line when a line can't be converted. */
 	note?: string | null,
 };

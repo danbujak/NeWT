@@ -105,17 +105,46 @@ fn source_name(category: &Category) -> String {
     }
 }
 
+/// What came in less what went out, without rental; `None` when there is
+/// nothing to draw.
+pub fn left_over(
+    categories: &[Category],
+    amounts: &[(IncomeCategoryId, Decimal)],
+) -> Option<Decimal> {
+    let found = netted(categories, amounts, |kind| kind != CategoryType::Rental);
+    (!found.is_empty()).then(|| total(found.iter().map(|f| f.1)))
+}
+
+const BANK: &str = "Change in bank balance";
+const SMALL: &str = "Small differences";
+
 /// Everything but rental: sources, Income, the three groups and their
 /// categories. `amounts` are signed, money in positive, in one currency.
-/// `None` when there is nothing to draw.
-pub fn main_flow(categories: &[Category], amounts: &[(IncomeCategoryId, Decimal)]) -> Option<Flow> {
+/// `bank` is how much of what is left over the bank balances account for
+/// (negative when money was taken from them); the rest is then small
+/// differences. `None` when there is nothing to draw.
+pub fn main_flow(
+    categories: &[Category],
+    amounts: &[(IncomeCategoryId, Decimal)],
+    bank: Option<Decimal>,
+) -> Option<Flow> {
     let found = netted(categories, amounts, |kind| kind != CategoryType::Rental);
     if found.is_empty() {
         return None;
     }
     let came_in = total(found.iter().map(|f| f.1).filter(|v| v.is_sign_positive()));
     let went_out = -total(found.iter().map(|f| f.1).filter(|v| v.is_sign_negative()));
-    let hub = came_in.max(went_out);
+    let left = came_in - went_out;
+    // What balances the diagram: positive parts end it, negative ones feed it.
+    let balance: Vec<(&str, &str, Decimal)> = match bank {
+        Some(bank) => {
+            let bank = bank.round_dp_with_strategy(2, RoundingStrategy::MidpointAwayFromZero);
+            vec![("bank", BANK, bank), ("small", SMALL, left - bank)]
+        }
+        None if left < Decimal::ZERO => vec![("short", "From savings", left)],
+        None => vec![("left", "Left over", left)],
+    };
+    let hub = came_in + total(balance.iter().filter(|b| b.2 < Decimal::ZERO).map(|b| -b.2));
     let mut flow = Flow::default();
 
     for &(c, value) in found.iter().filter(|f| f.1 > Decimal::ZERO) {
@@ -123,10 +152,9 @@ pub fn main_flow(categories: &[Category], amounts: &[(IncomeCategoryId, Decimal)
         flow.push(&id, &source_name(c), 0, FlowTone::Source, value);
         flow.join(&id, "income", FlowTone::Source, value);
     }
-    if went_out > came_in {
-        let short = went_out - came_in;
-        flow.push("short", "From savings", 0, FlowTone::Balance, short);
-        flow.join("short", "income", FlowTone::Balance, short);
+    for &(id, name, value) in balance.iter().filter(|b| b.2 < Decimal::ZERO) {
+        flow.push(id, name, 0, FlowTone::Balance, -value);
+        flow.join(id, "income", FlowTone::Balance, -value);
     }
     flow.push("income", "Income", 1, FlowTone::Source, hub);
 
@@ -171,10 +199,9 @@ pub fn main_flow(categories: &[Category], amounts: &[(IncomeCategoryId, Decimal)
         flow.push(&id, &c.name, 2, FlowTone::Balance, -value);
         flow.join("income", &id, FlowTone::Balance, -value);
     }
-    if came_in > went_out {
-        let left = came_in - went_out;
-        flow.push("left", "Left over", 2, FlowTone::Balance, left);
-        flow.join("income", "left", FlowTone::Balance, left);
+    for &(id, name, value) in balance.iter().filter(|b| b.2 > Decimal::ZERO) {
+        flow.push(id, name, 2, FlowTone::Balance, value);
+        flow.join("income", id, FlowTone::Balance, value);
     }
     Some(flow)
 }
@@ -293,7 +320,7 @@ mod tests {
             (all[5].id, dec(-10)),
             (all[5].id, dec(10)),
         ];
-        let flow = main_flow(&all, &lines).unwrap();
+        let flow = main_flow(&all, &lines, None).unwrap();
         balances(&flow);
         assert_eq!(
             shape(&flow),
@@ -317,11 +344,38 @@ mod tests {
             category("Salary", CategoryType::Income, Direction::In),
             category("Food", CategoryType::Spending, Direction::Out),
         ];
-        let flow = main_flow(&all, &[(all[0].id, dec(100)), (all[1].id, dec(-130))]).unwrap();
+        let flow = main_flow(&all, &[(all[0].id, dec(100)), (all[1].id, dec(-130))], None).unwrap();
         balances(&flow);
         assert_eq!(shape(&flow)[1], (0, "From savings", dec(30)));
         assert_eq!(shape(&flow)[2], (1, "Income", dec(130)));
         assert!(!flow.boxes.iter().any(|b| b.name == "Left over"));
+    }
+
+    #[test]
+    fn the_bank_change_takes_the_place_of_what_is_left_over() {
+        let all = [
+            category("Salary", CategoryType::Income, Direction::In),
+            category("Food", CategoryType::Spending, Direction::Out),
+        ];
+        let lines = [(all[0].id, dec(1000)), (all[1].id, dec(-400))];
+        let ends = |bank: i64| {
+            let flow = main_flow(&all, &lines, Some(dec(bank))).unwrap();
+            balances(&flow);
+            shape(&flow)
+                .into_iter()
+                .filter(|b| b.1 == BANK || b.1 == SMALL)
+                .map(|(column, name, value)| (column, name.to_string(), value))
+                .collect::<Vec<_>>()
+        };
+        let bank = |column, value| (column, BANK.to_string(), dec(value));
+        let small = |column, value| (column, SMALL.to_string(), dec(value));
+        assert_eq!(ends(500), vec![bank(2, 500), small(2, 100)]);
+        assert_eq!(ends(600), vec![bank(2, 600)]);
+        // More in the bank than is left over: the difference feeds Income.
+        assert_eq!(ends(700), vec![small(0, 100), bank(2, 700)]);
+        // The bank fell: it feeds Income, and more is unexplained.
+        assert_eq!(ends(-50), vec![bank(0, 50), small(2, 650)]);
+        assert_eq!(ends(0), vec![small(2, 600)]);
     }
 
     #[test]
@@ -337,7 +391,7 @@ mod tests {
             (all[1].id, dec(-30)),
             (all[2].id, dec(-20)),
         ];
-        assert_eq!(main_flow(&all, &lines), None);
+        assert_eq!(main_flow(&all, &lines, None), None);
         let flow = rental_flow(&all, &lines).unwrap();
         balances(&flow);
         assert_eq!(
@@ -362,9 +416,9 @@ mod tests {
     #[test]
     fn nothing_to_draw_is_no_diagram() {
         let all = [category("Food", CategoryType::Spending, Direction::Out)];
-        assert_eq!(main_flow(&all, &[]), None);
+        assert_eq!(main_flow(&all, &[], None), None);
         assert_eq!(
-            main_flow(&all, &[(all[0].id, dec(5)), (all[0].id, dec(-5))]),
+            main_flow(&all, &[(all[0].id, dec(5)), (all[0].id, dec(-5))], None),
             None
         );
         assert_eq!(rental_flow(&all, &[(all[0].id, dec(5))]), None);

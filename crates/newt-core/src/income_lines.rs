@@ -11,7 +11,7 @@ use crate::db::{Columns, Db, Val, Writer};
 use crate::error::{Error, Result};
 use crate::goals::in_range;
 use crate::ids::{IncomeCategoryId, IncomeLineId, IncomeSectionId};
-use crate::money::Currency;
+use crate::money::{Currency, Money};
 use crate::store::rows;
 
 /// What a category is filed under.
@@ -581,6 +581,25 @@ impl Converter<'_> {
                 .rate(line.date, Currency::USD, Currency::CAD)
                 .map(|quote| quote.rate)
         })
+    }
+
+    /// An amount of `year` that isn't a line, at that year's rate, else the
+    /// latest one on or before `date`.
+    pub fn convert_money(&self, year: i32, date: NaiveDate, amount: Money) -> Option<Decimal> {
+        if amount.currency == self.currency {
+            return Some(amount.amount);
+        }
+        let rate = self.year_rates.get(&year).copied().or_else(|| {
+            self.ledger
+                .fx()
+                .rate(date, Currency::USD, Currency::CAD)
+                .map(|quote| quote.rate)
+        })?;
+        if self.currency == Currency::CAD {
+            amount.amount.checked_mul(rate)
+        } else {
+            amount.amount.checked_div(rate)
+        }
     }
 
     /// Signed like the line; `None` when there is no rate.

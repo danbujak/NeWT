@@ -4,7 +4,7 @@
 	import { screenError } from './api.ts';
 	import { onDataChanged } from './dataChanged.svelte.ts';
 	import IncomeFlow from './IncomeFlow.svelte';
-	import Details from './Details.svelte';
+	import BankChange from './BankChange.svelte';
 	import type { FlowShow } from './charts.ts';
 
 	// The Money flow view (spec 036): one section's diagrams. Lines are edited on
@@ -12,10 +12,13 @@
 
 	let {
 		section = $bindable(null),
+		editing = $bindable(false),
 		onedit,
 		show = $bindable('amounts')
 	}: {
 		section?: string | null;
+		/** Whether the bank figures are being typed. */
+		editing?: boolean;
 		/** Opens a section's editor. */
 		onedit: (section: string) => void;
 		/** What is written on the diagrams. */
@@ -80,27 +83,22 @@
 					<button
 						type="button"
 						aria-pressed={each.value === screen.section}
+						disabled={editing}
 						onclick={() => pick(each.value)}>{each.label}</button
 					>
 				{/each}
 			</div>
 			{#if screen.section != null}
-				<button class="btn" type="button" onclick={() => onedit(screen!.section!)}
+				<button
+					class="btn"
+					type="button"
+					disabled={editing}
+					onclick={() => onedit(screen!.section!)}
 					>Edit {screen.name} amounts</button
 				>
 			{/if}
 		</div>
 	{/if}
-
-	<p class="muted">
-		{show === 'percent'
-			? 'Percentages are of the Income box, or of Rental income for rental.'
-			: 'Drawn from the amounts entered in each section.'}
-	</p>
-	<Details>
-		<p>To add or change amounts, press Edit beside the section, type them and Save.</p>
-		<p>A year with only totals on Years has no diagram until its amounts are entered.</p>
-	</Details>
 
 	{#if screen.note}<p class="note" role="status">{screen.note}</p>{/if}
 	{#if rateError}<p class="note" role="status">{rateError}</p>{/if}
@@ -108,17 +106,29 @@
 	{#if screen.section == null}
 		<p class="muted">No amounts entered yet.</p>
 	{:else if !screen.flow && !screen.rental && !screen.note}
-		<p class="muted">Nothing to draw for {screen.name} yet.</p>
+		<p class="muted">No amounts to draw for {screen.name} yet.</p>
 	{:else}
 		<!-- On its own line, so that it fits the narrowest window. -->
 		<div class="seg figures" role="group" aria-label="Figures on the diagrams">
 			{#each shows as [value, label] (value)}
-				<button type="button" aria-pressed={show === value} onclick={() => (show = value)}
+				<button type="button" aria-pressed={show === value} disabled={editing}
+					onclick={() => (show = value)}
 					>{label}</button
 				>
 			{/each}
 		</div>
 		<IncomeFlow name={screen.name!} flow={screen.flow ?? null} rental={screen.rental ?? null} {show} />
+		{#if screen.bank}
+			{#key screen.section}
+				<BankChange
+					section={screen.section}
+					bank={screen.bank}
+					{show}
+					bind:editing
+					onsaved={load}
+				/>
+			{/key}
+		{/if}
 	{/if}
 {/if}
 

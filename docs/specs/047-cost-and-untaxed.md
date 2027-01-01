@@ -25,7 +25,7 @@ Out:
 
 ### Cost
 
-- A holding has an optional cost: the total paid for what is held (not per unit), in the security's currency, zero or more. Migration 0023 adds `entry_holdings.cost` (text, as every amount).
+- A holding has an optional cost: the total paid for what is held (not per unit), in the security's currency, zero or more. Migration 0024 adds `entry_holdings.cost` (text, as every amount).
 - Cash and general balances have no cost. Invested and cash-like securities may.
 - The cost is part of the entry, like units: a new entry or Update all that keeps the holdings keeps their costs.
 
