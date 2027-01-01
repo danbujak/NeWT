@@ -2,6 +2,7 @@ import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import { clearMocks } from '@tauri-apps/api/mocks';
 import { afterEach, expect, test, vi } from 'vitest';
 import Sidebar from './Sidebar.svelte';
+import { helpTopics } from './help.ts';
 import { fakeCore, snapshotCheck } from './testing.ts';
 import { updateMode, startUpdate, endUpdate } from './updateMode.svelte.ts';
 
@@ -159,4 +160,13 @@ test('the quit question drops the warning once nothing is unsaved', async () => 
 	expect(ask).toHaveTextContent('Unsaved changes will be lost.');
 	unsavedHold.count = 0;
 	await vi.waitFor(() => expect(ask).toHaveTextContent('Quit NeWT?'));
+});
+
+test('every screen in the sidebar has a help topic, in the same order', () => {
+	fakeCore({ app_version: '9.9.9' });
+	const { container } = render(Sidebar, { path: '/dashboard' });
+	const screens = [...container.querySelectorAll('a.item, a.gear')].map((a) =>
+		a.getAttribute('href')?.slice(1)
+	);
+	expect(helpTopics.map((t) => t.id)).toEqual(['overview', ...screens]);
 });
