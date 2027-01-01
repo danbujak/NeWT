@@ -102,7 +102,7 @@ test('Quit asks before closing, even with nothing typed', async () => {
 	const calls = fakeCore({ app_version: '9.9.9', quit_app: () => null });
 	render(Sidebar, { path: '/dashboard' });
 	await fireEvent.click(screen.getByRole('button', { name: 'Quit' }));
-	const ask = screen.getByRole('group', { name: 'Quit NeWT' });
+	const ask = screen.getByRole('dialog');
 	expect(ask).toHaveTextContent('Quit NeWT?');
 	expect(calls.filter((c) => c.cmd === 'quit_app')).toHaveLength(0);
 	await fireEvent.click(within(ask).getByRole('button', { name: 'Quit' }));
@@ -117,7 +117,7 @@ test('Quit warns when something typed would be lost', async () => {
 	updateMode.typed['acc-1'] = { value: '5', base: '4', name: 'Example' };
 	render(Sidebar, { path: '/accounts' });
 	await fireEvent.click(screen.getByRole('button', { name: 'Quit' }));
-	expect(screen.getByRole('group', { name: 'Quit NeWT' })).toHaveTextContent(
+	expect(screen.getByRole('dialog')).toHaveTextContent(
 		'Unsaved changes will be lost.'
 	);
 	await fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
@@ -138,7 +138,7 @@ test('the quit question drops the warning once nothing is unsaved', async () => 
 	unsavedHold.count = 1;
 	render(Sidebar, { path: '/settings/lists' });
 	await fireEvent.click(screen.getByRole('button', { name: 'Quit' }));
-	const ask = screen.getByRole('group', { name: 'Quit NeWT' });
+	const ask = screen.getByRole('dialog');
 	expect(ask).toHaveTextContent('Unsaved changes will be lost.');
 	unsavedHold.count = 0;
 	await vi.waitFor(() => expect(ask).toHaveTextContent('Quit NeWT?'));
@@ -151,4 +151,16 @@ test('every screen in the sidebar has a help topic, in the same order', () => {
 		a.getAttribute('href')?.slice(1)
 	);
 	expect(helpTopics.map((t) => t.id)).toEqual(['overview', ...screens]);
+});
+
+test('the quit question is a modal dialog with Cancel focused', async () => {
+	fakeCore({ app_version: '9.9.9' });
+	const modal = vi.spyOn(HTMLDialogElement.prototype, 'showModal');
+	render(Sidebar, { path: '/dashboard' });
+	await fireEvent.click(screen.getByRole('button', { name: 'Quit' }));
+	expect(screen.getByRole('dialog', { name: 'Quit NeWT?' })).toBeInTheDocument();
+	expect(modal).toHaveBeenCalledOnce();
+	await fireEvent.keyDown(window, { key: 'Escape' });
+	expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+	modal.mockRestore();
 });

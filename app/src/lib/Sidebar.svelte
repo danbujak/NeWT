@@ -43,6 +43,11 @@
 	let confirmingQuit = $state(false);
 	let quitError = $state<string | null>(null);
 
+	function ask() {
+		quitError = null;
+		confirmingQuit = true;
+	}
+
 	async function quit() {
 		quitError = null;
 		try {
@@ -53,6 +58,11 @@
 	}
 
 	const unsaved = $derived(unacceptedAccounts().length > 0 || currencyHold.count > 0 || unsavedHold.count > 0);
+
+	// A modal dialog: centred in the window, with the rest of it blocked.
+	function openModal(dialog: HTMLDialogElement) {
+		dialog.showModal();
+	}
 
 	// Going to another screen closes the question.
 	$effect(() => {
@@ -115,14 +125,6 @@
 		aria-current={onHistory ? 'page' : undefined}>History</a
 	>
 	<div class="push"></div>
-	{#if confirmingQuit}
-		<div class="quitask" role="group" aria-label="Quit NeWT">
-			<p>{unsaved ? 'Unsaved changes will be lost.' : 'Quit NeWT?'}</p>
-			<button type="button" onclick={quit}>{unsaved ? 'Quit anyway' : 'Quit'}</button>
-			<button class="keep" type="button" onclick={() => (confirmingQuit = false)}>Cancel</button>
-		</div>
-	{/if}
-	{#if quitError}<p class="closeerr" role="alert">{quitError}</p>{/if}
 	{#if database.info?.open}
 		<TodayRate place={path} database={database.info.path ?? ''} />
 	{/if}
@@ -158,7 +160,7 @@
 					/>
 				</svg>
 			</a>
-			<button class="quit" type="button" aria-label="Quit" title="Quit" onclick={() => (confirmingQuit = true)}>
+			<button class="quit" type="button" aria-label="Quit" title="Quit" onclick={ask}>
 				<svg viewBox="0 0 24 24" aria-hidden="true">
 					<path d="M12 3v9" />
 					<path d="M17.7 6.7a8 8 0 1 1-11.4 0" />
@@ -167,6 +169,27 @@
 		</div>
 	</div>
 </nav>
+
+{#if confirmingQuit}
+	<dialog
+		class="quitask"
+		aria-labelledby="quit-question"
+		{@attach openModal}
+		onclose={() => (confirmingQuit = false)}
+	>
+		<p id="quit-question">{unsaved ? 'Unsaved changes will be lost.' : 'Quit NeWT?'}</p>
+		{#if quitError}<p class="quiterr" role="alert">{quitError}</p>{/if}
+		<div class="answers">
+			<button class={['btn', unsaved ? 'danger' : 'pri']} type="button" onclick={quit}
+				>{unsaved ? 'Quit anyway' : 'Quit'}</button
+			>
+			<!-- svelte-ignore a11y_autofocus -->
+			<button class="btn cancel" type="button" autofocus onclick={() => (confirmingQuit = false)}
+				>Cancel</button
+			>
+		</div>
+	</dialog>
+{/if}
 
 <style>
 	nav {
@@ -295,36 +318,30 @@
 		stroke-linejoin: round;
 	}
 	.quitask {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 8px;
-		padding: 0 4px 10px;
+		min-width: 300px;
+		padding: 22px 24px;
+		border: 1px solid var(--line);
+		border-radius: 12px;
+		background: var(--bg);
+		color: var(--ink);
+		box-shadow: 0 12px 40px rgb(0 0 0 / 0.3);
+		text-align: center;
+	}
+	.quitask::backdrop {
+		background: rgb(0 0 0 / 0.4);
 	}
 	.quitask p {
-		flex-basis: 100%;
-		margin: 0;
+		margin: 0 0 18px;
+		font-weight: 600;
+	}
+	.quitask .quiterr {
+		font-weight: 400;
 		font-size: 13px;
-		color: #fff;
+		color: var(--down);
 	}
-	.quitask button {
-		background: none;
-		border: 1px solid #2c4a3a;
-		border-radius: 8px;
-		padding: 6px 10px;
-		color: var(--sideink);
-		font-size: 13px;
-		cursor: pointer;
-	}
-	/* Cancel is orange here too (spec 007). */
-	.quitask button.keep {
-		border-color: #9a5f22;
-		color: #ffc078;
-	}
-	.quitask button:hover {
-		background: #0f2a1e;
-		color: #fff;
-	}
-	.quitask button.keep:hover {
-		color: #ffc078;
+	.answers {
+		display: flex;
+		justify-content: center;
+		gap: 10px;
 	}
 </style>
