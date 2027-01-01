@@ -468,7 +468,7 @@ const YEARS: usize = 3;
 
 pub fn income(c: &mut Canvas, db: &Db, today: NaiveDate) -> ScreenResult<()> {
     let screen = screens::income_screen(db, today)?;
-    let flows = screens::income_lines_screen(db, None)?;
+    let flows = screens::income_lines_screen(db, None, today)?;
     if screen.columns.is_empty() && flows.flow.is_none() {
         return Ok(());
     }

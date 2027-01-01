@@ -22,6 +22,8 @@
 	/** A year without a section, to offer a new one for. */
 	let adding_section = $state<number | null>(null);
 	let sectionDirty = $state(false);
+	/** Whether Money flow's bank figures are being typed. */
+	let bankEditing = $state(false);
 	let screen = $state<IncomeScreen | null>(null);
 	let error = $state<string | null>(null);
 	let rateError = $state<string | null>(null);
@@ -169,13 +171,13 @@
 				<button
 					type="button"
 					aria-pressed={view === 'years'}
-					disabled={sectionDirty && view === 'sections'}
+					disabled={bankEditing || (sectionDirty && view === 'sections')}
 					onclick={() => show('years')}>Years</button
 				>
 				<button
 					type="button"
 					aria-pressed={view === 'sections'}
-					disabled={draft !== null || adding !== null}
+					disabled={draft !== null || adding !== null || bankEditing}
 					onclick={() => show('sections')}>Details</button
 				>
 				<button
@@ -219,7 +221,12 @@
 	{#if view === 'sections'}
 		<IncomeSectionEditor bind:section bind:dirty={sectionDirty} adding={adding_section} />
 	{:else if view === 'flow'}
-		<MoneyFlow bind:section onedit={(id) => open(id)} bind:show={flowShow} />
+		<MoneyFlow
+			bind:section
+			bind:editing={bankEditing}
+			bind:show={flowShow}
+			onedit={(id) => open(id)}
+		/>
 	{:else}
 		{#if screen.note}<p class="note" role="status">{screen.note}</p>{/if}
 		{#if rateError}<p class="note" role="status">{rateError}</p>{/if}

@@ -203,7 +203,7 @@ export const helpTopics: HelpTopic[] = [
 					'Each amount goes in once: income before tax under Income, then where it went under Deductions, Saving or Spending. Rental is separate.',
 					'Stock pay: its full value under Income, its tax under Deductions, and what you keep under Saving.',
 					'Money you put into savings or investments goes under Saving. Leave out other transfers between your own accounts, credit card payments, and investments rising or falling in value.',
-					'A large “Left over” or “From savings” in Money flow usually means something is missing or counted twice.'
+					'Large “Small differences” (or “Left over”) in Money flow usually means something is missing or counted twice.'
 				]
 			},
 			{
@@ -228,6 +228,8 @@ export const helpTopics: HelpTopic[] = [
 				points: [
 					'Draws a diagram of one section from its lines. Pick the section with its button.',
 					'Edit amounts opens the section shown.',
+					'Change in bank balance is how much your checking and credit card balances improved, less last year’s tax refund. Small differences is the rest.',
+					'Type the figures if your balances weren’t recorded near the start and end, and to give the refund.',
 					'Before sharing a diagram, choose Percent or Hidden above it to leave dollar amounts off it. The bands keep their widths.',
 					'A year with only typed totals has no diagram.'
 				]

@@ -149,7 +149,7 @@ Below the buttons is the shown section:
 - Titled "2030 income", with **Edit categories**, **Save** and **Cancel** (which puts back what was saved).
 - **Section name**, **From**, **To**, **Counts in Years and charts** and **Delete section** (asks first; deletes the section and its rows). Changing the period moves the rows that cover the whole period with it. Ticking a section whose days a counted one already has is refused on Save, naming it.
 - With something unsaved, the other sections, the new section buttons and the Years and Money flow switches are held.
-- Under that: "Enter each amount once: income before tax under Income, then where it went. Type a minus for money back." **Details…** says where it went (Deductions, Saving or Spending, with Rental separate), how stock pay is entered, that money put into savings or investments is Saving, what is left out (other transfers between own accounts, credit card payments, investments rising or falling in value), that a large "Left over" or "From savings" usually means something is missing or counted twice, that empty boxes are left out, each row is CAD or USD, and that the diagram is on Money flow after Save.
+- Under that: "Enter each amount once: income before tax under Income, then where it went. Type a minus for money back." **Details…** says where it went (Deductions, Saving or Spending, with Rental separate), how stock pay is entered, that money put into savings or investments is Saving, what is left out (other transfers between own accounts, credit card payments, investments rising or falling in value), that large "Small differences" (or "Left over") usually means something is missing or counted twice, that empty boxes are left out, each row is CAD or USD, and that the diagram is on Money flow after Save.
 - Each type has one line on what goes in it and where to find it: pay statements and tax slips (income), the last pay statement (deductions), pay and account statements (saving), a budgeting app or bank and card statements (spending), rental records (rental).
 - A table with a part for each type (income, deductions, saving, spending, rental), listing every category, including those with nothing in them.
 - Columns: category, source, from, to, whole year (**Whole period** when the section isn't a calendar year), note, the section's amount and currency. No other section's amounts are shown. A new row starts in the currency its category used in the section with the same days a year earlier, else in the latest that ended before this one started, else CAD.
@@ -182,13 +182,30 @@ Each category's lines in the section are first netted into one signed, converted
 - Every non-rental category that nets positive is a source into Income. For a category that is usually `out` (refunds bigger than payments) its label adds "(money back)".
 - A deductions, saving or spending category that nets negative hangs off its group.
 - An income category that nets negative (a purchase bigger than a sale) hangs straight off Income.
-- If more came in than went out, **Left over** takes the difference. If less, a source **From savings** supplies it.
+- What is left over (what came in less what went out) is split in two when the bank change is known (below): **Change in bank balance** and **Small differences**. Either can be negative, and then it is a source into Income instead of an end box.
+- When the bank change isn't known, one box takes it: **Left over** if more came in than went out, else a source **From savings**.
 
 *Rental diagram*: rental categories that net positive → **Rental income** → those that net negative, with **Cash** taking what is left, or a source **Shortfall** supplying what is missing. A usually `out` category that nets positive is marked "(money back)" here too.
 
 If a line can't be converted, the diagram it belongs in is left out.
 
 The diagrams are drawn with ECharts' Sankey chart. Each box shows its name and, as the switch says, its amount, its share or nothing more. A share is to one decimal, and one that would round to nothing is `<0.1%`. The core returns the boxes and bands, with amounts and shares; the UI only draws them.
+
+### Change in bank balance
+
+*Which balances.* Asset accounts whose name or type name contains "checking" or "chequing", and liability accounts whose type name contains "credit card". Nothing else, so that moves between savings and investments don't count. A card's balance is what is owed, so owing less is an improvement. Balances are the owned share.
+
+*Which dates.* The start is judged at the day before the section's From, the end at its To (today, for a period still running). For each account: the last balance on or before that day, or a later one within 31 days if it is closer. With none on or before it: zero if the account opened after it, else the first balance within 92 days after it. A closed account is zero from its closing date.
+
+The change is the end less the start, added up per currency and then converted at the section's year rate (as its lines are), so that exchange rate moves don't count.
+
+The change isn't known when no account counts, when a counted account has no balance for the start or end (the accounts are named), or when no counted account has a balance dated after its starting one.
+
+*Typed figures.* Two per section, each with its currency, CAD or USD: **Change in bank balance** (used instead of the balances; negative when they fell) and **Last year's refund received** (negative for tax paid instead). Both are optional and kept on the section. Copying a section doesn't copy them.
+
+*The split.* Kept = bank change less the refund. Small differences = what is left over less kept. A refund counts in the income of the year it is for, so it is never added to this section's income; it only explains part of the bank change.
+
+*On screen*, under the diagrams, a card **Change in bank balance** lists, in the display currency: how much bank and card balances went up or down; last year's refund (when typed) and then **Kept from {section} income** (or **Taken from the bank in {section}** when negative); **Small differences**; **Total left over**. One line says where the change came from (typed, or the first and last balance dates used). **Details…** says what counts and lists each account with the balance and date used at both ends, in its own currency. When the change isn't known, one line says why and no figures are listed. **Type the figures** opens the two boxes with **Save** and **Cancel**; while they are open, the other section buttons, Edit, the view switch, the figures switch and the currency switch are held. With the diagrams set to **Percent**, the card shows each figure as a share of the Income box; with **Hidden**, no figures. Either way it writes no dollar amount, so the account table and **Type the figures** are left out.
 
 ### Bringing figures in
 

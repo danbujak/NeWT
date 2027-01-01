@@ -24,11 +24,11 @@ use newt_core::screens::{
     self, AccountChart, AccountDetail, AccountInput, AccountSort, AccountsOverview,
     AllocationScreen, ClassInput, DashboardScreen, DatabaseInfo, DeleteCheck, EntryForm,
     EntryInput, FormChoices, GroupInput, GroupRow, Grouping, HistoryScreen, HoldingField,
-    HoldingInput, HoldingSolved, HoldingsPreview, IncomeCategoryInput, IncomeEditor, IncomeInput,
-    IncomeLineInput, IncomeLinesScreen, IncomeRates, IncomeScreen, IncomeSectionInput,
-    IncomeSectionTotal, IncomeYearInput, InlineSaved, LevelInput, ListsScreen, MarkedUnchanged,
-    MilestoneEdit, MilestonesScreen, PasteApplied, PasteApply, PasteReview, PlanHoldInput,
-    PlanScreen, PlanStepInput, ProjectionInput, ProjectionScreen, RateBox, RateView,
+    HoldingInput, HoldingSolved, HoldingsPreview, IncomeBankInput, IncomeCategoryInput,
+    IncomeEditor, IncomeInput, IncomeLineInput, IncomeLinesScreen, IncomeRates, IncomeScreen,
+    IncomeSectionInput, IncomeSectionTotal, IncomeYearInput, InlineSaved, LevelInput, ListsScreen,
+    MarkedUnchanged, MilestoneEdit, MilestonesScreen, PasteApplied, PasteApply, PasteReview,
+    PlanHoldInput, PlanScreen, PlanStepInput, ProjectionInput, ProjectionScreen, RateBox, RateView,
     RestorePreview, RetirementScreen, RowUndo, ScreenError, ScreenResult, SecuritiesScreen,
     SecurityChoice, SecurityInput, SeriesInput, SettingsScreen, SnapshotCheck, SnapshotInput,
     SnapshotRecorded, SnapshotsScreen, SourcesEdit, StatementCheck, SuggestedPaths, TargetEditor,
@@ -1121,7 +1121,18 @@ fn income_lines_screen(
     db: State<'_, Database>,
     section: Option<String>,
 ) -> Result<IncomeLinesScreen, ScreenError> {
-    db.with(|db| screens::income_lines_screen(db, section.as_deref()))
+    db.with(|db| screens::income_lines_screen(db, section.as_deref(), screens::today()))
+}
+
+/// Saves what is typed about a section's bank balances.
+#[tauri::command]
+fn save_income_bank(
+    db: State<'_, Database>,
+    section: String,
+    bank: IncomeBankInput,
+    shown: IncomeBankInput,
+) -> Result<(), ScreenError> {
+    db.with(|db| screens::save_income_bank(db, &section, &bank, &shown))
 }
 
 /// Creates the starting income categories, if there are none.
@@ -1686,6 +1697,7 @@ fn specta_builder() -> Builder<tauri::Wry> {
             delete_income_section,
             income_year_totals,
             save_income_section_lines,
+            save_income_bank,
             save_income_category,
             move_income_category,
             delete_income_category,
