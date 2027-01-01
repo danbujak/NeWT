@@ -26,7 +26,7 @@ Out: any change to the Allocation screen, which keeps Set targets, target amount
 
 The sidebar has **Targets**, after Allocation. Its first section is **Net worth milestones**. It starts closed, showing the next milestone's date and net worth.
 
-Open, it holds **Add milestone**, then one table that scrolls sideways with the row names kept in view. The rows are the asset classes, as Allocation lists them (second-level classes and "(not split)" indented under their parent), then Unclassified when it has value, then Net worth, then **Note** when any milestone has one. A class is listed when it has a target or a value in any column. Each row name shows its share in the targets in force today ("50%", or "60% of Equities").
+Open, it holds **Add milestone**, then one table that scrolls sideways with the row names kept in view. The rows are the asset classes, as Allocation lists them (second-level classes and "(not split)" indented under their parent; "(not split)" only when a class below that parent is listed too), then Unclassified when it has value, then Net worth, then **Note** when any milestone has one. A class is listed when it has a target or a value in any column. Each row name shows its share in the targets in force today ("50%", or "60% of Equities").
 
 Every column group is one milestone with **Target**, **Actual** and **Gap** (actual minus target, always signed), newest on the left. There is no separate Today column. It opens with the next milestone beside the row names. Amounts are whole dollars in the dashboard's currency ([spec 032](032-display-currency.md)).
 
