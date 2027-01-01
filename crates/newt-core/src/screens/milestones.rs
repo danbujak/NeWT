@@ -709,6 +709,8 @@ fn screen_of(db: &Db, today: NaiveDate, stored: Vec<GoalSet>) -> ScreenResult<Mi
         if !shown(Some(top.id), top_class) && kids.is_empty() && !loose {
             continue;
         }
+        // "(not split)" with no class beside it only repeats the parent.
+        let split = !kids.is_empty();
         screen.rows.push(row(
             MilestoneRowKind::Class,
             top_class,
@@ -724,7 +726,7 @@ fn screen_of(db: &Db, today: NaiveDate, stored: Vec<GoalSet>) -> ScreenResult<Mi
                 share,
             ));
         }
-        if loose {
+        if loose && split {
             screen
                 .rows
                 .push(row(MilestoneRowKind::Part, not_split, None, None));
