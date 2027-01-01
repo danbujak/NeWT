@@ -238,8 +238,8 @@
 		<button
 			class="pdf"
 			type="button"
-			aria-label="Save snapshot PDF"
-			title="Save snapshot PDF"
+			aria-label="Snapshot PDF"
+			title="Snapshot PDF"
 			onclick={savePdf}
 			disabled={saving}
 		>

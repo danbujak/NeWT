@@ -7,10 +7,11 @@ use chrono::NaiveDate;
 use rust_decimal::Decimal;
 
 use super::canvas::*;
-use super::pages::{CLASS_COLORS, change, dated_value, day, money};
+use super::pages::{change, class_color, dated_value, day, money};
 use super::parts::*;
 use crate::db::Db;
 use crate::screens::{self, Grouping, IncomeTableRowKind, ScreenResult, TrendPoint};
+use crate::store::Queries;
 
 /// A screen's percent, such as "45.5", as a share of 100.
 fn percent(text: &str) -> Decimal {
@@ -99,8 +100,6 @@ pub fn snapshots(c: &mut Canvas, db: &Db, currency: &str, today: NaiveDate) -> S
     }
 
     let recent: Vec<_> = screen.rows.iter().take(COLUMNS).rev().collect();
-    c.need(180);
-    heading(c, "Change at each snapshot", "");
     let changes: Vec<_> = recent
         .iter()
         .filter_map(|r| {
@@ -108,7 +107,11 @@ pub fn snapshots(c: &mut Canvas, db: &Db, currency: &str, today: NaiveDate) -> S
             Some((month(&r.date), v, short(v)))
         })
         .collect();
-    columns(c, &changes);
+    if !changes.is_empty() {
+        c.need(180);
+        heading(c, "Change at each snapshot", "");
+        columns(c, &changes);
+    }
     let yoy: Vec<_> = recent
         .iter()
         .filter_map(|r| {
@@ -180,6 +183,14 @@ pub fn trends(c: &mut Canvas, db: &Db, currency: &str, today: NaiveDate) -> Scre
             started = true;
         }
     };
+    // Dates left out for want of a rate, as the Charts screen says.
+    if !screen.notes.is_empty() {
+        start(c);
+        heading(c, "Trends", "");
+        for text in &screen.notes {
+            note(c, text);
+        }
+    }
     // Change at each snapshot is drawn with the snapshots.
     let by_type = screen.trends.iter().filter(|t| t.key != "snapshot-changes");
     for (i, trend) in by_type.enumerate() {
@@ -187,10 +198,14 @@ pub fn trends(c: &mut Canvas, db: &Db, currency: &str, today: NaiveDate) -> Scre
             continue;
         }
         start(c);
-        let now = trend
-            .latest
-            .as_ref()
-            .map_or_else(String::new, |a| format!("{} now", whole(value(a))));
+        // The latest figure is today's unless a rate is missing.
+        let now = match (&trend.latest, trend.points.last()) {
+            (Some(a), Some(last)) if last.date == today.to_string() => {
+                format!("{} now", whole(value(a)))
+            }
+            (Some(a), Some(last)) => format!("{} on {}", whole(value(a)), day(&last.date)),
+            _ => String::new(),
+        };
         c.need(170);
         heading(c, &trend.title, &now);
         let color = if trend.key == "debt" {
@@ -212,18 +227,29 @@ pub fn trends(c: &mut Canvas, db: &Db, currency: &str, today: NaiveDate) -> Scre
     if let Some(history) = &screen.extra_charts.allocation_time {
         start(c);
         c.need(260);
-        heading(c, "Allocation over time", &history.summary);
-        let color = |i: usize| {
-            history.classes[i]
-                .color_index
-                .map_or(GREY, |_| CLASS_COLORS[i % CLASS_COLORS.len()])
-        };
+        let from = history.columns.len().saturating_sub(COLUMNS);
+        let shown = &history.columns[from..];
+        let largest = history.columns.last().and_then(|column| {
+            let (i, _) = column
+                .shares
+                .iter()
+                .map(|s| percent(s))
+                .enumerate()
+                .max_by_key(|s| s.1)?;
+            Some(format!(
+                "Largest on {}: {} {}",
+                day(&column.date),
+                history.classes[i].label,
+                column.share_texts[i]
+            ))
+        });
+        heading(c, "Allocation over time", &largest.unwrap_or_default());
+        let color = |i: usize| class_color(history.classes[i].color_index);
         let keys: Vec<Key> = (0..history.classes.len())
             .map(|i| Key::line(&history.classes[i].label, color(i), &[]))
             .collect();
         legend(c, &keys);
-        let from = history.columns.len().saturating_sub(COLUMNS);
-        let values: Vec<_> = history.columns[from..]
+        let values: Vec<_> = shown
             .iter()
             .map(|column| {
                 let shares = column
@@ -232,16 +258,24 @@ pub fn trends(c: &mut Canvas, db: &Db, currency: &str, today: NaiveDate) -> Scre
                     .enumerate()
                     .map(|(i, s)| (percent(s), color(i)))
                     .collect();
-                (month(&column.date), shares)
+                let mark = if column.estimated { "*" } else { "" };
+                (format!("{}{mark}", month(&column.date)), shares)
             })
             .collect();
         stacked(c, &values);
+        if shown.iter().any(|column| column.estimated) {
+            note(c, "* Estimate.");
+        }
     }
 
     if let Some(assets) = &screen.extra_charts.appreciation {
         start(c);
         c.need(200);
-        heading(c, "Assets and appreciation", &assets.summary);
+        let worth = assets
+            .points
+            .last()
+            .map_or_else(String::new, |p| format!("Worth {}", whole(value(&p.total))));
+        heading(c, "Assets and appreciation", &worth);
         legend(
             c,
             &[
@@ -483,22 +517,20 @@ pub fn income(c: &mut Canvas, db: &Db, today: NaiveDate) -> ScreenResult<()> {
         }
     }
 
-    let years = &screen.charts.years;
-    if years.len() > 1 {
-        let from = years.len().saturating_sub(COLUMNS);
-        let growth: Vec<_> = years[from..]
+    // Growth as the table has it, which needs no typed savings.
+    if let Some(row) = screen.rows.iter().find(|r| r.label == "Growth") {
+        let mut growth: Vec<_> = screen
+            .columns
             .iter()
-            .filter_map(|y| {
-                let saved = y.savings_growth.as_ref().map(value)?;
-                let invested = y.investment_growth.as_ref().map(value)?;
-                Some((
-                    y.year.to_string(),
-                    saved + invested,
-                    short(saved + invested),
-                ))
+            .zip(&row.cells)
+            .take(COLUMNS)
+            .filter_map(|(column, figure)| {
+                let v = Decimal::from_str(&figure.text.replace([',', '$', '+'], "")).ok()?;
+                Some((column.year.to_string(), v, short(v)))
             })
             .collect();
-        if !growth.is_empty() {
+        growth.reverse();
+        if growth.len() > 1 {
             c.need(180);
             heading(c, "Net worth growth by year", "");
             columns(c, &growth);
@@ -524,7 +556,7 @@ pub fn income(c: &mut Canvas, db: &Db, today: NaiveDate) -> ScreenResult<()> {
             table.row(
                 c,
                 RowStyle::Plain,
-                &[cell(&b.name), cell(with_unit(&b.name, &b.text)).bold()],
+                &[cell(&b.name), cell(whole(percent(&b.value))).bold()],
             );
             bar(c, percent(&b.value), most, BLUE);
         }
@@ -567,10 +599,8 @@ pub fn accounts(c: &mut Canvas, db: &Db, currency: &str, today: NaiveDate) -> Sc
             ],
         );
         for account in section.subsections.iter().flat_map(|s| &s.accounts) {
-            let mut name = account.name.clone();
-            if let Some(hint) = &account.number_hint {
-                name = format!("{name} ({hint})");
-            }
+            // No part of an account number goes into the file.
+            let name = &account.name;
             let updated = account.updated_on.as_ref().map_or_else(
                 || "No balance yet".to_string(),
                 |d| format!("Updated {}", day(d)),
@@ -583,6 +613,8 @@ pub fn accounts(c: &mut Canvas, db: &Db, currency: &str, today: NaiveDate) -> Sc
         table.row(c, RowStyle::Total, &[cell("Net worth"), money(net)]);
     }
 
+    let general = db.general_securities()?;
+    let general: Vec<String> = general.keys().map(ToString::to_string).collect();
     let mut started = false;
     for account in rows() {
         let detail = screens::account_detail(db, &account.id, currency, today)?;
@@ -590,14 +622,19 @@ pub fn accounts(c: &mut Canvas, db: &Db, currency: &str, today: NaiveDate) -> Sc
             continue;
         };
         // A plain balance is one general holding: nothing to list.
-        if entry.holdings.len() < 2 && entry.holdings.iter().all(|h| h.quantity.is_none()) {
+        if entry.holdings.len() < 2
+            && entry
+                .holdings
+                .iter()
+                .all(|h| general.contains(&h.security_id))
+        {
             continue;
         }
         if !started {
             heading(
                 c,
                 "Holdings",
-                "The whole account, in each account's own currency",
+                "Whole accounts, not just your share, in the account's currency unless marked",
             );
             started = true;
         }
@@ -608,7 +645,7 @@ pub fn accounts(c: &mut Canvas, db: &Db, currency: &str, today: NaiveDate) -> Sc
             RowStyle::Top,
             &[
                 cell(&account.name).sub(format!("{} · {}", account.currency, day(&entry.date))),
-                entry.total.as_ref().map_or_else(|| cell(""), money),
+                entry.total.as_ref().map_or_else(|| cell("No rate"), money),
             ],
         );
         for holding in &entry.holdings {
@@ -621,11 +658,11 @@ pub fn accounts(c: &mut Canvas, db: &Db, currency: &str, today: NaiveDate) -> Sc
             } else {
                 holding.symbol.clone()
             };
-            table.row(
-                c,
-                RowStyle::Sub,
-                &[cell(name).sub(units), money(&holding.value)],
-            );
+            let mut figure = money(&holding.value);
+            if holding.value.currency != account.currency {
+                figure = figure.sub(holding.value.currency.clone());
+            }
+            table.row(c, RowStyle::Sub, &[cell(name).sub(units), figure]);
         }
     }
     Ok(())

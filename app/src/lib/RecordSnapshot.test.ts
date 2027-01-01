@@ -240,7 +240,7 @@ test('the PDF button saves without recording a snapshot, and says why it failed'
 		}
 	});
 	render(RecordSnapshot);
-	await fireEvent.click(screen.getByRole('button', { name: 'Save snapshot PDF' }));
+	await fireEvent.click(screen.getByRole('button', { name: 'Snapshot PDF' }));
 	const shown = await screen.findByRole('group', { name: 'Snapshot PDF' });
 	expect(within(shown).getByRole('alert')).toHaveTextContent('could not write');
 	expect(calls.some((c) => c.cmd === 'record_snapshot')).toBe(false);

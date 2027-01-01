@@ -425,9 +425,13 @@ pub fn changes(c: &mut Canvas, db: &Db, currency: &str, today: NaiveDate) -> Scr
     Ok(())
 }
 
-/// A colour for each top-level class, in the order they are listed.
-pub(super) const CLASS_COLORS: [Color; 9] =
-    [BLUE, ORANGE, BRIGHT, PURPLE, AMBER, WINE, RED, INK, GREY];
+const CLASS_COLORS: [Color; 8] = [BLUE, ORANGE, BRIGHT, PURPLE, AMBER, WINE, RED, INK];
+
+/// A top-level class's colour, by its place in the list; grey for
+/// Unclassified, which has none.
+pub(super) fn class_color(index: Option<u32>) -> Color {
+    index.map_or(GREY, |i| CLASS_COLORS[i as usize % CLASS_COLORS.len()])
+}
 
 pub fn allocation(c: &mut Canvas, db: &Db, currency: &str, today: NaiveDate) -> ScreenResult<()> {
     let screen = screens::allocation_screen(db, None, currency, today)?;
@@ -452,7 +456,6 @@ pub fn allocation(c: &mut Canvas, db: &Db, currency: &str, today: NaiveDate) -> 
     }
     let table =
         Table::new(&[82, 82, 78]).head(&["Class", "You have", "Target", "Against target"], c);
-    let mut slices = Vec::new();
     for row in &screen.rows {
         let against = match (&row.gauge, &row.to_move) {
             (Some(gauge), Some(to_move)) => {
@@ -490,10 +493,6 @@ pub fn allocation(c: &mut Canvas, db: &Db, currency: &str, today: NaiveDate) -> 
                 against,
             ],
         );
-        if row.depth == 0 && value(&row.amount) > Decimal::ZERO {
-            let color = CLASS_COLORS[slices.len() % CLASS_COLORS.len()];
-            slices.push((row.label.clone(), value(&row.amount), color));
-        }
     }
     if let Some(net) = &screen.net_worth {
         table.row(
@@ -506,7 +505,22 @@ pub fn allocation(c: &mut Canvas, db: &Db, currency: &str, today: NaiveDate) -> 
         c,
         "A class inside another is a share of what that one holds.",
     );
+    let pie = screens::charts_screen(db, "all", "all", currency, today)?
+        .extra_charts
+        .allocation_pie;
+    let slices: Vec<_> = pie
+        .iter()
+        .flat_map(|p| &p.slices)
+        .map(|s| {
+            (
+                s.label.clone(),
+                value(&s.amount),
+                class_color(s.color_index),
+            )
+        })
+        .collect();
     if !slices.is_empty() {
+        c.need(170);
         heading(c, "Today's mix", "");
         ring(c, &slices);
     }
