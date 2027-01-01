@@ -86,6 +86,25 @@ pub fn year_section(all: &[Section], year: i32) -> Option<&Section> {
     whole().find(|s| s.counted).or_else(|| whole().next())
 }
 
+/// Why a file's lines or rows for `year` wouldn't be added into the Years
+/// table, if they wouldn't: they go in its whole-year section, which isn't
+/// counted, or would be made beside a counted part of the year.
+pub(crate) fn not_counted(all: &[Section], year: i32) -> Option<String> {
+    let blocking = match year_section(all, year) {
+        Some(found) if found.counted => return None,
+        Some(found) => all
+            .iter()
+            .find(|s| s.counted && s.overlaps(found))
+            .unwrap_or(found),
+        None => all.iter().find(|s| s.counted && s.year() == year)?,
+    };
+    Some(format!(
+        "{year}: the lines would not be counted in Years, because of the section {}. \
+         In Sections, make the whole of {year} the counted one first",
+        blocking.name
+    ))
+}
+
 /// `name`, or `name (2)` and so on if it is taken.
 fn free_name(all: &[Section], name: &str) -> String {
     let taken: BTreeSet<String> = all.iter().map(|s| s.name.to_lowercase()).collect();

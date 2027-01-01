@@ -1109,3 +1109,12 @@ fn a_line_from_before_ranges_keeps_the_first_day_when_its_last_moves() {
         ("2030-01-01", "2030-03-31")
     );
 }
+
+#[test]
+fn a_file_is_refused_where_its_lines_would_not_count() {
+    let mut db = Db::open_in_memory().unwrap();
+    let quarter = period("2029-Q1", "2029-01-01", "2029-03-31");
+    new_income_section(&mut db, &quarter, None, date(TODAY)).unwrap();
+    let refused = newt_core::income_import::plan_income(&db, LINES).unwrap_err();
+    assert!(refused.to_string().contains("2029-Q1"));
+}

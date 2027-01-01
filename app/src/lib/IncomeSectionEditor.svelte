@@ -473,6 +473,8 @@
 {/if}
 
 {#if editor?.section && form}
+	<!-- Still while a new section is described, as making it reloads the page. -->
+	<div inert={creating !== null}>
 	<div class="top">
 		<h2>{editor.section.name} income</h2>
 		<div class="actions">
@@ -646,6 +648,7 @@
 				{/each}
 			</tbody>
 		</table>
+	</div>
 	</div>
 {/if}
 

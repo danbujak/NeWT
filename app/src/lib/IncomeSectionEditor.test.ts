@@ -195,6 +195,8 @@ test('makes a section from another, and holds the switch while unsaved', async (
 
 	await fireEvent.click(await screen.findByRole('button', { name: 'Copy from…' }));
 	expect(screen.getByLabelText('Copy from')).toHaveValue('sec-2030');
+	// Nothing can be typed below that making the section would lose.
+	expect(screen.getByLabelText('Salary amount').closest('[inert]')).not.toBeNull();
 	await fireEvent.input(screen.getByLabelText('Section name', { selector: 'form input' }), {
 		target: { value: '2030-Q1' }
 	});

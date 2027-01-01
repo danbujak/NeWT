@@ -227,7 +227,7 @@ sign = "opposite"
 ```
 
 - Amounts are strings. A line's `amount` carries **the sign it has in the spreadsheet**. A year's figures are copied as typed; a dash or an empty cell is left out.
-- Lines go in the year's whole-year section (the counted one if there are several), which is made if there is none; other sections of that year are left alone.
+- Lines go in the year's whole-year section (the counted one if there are several), which is made if there is none; other sections of that year are left alone. Where that section wouldn't be counted (it is unticked, or a counted section already has part of the year), the file is refused, naming the section, so that nothing is brought in unseen. `add-income-rows` does the same.
 - `whole_year` defaults to `false` and is never guessed from the date. A whole-year total is dated 31 December of its year.
 - A line may also have `source` and `note`. Its `date`, `type`, `category`, `amount` and `currency` are required, and a zero amount is refused. Amounts have no thousands separators.
 - `counts_as` defaults to `none`; `direction` defaults to `in` for income and `out` otherwise. Categories are matched by type and name ignoring capitals; an existing one keeps its settings, except that a `counts_as` the file gives replaces its own (the preview says so). A line naming a category that is neither there nor in the file refuses the import.
