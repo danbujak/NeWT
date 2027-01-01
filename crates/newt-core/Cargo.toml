@@ -25,6 +25,8 @@ toml = "1.2.3"
 ureq = { version = "3.6.0", default-features = false, features = ["native-tls-no-default", "gzip"] }
 uuid = { version = "1.29.3", features = ["v7"] }
 pdf-writer = "0.16.0"
+# The throwaway copy behind an old snapshot's PDF (spec 045).
+tempfile = "3.27.0"
 
 [features]
 # Derives `specta::Type` on the `screens` structs (used by the desktop app).
@@ -35,4 +37,3 @@ rusqlite = "0.44.0"
 rust_decimal = { version = "1.43.0", features = ["macros"] }
 rust_xlsxwriter = { version = "0.106.0", features = ["chrono"] }
 serde_json.workspace = true
-tempfile = "3.27.0"

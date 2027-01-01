@@ -230,7 +230,7 @@ export const helpTopics: HelpTopic[] = [
 			{
 				points: [
 					'Record snapshot, at the top right, records one.',
-					'PDF saves that snapshot’s figures to read on a phone. An older one leaves out the plan, and uses today’s targets, milestones and retirement settings.',
+					'PDF saves that snapshot’s figures to read on a phone. An older one leaves out the plan, and uses today’s milestones and retirement settings.',
 					'Each row shows net worth, the change since the one before and growth figures.',
 					'Edit changes the notes or the date (an imported one keeps its date). Delete removes the date from charts but keeps the balances.',
 					'Why? explains that row’s change.'

@@ -104,6 +104,8 @@ fn an_old_snapshot_leaves_out_what_came_after() {
     let text = String::from_utf8_lossy(&bytes);
     assert!(text.contains(&date.format("%B %-d, %Y").to_string()));
     assert!(text.contains(&old.date[..4]));
+    // The past asset mix still applies on the snapshot's own date.
+    assert!(!text.contains("Targets, milestones"));
     // Neither the newer snapshot nor the plan.
     let newest = NaiveDate::parse_from_str(&rows[0].date, "%Y-%m-%d").unwrap();
     assert!(!text.contains(&newest.format("%b %-d, %Y").to_string()));

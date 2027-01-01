@@ -48,10 +48,10 @@ pub fn suggested_path(db: &Db, date: NaiveDate) -> ScreenResult<String> {
 
 /// The bytes of the PDF of `date`, in the currency picked in the app. For a
 /// date before `today` it is worked out from what was there then, without the
-/// plan; targets, milestones and other settings are today's.
+/// plan; milestones and other settings are today's.
 pub fn render(db: &Db, date: NaiveDate, today: NaiveDate) -> ScreenResult<Vec<u8>> {
     if date < today {
-        as_of::with_copy(db, date, |copy| pages_of(copy, date, true))
+        as_of::with_copy(db, date, today, |copy| pages_of(copy, date, true))
     } else {
         pages_of(db, date, false)
     }
@@ -64,7 +64,7 @@ fn pages_of(db: &Db, today: NaiveDate, past: bool) -> ScreenResult<Vec<u8>> {
     if past {
         parts::note(
             &mut canvas,
-            "Targets, milestones and retirement settings are today's.",
+            "Milestones and retirement settings are today's.",
         );
     }
     pages::projection(&mut canvas, db, today)?;
