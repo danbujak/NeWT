@@ -6,6 +6,7 @@
 	import RecordSnapshot from './RecordSnapshot.svelte';
 	import TodayRate from './TodayRate.svelte';
 	import { currencyHold } from './currencyHold.svelte.ts';
+	import { helpTopicFor } from './help.ts';
 	import { unsavedHold } from './unsaved.svelte.ts';
 	import { updateMode } from './updateMode.svelte.ts';
 	import { dataChanged, openEntryForm } from './dataChanged.svelte.ts';
@@ -37,6 +38,7 @@
 	const onSnapshots = $derived(path.startsWith('/snapshots'));
 	const onHistory = $derived(path.startsWith('/history'));
 	const onSettings = $derived(path.startsWith('/settings'));
+	const onHelp = $derived(path.startsWith('/help'));
 
 	// Accounts with an amount typed on the Accounts list and not accepted:
 	// Mark the rest unchanged leaves them alone (spec 026).
@@ -145,6 +147,19 @@
 		{#if database.info?.open}
 			<CurrencySwitch place={`${path} ${database.info.name}`} />
 		{/if}
+		<!-- Opens at the screen you're on (spec 046). -->
+		<a
+			class={["help", { on: onHelp }]}
+			href="/help?topic={helpTopicFor(path)}"
+			aria-label="Help"
+			title="Help"
+			aria-current={onHelp ? 'page' : undefined}
+		>
+			<svg viewBox="0 0 24 24" aria-hidden="true">
+				<circle cx="12" cy="12" r="9" />
+				<path d="M9.2 9.2a2.9 2.9 0 0 1 5.6 1c0 1.9-2.8 2.5-2.8 4.3M12 17.6v.1" />
+			</svg>
+		</a>
 		<a
 			class={["gear", { on: onSettings }]}
 			href="/settings"
@@ -241,19 +256,21 @@
 	.foot {
 		display: flex;
 		align-items: center;
-		gap: 4px;
+		gap: 2px;
 		border-top: 1px solid #17291f;
-		padding: 12px 4px 0;
+		padding: 12px 0 0;
 	}
-	.gear {
+	.help {
 		margin-left: auto;
 	}
-	/* The two icons at the bottom share one style. */
+	/* The icons at the bottom share one style. */
+	.help,
 	.gear,
 	.quit {
 		display: grid;
 		place-items: center;
-		width: 36px;
+		flex-shrink: 0;
+		width: 28px;
 		height: 36px;
 		border-radius: 8px;
 		color: #8fa79a;
@@ -264,15 +281,18 @@
 		padding: 0;
 		cursor: pointer;
 	}
+	.help:hover,
 	.gear:hover,
 	.quit:hover {
 		background: #0f2a1e;
 		color: #fff;
 	}
+	.help.on,
 	.gear.on {
 		background: var(--accent);
 		color: #04140d;
 	}
+	.help svg,
 	.gear svg,
 	.quit svg {
 		width: 20px;

@@ -1,0 +1,256 @@
+// The text of the Help screen (spec 046). A change to what a screen does
+// updates its topic here in the same PR. No real figures or names.
+
+export type HelpSection = { heading?: string; text?: string; steps?: string[]; points?: string[] };
+export type HelpTopic = { id: string; title: string; summary: string; sections: HelpSection[] };
+
+export const helpTopics: HelpTopic[] = [
+	{
+		id: 'overview',
+		title: 'Overview',
+		summary: 'NeWT tracks your net worth from the balances you record.',
+		sections: [
+			{
+				heading: 'Getting started',
+				steps: [
+					'Open Accounts and add each account you own or owe.',
+					'Give each one a balance. Press Update to type several in a row.',
+					'Press Record snapshot in the sidebar. History and growth are measured between snapshots.',
+					'On Allocation, press Set targets to say how you want your money split.'
+				]
+			},
+			{
+				heading: 'A regular check-in',
+				steps: [
+					'On Accounts, press Update and enter what changed.',
+					'Press Record snapshot. It lists the accounts you haven’t updated and can mark them unchanged.',
+					'Press PDF if you want a copy to read on a phone.'
+				]
+			},
+			{
+				heading: 'On every screen',
+				points: [
+					'CAD / USD at the bottom of the sidebar changes the currency of the whole app.',
+					'The chat button asks an AI assistant about your figures. Set it up in Settings.',
+					'Your data is a file on this computer. Settings has backups.'
+				]
+			}
+		]
+	},
+	{
+		id: 'dashboard',
+		title: 'Dashboard',
+		summary: 'Where you stand today.',
+		sections: [
+			{
+				points: [
+					'Net worth today, your share after debts, and the change since the last snapshot.',
+					'Why? splits that change into exchange rate, market prices, property and money in or out.',
+					'The ring shows what your money is in. Click a slice to list those accounts.',
+					'Trends holds the smaller charts. Click one to see it full size on Charts.',
+					'Due next lists the steps from Plan that are coming up.'
+				]
+			}
+		]
+	},
+	{
+		id: 'accounts',
+		title: 'Accounts',
+		summary: 'Every account, its balance and when it was last updated.',
+		sections: [
+			{
+				heading: 'Update balances',
+				steps: [
+					'Press Update.',
+					'Type a balance and press Enter or ✓. It is saved with today’s date.',
+					'For another date, or an account with holdings, press ✎ to open its entry form.',
+					'Press Done when you’ve finished.'
+				]
+			},
+			{
+				heading: 'Holdings',
+				points: [
+					'Manual input starts from your last holdings, ready to change.',
+					'JSON input takes what your own AI assistant makes from a pasted statement, using the prompt NeWT gives you.',
+					'Statement total checks that nothing is missing.'
+				]
+			},
+			{
+				heading: 'Also here',
+				points: [
+					'Add account and Manage groups.',
+					'Click an account’s name for its chart and past entries, or to close it. Close an account you no longer use: delete is only for mistakes.',
+					'Export estate summary saves a PDF of open accounts and beneficiaries.'
+				]
+			}
+		]
+	},
+	{
+		id: 'allocation',
+		title: 'Allocation',
+		summary: 'How your net worth is split by asset class, against your targets.',
+		sections: [
+			{
+				points: [
+					'Set targets saves a dated set of target shares. Earlier dates keep the set that applied then.',
+					'To move says how much to buy (+) or sell (−) to reach a target.',
+					'A class inside another is measured as a share of that parent.',
+					'Click a class to see which accounts and holdings make it up.',
+					'Unclassified money needs an asset class: set one on the account or its holdings.',
+					'Pick a snapshot date to see the split as it was. ≈ marks an estimate.'
+				]
+			}
+		]
+	},
+	{
+		id: 'plan',
+		title: 'Plan',
+		summary: 'Things to do with your money, and things not to buy yet.',
+		sections: [
+			{
+				points: [
+					'Add step records something to do, with an optional account, amount and date.',
+					'Done ticks a step off. It changes no balance, so update the account too.',
+					'Add don’t-buy holds something off until a date.',
+					'Notes is for monthly habits and anything else.'
+				]
+			}
+		]
+	},
+	{
+		id: 'targets',
+		title: 'Targets',
+		summary: 'Where you want your net worth to be, and lines to compare it with.',
+		sections: [
+			{
+				points: [
+					'A milestone is a date and a net worth. Its class amounts come from your targets on Allocation.',
+					'Once a date has passed, its column shows what you reached.',
+					'A series is a named line: points you type, or a starting amount with yearly saving and growth.',
+					'Milestones and series are drawn on the projection on Charts.'
+				]
+			}
+		]
+	},
+	{
+		id: 'charts',
+		title: 'Charts',
+		summary: 'Your net worth carried forward, and the dashboard’s charts at full size.',
+		sections: [
+			{
+				points: [
+					'The projection runs from today: still saving, coasting (no more saving) and your trendline.',
+					'Change the target, saving and growth fields to try something else. Inflation is not included.',
+					'Click a line’s name to hide or show it.',
+					'The range buttons zoom. Drag a zoomed chart to move back and forth.'
+				]
+			}
+		]
+	},
+	{
+		id: 'retirement',
+		title: 'Retirement',
+		summary: 'What your money could pay you each year.',
+		sections: [
+			{
+				heading: 'Setting it up',
+				steps: [
+					'Under Sources, press Edit. Group asset classes into sources and give each a yearly rate.',
+					'Add income levels: the yearly incomes you care about.',
+					'Add pensions or other income with the age they start.'
+				]
+			},
+			{
+				heading: 'Reading it',
+				points: [
+					'Each level shows how far it is covered, counted four ways, from cash income only to including your home.',
+					'Show me switches between today and a later age.',
+					'Type a desired income to see the net worth it needs.'
+				]
+			}
+		]
+	},
+	{
+		id: 'income',
+		title: 'Income',
+		summary: 'What came in each year and where it went.',
+		sections: [
+			{
+				heading: 'Enter a year',
+				steps: [
+					'On Years, press Enter or Edit for the year.',
+					'Type one total per category, or add payments one at a time. Last year’s figures show as a guide.',
+					'Pick CAD or USD on each row. Type a minus for money back. Leave boxes that don’t apply empty.',
+					'Press Save.'
+				]
+			},
+			{
+				heading: 'Where to find the figures',
+				points: [
+					'Income and deductions: your tax slips or last pay statement of the year.',
+					'Saving: pay statements and account statements.',
+					'Spending: your budgeting app or card statements.',
+					'Rental: your rent and expense records.'
+				]
+			},
+			{
+				heading: 'Money flow',
+				points: [
+					'Draws a diagram of one year from its lines. Pick the year with its button.',
+					'A year with only typed totals has figures in the table but no diagram until you add lines.'
+				]
+			}
+		]
+	},
+	{
+		id: 'snapshots',
+		title: 'Snapshots',
+		summary: 'The dates your history and growth are measured at.',
+		sections: [
+			{
+				points: [
+					'Record one with the button in the sidebar.',
+					'Each row shows net worth, the change since the one before and growth figures.',
+					'Edit changes notes or the date. Delete removes the date from charts but keeps the balances.',
+					'Why? explains that row’s change.'
+				]
+			}
+		]
+	},
+	{
+		id: 'history',
+		title: 'History',
+		summary: 'Every balance you have entered, by date and account.',
+		sections: [
+			{
+				points: [
+					'A cell is filled only if that account was entered on that date, with the change from its entry before.',
+					'Tick a date, an account or a single balance, then Delete selected. Undo shows right after.'
+				]
+			}
+		]
+	},
+	{
+		id: 'settings',
+		title: 'Settings',
+		summary: 'Your database, backups and lists.',
+		sections: [
+			{
+				points: [
+					'Open, rename or save your database as a new file, or load the sample to try things safely.',
+					'NeWT backs up daily. Back up now, restore or export from here.',
+					'Edit lists changes account types and tax treatments.',
+					'Edit securities and classes sets what each holding counts as.',
+					'Set up the chat assistant with your own Claude plan or API key.'
+				]
+			}
+		]
+	}
+];
+
+/** The topic for the screen at `path`; the overview when it has none. */
+export function helpTopicFor(path: string): string {
+	const first = path.split('/')[1] ?? '';
+	const id = first === 'why' ? 'dashboard' : first === 'groups' ? 'accounts' : first;
+	return helpTopics.some((t) => t.id === id) ? id : 'overview';
+}
