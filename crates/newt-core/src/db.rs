@@ -45,6 +45,7 @@ const MIGRATIONS: &[(i64, &str)] = &[
         include_str!("../migrations/0019_retirement_incomes.sql"),
     ),
     (20, include_str!("../migrations/0020_plan.sql")),
+    (21, include_str!("../migrations/0021_income_blank_rows.sql")),
 ];
 
 /// The newest schema version this code knows.

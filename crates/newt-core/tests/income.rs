@@ -574,7 +574,7 @@ fn the_year_editor_signs_amounts_saves_changes_and_deletes_emptied_lines() {
     let mut foreign = editor(&db, 2030).lines;
     let opened = foreign.clone();
     foreign.push(IncomeLineInput {
-        id: shown[1].id.clone(),
+        id: newt_core::ids::IncomeLineId::new().to_string(),
         ..foreign[0].clone()
     });
     assert!(save_income_year_lines(&mut db, 2030, &foreign, &opened, date(TODAY)).is_err());
@@ -583,13 +583,6 @@ fn the_year_editor_signs_amounts_saves_changes_and_deletes_emptied_lines() {
     assert!(save_income_year_lines(&mut db, 2030, &edited, &shown, date(TODAY)).is_err());
 
     for (field, bad) in [
-        (
-            "amount",
-            IncomeLineInput {
-                amount: "0".into(),
-                ..tax.clone()
-            },
-        ),
         (
             "amount",
             IncomeLineInput {
@@ -988,4 +981,90 @@ fn a_bad_line_or_category_refuses_the_file() {
         assert_ne!(file, LINES, "{from}");
         assert!(plan_income(&db, &file).is_err(), "{to}");
     }
+}
+
+#[test]
+fn a_described_row_is_kept_until_filled_and_zero_means_nothing() {
+    let mut db = Db::open_in_memory().unwrap();
+    let row = IncomeLineInput {
+        source: "Example Employer".into(),
+        note: "2030 tax return".into(),
+        whole_year: true,
+        ..line(&mut db, 2030, "Income tax", "")
+    };
+    add_line(&mut db, &row);
+
+    // Kept and shown, but nothing adds it up or draws it.
+    let opened = editor(&db, 2030);
+    assert_eq!(opened.lines.len(), 1);
+    assert_eq!(opened.lines[0].amount, "");
+    assert!(lines(&db).unwrap().is_empty());
+    assert!(opened.totals.iter().all(|t| t.text.is_empty()));
+    assert!(opened.copy.is_empty());
+    // A category with rows can't be deleted from under them.
+    assert!(delete_income_category(&mut db, &row.category_id).is_err());
+
+    // The next year is offered it, blank, with the year in its note moved on.
+    let next = editor(&db, 2031);
+    assert!(next.lines.is_empty());
+    assert_eq!(next.copy.len(), 1);
+    assert_eq!(next.copy[0].id, "");
+    assert_eq!(next.copy[0].note, "2031 tax return");
+    assert_eq!(next.copy[0].source, "Example Employer");
+    assert_eq!(next.copy_before, [""]);
+    save(&mut db, 2031, &next.copy, &next.lines);
+    assert_eq!(editor(&db, 2031).lines.len(), 1);
+
+    let mut filled = opened.lines.clone();
+    filled[0].amount = "0".into();
+    save(&mut db, 2030, &filled, &opened.lines);
+    let stored = lines(&db).unwrap();
+    assert_eq!(stored.len(), 1);
+    assert_eq!(stored[0].amount, dec!(0));
+    assert_eq!(editor(&db, 2030).lines[0].id, opened.lines[0].id);
+    assert_eq!(editor(&db, 2030).lines[0].amount, "0");
+    assert_eq!(editor(&db, 2031).before, ["0 CAD"]);
+
+    // Emptied again, it stays; without its description it goes.
+    let shown = editor(&db, 2030).lines;
+    let mut emptied = shown.clone();
+    emptied[0].amount = String::new();
+    save(&mut db, 2030, &emptied, &shown);
+    assert_eq!(editor(&db, 2030).lines.len(), 1);
+    let shown = editor(&db, 2030).lines;
+    let mut gone = shown.clone();
+    gone[0].source = String::new();
+    gone[0].note = String::new();
+    save(&mut db, 2030, &gone, &shown);
+    assert!(editor(&db, 2030).lines.is_empty());
+}
+
+#[test]
+fn a_line_from_before_ranges_keeps_the_first_day_when_its_last_moves() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("newt.db");
+    let mut db = Db::open(&path).unwrap();
+    let row = IncomeLineInput {
+        whole_year: true,
+        ..line(&mut db, 2030, "Salary", "100")
+    };
+    add_line(&mut db, &row);
+    drop(db);
+    rusqlite::Connection::open(&path)
+        .unwrap()
+        .execute("UPDATE income_lines SET from_date = NULL", [])
+        .unwrap();
+
+    let mut db = Db::open(&path).unwrap();
+    let shown = editor(&db, 2030).lines;
+    assert_eq!(shown[0].from, "2030-01-01");
+    let mut edited = shown.clone();
+    edited[0].whole_year = false;
+    edited[0].date = "2030-03-31".into();
+    save(&mut db, 2030, &edited, &shown);
+    let now = &editor(&db, 2030).lines[0];
+    assert_eq!(
+        (now.from.as_str(), now.date.as_str()),
+        ("2030-01-01", "2030-03-31")
+    );
 }

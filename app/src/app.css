@@ -18,6 +18,8 @@
 	--down-soft: light-dark(#eda6ad, #7a3a42);
 	/* Close to a target but not there. */
 	--warn: light-dark(#e0a100, #f2c14e);
+	/* A box still to be filled in. */
+	--todo-bg: light-dark(#fff6da, #332a10);
 	--ok-bg: light-dark(#e3f5ea, #12301f);
 	/* The main action and Cancel buttons. */
 	--pri-bg: light-dark(#d5f0e2, #173d2a);

@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use chrono::NaiveDate;
+use chrono::{Datelike, NaiveDate};
 use rust_decimal::Decimal;
 
 use crate::calc::Ledger;
@@ -151,7 +151,10 @@ pub struct Line {
     pub id: IncomeLineId,
     /// The year it counts in, which can differ from its date's.
     pub year: i32,
+    /// The last day it covers.
     pub date: NaiveDate,
+    /// The first day it covers.
+    pub from: NaiveDate,
     pub category_id: IncomeCategoryId,
     /// Money in is positive, money out negative.
     pub amount: Decimal,
@@ -161,6 +164,8 @@ pub struct Line {
     pub note: Option<String>,
     /// A total for the whole year, rather than a payment on its date.
     pub whole_year: bool,
+    /// A row still to be filled in: its amount is 0 and nothing adds it up.
+    pub blank: bool,
 }
 
 /// Every live category, in type then list order.
@@ -197,35 +202,59 @@ fn read_categories(conn: &rusqlite::Connection) -> Result<Vec<Category>> {
     Ok(found)
 }
 
-/// Every live line, oldest first by ID, so the last is the last added.
+/// Every live line with an amount, oldest first by ID, so the last is the last
+/// added.
 pub fn lines(db: &Db) -> Result<Vec<Line>> {
+    let mut found = read_lines(db.conn())?;
+    found.retain(|l| !l.blank);
+    Ok(found)
+}
+
+/// Every live line, the rows still to be filled in among them.
+pub fn rows_of_lines(db: &Db) -> Result<Vec<Line>> {
     read_lines(db.conn())
 }
 
 fn read_lines(conn: &rusqlite::Connection) -> Result<Vec<Line>> {
     rows(
         conn,
-        "SELECT id, year, date, category_id, amount, currency, source, note, whole_year
+        "SELECT id, year, date, category_id, amount, currency, source, note, whole_year, blank, from_date
          FROM income_lines WHERE deleted_at IS NULL ORDER BY id",
         [],
     )?
     .iter()
     .map(|r| {
         let year = r.int(1)?;
+        let date: NaiveDate = r.parse(2)?;
+        let whole_year = r.int(8)? != 0;
+        let from = match r.opt_text(10)? {
+            Some(_) => r.parse(10)?,
+            None => first_day(date, whole_year),
+        };
         Ok(Line {
             id: r.parse(0)?,
             year: i32::try_from(year)
                 .map_err(|_| Error::Corrupt(format!("{year} is not a year")))?,
-            date: r.parse(2)?,
+            date,
+            from,
             category_id: r.parse(3)?,
             amount: r.decimal(4)?,
             currency: r.parse(5)?,
             source: r.opt_text(6)?,
             note: r.opt_text(7)?,
-            whole_year: r.int(8)? != 0,
+            whole_year,
+            blank: r.int(9)? != 0,
         })
     })
     .collect()
+}
+
+/// The first day of a line that says only its last.
+pub(crate) fn first_day(date: NaiveDate, whole_year: bool) -> NaiveDate {
+    whole_year
+        .then(|| NaiveDate::from_ymd_opt(date.year(), 1, 1))
+        .flatten()
+        .unwrap_or(date)
 }
 
 fn category_columns(c: &Category) -> Columns {
@@ -253,12 +282,14 @@ fn line_columns(l: &Line) -> Columns {
     vec![
         ("year", Val::Int(l.year.into())),
         ("date", Val::text(l.date)),
+        ("from_date", Val::text(l.from)),
         ("category_id", Val::text(l.category_id)),
         ("amount", Val::text(l.amount.normalize())),
         ("currency", Val::text(l.currency)),
         ("source", Val::opt(l.source.as_deref())),
         ("note", Val::opt(l.note.as_deref())),
         ("whole_year", Val::Int(l.whole_year.into())),
+        ("blank", Val::Int(l.blank.into())),
     ]
 }
 
@@ -429,11 +460,30 @@ impl Writer<'_> {
         Ok(())
     }
 
-    /// The live lines that count in `year`, in the order added.
+    /// The live lines with an amount that count in `year`, in the order added.
     pub(crate) fn income_lines_of(&self, year: i32) -> Result<Vec<Line>> {
         let mut found = read_lines(self.conn())?;
-        found.retain(|l| l.year == year);
+        found.retain(|l| l.year == year && !l.blank);
         Ok(found)
+    }
+
+    /// A line's columns as stored. One from before lines had a first day has
+    /// none, and saving it must write one even if it is the day worked out.
+    fn stored_line_columns(&self, line: &Line) -> Result<Columns> {
+        let unset: bool = self.conn().query_row(
+            "SELECT from_date IS NULL FROM income_lines WHERE id = ?1",
+            [line.id.to_string()],
+            |r| r.get(0),
+        )?;
+        let mut columns = line_columns(line);
+        if unset {
+            for (name, value) in &mut columns {
+                if *name == "from_date" {
+                    *value = Val::opt(None::<String>);
+                }
+            }
+        }
+        Ok(columns)
     }
 
     /// Adds or changes a line.
@@ -459,7 +509,7 @@ impl Writer<'_> {
                     "income_lines",
                     "id",
                     &line.id.to_string(),
-                    &line_columns(&old),
+                    &self.stored_line_columns(&old)?,
                     &line_columns(line),
                 )?;
                 Ok(())
