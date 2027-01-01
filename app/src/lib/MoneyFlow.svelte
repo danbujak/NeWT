@@ -106,7 +106,7 @@
 	{#if screen.section == null}
 		<p class="muted">No amounts entered yet.</p>
 	{:else if !screen.flow && !screen.rental && !screen.note}
-		<p class="muted">No amounts entered for {screen.name} yet.</p>
+		<p class="muted">No amounts to draw for {screen.name} yet.</p>
 	{:else}
 		<!-- On its own line, so that it fits the narrowest window. -->
 		<div class="seg figures" role="group" aria-label="Figures on the diagrams">
@@ -117,9 +117,6 @@
 				>
 			{/each}
 		</div>
-		{#if show === 'percent'}
-			<p class="muted">Percentages are of the Income box, or of Rental income for rental.</p>
-		{/if}
 		<IncomeFlow name={screen.name!} flow={screen.flow ?? null} rental={screen.rental ?? null} {show} />
 		{#if screen.bank}
 			{#key screen.section}
