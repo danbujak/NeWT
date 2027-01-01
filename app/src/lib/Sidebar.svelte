@@ -3,13 +3,11 @@
 	import { database } from './databaseInfo.svelte.ts';
 	import { screenError } from './api.ts';
 	import CurrencySwitch from './CurrencySwitch.svelte';
-	import RecordSnapshot from './RecordSnapshot.svelte';
 	import TodayRate from './TodayRate.svelte';
 	import { currencyHold } from './currencyHold.svelte.ts';
 	import { helpTopicFor } from './help.ts';
 	import { unsavedHold } from './unsaved.svelte.ts';
-	import { updateMode } from './updateMode.svelte.ts';
-	import { dataChanged, openEntryForm } from './dataChanged.svelte.ts';
+	import { unacceptedAccounts } from './unacceptedAccounts.ts';
 
 	// The fixed sidebar from the mockups. `path` is the current URL path, so
 	// the matching item is highlighted.
@@ -40,16 +38,6 @@
 	const onSettings = $derived(path.startsWith('/settings'));
 	const onHelp = $derived(path.startsWith('/help'));
 
-	// Accounts with an amount typed on the Accounts list and not accepted:
-	// Mark the rest unchanged leaves them alone (spec 026).
-	// So is an account whose entry form is open.
-	const skip = $derived([
-		...Object.entries(updateMode.typed)
-			.filter(([id, t]) => !updateMode.closed[id] && t.value.trim() !== t.base)
-			.map(([id]) => id),
-		...(openEntryForm.accountId ? [openEntryForm.accountId] : [])
-	]);
-
 	// Quit always asks, and says so when something typed would be lost: an
 	// amount not accepted, or a form that is open or filled in.
 	let confirmingQuit = $state(false);
@@ -64,7 +52,7 @@
 		}
 	}
 
-	const unsaved = $derived(skip.length > 0 || currencyHold.count > 0 || unsavedHold.count > 0);
+	const unsaved = $derived(unacceptedAccounts().length > 0 || currencyHold.count > 0 || unsavedHold.count > 0);
 
 	// Going to another screen closes the question.
 	$effect(() => {
@@ -126,12 +114,7 @@
 		href="/history"
 		aria-current={onHistory ? 'page' : undefined}>History</a
 	>
-	<div class="snapshot">
-		<!-- Keyed so that going to another screen closes the panel. -->
-		{#key path}
-			<RecordSnapshot {skip} onchange={dataChanged} />
-		{/key}
-	</div>
+	<div class="push"></div>
 	{#if confirmingQuit}
 		<div class="quitask" role="group" aria-label="Quit NeWT">
 			<p>{unsaved ? 'Unsaved changes will be lost.' : 'Quit NeWT?'}</p>
@@ -193,7 +176,6 @@
 		gap: 2px;
 		position: sticky;
 		top: 0;
-		/* The Record snapshot panel opens over the screen beside it. */
 		z-index: 10;
 		height: 100vh;
 	}
@@ -246,11 +228,9 @@
 		color: #04140d;
 		font-weight: 600;
 	}
-	.snapshot {
+	/* Sends what follows to the bottom. */
+	.push {
 		margin-top: auto;
-		display: flex;
-		flex-direction: column;
-		padding-bottom: 8px;
 	}
 	/* The currency on the left, Settings and Quit on the right, under a hairline. */
 	.foot {

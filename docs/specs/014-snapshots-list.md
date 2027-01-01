@@ -38,6 +38,8 @@ Out (and where it goes instead):
 
 ## Design
 
+The heading row has **Record snapshot** at the top right ([spec 026](026-inline-balance-update.md)). Each row has **PDF** ([spec 045](045-snapshot-pdf.md)) beside its date.
+
 ### Terms
 
 - **Linked balances** of a snapshot: the live entries whose `checkin_id` is that check-in.

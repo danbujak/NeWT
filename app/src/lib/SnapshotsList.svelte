@@ -1,8 +1,11 @@
 <script lang="ts">
+	import { save as chooseFile } from '@tauri-apps/plugin-dialog';
 	import { holdUnsaved } from './unsaved.svelte.ts';
+	import RecordSnapshot from './RecordSnapshot.svelte';
+	import { unacceptedAccounts } from './unacceptedAccounts.ts';
 	import Details from './Details.svelte';
 	import SnapshotGrowthChart from './SnapshotGrowthChart.svelte';
-	import { onDataChanged } from './dataChanged.svelte.ts';
+	import { dataChanged, onDataChanged } from './dataChanged.svelte.ts';
 	import { commands, type SnapshotInput, type SnapshotRow, type SnapshotsScreen } from './bindings.ts';
 	import { fieldErrors, screenError } from './api.ts';
 
@@ -20,6 +23,10 @@
 	let confirming = $state<string | null>(null);
 	let rowError = $state<string | null>(null);
 
+	/** Where a row's PDF was saved, or why it wasn't. */
+	let pdf = $state<{ path: string } | { error: string } | null>(null);
+	let saving = $state(false);
+
 	load();
 
 	onDataChanged(load);
@@ -29,6 +36,26 @@
 			screen = await commands.snapshotsScreen(await commands.dashboardCurrency());
 		} catch (e) {
 			loadError = screenError(e).message;
+		}
+	}
+
+	/** Asks where to put a snapshot's PDF and saves it there. Cancelling the
+	 * save window saves nothing. */
+	async function savePdf(date: string) {
+		if (saving) return;
+		saving = true;
+		pdf = null;
+		try {
+			const path = await chooseFile({
+				defaultPath: await commands.snapshotPdfSuggestion(date),
+				filters: [{ name: 'PDF', extensions: ['pdf'] }]
+			});
+			if (typeof path === 'string')
+				pdf = { path: await commands.exportSnapshotPdf(path, date) };
+		} catch (e) {
+			pdf = { error: screenError(e).message };
+		} finally {
+			saving = false;
 		}
 	}
 
@@ -84,7 +111,10 @@
 	}
 </script>
 
-<h1>Snapshots</h1>
+<div class="head">
+	<h1>Snapshots</h1>
+	<RecordSnapshot skip={unacceptedAccounts()} onchange={dataChanged} />
+</div>
 <Details>
 	Each snapshot marks a date your history and growth are measured at. Its net worth comes from each
 	account's latest balance on that date.
@@ -102,6 +132,12 @@
 
 {#if loadError}<p class="alert" role="alert">{loadError}</p>{/if}
 {#if rowError}<p class="alert" role="alert">{rowError}</p>{/if}
+
+{#if pdf && 'path' in pdf}
+	<p class="saved" role="status">PDF saved to {pdf.path}</p>
+{:else if pdf}
+	<p class="alert" role="alert">{pdf.error}</p>
+{/if}
 
 {#if screen}
 	{#if screen.rows.length > 0}
@@ -161,6 +197,13 @@
 							<tr class={{ 'year-end': row.year_end }} title={row.year_end ? 'Year end' : undefined}>
 								<td class="date nowrap">
 									<b>{row.date}</b>
+									<button
+										class="link pdf"
+										type="button"
+										aria-label="PDF of {row.date}"
+										onclick={() => savePdf(row.date)}
+										disabled={saving}>PDF</button
+									>
 									{#if row.linked_balances > 0}
 										<span class="muted tag" title="From the import · {balances(row.linked_balances)}">
 											Imported
@@ -239,6 +282,15 @@
 {/if}
 
 <style>
+	.head {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 12px;
+	}
+	.saved {
+		overflow-wrap: anywhere;
+	}
 	/* One line a row: a long note makes the table wider and it scrolls. */
 	.snapshots {
 		font-size: 13px;
@@ -257,6 +309,9 @@
 	.n,
 	.nowrap {
 		white-space: nowrap;
+	}
+	.pdf {
+		margin-left: 6px;
 	}
 	.why {
 		margin-left: 8px;

@@ -1,8 +1,9 @@
 import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import { clearMocks } from '@tauri-apps/api/mocks';
-import { afterEach, expect, test } from 'vitest';
+import { afterEach, expect, test, vi } from 'vitest';
 import SnapshotsList from './SnapshotsList.svelte';
-import { fakeCore, noSnapshots, snapshotsScreen } from './testing.ts';
+import { fakeCore, noSnapshots, snapshotsScreen, snapshotCheck } from './testing.ts';
+import { updateMode, startUpdate, endUpdate } from './updateMode.svelte.ts';
 
 afterEach(() => clearMocks());
 
@@ -171,4 +172,61 @@ test('the growth chart shows one figure at a time', async () => {
 	const choice = within(screen.getByRole('group', { name: 'Growth figure' }));
 	await fireEvent.click(choice.getByRole('button', { name: 'Current monthly' }));
 	expect(screen.getByRole('img', { name: 'Current monthly at each snapshot' })).toBeInTheDocument();
+});
+
+test('a row’s PDF asks where to save that snapshot', async () => {
+	const calls = fakeCore({
+		snapshots_screen: snapshotsScreen,
+		snapshot_pdf_suggestion: 'NeWT snapshot 2026-09-30.pdf',
+		'plugin:dialog|save': '/drive/old.pdf',
+		export_snapshot_pdf: '/drive/old.pdf'
+	});
+	render(SnapshotsList);
+	await fireEvent.click(
+		within(await rowOf('2026-09-30')).getByRole('button', { name: 'PDF of 2026-09-30' })
+	);
+	expect(await screen.findByText('PDF saved to /drive/old.pdf')).toBeInTheDocument();
+	expect(calls.find((c) => c.cmd === 'snapshot_pdf_suggestion')?.args).toEqual({
+		date: '2026-09-30'
+	});
+	expect(calls.find((c) => c.cmd === 'export_snapshot_pdf')?.args).toEqual({
+		path: '/drive/old.pdf',
+		date: '2026-09-30'
+	});
+});
+
+test('a cancelled save window saves no PDF, and a failure says why', async () => {
+	let path: string | null = null;
+	const calls = fakeCore({
+		snapshots_screen: snapshotsScreen,
+		snapshot_pdf_suggestion: 'a.pdf',
+		'plugin:dialog|save': () => path,
+		export_snapshot_pdf: () => {
+			throw { field: null, message: 'could not write /gone/a.pdf' };
+		}
+	});
+	render(SnapshotsList);
+	const button = within(await rowOf('2026-09-30')).getByRole('button', {
+		name: 'PDF of 2026-09-30'
+	});
+	await fireEvent.click(button);
+	await vi.waitFor(() => expect(button).toBeEnabled());
+	expect(calls.some((c) => c.cmd === 'export_snapshot_pdf')).toBe(false);
+	path = '/gone/a.pdf';
+	await fireEvent.click(button);
+	expect(await screen.findByRole('alert')).toHaveTextContent('could not write /gone/a.pdf');
+});
+
+test('Record snapshot is on this screen, and skips amounts typed but not accepted', async () => {
+	const calls = fakeCore({ snapshots_screen: snapshotsScreen, snapshot_check: snapshotCheck() });
+	startUpdate();
+	updateMode.typed['acc-1'] = { value: '5', base: '4', name: 'Example' };
+	updateMode.typed['acc-2'] = { value: '4', base: '4', name: 'Example' };
+	render(SnapshotsList);
+	await fireEvent.click(screen.getByRole('button', { name: 'Record snapshot' }));
+	await screen.findByRole('group', { name: 'Record snapshot' });
+	expect(calls.find((c) => c.cmd === 'snapshot_check')?.args.skip).toEqual(['acc-1']);
+	await fireEvent.keyDown(document.body, { key: 'Escape' });
+	expect(screen.queryByRole('group', { name: 'Record snapshot' })).toBeNull();
+	endUpdate();
 });

@@ -1464,14 +1464,21 @@ fn export_estate_summary(
 
 /// What the save window for the snapshot PDF (spec 045) starts with.
 #[tauri::command]
-fn snapshot_pdf_suggestion(db: State<'_, Database>) -> Result<String, ScreenError> {
-    db.with(|db| report::suggested_path(db, screens::today()))
+fn snapshot_pdf_suggestion(db: State<'_, Database>, date: String) -> Result<String, ScreenError> {
+    db.with(|db| report::suggested_path(db, report::snapshot_date(&date, screens::today())?))
 }
 
 /// Saves the snapshot PDF at `path`.
 #[tauri::command(async)]
-fn export_snapshot_pdf(db: State<'_, Database>, path: String) -> Result<String, ScreenError> {
-    db.with(|db| report::export(db, &path, screens::today()))
+fn export_snapshot_pdf(
+    db: State<'_, Database>,
+    path: String,
+    date: String,
+) -> Result<String, ScreenError> {
+    db.with(|db| {
+        let today = screens::today();
+        report::export(db, &path, report::snapshot_date(&date, today)?, today)
+    })
 }
 
 /// Which database file is open.

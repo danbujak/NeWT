@@ -70,6 +70,7 @@ pub use snapshot::*;
 pub use snapshots::*;
 pub use targets::*;
 pub use today_rate::*;
+pub(crate) use update_all::parse_screen_date;
 pub use update_all::*;
 pub use why::*;
 
