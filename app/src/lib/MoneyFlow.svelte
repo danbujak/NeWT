@@ -13,15 +13,20 @@
 	let {
 		section = $bindable(null),
 		onedit,
-		show
+		show = $bindable('amounts')
 	}: {
 		section?: string | null;
 		/** Opens a section's editor. */
 		onedit: (section: string) => void;
 		/** What is written on the diagrams. */
-		show: FlowShow;
+		show?: FlowShow;
 	} = $props();
 
+	const shows: [FlowShow, string][] = [
+		['amounts', 'Amounts'],
+		['percent', 'Percent'],
+		['hidden', 'Hidden']
+	];
 	let screen = $state<IncomeLinesScreen | null>(null);
 	let error = $state<string | null>(null);
 	let rateError = $state<string | null>(null);
@@ -105,6 +110,14 @@
 	{:else if !screen.flow && !screen.rental && !screen.note}
 		<p class="muted">Nothing to draw for {screen.name} yet.</p>
 	{:else}
+		<!-- On its own line, so that it fits the narrowest window. -->
+		<div class="seg figures" role="group" aria-label="Figures on the diagrams">
+			{#each shows as [value, label] (value)}
+				<button type="button" aria-pressed={show === value} onclick={() => (show = value)}
+					>{label}</button
+				>
+			{/each}
+		</div>
 		<IncomeFlow name={screen.name!} flow={screen.flow ?? null} rental={screen.rental ?? null} {show} />
 	{/if}
 {/if}
@@ -115,5 +128,8 @@
 	}
 	.picker .seg {
 		flex-wrap: wrap;
+	}
+	.figures {
+		margin-bottom: 12px;
 	}
 </style>

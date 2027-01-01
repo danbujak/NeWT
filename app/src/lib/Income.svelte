@@ -17,11 +17,6 @@
 	let view = $state<'years' | 'sections' | 'flow'>('years');
 	/** What Money flow writes on its diagrams. */
 	let flowShow = $state<FlowShow>('amounts');
-	const flowShows: [FlowShow, string][] = [
-		['amounts', 'Amounts'],
-		['percent', 'Percent'],
-		['hidden', 'Hidden']
-	];
 	/** The section picked on Details or Money flow. */
 	let section = $state<string | null>(null);
 	/** A year without a section, to offer a new one for. */
@@ -191,15 +186,6 @@
 				>
 			</div>
 		</div>
-		{#if view === 'flow'}
-			<div class="seg" role="group" aria-label="Figures on the diagrams">
-				{#each flowShows as [value, label] (value)}
-					<button type="button" aria-pressed={flowShow === value} onclick={() => (flowShow = value)}
-						>{label}</button
-					>
-				{/each}
-			</div>
-		{/if}
 		<div class="actions" hidden={view !== 'years'}>
 			{#if adding !== null}
 				<form class="actions" aria-label="Add a past year" onsubmit={addYear}>
@@ -233,7 +219,7 @@
 	{#if view === 'sections'}
 		<IncomeSectionEditor bind:section bind:dirty={sectionDirty} adding={adding_section} />
 	{:else if view === 'flow'}
-		<MoneyFlow bind:section onedit={(id) => open(id)} show={flowShow} />
+		<MoneyFlow bind:section onedit={(id) => open(id)} bind:show={flowShow} />
 	{:else}
 		{#if screen.note}<p class="note" role="status">{screen.note}</p>{/if}
 		{#if rateError}<p class="note" role="status">{rateError}</p>{/if}
