@@ -196,7 +196,10 @@ test('makes a section from another, and holds the switch while unsaved', async (
 	await fireEvent.click(await screen.findByRole('button', { name: 'Copy from…' }));
 	expect(screen.getByLabelText('Copy from')).toHaveValue('sec-2030');
 	// Nothing can be typed below that making the section would lose.
-	expect(screen.getByLabelText('Salary amount').closest('[inert]')).not.toBeNull();
+	let within: HTMLElement | null = screen.getByLabelText('Salary amount');
+	// jsdom keeps `inert` as a property only.
+	while (within && !within.inert) within = within.parentElement;
+	expect(within).not.toBeNull();
 	await fireEvent.input(screen.getByLabelText('Section name', { selector: 'form input' }), {
 		target: { value: '2030-Q1' }
 	});
