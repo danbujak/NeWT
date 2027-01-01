@@ -53,7 +53,7 @@ A database starts with no categories. The first time a year editor is opened on 
 | Field | Meaning |
 | --- | --- |
 | year | The year it counts in. Starts as the date's year, and can differ: a tax refund is counted in the year it is for, not the year it arrives |
-| date | A date |
+| from, date | The first and last day it covers. A single payment has both the same |
 | category | As above |
 | amount | Exact decimal, **signed: money in is positive, money out is negative** |
 | currency | CAD or USD |
@@ -133,9 +133,10 @@ One page for a year's lines, titled "2030 income", with **Edit categories**, **S
 - Under the title: "Enter each amount once: income before tax under Income, then where it went. Type a minus for money back." **Details…** says where it went (Deductions, Saving or Spending, with Rental separate), how stock pay is entered, that money put into savings or investments is Saving, what is left out (other transfers between own accounts, credit card payments, investments rising or falling in value), that a large "Left over" or "From savings" usually means something is missing or counted twice, that empty boxes are left out, each row is CAD or USD, the year before is there to compare, and that the diagram is on Money flow after Save.
 - Each section has one line on what goes in it and where to find it: pay statements and tax slips (income), the last pay statement (deductions), pay and account statements (saving), a budgeting app or bank and card statements (spending), rental records (rental).
 - A table with a section for each type (income, deductions, saving, spending, rental), listing every category, including those with nothing in them.
-- Columns: category, source, date, note, the year's amount, currency, and the year before's amounts. Beside a row is the year before's amount for the same source and note (years named in them don't count). A category whose earlier amounts don't all match a row shows its total on its first row, one figure per currency, such as "1,000 CAD + 20 USD".
+- Columns: category, source, from, to, whole year, note, the year's amount, currency, and the year before's amounts. Beside a row is the year before's amount for the same source and note (years named in them don't count). A category whose earlier amounts don't all match a row shows its total on its first row, one figure per currency, such as "1,000 CAD + 20 USD".
 - Each line is a row under its category, and a category with none has one empty row. **+ Add a row** under every category adds a whole-year total in the currency of its last row.
-- The date box shows only for dated lines. **More** holds the **Whole year total** tick box and **Remove**.
+- Every row has **From** and **To** dates and a **Whole year** tick box. Ticked, the dates are 1 January and 31 December of the year, greyed out; new rows start so. Unticked, they can be set, and From can't be after To.
+- **×** at the end of a row removes it. Nothing is deleted until Save.
 - Amounts are in the category's usual direction: a minus means money going the other way, such as a tax refund. 0 means there was nothing.
 - A row with an empty amount and a source or note is kept on Save as a row to fill in, shown in yellow. It adds to no total, table or diagram. One with neither is no line, and emptying such a line deletes it.
 - Above the table, **N of M filled in** counts the rows that have an amount, a source, a note or were saved, and **Show only what's left** hides the rest. Each section's heading counts its own.

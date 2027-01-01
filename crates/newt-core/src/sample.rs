@@ -879,6 +879,7 @@ fn fill_income(db: &mut Db, today: NaiveDate) -> Result<()> {
                 currency: Currency::CAD,
                 source: None,
                 note: None,
+                from: crate::income_lines::first_day(date, whole_year),
                 whole_year,
                 blank: false,
             });
@@ -893,6 +894,7 @@ fn fill_income(db: &mut Db, today: NaiveDate) -> Result<()> {
                 currency: Currency::USD,
                 source: Some("Example Client".to_string()),
                 note: None,
+                from: crate::income_lines::first_day(date, whole_year),
                 whole_year,
                 blank: false,
             });

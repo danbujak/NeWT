@@ -30,7 +30,6 @@
 	interface Row {
 		key: number;
 		line: IncomeLineInput;
-		open: boolean;
 		/** What the year before had, beside a stored row. */
 		before: string | null;
 		/** Removed, and sent empty so that the core deletes it. */
@@ -46,7 +45,10 @@
 	/** The categories panel, and the type to add one to. */
 	let choosing = $state<{ adding: string | null } | null>(null);
 	let saving = $state(false);
-	let onlyLeft = $state(false);
+	/** The rows to show of what's left, fixed when asked for, so that a row
+	 * stays while it is being filled in. */
+	let left = $state<number[] | null>(null);
+	const onlyLeft = $derived(left !== null);
 	let keys = 0;
 	let loads = 0;
 	let sums = 0;
@@ -78,7 +80,8 @@
 
 	const blank = (category_id: string, currency: string): IncomeLineInput => ({
 		id: '',
-		date: '',
+		from: `${year}-01-01`,
+		date: `${year}-12-31`,
 		category_id,
 		amount: '',
 		currency,
@@ -93,7 +96,6 @@
 	const row = (line: IncomeLineInput, before: string | null = null): Row => ({
 		key: ++keys,
 		line: { ...line },
-		open: false,
 		before,
 		gone: false
 	});
@@ -187,14 +189,20 @@
 		void total();
 	}
 
+	function showLeft() {
+		left = left ? null : rows.filter((r) => !r.gone && todo(r)).map((r) => r.key);
+	}
+
 	/** The year before's rows, all to be filled in. */
 	function copy() {
-		for (const line of editor!.copy) {
+		left = null;
+		for (const [at, line] of editor!.copy.entries()) {
+			const before = editor!.copy_before[at];
 			const own = rows.filter((r) => r.line.category_id === line.category_id);
 			// The category's untouched empty row makes way.
 			const empty = own.find((r) => !filled(r.line));
-			if (empty) rows.splice(rows.indexOf(empty), 1, row(line, ''));
-			else rows.splice(rows.indexOf(own[own.length - 1]) + 1, 0, row(line, ''));
+			if (empty) rows.splice(rows.indexOf(empty), 1, row(line, before));
+			else rows.splice(rows.indexOf(own[own.length - 1]) + 1, 0, row(line, before));
 		}
 		void total();
 	}
@@ -217,7 +225,10 @@
 
 	/** A line marked as a payment needs a date to start from. */
 	function markWhole(line: IncomeLineInput) {
-		if (!line.whole_year && !line.date) line.date = editor!.payment_date;
+		if (line.whole_year) {
+			line.from = `${year}-01-01`;
+			line.date = `${year}-12-31`;
+		}
 		void total();
 	}
 
@@ -234,7 +245,8 @@
 			const [at, name] = (field ?? '').split('.');
 			const refused = name ? order[Number(at)] : undefined;
 			invalid = refused ? { key: refused.key, field: name } : null;
-			if (refused && name !== 'amount' && name !== 'currency') refused.open = true;
+			// The refused row may be one that isn't among what's left.
+			if (refused) left = null;
 		} finally {
 			saving = false;
 		}
@@ -254,18 +266,41 @@
 		/>
 	</td>
 	<td>
-		{#if !r.line.whole_year}
-			<input
-				type="date"
-				aria-label={`${name} date`}
-				aria-invalid={bad(r, 'date')}
-				bind:value={r.line.date}
-				onchange={total}
-			/>
-		{/if}
+		<input
+			type="date"
+			aria-label={`${name} from`}
+			aria-invalid={bad(r, 'from')}
+			disabled={r.line.whole_year}
+			bind:value={r.line.from}
+			onchange={total}
+		/>
 	</td>
 	<td>
-		<input class="what" type="text" aria-label={`${name} note`} bind:value={r.line.note} />
+		<input
+			type="date"
+			aria-label={`${name} to`}
+			aria-invalid={bad(r, 'date')}
+			disabled={r.line.whole_year}
+			bind:value={r.line.date}
+			onchange={total}
+		/>
+	</td>
+	<td class="tick">
+		<input
+			type="checkbox"
+			aria-label={`${name} whole year`}
+			bind:checked={r.line.whole_year}
+			onchange={() => markWhole(r.line)}
+		/>
+	</td>
+	<td>
+		<input
+			class="what"
+			type="text"
+			title={r.line.note}
+			aria-label={`${name} note`}
+			bind:value={r.line.note}
+		/>
 	</td>
 	<td class="n">
 		<input
@@ -292,34 +327,10 @@
 	</td>
 {/snippet}
 
-{#snippet more(r: Row, name: string)}
-	<button
-		class="link"
-		type="button"
-		aria-label={`More for ${name}`}
-		aria-expanded={r.open}
-		onclick={() => (r.open = !r.open)}>More</button
+{#snippet cross(r: Row, name: string)}
+	<button class="cross" type="button" aria-label={`Remove ${name}`} onclick={() => remove(r)}
+		>×</button
 	>
-{/snippet}
-
-{#snippet details(r: Row, name: string)}
-	{#if r.open}
-		<tr class="details">
-			<td></td>
-			<td colspan="7">
-				<div class="extra">
-					<label class="check"
-						><input
-							type="checkbox"
-							bind:checked={r.line.whole_year}
-							onchange={() => markWhole(r.line)}
-						/> Whole year total</label
-					>
-					<button class="link" type="button" onclick={() => remove(r)}>Remove {name}</button>
-				</div>
-			</td>
-		</tr>
-	{/if}
 {/snippet}
 
 <div class="top">
@@ -387,7 +398,7 @@
 		{#if all.of}
 			<strong>{all.done} of {all.of} filled in</strong>
 			<progress max={all.of} value={all.done} aria-label="Rows filled in"></progress>
-			<button class="btn" type="button" aria-pressed={onlyLeft} onclick={() => (onlyLeft = !onlyLeft)}
+			<button class="btn" type="button" aria-pressed={onlyLeft} onclick={showLeft}
 				>{onlyLeft ? 'Show every row' : "Show only what's left"}</button
 			>
 		{/if}
@@ -403,7 +414,9 @@
 				<tr>
 					<th>Category</th>
 					<th>Source</th>
-					<th>Date</th>
+					<th>From</th>
+					<th>To</th>
+					<th>Whole year</th>
 					<th>Note</th>
 					<th class="n">{year}</th>
 					<th>Currency</th>
@@ -415,13 +428,13 @@
 				{#each editor.types as type (type.value)}
 					{const count = $derived(progress(ofKind(type.value)))}
 					<tr class="grp">
-						<td colspan="4">{type.label}</td>
+						<td colspan="6">{type.label}</td>
 						<td class="n">{totals.find((t) => t.kind === type.value)?.text ?? ''}</td>
 						<td colspan="3" class="n count">{count.of ? `${count.done} of ${count.of} filled in` : ''}</td>
 					</tr>
 					{#if help[type.value] && !onlyLeft}
 						<tr>
-							<td class="help" colspan="8">{help[type.value]}</td>
+							<td class="help" colspan="10">{help[type.value]}</td>
 						</tr>
 					{/if}
 					{#each editor.categories.filter((c) => c.form.kind === type.value) as c (c.form.id)}
@@ -429,22 +442,21 @@
 						{const total_before = $derived(editor!.previous.find((p) => p.category_id === c.form.id)?.text ?? '')}
 						{#each own as r, i (r.key)}
 							{const name = $derived(own.length === 1 ? c.form.name : `${c.form.name} ${i + 1}`)}
-							{#if !onlyLeft || todo(r)}
+							{#if !left || left.includes(r.key)}
 								<tr class={{ first: i === 0 }}>
 									<td class="ind">
 										{#if i === 0 || onlyLeft}{c.form.name}{/if}
 									</td>
 									{@render cells(r, name)}
 									<td class="n before">{r.before ?? (i === 0 ? total_before : '')}</td>
-									<td class="n">{@render more(r, name)}</td>
+									<td class="n">{@render cross(r, name)}</td>
 								</tr>
-								{@render details(r, name)}
 							{/if}
 						{/each}
 						{#if !onlyLeft}
 							<tr class="adding">
 								<td></td>
-								<td colspan="7">
+								<td colspan="9">
 									<button
 										class="link"
 										type="button"
@@ -457,7 +469,7 @@
 					{/each}
 					{#if !onlyLeft}
 						<tr>
-							<td colspan="8">
+							<td colspan="10">
 								<button
 									class="link"
 									type="button"
@@ -484,18 +496,19 @@
 		border-bottom: none;
 	}
 	.source {
-		width: 8.5em;
+		width: 7.5em;
 	}
 	.what {
 		width: 100%;
-		min-width: 13em;
+		min-width: 9em;
 	}
 	.todo {
 		background: var(--todo-bg);
 		border-color: var(--warn);
 	}
 	input[type='date'] {
-		width: 9.5em;
+		width: 8.8em;
+		font-size: 14px;
 	}
 	.adding td {
 		padding-top: 0;
@@ -528,13 +541,28 @@
 	.before {
 		color: var(--ink2);
 	}
-	.extra {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 8px 18px;
-		align-items: flex-end;
+	.tick {
+		text-align: center;
 	}
-	.extra .check {
-		margin: 0 0 8px;
+	.tick input {
+		min-height: 0;
+		width: 18px;
+		height: 18px;
+	}
+	.cross {
+		background: none;
+		border: none;
+		cursor: pointer;
+		font-size: 22px;
+		min-width: 32px;
+		min-height: 36px;
+		color: var(--ink2);
+	}
+	.cross:hover {
+		color: var(--down);
+	}
+	input:disabled {
+		color: var(--ink2);
+		background: var(--panel);
 	}
 </style>

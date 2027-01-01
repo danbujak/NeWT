@@ -24,8 +24,11 @@ use crate::income_lines::{
 pub struct IncomeLineInput {
     /// Empty for a new line.
     pub id: String,
-    /// Empty when the line's date is 31 December of its year by the
-    /// whole-year mark.
+    /// The first day it covers; empty means the one day of `date`. Not read
+    /// for a whole year.
+    pub from: String,
+    /// The last day it covers. Not read for a whole year, which is 1 January
+    /// to 31 December.
     pub date: String,
     pub category_id: String,
     /// In the category's usual direction, so a minus is money going the other
@@ -162,6 +165,8 @@ pub struct IncomeEditor {
     pub before: Vec<String>,
     /// The year before's rows with no amounts, offered to a year with none.
     pub copy: Vec<IncomeLineInput>,
+    /// For each of `copy`, what to show of the year before beside it.
+    pub copy_before: Vec<String>,
     pub previous_year: i32,
     pub previous: Vec<IncomePrevious>,
     pub categories: Vec<IncomeCategoryRow>,
@@ -224,6 +229,7 @@ fn typed_amount(amount: Decimal) -> String {
 fn line_form(line: &Line, category: &Category) -> IncomeLineInput {
     IncomeLineInput {
         id: line.id.to_string(),
+        from: line.from.to_string(),
         date: line.date.to_string(),
         category_id: line.category_id.to_string(),
         amount: if line.blank {
@@ -404,21 +410,40 @@ fn previous(all_categories: &[Category], all_lines: &[Line], year: i32) -> Vec<I
         .collect()
 }
 
-/// What a row is for, so that it can be found in another year: years named in
-/// a note, such as a tax return's, don't count.
-fn described(source: Option<&str>, note: Option<&str>) -> (String, String) {
-    let plain = |text: Option<&str>| {
-        text.unwrap_or_default()
-            .to_lowercase()
-            .chars()
-            .filter(|c| !c.is_ascii_digit())
-            .collect::<String>()
-    };
+/// `text` with each whole number in it that is `from` or the year after moved on
+/// by `by`, or dropped when `by` is `None`.
+fn with_years(text: &str, from: i32, by: Option<i32>) -> String {
+    let mut out = String::new();
+    let mut rest = text;
+    while !rest.is_empty() {
+        let digits = rest.starts_with(|c: char| c.is_ascii_digit());
+        let end = rest
+            .find(|c: char| c.is_ascii_digit() != digits)
+            .unwrap_or(rest.len());
+        let (run, after) = rest.split_at(end);
+        match run.parse::<i32>() {
+            Ok(year) if digits && run.len() == 4 && (year == from || year == from + 1) => {
+                if let Some(by) = by {
+                    out.push_str(&(year + by).to_string());
+                }
+            }
+            _ => out.push_str(run),
+        }
+        rest = after;
+    }
+    out
+}
+
+/// What a row of `year` is for, so that it can be found in another year: its
+/// own year and the next, such as a tax return's, don't count.
+fn described(source: Option<&str>, note: Option<&str>, year: i32) -> (String, String) {
+    let plain =
+        |text: Option<&str>| with_years(&text.unwrap_or_default().to_lowercase(), year, None);
     (plain(source), plain(note))
 }
 
 fn key_of(line: &Line) -> (String, String) {
-    described(line.source.as_deref(), line.note.as_deref())
+    described(line.source.as_deref(), line.note.as_deref(), line.year)
 }
 
 /// Beside each row of a year, the year before's amount for the same thing. A
@@ -460,33 +485,35 @@ fn before(
     found
 }
 
-/// A note for the next year: "2030 tax return" becomes "2031 tax return".
-fn next_note(note: &str, from: i32) -> String {
-    note.replace(&(from + 1).to_string(), &(from + 2).to_string())
-        .replace(&from.to_string(), &(from + 1).to_string())
-}
-
-/// The year before's described rows, with no amounts, for a year with none.
-fn copied(all_categories: &[Category], all_lines: &[Line], year: i32) -> Vec<IncomeLineInput> {
-    ordered(all_categories, all_lines, year - 1)
+/// The year before's described rows, with no amounts, for a year with none, and
+/// what to show beside each.
+fn copied(
+    all_categories: &[Category],
+    every_row: &[Line],
+    all_lines: &[Line],
+    year: i32,
+) -> (Vec<IncomeLineInput>, Vec<String>) {
+    let mut from = ordered(all_categories, every_row, year - 1);
+    from.retain(|(line, _)| line.source.is_some() || line.note.is_some());
+    let beside = before(all_categories, all_lines, &from, year - 1);
+    let rows = from
         .into_iter()
-        .filter(|(line, _)| line.source.is_some() || line.note.is_some())
         .map(|(line, category)| {
             // The same day a year on; 29 February becomes the 28th.
-            let date = line
-                .date
-                .checked_add_months(chrono::Months::new(12))
-                .unwrap_or(line.date);
+            let later = |d: NaiveDate| d.checked_add_months(chrono::Months::new(12)).unwrap_or(d);
             let form = line_form(line, category);
             IncomeLineInput {
                 id: String::new(),
-                date: date.to_string(),
+                from: later(line.from).to_string(),
+                date: later(line.date).to_string(),
                 amount: String::new(),
-                note: next_note(&form.note, year - 1),
+                // "2030 tax return" becomes "2031 tax return".
+                note: with_years(&form.note, year - 1, Some(1)),
                 ..form
             }
         })
-        .collect()
+        .collect();
+    (rows, beside)
 }
 
 /// The rows of one year in the editor's order.
@@ -585,10 +612,10 @@ pub fn income_year_editor(db: &Db, year: i32, today: NaiveDate) -> ScreenResult<
         &ordered(&all_categories, &every_row, year),
         year - 1,
     );
-    let copy = if forms.is_empty() {
-        copied(&all_categories, &every_row, year)
+    let (copy, copy_before) = if forms.is_empty() {
+        copied(&all_categories, &every_row, &all_lines, year)
     } else {
-        Vec::new()
+        Default::default()
     };
     Ok(IncomeEditor {
         year,
@@ -600,9 +627,10 @@ pub fn income_year_editor(db: &Db, year: i32, today: NaiveDate) -> ScreenResult<
         lines: forms,
         before: beside,
         copy,
+        copy_before,
         previous_year: year - 1,
         previous: previous(&all_categories, &all_lines, year - 1),
-        categories: category_rows(&all_categories, &all_lines),
+        categories: category_rows(&all_categories, &every_row),
         types: type_choices(),
         payment_date: if year == today.year() {
             today.to_string()
@@ -651,11 +679,23 @@ fn checked_line(
         return Ok(None);
     }
     let id: Option<IncomeLineId> = optional_id("id", &input.id)?;
-    let date = if input.whole_year {
-        NaiveDate::from_ymd_opt(year, 12, 31)
-            .ok_or_else(|| ScreenError::field("year", "that is not a year"))?
+    let (from, date) = if input.whole_year {
+        let day = |month, day| {
+            NaiveDate::from_ymd_opt(year, month, day)
+                .ok_or_else(|| ScreenError::field("year", "that is not a year"))
+        };
+        (day(1, 1)?, day(12, 31)?)
     } else {
-        parse_date("date", &input.date)?
+        let date = parse_date("date", &input.date)?;
+        let from = if input.from.trim().is_empty() {
+            date
+        } else {
+            parse_date("from", &input.from)?
+        };
+        if from > date {
+            return Err(ScreenError::field("from", "starts after it ends"));
+        }
+        (from, date)
     };
     let category_id: IncomeCategoryId = parse_id("category_id", &input.category_id)?;
     let category = all_categories
@@ -676,6 +716,7 @@ fn checked_line(
         id: id.unwrap_or_default(),
         year,
         date,
+        from,
         category_id,
         amount: if amount.is_zero() {
             Decimal::ZERO

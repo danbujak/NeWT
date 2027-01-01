@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use chrono::NaiveDate;
+use chrono::{Datelike, NaiveDate};
 use rust_decimal::Decimal;
 
 use crate::calc::Ledger;
@@ -151,7 +151,10 @@ pub struct Line {
     pub id: IncomeLineId,
     /// The year it counts in, which can differ from its date's.
     pub year: i32,
+    /// The last day it covers.
     pub date: NaiveDate,
+    /// The first day it covers.
+    pub from: NaiveDate,
     pub category_id: IncomeCategoryId,
     /// Money in is positive, money out negative.
     pub amount: Decimal,
@@ -215,28 +218,43 @@ pub fn rows_of_lines(db: &Db) -> Result<Vec<Line>> {
 fn read_lines(conn: &rusqlite::Connection) -> Result<Vec<Line>> {
     rows(
         conn,
-        "SELECT id, year, date, category_id, amount, currency, source, note, whole_year, blank
+        "SELECT id, year, date, category_id, amount, currency, source, note, whole_year, blank, from_date
          FROM income_lines WHERE deleted_at IS NULL ORDER BY id",
         [],
     )?
     .iter()
     .map(|r| {
         let year = r.int(1)?;
+        let date: NaiveDate = r.parse(2)?;
+        let whole_year = r.int(8)? != 0;
+        let from = match r.opt_text(10)? {
+            Some(_) => r.parse(10)?,
+            None => first_day(date, whole_year),
+        };
         Ok(Line {
             id: r.parse(0)?,
             year: i32::try_from(year)
                 .map_err(|_| Error::Corrupt(format!("{year} is not a year")))?,
-            date: r.parse(2)?,
+            date,
+            from,
             category_id: r.parse(3)?,
             amount: r.decimal(4)?,
             currency: r.parse(5)?,
             source: r.opt_text(6)?,
             note: r.opt_text(7)?,
-            whole_year: r.int(8)? != 0,
+            whole_year,
             blank: r.int(9)? != 0,
         })
     })
     .collect()
+}
+
+/// The first day of a line that says only its last.
+pub(crate) fn first_day(date: NaiveDate, whole_year: bool) -> NaiveDate {
+    whole_year
+        .then(|| NaiveDate::from_ymd_opt(date.year(), 1, 1))
+        .flatten()
+        .unwrap_or(date)
 }
 
 fn category_columns(c: &Category) -> Columns {
@@ -264,6 +282,7 @@ fn line_columns(l: &Line) -> Columns {
     vec![
         ("year", Val::Int(l.year.into())),
         ("date", Val::text(l.date)),
+        ("from_date", Val::text(l.from)),
         ("category_id", Val::text(l.category_id)),
         ("amount", Val::text(l.amount.normalize())),
         ("currency", Val::text(l.currency)),
@@ -369,9 +388,7 @@ impl Writer<'_> {
     }
 
     fn category_has_lines(&self, id: IncomeCategoryId) -> Result<bool> {
-        Ok(read_lines(self.conn())?
-            .iter()
-            .any(|l| !l.blank && l.category_id == id))
+        Ok(read_lines(self.conn())?.iter().any(|l| l.category_id == id))
     }
 
     /// Moves a category one place up or down within its type.
@@ -412,12 +429,6 @@ impl Writer<'_> {
                 "category",
                 "a category with lines can't be deleted",
             ));
-        }
-        // Its rows still to be filled in go with it.
-        for row in read_lines(self.conn())? {
-            if row.category_id == id {
-                self.delete_income_line(row.id)?;
-            }
         }
         self.soft_delete_row("income_categories", &id.to_string())
     }

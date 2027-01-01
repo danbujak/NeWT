@@ -8,7 +8,7 @@ use serde::Deserialize;
 use crate::db::Db;
 use crate::error::{Error, Result};
 use crate::ids::IncomeLineId;
-use crate::income_lines::{Category, CategoryType, Line, categories, rows_of_lines};
+use crate::income_lines::{Category, CategoryType, Line, categories, first_day, rows_of_lines};
 use crate::money::Currency;
 
 #[derive(Deserialize)]
@@ -93,7 +93,8 @@ fn amount_of(line: &Line) -> Option<String> {
 }
 
 /// Reads the file and says what would be added. Each row takes at most one
-/// existing entry: one saying the same, else one with no source or note.
+/// existing entry in its currency: one saying the same, else one with no source
+/// or note.
 pub fn plan_rows(db: &Db, file: &str) -> Result<RowPlan> {
     let file: File = toml::from_str(file).map_err(|e| Error::invalid("file", e.to_string()))?;
     let all = categories(db)?;
@@ -129,6 +130,7 @@ pub fn plan_rows(db: &Db, file: &str) -> Result<RowPlan> {
             id: IncomeLineId::new(),
             year: entry.year,
             date,
+            from: first_day(date, entry.date.is_none()),
             category_id: category.id,
             amount: Decimal::ZERO,
             currency,
@@ -157,6 +159,7 @@ pub fn plan_rows(db: &Db, file: &str) -> Result<RowPlan> {
                 !taken[i]
                     && have.year == row.year
                     && have.category_id == row.category_id
+                    && have.currency == row.currency
                     && (!same_date || have.date == row.date)
                     && if described {
                         same_words(have.source.as_deref(), row.source.as_deref())

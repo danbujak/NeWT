@@ -1551,6 +1551,8 @@ export type IncomeEditor = {
 	before: string[],
 	/**  The year before's rows with no amounts, offered to a year with none. */
 	copy: IncomeLineInput[],
+	/**  For each of `copy`, what to show of the year before beside it. */
+	copy_before: string[],
 	previous_year: number,
 	previous: IncomePrevious[],
 	categories: IncomeCategoryRow[],
@@ -1584,8 +1586,13 @@ export type IncomeLineInput = {
 	/**  Empty for a new line. */
 	id: string,
 	/**
-	 *  Empty when the line's date is 31 December of its year by the
-	 *  whole-year mark.
+	 *  The first day it covers; empty means the one day of `date`. Not read
+	 *  for a whole year.
+	 */
+	from: string,
+	/**
+	 *  The last day it covers. Not read for a whole year, which is 1 January
+	 *  to 31 December.
 	 */
 	date: string,
 	category_id: string,

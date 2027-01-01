@@ -1001,6 +1001,8 @@ fn a_described_row_is_kept_until_filled_and_zero_means_nothing() {
     assert!(lines(&db).unwrap().is_empty());
     assert!(opened.totals.iter().all(|t| t.text.is_empty()));
     assert!(opened.copy.is_empty());
+    // A category with rows can't be deleted from under them.
+    assert!(delete_income_category(&mut db, &row.category_id).is_err());
 
     // The next year is offered it, blank, with the year in its note moved on.
     let next = editor(&db, 2031);
@@ -1009,6 +1011,7 @@ fn a_described_row_is_kept_until_filled_and_zero_means_nothing() {
     assert_eq!(next.copy[0].id, "");
     assert_eq!(next.copy[0].note, "2031 tax return");
     assert_eq!(next.copy[0].source, "Example Employer");
+    assert_eq!(next.copy_before, [""]);
     save(&mut db, 2031, &next.copy, &next.lines);
     assert_eq!(editor(&db, 2031).lines.len(), 1);
 

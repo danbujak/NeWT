@@ -15,7 +15,9 @@ use crate::error::{Error, Result};
 use crate::goals::in_range;
 use crate::ids::{IncomeCategoryId, IncomeLineId};
 use crate::income::{Figure, IncomeYear, income_years};
-use crate::income_lines::{Category, CategoryType, CountsAs, Direction, Line, categories, lines};
+use crate::income_lines::{
+    Category, CategoryType, CountsAs, Direction, Line, categories, first_day, lines,
+};
 use crate::money::{Currency, parse_decimal};
 
 #[derive(Deserialize)]
@@ -357,6 +359,7 @@ fn plan_line(
         id: IncomeLineId::new(),
         year,
         date,
+        from: first_day(date, entry.whole_year),
         category_id: category.id,
         amount,
         currency,

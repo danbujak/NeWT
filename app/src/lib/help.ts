@@ -184,7 +184,7 @@ export const helpTopics: HelpTopic[] = [
 					'A new year is empty: Copy rows brings last year’s rows over with blank amounts.',
 					'Pick CAD or USD on each row. Type a minus for money back, and 0 if there was nothing.',
 					'A row with a source or note is kept while its amount is empty, and is yellow. Show only what’s left lists those.',
-					'To take a row away, press More, then Remove. Press More to give a row a date.',
+					'Each row covers From to To. Whole year is 1 January to 31 December; untick it to set other dates. × takes a row away.',
 					'Missing a category? Press + Add a category. What you have typed stays.',
 					'Press Save.'
 				]
