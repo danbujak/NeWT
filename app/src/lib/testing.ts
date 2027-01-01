@@ -486,6 +486,9 @@ export function fakeCore(
 		assistant_status: assistantStatus(),
 		assistant_check: assistantStatus(),
 		assistant_new_chat: null,
+		// Recording a snapshot offers its PDF; cancelled unless a test says.
+		snapshot_pdf_suggestion: 'NeWT snapshot 2026-12-20.pdf',
+		'plugin:dialog|save': null,
 		...given
 	};
 	const calls: Call[] = [];

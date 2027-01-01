@@ -16,7 +16,7 @@ use crate::error::{Error, Result};
 use crate::money::{Currency, Money};
 use crate::store::Queries;
 
-mod pdf;
+pub(crate) mod pdf;
 mod widths;
 
 /// The heading for accounts with no institution.

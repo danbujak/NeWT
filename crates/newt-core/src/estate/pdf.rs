@@ -20,7 +20,7 @@ const BENEFICIARY_X: i16 = 340;
 const VALUE_X: i16 = 492;
 
 #[derive(Clone, Copy)]
-enum Font {
+pub(crate) enum Font {
     Regular,
     Bold,
 }
@@ -79,7 +79,7 @@ const EXTRA: [(char, u8, u16, u16); 27] = [
 ];
 
 /// The byte for `c` in the fonts' WinAnsi encoding; `?` when it has none.
-fn win_ansi(c: char) -> u8 {
+pub(crate) fn win_ansi(c: char) -> u8 {
     match c {
         ' '..='~' | '\u{a0}'..='\u{ff}' => c as u8,
         _ => EXTRA.iter().find(|e| e.0 == c).map_or(b'?', |e| e.1),
@@ -87,7 +87,7 @@ fn win_ansi(c: char) -> u8 {
 }
 
 /// The width of `text` in thousandths of a point.
-fn width(text: &str, font: Font, size: u8) -> u32 {
+pub(crate) fn width(text: &str, font: Font, size: u8) -> u32 {
     let table = match font {
         Font::Regular => &REGULAR,
         Font::Bold => &BOLD,
@@ -113,7 +113,7 @@ fn width(text: &str, font: Font, size: u8) -> u32 {
 }
 
 /// Breaks `text` into lines no wider than `max` points, at spaces where it can.
-fn wrap(text: &str, font: Font, size: u8, max: i16) -> Vec<String> {
+pub(crate) fn wrap(text: &str, font: Font, size: u8, max: i16) -> Vec<String> {
     let max = u32::try_from(max).unwrap_or_default() * 1000;
     let mut lines = Vec::new();
     let mut line = String::new();

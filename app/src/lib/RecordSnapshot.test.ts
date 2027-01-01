@@ -193,3 +193,57 @@ test('a changed skip re-sends the check, and the same ids in another order do no
 	expect(calls.filter((c) => c.cmd === 'snapshot_check')).toHaveLength(2);
 	expect(calls.at(-1)!.args).toMatchObject({ skip: ['acc-1', 'acc-2'] });
 });
+
+const recordedAnswer = {
+	checkin_id: 'c',
+	date: '2026-12-20',
+	created: true,
+	net_worth: amount('1.00')
+};
+
+test('recording a snapshot then asks where to save the PDF', async () => {
+	const calls = fakeCore({
+		snapshot_check: snapshotCheck(),
+		record_snapshot: recordedAnswer,
+		'plugin:dialog|save': '/drive/NeWT snapshot 2026-12-20.pdf',
+		export_snapshot_pdf: '/drive/NeWT snapshot 2026-12-20.pdf'
+	});
+	render(RecordSnapshot, { date: '2026-12-20' });
+	const panel = await open();
+	await fireEvent.click(await within(panel).findByRole('button', { name: 'Record snapshot' }));
+	await vi.waitFor(() =>
+		expect(panel).toHaveTextContent('PDF saved to /drive/NeWT snapshot 2026-12-20.pdf')
+	);
+	const order = calls.map((c) => c.cmd);
+	expect(order.indexOf('record_snapshot')).toBeLessThan(order.indexOf('plugin:dialog|save'));
+	expect(calls.find((c) => c.cmd === 'export_snapshot_pdf')!.args).toEqual({
+		path: '/drive/NeWT snapshot 2026-12-20.pdf'
+	});
+});
+
+test('cancelling the save window keeps the snapshot and saves no PDF', async () => {
+	const calls = fakeCore({ snapshot_check: snapshotCheck(), record_snapshot: recordedAnswer });
+	render(RecordSnapshot, { date: '2026-12-20' });
+	const panel = await open();
+	await fireEvent.click(await within(panel).findByRole('button', { name: 'Record snapshot' }));
+	await vi.waitFor(() => expect(calls.some((c) => c.cmd === 'plugin:dialog|save')).toBe(true));
+	expect(panel).toHaveTextContent('Snapshot recorded');
+	expect(panel).not.toHaveTextContent('PDF saved');
+	expect(calls.some((c) => c.cmd === 'export_snapshot_pdf')).toBe(false);
+});
+
+test('the PDF button saves without recording a snapshot, and says why it failed', async () => {
+	const calls = fakeCore({
+		'plugin:dialog|save': '/gone/a.pdf',
+		export_snapshot_pdf: () => {
+			throw { field: null, message: 'could not write /gone/a.pdf' };
+		}
+	});
+	render(RecordSnapshot);
+	await fireEvent.click(screen.getByRole('button', { name: 'Save snapshot PDF' }));
+	const shown = await screen.findByRole('group', { name: 'Snapshot PDF' });
+	expect(within(shown).getByRole('alert')).toHaveTextContent('could not write');
+	expect(calls.some((c) => c.cmd === 'record_snapshot')).toBe(false);
+	await fireEvent.click(within(shown).getByRole('button', { name: 'Close' }));
+	expect(screen.queryByRole('group', { name: 'Snapshot PDF' })).toBeNull();
+});

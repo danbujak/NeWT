@@ -11,7 +11,7 @@ Last updated: 2026-12-20
 Two separate jobs that the first version of this spec bundled into one form:
 
 1. **Update balances.** The Update all screen is a review list of every open account with its latest balance. Typing a new balance and pressing **Save** on a row saves that entry straight away. An account whose balance didn't change since the last snapshot (a fixed-rate GIC, say) is marked updated with **Balance unchanged** instead. You can stop at any time: whatever was saved is kept.
-2. **Record a snapshot.** A separate **Record snapshot** button records a check-in for a chosen date, using every account's latest balance on that date. It warns, and asks before recording, when some accounts haven't been updated since the last snapshot.
+2. **Record a snapshot.** (Once recorded, the snapshot PDF is offered: [spec 045](045-snapshot-pdf.md).) A separate **Record snapshot** button records a check-in for a chosen date, using every account's latest balance on that date. It warns, and asks before recording, when some accounts haven't been updated since the last snapshot.
 
 Snapshots (check-ins) stay the points that `newt-cli history`, the growth figures and the charts are measured at. Balances can be updated as often as you like between them.
 
