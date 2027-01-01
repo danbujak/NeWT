@@ -39,6 +39,7 @@ mod snapshot;
 mod snapshots;
 mod targets;
 mod today_rate;
+mod untaxed;
 mod update_all;
 mod why;
 
@@ -70,6 +71,7 @@ pub use snapshot::*;
 pub use snapshots::*;
 pub use targets::*;
 pub use today_rate::*;
+pub use untaxed::*;
 pub(crate) use update_all::parse_screen_date;
 pub use update_all::*;
 pub use why::*;

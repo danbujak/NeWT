@@ -8,8 +8,8 @@ afterEach(() => clearMocks());
 
 const choices = newEntry.security_choices;
 const rows = () => [
-	{ security_id: 'sec-exa', value: '', quantity: '' },
-	{ security_id: 'sec-cad', value: '', quantity: '' }
+	{ security_id: 'sec-exa', value: '', quantity: '', cost: '' },
+	{ security_id: 'sec-cad', value: '', quantity: '', cost: '' }
 ];
 
 test('adds and removes rows, and the last row cannot be removed', async () => {
@@ -56,7 +56,7 @@ test('New security… opens the fields in place, creates it, and selects it', as
 		save_security: 'sec-new'
 	});
 	render(HoldingsEditor, {
-		initial: [{ security_id: '', value: '', quantity: '' }],
+		initial: [{ security_id: '', value: '', quantity: '', cost: '' }],
 		choices: [
 			...choices,
 			{
@@ -100,7 +100,7 @@ test('New security… opens the fields in place, creates it, and selects it', as
 test('works out the third box from the other two', async () => {
 	const calls = fakeCore({ solve_holding: { field: 'total', value: '100' } });
 	render(HoldingsEditor, {
-		initial: [{ security_id: 'sec-exa', value: '', quantity: '4' }],
+		initial: [{ security_id: 'sec-exa', value: '', quantity: '4', cost: '' }],
 		choices
 	});
 	await fireEvent.input(screen.getByLabelText('Price per unit 1'), { target: { value: '25' } });
@@ -121,7 +121,7 @@ test('cash has only a total', () => {
 test('a worked-out price goes when the units are cleared', async () => {
 	const calls = fakeCore({ solve_holding: { field: 'price', value: '25' } });
 	render(HoldingsEditor, {
-		initial: [{ security_id: 'sec-exa', value: '100', quantity: '4' }],
+		initial: [{ security_id: 'sec-exa', value: '100', quantity: '4', cost: '' }],
 		choices
 	});
 	const price = screen.getByLabelText('Price per unit 1');
@@ -137,4 +137,10 @@ test('a worked-out price goes when the units are cleared', async () => {
 		price: '',
 		units: ''
 	});
+});
+
+test('has a cost box for securities and none for cash', () => {
+	render(HoldingsEditor, { initial: rows(), choices });
+	expect(screen.getByLabelText('Cost 1')).toBeInTheDocument();
+	expect(screen.queryByLabelText('Cost 2')).toBeNull();
 });

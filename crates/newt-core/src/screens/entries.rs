@@ -40,6 +40,8 @@ pub struct HoldingInput {
     pub value: String,
     /// Optional units, for reference only. Empty for none.
     pub quantity: String,
+    /// Optional total cost, in the security's currency (spec 047). Empty for none.
+    pub cost: String,
 }
 
 /// A security the holdings table can pick.
@@ -141,6 +143,7 @@ pub fn entry_input(e: &Entry) -> EntryInput {
                 security_id: h.security_id.to_string(),
                 value: h.value.to_string(),
                 quantity: h.quantity.map(|q| q.to_string()).unwrap_or_default(),
+                cost: h.cost.map(|c| c.to_string()).unwrap_or_default(),
             })
             .collect(),
     }
@@ -203,6 +206,7 @@ pub(super) fn balances_as_holdings(form: &mut EntryForm) {
             security_id: general_id(kind, currency),
             value: b.amount,
             quantity: String::new(),
+            cost: String::new(),
         });
     }
     form.mode = "holdings".to_string();
@@ -343,6 +347,7 @@ pub fn entry_form(
                     .map(|h| HoldingInput {
                         value: String::new(),
                         quantity: String::new(),
+                        cost: String::new(),
                         ..h
                     })
                     .collect(),
@@ -826,6 +831,12 @@ fn parse_holdings(
                     "a general balance has no units",
                 ));
             }
+            if !row.cost.trim().is_empty() {
+                return Err(ScreenError::field(
+                    field("cost"),
+                    "a general balance has no cost",
+                ));
+            }
             let value = parse_amount(&field("value"), &row.value)?;
             general.push(EntryPart::new(kind, Money::new(value, currency)));
             continue;
@@ -853,7 +864,17 @@ fn parse_holdings(
                 return Err(ScreenError::field(field("quantity"), "cash has no units"));
             }
         }
+        let cost = optional_amount(&field("cost"), &row.cost)?;
+        if let Some(c) = cost {
+            if c < Decimal::ZERO {
+                return Err(ScreenError::field(field("cost"), "cost can't be negative"));
+            }
+            if security.kind == crate::model::SecurityKind::Currency {
+                return Err(ScreenError::field(field("cost"), "cash has no cost"));
+            }
+        }
         let mut holding = crate::model::Holding::new(id, value);
+        holding.cost = cost;
         holding.quantity = quantity;
         out.push(holding);
     }

@@ -4,6 +4,7 @@ Newest first. Each entry records what was decided and why. To change a decision,
 
 | Date | Decision | Why |
 | --- | --- | --- |
+| 2027-01-01 | Each holding can store its total cost, and the dashboard shows what is untaxed: all of a pre-tax account, and the unsold gains elsewhere except tax-free accounts. Cost comes with the holdings (typed, pasted or drafted); purchase lots are not tracked ([spec 047](specs/047-cost-and-untaxed.md)) | The owner wants the untaxed part of net worth. Total cost is on every statement; lots would have to be copied in again after each trade. |
 | 2027-01-01 | Money flow can write amounts, percentages or nothing on its diagrams ([spec 036](specs/036-income.md)). A percentage is of the Income or Rental income box, bands keep their widths, the choice is not saved, and the snapshot PDF keeps amounts | So a diagram can be shared without dollar figures; opening the screen on Amounts means a figure is never missing by surprise |
 | 2027-01-01 | The income section editor shows no other section's amounts ([spec 036](specs/036-income.md)) | A column of the year before's figures, some per row and some a category total, read as the total of the rows being typed |
 | 2027-01-01 | A view switch and the main buttons stay in the same place on every view of a page, and the selected choice in a switch is not bold. The Income views are **Years / Details / Money flow** ([spec 036](specs/036-income.md)) | A switch that moved or changed width when clicked was hard to use, and "Sections" did not say what the view was for |

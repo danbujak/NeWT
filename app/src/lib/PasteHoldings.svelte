@@ -161,7 +161,7 @@
 	{:else}
 		<table>
 			<thead>
-				<tr><th>Security</th><th>Value</th><th>Units</th><th>Class</th><th>Status</th></tr>
+				<tr><th>Security</th><th>Value</th><th>Units</th><th>Cost</th><th>Class</th><th>Status</th></tr>
 			</thead>
 			<tbody>
 				{#each review.lines as line (line.position)}
@@ -183,6 +183,7 @@
 						</td>
 						<td>{line.value ? `${line.value.text} ${line.value.currency}` : ''}</td>
 						<td>{line.units ?? ''}</td>
+						<td>{line.cost ? `${line.cost.text} ${line.cost.currency}` : ''}</td>
 						<td>
 							{#if line.status === 'new'}
 								<select

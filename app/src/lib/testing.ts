@@ -266,8 +266,8 @@ export const holdingsEntry: EntryForm = {
 		...newEntry.input,
 		balances: [],
 		holdings: [
-			{ security_id: 'sec-exa', value: '', quantity: '' },
-			{ security_id: 'sec-cad', value: '', quantity: '' }
+			{ security_id: 'sec-exa', value: '', quantity: '', cost: '' },
+			{ security_id: 'sec-cad', value: '', quantity: '', cost: '' }
 		]
 	}
 };
@@ -566,6 +566,7 @@ function dashboardIn(currency: string): DashboardScreen {
 			per_month_all_time: null,
 			unavailable: false
 		},
+		untaxed: null,
 		composition: {
 			rows: [
 				{
@@ -716,6 +717,7 @@ export const emptyDashboard: DashboardScreen = {
 	since_last_snapshot: null,
 	growth: null,
 	composition: null,
+	untaxed: null,
 	chart: { types: [], points: [], left_out: 0 },
 	trends: []
 };
@@ -871,8 +873,8 @@ export const pasteReview: PasteReview = {
 
 export const pasteApplied: PasteApplied = {
 	holdings: [
-		{ security_id: 'sec-exa', value: '5000', quantity: '' },
-		{ security_id: 'sec-new', value: '1200', quantity: '' }
+		{ security_id: 'sec-exa', value: '5000', quantity: '', cost: '' },
+		{ security_id: 'sec-new', value: '1200', quantity: '', cost: '' }
 	],
 	security_choices: [
 		...newEntry.security_choices,

@@ -176,7 +176,7 @@
 		errors[`holdings.${i}.${field}`] ? 'true' : undefined;
 
 	function add() {
-		rows.push({ security_id: '', value: '', quantity: '' });
+		rows.push({ security_id: '', value: '', quantity: '', cost: '' });
 		onchange?.();
 	}
 
@@ -192,6 +192,7 @@
 			rows[i].security_id = value;
 			if (noUnits(value)) {
 				rows[i].quantity = '';
+				rows[i].cost = '';
 				prices.delete(rows[i]);
 				next(rows[i]);
 			}
@@ -269,7 +270,9 @@
 	<div class="head muted">Fill any two of units, price and total.</div>
 	<div class="list">
 		<div class="hrow titles" aria-hidden="true">
-			<span>Security</span><span>Units</span><span>Price per unit</span><span>Total value</span>
+			<span>Security</span><span>Units</span><span>Price per unit</span><span>Total value</span><span
+				>Cost (optional)</span
+			>
 		</div>
 		{#each rows as row, i (i)}
 			<div class="hrow">
@@ -323,6 +326,22 @@
 					/>
 					<span class="muted">{currencyOf(row.security_id)}</span>
 				</label>
+				{#if noUnits(row.security_id)}
+					<span></span>
+				{:else}
+					<input
+						type="text"
+						inputmode="decimal"
+						aria-label="Cost {i + 1}"
+						{disabled}
+						value={row.cost}
+						oninput={(e) => {
+							row.cost = e.currentTarget.value;
+							onchange?.();
+						}}
+						aria-invalid={invalid(i, 'cost')}
+					/>
+				{/if}
 				<button
 					class="link remove"
 					type="button"
@@ -331,7 +350,7 @@
 					aria-label="Remove holding {i + 1}"
 					onclick={() => remove(i)}>✕</button
 				>
-				{#each noUnits(row.security_id) ? ['security', 'value'] : ['security', 'value', 'quantity'] as field (field)}
+				{#each noUnits(row.security_id) ? ['security', 'value'] : ['security', 'value', 'quantity', 'cost'] as field (field)}
 					{#if errors[`holdings.${i}.${field}`]}
 						<span class="err" role="alert">{errors[`holdings.${i}.${field}`]}</span>
 					{/if}
@@ -417,7 +436,9 @@
 	}
 	.hrow {
 		display: grid;
-		grid-template-columns: minmax(11rem, 1fr) minmax(4.5rem, 7.5rem) minmax(4.5rem, 7.5rem) minmax(7rem, 9.5rem) 28px;
+		grid-template-columns:
+			minmax(9rem, 1fr) minmax(3.5rem, 6.5rem) minmax(3.5rem, 6.5rem) minmax(7rem, 9.5rem)
+			minmax(4rem, 7.5rem) 28px;
 		gap: 2px 6px;
 		align-items: center;
 	}

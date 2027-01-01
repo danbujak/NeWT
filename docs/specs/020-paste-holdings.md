@@ -31,7 +31,7 @@ Out (and where it goes instead):
 - Pasting into a new account, or choosing which account a paste belongs to: a paste fills the account whose form is open.
 - Pasting several accounts' holdings at once: one paste is one account's holdings. The chat drafts several accounts at once ([spec 039](039-ai-chat.md)).
 - Putting the owner's existing securities into the prompt so the LLM reuses their tickers: not planned. Matching by ticker and name makes it unnecessary for a first version.
-- Anything about prices, cost basis or splitting a fund across classes (spec 017, backlog #29, #30, #32).
+- Anything about prices or splitting a fund across classes (spec 017, backlog #29, #30, #32).
 
 ## Design
 
@@ -84,6 +84,7 @@ One JSON object. Everything the owner or an LLM writes is read as text, so a val
 | `exchange` | No | Only when the statement says which exchange, for example `TSX` |
 | `name` | Yes for `invested`; no for `cash`. A `cash_like` line with no `name` and no `symbol` is read as `cash` | The security's name as the statement shows it |
 | `units` | No | Units held, a string or number. Ignored for `cash` (spec 017 rule 3) |
+| `cost` | No | The total cost basis of the position (not per unit), zero or more, read like `value`. Ignored for `cash`. Added by [spec 047](047-cost-and-untaxed.md); the prompt asks for it |
 | `class` | No | The LLM's guess at an asset class, as a plain name such as `US equity` or `Equities / US equity`. Only a suggestion, used to pre-select a class for a security NeWT hasn't seen; the owner always confirms it |
 
 Unknown fields are ignored, so the format can grow. The reader is forgiving about how the JSON arrives, because LLMs wrap it in text:
@@ -116,15 +117,17 @@ Use this shape:
       "currency": "CAD, USD or another 3-letter code",
       "value": "market value in that currency, as a string",
       "units": "units or shares held, as a string, omit if not shown",
+      "cost": "total cost basis of the holding, as a string, omit if not shown",
       "class": "your best guess: Canadian equity, US equity, International equity, Fixed income, Real estate, Cash or Other"
     }
   ]
 }
 
 Rules:
-- One entry per holding, using the market value on the statement date, not
-  the cost paid. Copy the numbers as printed, and do not calculate anything
-  except the two sums described below.
+- One entry per holding. "value" is the market value on the statement date.
+  "cost" is the total cost basis (also called book cost or book value) of the
+  whole position, never a price or average cost per unit. Copy the numbers as printed, and do not calculate anything
+  except the sums described below.
 - Write every value and every number of units as a string, with no currency
   symbols. Use a minus sign for negative amounts. Keep decimals as printed.
 - kind: "cash" for cash balances (one entry per currency, with no symbol and
@@ -132,8 +135,8 @@ Rules:
   (use "cash" if the statement doesn't name the fund); "invested" for
   everything else.
 - If the same security appears more than once, such as in several lots or
-  once as Margin and once as Cash, list it once with the combined value and
-  units.
+  once as Margin and once as Cash, list it once with the combined value,
+  units and cost.
 - Skip totals, subtotals, accrued interest lines and pending trades. But if
   the statement's total includes a pending or unsettled cash amount (often
   called "Pending activity"), add it to the "cash" entry for its currency,
@@ -182,7 +185,7 @@ The core matches each line, in this order, among live securities. The first rule
 
 A matched security must agree with the line on currency and kind (spec 018 forbids a security's kind and currency changing while holdings use it). `invested` and `cash_like` count as agreeing when the match is by symbol, and the line takes the kind NeWT has saved: a statement can't say whether the owner counts a fund as cash. Among several listings, those of the same kind are preferred. If the line doesn't agree, it is a problem: "EXA is a CAD security in NeWT but the paste says USD. Fix the paste, or edit the security on Settings." The owner doesn't need the securities screen for ordinary pastes.
 
-Two lines that match the same security are added into one: values and units are summed (if either has no units, the sum has none), the lines must have the same currency, and the review shows "Combined 2 lines" in the status. Lines that cannot be summed (different currencies for the same security) are a problem on the second line.
+Two lines that match the same security are added into one: values, units and costs are summed (if either has no units, the sum has none, and the same for cost), the lines must have the same currency, and the review shows "Combined 2 lines" in the status. Lines that cannot be summed (different currencies for the same security) are a problem on the second line.
 
 A line is a problem, with its own message and its position in the paste, when: `kind` isn't one of the three; `currency` isn't a 3-letter code; `value` is missing or doesn't read as an amount; `units` is present and doesn't read as a non-negative decimal; `symbol`, `name` are both missing for an `invested` line (nothing to name the security by); or a matched security disagrees as above. The reader reports all problems at once, not only the first.
 

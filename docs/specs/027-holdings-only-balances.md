@@ -105,7 +105,7 @@ Both choices start from the latest entry: ownership carries over (as does the co
 
 **Investment accounts have no one-balance form.** Their plain balances are typed as holdings rows, so two totals can still be all that is entered. Both **Add entry** and **Edit** show each balance as a **General Invested**, **Cash** or **General Other** row with its currency, filled with the last values (empty for an account with no entry: one row of the type's kind in the account's currency). There is no **Use one balance instead** link there.
 
-The security list offers **General Invested** and **Cash** in the account's currency, CAD and USD, ahead of the securities. These rows have no units. A currency's cash security ("CAD cash", as a paste makes it) is listed only on a row that already uses it, so there is one "Cash" to choose.
+The security list offers **General Invested** and **Cash** in the account's currency, CAD and USD, ahead of the securities. These rows have no units and no cost ([spec 047](047-cost-and-untaxed.md)). A currency's cash security ("CAD cash", as a paste makes it) is listed only on a row that already uses it, so there is one "Cash" to choose.
 
 **Use holdings instead** (below) leads to the same two choices, so another kind of account that has only ever had one balance can start from a paste.
 

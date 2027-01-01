@@ -17,7 +17,7 @@ function setup(review: PasteReview = pasteReview) {
 	const oncancel = vi.fn();
 	render(PasteHoldings, {
 		accountId: 'acc-broker',
-		current: [{ security_id: 'sec-cad', value: '50', quantity: '' }],
+		current: [{ security_id: 'sec-cad', value: '50', quantity: '', cost: '' }],
 		date: '2026-12-20',
 		onfilled,
 		oncancel
