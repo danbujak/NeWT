@@ -228,7 +228,7 @@ export const helpTopics: HelpTopic[] = [
 				points: [
 					'Draws a diagram of one section from its lines. Pick the section with its button.',
 					'Edit amounts opens the section shown.',
-					'Only sections with amounts are listed. A year with only typed totals has no diagram.'
+					'A year with only typed totals has no diagram.'
 				]
 			}
 		]

@@ -7,7 +7,7 @@
 	import Details from './Details.svelte';
 
 	// The Money flow view (spec 036): one section's diagrams. Lines are edited on
-	// Sections.
+	// Details.
 
 	let {
 		section = $bindable(null),
@@ -85,7 +85,7 @@
 
 	<p class="muted">Drawn from the amounts entered in each section.</p>
 	<Details>
-		<p>To add or change amounts, use Details, type them and Save.</p>
+		<p>To add or change amounts, press Edit beside the section, type them and Save.</p>
 		<p>A year with only totals on Years has no diagram until its amounts are entered.</p>
 	</Details>
 
@@ -94,6 +94,8 @@
 
 	{#if screen.section == null}
 		<p class="muted">No amounts entered yet.</p>
+	{:else if !screen.flow && !screen.rental && !screen.note}
+		<p class="muted">Nothing to draw for {screen.name} yet.</p>
 	{:else}
 		<IncomeFlow name={screen.name!} flow={screen.flow ?? null} rental={screen.rental ?? null} />
 	{/if}
@@ -102,5 +104,8 @@
 <style>
 	.picker {
 		align-items: flex-start;
+	}
+	.picker .seg {
+		flex-wrap: wrap;
 	}
 </style>

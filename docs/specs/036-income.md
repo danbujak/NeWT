@@ -133,7 +133,7 @@ A sidebar entry **Income**, after Retirement, with a **Years / Details / Money f
 
 Charts skip blank values: a chart with no figures at all is left out, and a line joins the years on either side of a gap. The charts run from the oldest year to the newest and include the current one, labelled "so far". In the USD view a year with no rate has no figures, so the summary card lists only the years that can be shown. With no years and no lines the screen says "No income yet."
 
-**Money flow:** a switch of the sections that have amounts, the latest selected, and below it **Where 2030-Q1's money came from and went** (made-up section) and, if it has rental lines, a second **Rental** diagram. Nothing is edited here: **Edit <name> amounts** opens the shown section. A short line says the diagrams are drawn from the amounts entered in each section; **Details…** says how to change them, and that a year with only typed totals has no diagram. With no amounts it says "No amounts entered yet."
+**Money flow:** the same switch of sections as Details, in the same place, with the latest that has amounts selected, and below it **Where 2030-Q1's money came from and went** (made-up section) and, if it has rental lines, a second **Rental** diagram. Nothing is edited here: **Edit <name> amounts** opens the shown section. A short line says the diagrams are drawn from the amounts entered in each section; **Details…** says how to change them, and that a year with only typed totals has no diagram. With no sections it says "No amounts entered yet.", and for a section with nothing to draw, "Nothing to draw for 2030-Q1 yet."
 
 ### Details
 
@@ -256,7 +256,7 @@ A stored line that already says what a file's line says is kept rather than repl
 - [x] Growth, % growth, investment growth and the running totals follow the rules above
 - [x] Every line of a year converts at the typed rate, else the year's average, in both directions
 - [x] Total tax is taxes on deductions plus rental tax, less refunds; net rental is before tax; insurance is listed and not counted
-- [x] The screen has the summary card, both charts, the table, both diagrams, the Sections editor and Edit categories
+- [x] The screen has the summary card, both charts, the table, both diagrams, the Details editor and Edit categories
 - [x] The editor saves only changed lines, deletes emptied ones and refuses a stale save
 - [x] Both diagrams balance: every box's inflow equals its outflow or it is an end box
 - [x] `import-income` never changes a sign without a `sign = "opposite"` answer, and `--dry-run` writes nothing

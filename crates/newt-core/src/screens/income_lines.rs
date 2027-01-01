@@ -297,19 +297,19 @@ fn diagram(flow: Flow, exact: bool) -> IncomeDiagram {
 }
 
 /// The Money flow view: the diagrams of `section`, else of the latest one with
-/// amounts.
+/// amounts. Every section is listed, as in the editor, so that the switch is
+/// the same on both.
 pub fn income_lines_screen(db: &Db, section: Option<&str>) -> ScreenResult<IncomeLinesScreen> {
     let currency = dashboard_currency_code("display_currency", &dashboard_currency(db)?)?;
     let all_categories = categories(db)?;
     let all_lines = lines(db)?;
-    let with_lines: Vec<Section> = sections(db)?
-        .into_iter()
-        .filter(|s| all_lines.iter().any(|l| l.section_id == Some(s.id)))
-        .collect();
-    let shown = with_lines
+    let all = sections(db)?;
+    let has_lines = |s: &&Section| all_lines.iter().any(|l| l.section_id == Some(s.id));
+    let shown = all
         .iter()
         .find(|s| Some(s.id.to_string().as_str()) == section)
-        .or_else(|| with_lines.first());
+        .or_else(|| all.iter().find(has_lines))
+        .or_else(|| all.first());
     let ledger = Ledger::load(db)?;
     let converter = line_converter(db, &ledger, currency)?;
 
@@ -351,7 +351,7 @@ pub fn income_lines_screen(db: &Db, section: Option<&str>) -> ScreenResult<Incom
         note: shown
             .filter(|_| unconverted)
             .map(|s| format!("No USD to CAD rate for some lines of {}.", s.name)),
-        sections: choices(&with_lines),
+        sections: choices(&all),
     })
 }
 
@@ -414,8 +414,8 @@ fn previous(all_categories: &[Category], earlier: &[&Line]) -> Vec<IncomePreviou
 }
 
 /// `text` with each whole number in it that is `from` or the year after moved on
-/// by `by`, or dropped when `by` is `None`.
-fn with_years(text: &str, from: i32, by: Option<i32>) -> String {
+/// by `by`.
+fn with_years(text: &str, from: i32, by: i32) -> String {
     let mut out = String::new();
     let mut rest = text;
     while !rest.is_empty() {
@@ -426,9 +426,7 @@ fn with_years(text: &str, from: i32, by: Option<i32>) -> String {
         let (run, after) = rest.split_at(end);
         match run.parse::<i32>() {
             Ok(year) if digits && run.len() == 4 && (year == from || year == from + 1) => {
-                if let Some(by) = by {
-                    out.push_str(&(year + by).to_string());
-                }
+                out.push_str(&(year + by).to_string());
             }
             _ => out.push_str(run),
         }
@@ -465,7 +463,7 @@ fn copied(
                     note.to_string()
                 } else {
                     // "2030 tax return" becomes "2031 tax return".
-                    with_years(note, source.year(), Some(to.year() - source.year()))
+                    with_years(note, source.year(), to.year() - source.year())
                 }
             });
             Line {
