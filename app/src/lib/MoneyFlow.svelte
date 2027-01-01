@@ -6,16 +6,16 @@
 	import IncomeFlow from './IncomeFlow.svelte';
 	import Details from './Details.svelte';
 
-	// The Money flow view (spec 036): one year's diagrams. Lines are edited on
-	// the year editor.
+	// The Money flow view (spec 036): one section's diagrams. Lines are edited on
+	// Sections.
 
 	let {
-		year = $bindable(null),
+		section = $bindable(null),
 		onedit
 	}: {
-		year?: number | null;
-		/** Opens a year's editor. */
-		onedit: (year: number) => void;
+		section?: string | null;
+		/** Opens a section's editor. */
+		onedit: (section: string) => void;
 	} = $props();
 
 	let screen = $state<IncomeLinesScreen | null>(null);
@@ -29,10 +29,10 @@
 	async function load(fetch = true) {
 		const mine = ++sent;
 		try {
-			const next = await commands.incomeLinesScreen(year);
+			const next = await commands.incomeLinesScreen(section);
 			if (mine !== sent) return;
 			screen = next;
-			year = next.year ?? null;
+			section = next.section ?? section;
 			error = null;
 		} catch (e) {
 			if (mine === sent) error = screenError(e).message;
@@ -53,8 +53,8 @@
 		}
 	}
 
-	function pick(next: number) {
-		year = next;
+	function pick(next: string) {
+		section = next;
 		load();
 	}
 </script>
@@ -64,37 +64,37 @@
 {/if}
 
 {#if screen}
-	{#if screen.years.length > 0}
+	{#if screen.sections.length > 0}
 		<div class="top">
-			<div class="seg" role="group" aria-label="Year">
-				{#each screen.years as each (each)}
-					<button type="button" aria-pressed={each === screen.year} onclick={() => pick(each)}
-						>{each}</button
+			<div class="seg" role="group" aria-label="Section">
+				{#each screen.sections as each (each.value)}
+					<button
+						type="button"
+						aria-pressed={each.value === screen.section}
+						onclick={() => pick(each.value)}>{each.label}</button
 					>
 				{/each}
 			</div>
-			{#if screen.year != null}
-				<button class="btn" type="button" onclick={() => onedit(screen!.year!)}
-					>Edit {screen.year} amounts</button
+			{#if screen.section != null}
+				<button class="btn" type="button" onclick={() => onedit(screen!.section!)}
+					>Edit {screen.name} amounts</button
 				>
 			{/if}
 		</div>
 	{/if}
 
-	<p class="muted">Drawn from the amounts entered for each year.</p>
+	<p class="muted">Drawn from the amounts entered in each section.</p>
 	<Details>
-		<p>
-			To add or change a year, use its Enter or Edit button on Years, type the amounts and Save.
-		</p>
+		<p>To add or change amounts, use Sections, type them and Save.</p>
 		<p>A year with only totals on Years has no diagram until its amounts are entered.</p>
 	</Details>
 
 	{#if screen.note}<p class="note" role="status">{screen.note}</p>{/if}
 	{#if rateError}<p class="note" role="status">{rateError}</p>{/if}
 
-	{#if screen.year == null}
+	{#if screen.section == null}
 		<p class="muted">No amounts entered yet.</p>
 	{:else}
-		<IncomeFlow year={screen.year} flow={screen.flow ?? null} rental={screen.rental ?? null} />
+		<IncomeFlow name={screen.name!} flow={screen.flow ?? null} rental={screen.rental ?? null} />
 	{/if}
 {/if}

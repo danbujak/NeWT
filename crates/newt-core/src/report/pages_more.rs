@@ -538,10 +538,10 @@ pub fn income(c: &mut Canvas, db: &Db, today: NaiveDate) -> ScreenResult<()> {
     }
 
     for (title, diagram) in [("money", &flows.flow), ("rental money", &flows.rental)] {
-        let (Some(diagram), Some(year)) = (diagram, flows.year) else {
+        let (Some(diagram), Some(name)) = (diagram, &flows.name) else {
             continue;
         };
-        heading(c, &format!("Where {year}'s {title} came from and went"), "");
+        heading(c, &format!("Where {name}'s {title} came from and went"), "");
         let most = diagram
             .boxes
             .iter()

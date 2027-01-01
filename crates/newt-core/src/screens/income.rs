@@ -16,6 +16,7 @@ use crate::income::{
     years_needing_average,
 };
 use crate::income_lines::lines;
+use crate::income_sections::{sections, year_section};
 
 /// The typed fields of one year. An empty field is blank.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -38,6 +39,8 @@ pub struct IncomeColumn {
     pub typed: bool,
     /// The values for the edit form.
     pub form: IncomeYearInput,
+    /// The section its heading's button opens; `None` before the year has one.
+    pub section: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
@@ -98,22 +101,11 @@ pub struct IncomeCharts {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
-pub struct IncomeEnter {
-    pub year: i32,
-    /// The year is in the table, so its button says Edit rather than Enter.
-    pub started: bool,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct IncomeScreen {
     pub currency: String,
     /// Newest first.
     pub columns: Vec<IncomeColumn>,
     pub rows: Vec<IncomeTableRow>,
-    /// The year editors offered above the table: last year, which is the
-    /// one to finish, then this year.
-    pub enter: Vec<IncomeEnter>,
     pub charts: IncomeCharts,
     /// One line naming the years that lack a rate.
     pub note: Option<String>,
@@ -318,13 +310,7 @@ pub fn income_screen(db: &Db, today: NaiveDate) -> ScreenResult<IncomeScreen> {
     let mut table = year_table(db, currency)?;
     table.reverse();
     let years = income_years(db)?;
-    let enter = [today.year() - 1, today.year()]
-        .into_iter()
-        .map(|year| IncomeEnter {
-            year,
-            started: table.iter().any(|t| t.year == year),
-        })
-        .collect();
+    let all_sections = sections(db)?;
     let columns = table
         .iter()
         .map(|t| {
@@ -334,6 +320,15 @@ pub fn income_screen(db: &Db, today: NaiveDate) -> ScreenResult<IncomeScreen> {
                 so_far: t.year == today.year(),
                 typed: record.is_some_and(IncomeYear::is_typed),
                 form: record.map_or_else(|| blank_form(t.year), form),
+                // The whole year's, else a counted part of it, else any.
+                section: year_section(&all_sections, t.year)
+                    .or_else(|| {
+                        all_sections
+                            .iter()
+                            .filter(|s| s.year() == t.year)
+                            .max_by_key(|s| s.counted)
+                    })
+                    .map(|s| s.id.to_string()),
             }
         })
         .collect();
@@ -346,7 +341,6 @@ pub fn income_screen(db: &Db, today: NaiveDate) -> ScreenResult<IncomeScreen> {
     Ok(IncomeScreen {
         currency: currency.to_string(),
         rows: table_rows(&table, currency == Currency::CAD),
-        enter,
         charts: charts(&table, currency, today),
         columns,
         note: (!lacking.is_empty())

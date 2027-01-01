@@ -11,24 +11,38 @@ use super::income::shown;
 use super::*;
 use crate::calc::Ledger;
 use crate::db::Db;
-use crate::ids::{IncomeCategoryId, IncomeLineId};
+use crate::ids::{IncomeCategoryId, IncomeLineId, IncomeSectionId};
 use crate::income::{income_years, line_converter};
 use crate::income_flow::{Flow, FlowTone, main_flow, rental_flow};
 use crate::income_lines::{
     Category, CategoryType, CountsAs, Direction, Line, categories, lines, rows_of_lines,
 };
+use crate::income_sections::{Section, counted_over, moved, sections, year_period};
 
-/// One line as the year editor shows and sends it.
+/// A section's name and period, as its form shows and sends them.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct IncomeSectionInput {
+    /// Empty for a new section.
+    pub id: String,
+    pub name: String,
+    pub from: String,
+    pub to: String,
+    /// Whether the Years table and charts add it up.
+    pub counted: bool,
+}
+
+/// One line as the section editor shows and sends it.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct IncomeLineInput {
     /// Empty for a new line.
     pub id: String,
     /// The first day it covers; empty means the one day of `date`. Not read
-    /// for a whole year.
+    /// for a whole period.
     pub from: String,
-    /// The last day it covers. Not read for a whole year, which is 1 January
-    /// to 31 December.
+    /// The last day it covers. Not read for a whole period, which is the
+    /// section's.
     pub date: String,
     pub category_id: String,
     /// In the category's usual direction, so a minus is money going the other
@@ -118,11 +132,13 @@ pub struct IncomeDiagram {
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct IncomeLinesScreen {
     pub currency: String,
-    /// The years that have lines, newest first.
-    pub years: Vec<i32>,
-    /// The year shown.
-    pub year: Option<i32>,
-    /// The year's money flow without rental; `None` when there is nothing to
+    /// The sections that have amounts, the latest first.
+    pub sections: Vec<IncomeChoice>,
+    /// The ID of the section shown.
+    pub section: Option<String>,
+    /// Its name.
+    pub name: Option<String>,
+    /// The section's money flow without rental; `None` when there is nothing to
     /// draw or a line of it can't be converted.
     pub flow: Option<IncomeDiagram>,
     /// The same for rental alone.
@@ -151,29 +167,33 @@ pub struct IncomeSectionTotal {
     pub text: String,
 }
 
-/// The one-page editor of a year's lines.
+/// The one-page editor of a section's lines.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct IncomeEditor {
+    /// Every section, the latest first.
+    pub sections: Vec<IncomeChoice>,
+    /// The one shown; `None` before the first is made.
+    pub section: Option<IncomeSectionInput>,
+    /// The year its lines count in.
     pub year: i32,
-    pub so_far: bool,
+    /// Whether it covers 1 January to 31 December.
+    pub whole_year: bool,
+    /// The counted section that has some of the same days, when this one
+    /// isn't counted.
+    pub counted_by: Option<String>,
     /// The Years table shows the year's typed figures, not these lines.
     pub typed: bool,
     /// By category, then date.
     pub lines: Vec<IncomeLineInput>,
-    /// For each of `lines`, what to show of the year before beside it.
+    /// For each of `lines`, what to show of the compared section beside it.
     pub before: Vec<String>,
-    /// The year before's rows with no amounts, offered to a year with none.
-    pub copy: Vec<IncomeLineInput>,
-    /// For each of `copy`, what to show of the year before beside it.
-    pub copy_before: Vec<String>,
-    pub previous_year: i32,
+    /// The name of the section compared with.
+    pub compared: Option<String>,
     pub previous: Vec<IncomePrevious>,
     pub categories: Vec<IncomeCategoryRow>,
     pub types: Vec<IncomeTypeChoice>,
     pub totals: Vec<IncomeSectionTotal>,
-    /// The date a new payment starts on.
-    pub payment_date: String,
 }
 
 fn type_label(kind: CategoryType) -> &'static str {
@@ -285,15 +305,20 @@ fn diagram(flow: Flow, exact: bool) -> IncomeDiagram {
     }
 }
 
-/// The Money flow view: the diagrams of `year`, else of the newest year.
-pub fn income_lines_screen(db: &Db, year: Option<i32>) -> ScreenResult<IncomeLinesScreen> {
+/// The Money flow view: the diagrams of `section`, else of the latest one with
+/// amounts.
+pub fn income_lines_screen(db: &Db, section: Option<&str>) -> ScreenResult<IncomeLinesScreen> {
     let currency = dashboard_currency_code("display_currency", &dashboard_currency(db)?)?;
     let all_categories = categories(db)?;
     let all_lines = lines(db)?;
-    let years: BTreeSet<i32> = all_lines.iter().map(|l| l.year).collect();
-    let year = year
-        .filter(|y| years.contains(y))
-        .or_else(|| years.last().copied());
+    let with_lines: Vec<Section> = sections(db)?
+        .into_iter()
+        .filter(|s| all_lines.iter().any(|l| l.section_id == Some(s.id)))
+        .collect();
+    let shown = with_lines
+        .iter()
+        .find(|s| Some(s.id.to_string().as_str()) == section)
+        .or_else(|| with_lines.first());
     let ledger = Ledger::load(db)?;
     let converter = line_converter(db, &ledger, currency)?;
 
@@ -303,7 +328,10 @@ pub fn income_lines_screen(db: &Db, year: Option<i32>) -> ScreenResult<IncomeLin
     let mut amounts = Vec::new();
     let mut lacking = [false; 2];
     let mut exact = [true; 2];
-    for line in all_lines.iter().filter(|l| Some(l.year) == year) {
+    for line in all_lines
+        .iter()
+        .filter(|l| shown.is_some_and(|s| l.section_id == Some(s.id)))
+    {
         let Some(category) = all_categories.iter().find(|c| c.id == line.category_id) else {
             continue;
         };
@@ -325,14 +353,24 @@ pub fn income_lines_screen(db: &Db, year: Option<i32>) -> ScreenResult<IncomeLin
 
     Ok(IncomeLinesScreen {
         currency: currency.to_string(),
-        years: years.into_iter().rev().collect(),
-        year,
+        section: shown.map(|s| s.id.to_string()),
+        name: shown.map(|s| s.name.clone()),
         flow,
         rental,
-        note: year
+        note: shown
             .filter(|_| unconverted)
-            .map(|year| format!("No USD to CAD rate for some lines of {year}.")),
+            .map(|s| format!("No USD to CAD rate for some lines of {}.", s.name)),
+        sections: choices(&with_lines),
     })
+}
+
+fn choices(all: &[Section]) -> Vec<IncomeChoice> {
+    all.iter()
+        .map(|s| IncomeChoice {
+            value: s.id.to_string(),
+            label: s.name.clone(),
+        })
+        .collect()
 }
 
 fn category_rows(all_categories: &[Category], all_lines: &[Line]) -> Vec<IncomeCategoryRow> {
@@ -391,15 +429,16 @@ fn summed<'a>(category: &Category, found: impl Iterator<Item = &'a Line>) -> Opt
     (!text.is_empty()).then(|| text.join(" + "))
 }
 
-/// What `year` had in each category.
-fn previous(all_categories: &[Category], all_lines: &[Line], year: i32) -> Vec<IncomePrevious> {
+/// What a section had in each category.
+fn previous(all_categories: &[Category], earlier: &[&Line]) -> Vec<IncomePrevious> {
     all_categories
         .iter()
         .filter_map(|category| {
             let found = || {
-                all_lines
+                earlier
                     .iter()
-                    .filter(|l| l.year == year && l.category_id == category.id)
+                    .copied()
+                    .filter(|l| l.category_id == category.id)
             };
             Some(IncomePrevious {
                 category_id: category.id.to_string(),
@@ -446,20 +485,20 @@ fn key_of(line: &Line) -> (String, String) {
     described(line.source.as_deref(), line.note.as_deref(), line.year)
 }
 
-/// Beside each row of a year, the year before's amount for the same thing. A
+/// Beside each row, the compared section's amount for the same thing. A
 /// category whose earlier amounts don't all match a row shows its total on its
 /// first row instead.
 fn before(
     all_categories: &[Category],
-    all_lines: &[Line],
+    earlier_lines: &[&Line],
     rows: &[(&Line, &Category)],
-    year: i32,
 ) -> Vec<String> {
     let mut found = vec![String::new(); rows.len()];
     for category in all_categories {
-        let earlier: Vec<&Line> = all_lines
+        let earlier: Vec<&Line> = earlier_lines
             .iter()
-            .filter(|l| !l.blank && l.year == year && l.category_id == category.id)
+            .copied()
+            .filter(|l| l.category_id == category.id)
             .collect();
         let here: Vec<usize> = (0..rows.len())
             .filter(|&at| rows[at].1.id == category.id)
@@ -485,46 +524,62 @@ fn before(
     found
 }
 
-/// The year before's described rows, with no amounts, for a year with none, and
-/// what to show beside each.
+/// The section to show beside `section`: the one with the same days a year
+/// earlier, else the one that ended last before it started.
+fn compared<'a>(all: &'a [Section], section: &Section) -> Option<&'a Section> {
+    let year_ago = |d: NaiveDate| d.checked_sub_months(chrono::Months::new(12));
+    all.iter()
+        .find(|s| Some(s.from) == year_ago(section.from) && Some(s.to) == year_ago(section.to))
+        .or_else(|| all.iter().find(|s| s.to < section.from))
+}
+
+/// The rows of `source` with no amounts, for the new section `to`.
 fn copied(
     all_categories: &[Category],
     every_row: &[Line],
-    all_lines: &[Line],
-    year: i32,
-) -> (Vec<IncomeLineInput>, Vec<String>) {
-    let mut from = ordered(all_categories, every_row, year - 1);
-    from.retain(|(line, _)| line.source.is_some() || line.note.is_some());
-    let beside = before(all_categories, all_lines, &from, year - 1);
-    let rows = from
+    source: &Section,
+    to: &Section,
+) -> Vec<Line> {
+    ordered(all_categories, every_row, source.id)
         .into_iter()
-        .map(|(line, category)| {
-            // The same day a year on; 29 February becomes the 28th.
-            let later = |d: NaiveDate| d.checked_add_months(chrono::Months::new(12)).unwrap_or(d);
-            let form = line_form(line, category);
-            IncomeLineInput {
-                id: String::new(),
-                from: later(line.from).to_string(),
-                date: later(line.date).to_string(),
-                amount: String::new(),
-                // "2030 tax return" becomes "2031 tax return".
-                note: with_years(&form.note, year - 1, Some(1)),
-                ..form
+        .map(|(line, _)| {
+            // A dated row keeps its place in the period where it still fits.
+            let from = moved(line.from, source.from, to.from);
+            let date = moved(line.date, source.from, to.from);
+            let dated = !line.whole_year && from >= to.from && date <= to.to;
+            let note = line.note.as_deref().map(|note| {
+                if source.year() == to.year() {
+                    note.to_string()
+                } else {
+                    // "2030 tax return" becomes "2031 tax return".
+                    with_years(note, source.year(), Some(to.year() - source.year()))
+                }
+            });
+            Line {
+                id: IncomeLineId::new(),
+                year: to.year(),
+                from: if dated { from } else { to.from },
+                date: if dated { date } else { to.to },
+                whole_year: !dated,
+                amount: Decimal::ZERO,
+                blank: true,
+                note,
+                section_id: Some(to.id),
+                ..line.clone()
             }
         })
-        .collect();
-    (rows, beside)
+        .collect()
 }
 
-/// The rows of one year in the editor's order.
+/// The rows of one section in the editor's order.
 fn ordered<'a>(
     all_categories: &'a [Category],
     all_lines: &'a [Line],
-    year: i32,
+    section: IncomeSectionId,
 ) -> Vec<(&'a Line, &'a Category)> {
     let mut found: Vec<(usize, &Line, &Category)> = all_lines
         .iter()
-        .filter(|l| l.year == year)
+        .filter(|l| l.section_id == Some(section))
         .filter_map(|line| {
             let at = all_categories
                 .iter()
@@ -536,12 +591,26 @@ fn ordered<'a>(
     found.into_iter().map(|(_, l, c)| (l, c)).collect()
 }
 
-/// The lines of one year as the editor shows them.
-fn year_forms(all_categories: &[Category], all_lines: &[Line], year: i32) -> Vec<IncomeLineInput> {
-    ordered(all_categories, all_lines, year)
+/// The lines of one section as the editor shows them.
+fn section_forms(
+    all_categories: &[Category],
+    all_lines: &[Line],
+    section: IncomeSectionId,
+) -> Vec<IncomeLineInput> {
+    ordered(all_categories, all_lines, section)
         .into_iter()
         .map(|(line, category)| line_form(line, category))
         .collect()
+}
+
+fn section_form(section: &Section) -> IncomeSectionInput {
+    IncomeSectionInput {
+        id: section.id.to_string(),
+        name: section.name.clone(),
+        from: section.from.to_string(),
+        to: section.to.to_string(),
+        counted: section.counted,
+    }
 }
 
 /// The totals by type of lines being typed. A line that is empty or can't be
@@ -558,7 +627,7 @@ pub fn income_year_totals(
     let read: Vec<(Line, &Category)> = inputs
         .iter()
         .filter_map(|input| {
-            let line = checked_line(input, year, &all_categories).ok()??;
+            let line = checked_line(input, year, None, &all_categories).ok()??;
             if line.blank {
                 return None;
             }
@@ -599,53 +668,113 @@ pub fn income_year_totals(
         .collect())
 }
 
-/// The editor of the lines of `year`.
-pub fn income_year_editor(db: &Db, year: i32, today: NaiveDate) -> ScreenResult<IncomeEditor> {
-    check_year(year, today)?;
+/// The editor of `section`, else of the latest one.
+pub fn income_section_editor(
+    db: &Db,
+    section: Option<&str>,
+    today: NaiveDate,
+) -> ScreenResult<IncomeEditor> {
+    let all = sections(db)?;
     let all_categories = categories(db)?;
     let every_row = rows_of_lines(db)?;
     let all_lines = lines(db)?;
-    let forms = year_forms(&all_categories, &every_row, year);
-    let beside = before(
-        &all_categories,
-        &all_lines,
-        &ordered(&all_categories, &every_row, year),
-        year - 1,
-    );
-    let (copy, copy_before) = if forms.is_empty() {
-        copied(&all_categories, &every_row, &all_lines, year)
-    } else {
-        Default::default()
+    let shown = all
+        .iter()
+        .find(|s| Some(s.id.to_string().as_str()) == section)
+        .or_else(|| all.first());
+    let year = shown.map_or(today.year(), Section::year);
+    let earlier = shown.and_then(|s| compared(&all, s));
+    let earlier_lines: Vec<&Line> = all_lines
+        .iter()
+        .filter(|l| earlier.is_some_and(|s| l.section_id == Some(s.id)))
+        .collect();
+    let (forms, beside) = match shown {
+        Some(s) => {
+            let rows = ordered(&all_categories, &every_row, s.id);
+            (
+                section_forms(&all_categories, &every_row, s.id),
+                before(&all_categories, &earlier_lines, &rows),
+            )
+        }
+        None => Default::default(),
     };
     Ok(IncomeEditor {
+        sections: choices(&all),
+        section: shown.map(section_form),
         year,
-        so_far: year == today.year(),
+        whole_year: shown.is_none_or(Section::is_whole_year),
+        counted_by: shown
+            .filter(|s| !s.counted)
+            .and_then(|s| counted_over(&all, s))
+            .map(|s| s.name.clone()),
         typed: income_years(db)?
             .iter()
             .any(|y| y.year == year && y.is_typed()),
         totals: income_year_totals(db, year, &forms)?,
         lines: forms,
         before: beside,
-        copy,
-        copy_before,
-        previous_year: year - 1,
-        previous: previous(&all_categories, &all_lines, year - 1),
+        compared: earlier.map(|s| s.name.clone()),
+        previous: previous(&all_categories, &earlier_lines),
         categories: category_rows(&all_categories, &every_row),
         types: type_choices(),
-        payment_date: if year == today.year() {
-            today.to_string()
-        } else {
-            format!("{year}-12-31")
-        },
     })
 }
 
-fn check_year(year: i32, today: NaiveDate) -> ScreenResult<()> {
-    if (1900..=today.year()).contains(&year) {
-        Ok(())
-    } else {
-        Err(ScreenError::field("year", "enter a year up to this one"))
+/// Reads a section's form, keeping `counted` as it says.
+fn checked_section(input: &IncomeSectionInput, today: NaiveDate) -> ScreenResult<Section> {
+    let id: Option<IncomeSectionId> = optional_id("id", &input.id)?;
+    let from = parse_date("from", &input.from)?;
+    let to = parse_date("to", &input.to)?;
+    if to.year() > today.year() {
+        return Err(ScreenError::field("to", "enter a year up to this one"));
     }
+    Ok(Section {
+        id: id.unwrap_or_default(),
+        name: input.name.trim().to_string(),
+        from,
+        to,
+        counted: input.counted,
+    })
+}
+
+/// Makes a section, with the rows of `copy_from` and no amounts. It is counted
+/// unless a counted section already has some of its days. Returns its ID.
+pub fn new_income_section(
+    db: &mut Db,
+    input: &IncomeSectionInput,
+    copy_from: Option<&str>,
+    today: NaiveDate,
+) -> ScreenResult<String> {
+    // A first section needs categories to have rows under.
+    db.write(|w| w.add_starter_categories())?;
+    let all = sections(db)?;
+    let mut section = checked_section(input, today)?;
+    section.id = IncomeSectionId::new();
+    section.counted = counted_over(&all, &section).is_none();
+    let source = match copy_from {
+        Some(id) => Some(
+            all.iter()
+                .find(|s| s.id.to_string() == id)
+                .ok_or_else(|| stale("section"))?,
+        ),
+        None => None,
+    };
+    let rows = match source {
+        Some(source) => copied(&categories(db)?, &rows_of_lines(db)?, source, &section),
+        None => Vec::new(),
+    };
+    db.write(|w| {
+        w.save_income_section(&section)?;
+        rows.iter().try_for_each(|l| w.save_income_line(l))
+    })?;
+    Ok(section.id.to_string())
+}
+
+/// Deletes a section and its rows.
+pub fn delete_income_section(db: &mut Db, id: &str) -> ScreenResult<()> {
+    let id: IncomeSectionId = parse_id("id", id)?;
+    db.write(|w| w.delete_income_section(id))?;
+    Ok(())
 }
 
 /// Creates the starting categories, when the first line is about to be added
@@ -668,23 +797,35 @@ fn stale(what: &str) -> ScreenError {
 }
 
 /// Reads one line of the editor. With an empty amount it is a row to fill in
-/// later if it says what it is for, else `None`.
+/// later if it says what it is for, else `None`. A whole-period line covers
+/// `period`, or the calendar year without one.
 fn checked_line(
     input: &IncomeLineInput,
     year: i32,
+    period: Option<(NaiveDate, NaiveDate)>,
     all_categories: &[Category],
 ) -> ScreenResult<Option<Line>> {
     let blank = input.amount.trim().is_empty();
     if blank && input.source.trim().is_empty() && input.note.trim().is_empty() {
         return Ok(None);
     }
+    read_line(input, year, period, all_categories).map(Some)
+}
+
+/// A line of the editor as it is, whether or not it says anything.
+fn read_line(
+    input: &IncomeLineInput,
+    year: i32,
+    period: Option<(NaiveDate, NaiveDate)>,
+    all_categories: &[Category],
+) -> ScreenResult<Line> {
+    let blank = input.amount.trim().is_empty();
     let id: Option<IncomeLineId> = optional_id("id", &input.id)?;
     let (from, date) = if input.whole_year {
-        let day = |month, day| {
-            NaiveDate::from_ymd_opt(year, month, day)
-                .ok_or_else(|| ScreenError::field("year", "that is not a year"))
-        };
-        (day(1, 1)?, day(12, 31)?)
+        match period {
+            Some(period) => period,
+            None => year_period(year)?,
+        }
     } else {
         let date = parse_date("date", &input.date)?;
         let from = if input.from.trim().is_empty() {
@@ -712,7 +853,7 @@ fn checked_line(
         return Err(ScreenError::field("amount", "that amount is too large"));
     }
     let currency = dashboard_currency_code("currency", &input.currency)?;
-    Ok(Some(Line {
+    Ok(Line {
         id: id.unwrap_or_default(),
         year,
         date,
@@ -728,22 +869,32 @@ fn checked_line(
         note: optional_text(&input.note),
         whole_year: input.whole_year,
         blank,
-    }))
+        section_id: None,
+    })
 }
 
-/// Saves the editor in one write. `shown` is the lines as they were when it
-/// was opened; a line left as shown isn't written, and one emptied is deleted.
-/// An error names the line by its place in `inputs`, such as `2.amount`.
-pub fn save_income_year_lines(
+/// Saves the editor in one write: the section's name and period, and its
+/// lines. `shown_section` and `shown` are as they were when it was opened. A
+/// line left as shown isn't written; one removed or emptied is deleted. An
+/// error names a line by its place in `inputs`, such as `2.amount`.
+pub fn save_income_section_lines(
     db: &mut Db,
-    year: i32,
+    form: &IncomeSectionInput,
+    shown_section: &IncomeSectionInput,
     inputs: &[IncomeLineInput],
     shown: &[IncomeLineInput],
     today: NaiveDate,
 ) -> ScreenResult<()> {
-    check_year(year, today)?;
     let all_categories = categories(db)?;
-    let now = year_forms(&all_categories, &rows_of_lines(db)?, year);
+    let old = sections(db)?
+        .into_iter()
+        .find(|s| s.id.to_string() == form.id)
+        .ok_or_else(|| stale("section"))?;
+    if section_form(&old) != *shown_section {
+        return Err(stale("section"));
+    }
+    let section = checked_section(form, today)?;
+    let now = section_forms(&all_categories, &rows_of_lines(db)?, old.id);
     let by_id = |forms: &[IncomeLineInput]| {
         forms
             .iter()
@@ -751,27 +902,45 @@ pub fn save_income_year_lines(
             .map(|f| (f.id.clone(), f.clone()))
             .collect::<std::collections::BTreeMap<_, _>>()
     };
-    if by_id(&now) != by_id(shown) {
-        return Err(stale("year"));
-    }
-    if inputs
-        .iter()
-        .any(|i| !i.id.is_empty() && shown.iter().all(|s| s.id != i.id))
+    if by_id(&now) != by_id(shown)
+        || inputs
+            .iter()
+            .any(|i| !i.id.is_empty() && shown.iter().all(|s| s.id != i.id))
     {
-        return Err(stale("year"));
+        return Err(stale("section"));
     }
     let mut changed = Vec::new();
     let mut deleted = Vec::new();
+    for removed in shown.iter().filter(|s| inputs.iter().all(|i| i.id != s.id)) {
+        deleted.push(parse_id::<IncomeLineId>("id", &removed.id)?);
+    }
+    let period = Some((section.from, section.to));
     for (at, input) in inputs.iter().enumerate() {
         if !input.id.is_empty() && shown.contains(input) {
             continue;
         }
-        let line = checked_line(input, year, &all_categories).map_err(|mut e| {
+        let place = |mut e: ScreenError| {
             e.field = e.field.map(|field| format!("{at}.{field}"));
             e
-        })?;
+        };
+        // A copied row that never had an amount or words stays.
+        let was_empty = shown.iter().any(|s| {
+            !s.id.is_empty()
+                && s.id == input.id
+                && [&s.amount, &s.source, &s.note]
+                    .iter()
+                    .all(|text| text.trim().is_empty())
+        });
+        let line = if was_empty && input.amount.trim().is_empty() {
+            Some(read_line(input, section.year(), period, &all_categories).map_err(place)?)
+        } else {
+            checked_line(input, section.year(), period, &all_categories).map_err(place)?
+        };
         match line {
-            Some(line) => changed.push(line),
+            Some(mut line) => {
+                line.section_id = Some(section.id);
+                changed.push(line);
+            }
             None => {
                 if let Some(id) = optional_id::<IncomeLineId>("id", &input.id)? {
                     deleted.push(id);
@@ -780,8 +949,13 @@ pub fn save_income_year_lines(
         }
     }
     db.write(|w| {
+        // Deleted first, so that a new period doesn't move rows that are going.
+        deleted
+            .iter()
+            .try_for_each(|&id| w.delete_income_line(id))?;
         changed.iter().try_for_each(|l| w.save_income_line(l))?;
-        deleted.iter().try_for_each(|&id| w.delete_income_line(id))
+        // Last, so that it moves the rows that weren't rewritten, too.
+        w.save_income_section(&section)
     })?;
     Ok(())
 }

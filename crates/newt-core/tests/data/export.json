@@ -1,7 +1,7 @@
 {
   "format": "newt-export",
-  "format_version": 19,
-  "schema_version": 21,
+  "format_version": 20,
+  "schema_version": 22,
   "exported_at": "2026-12-20T14:30:00Z",
   "account_types": [
     {
@@ -123,6 +123,7 @@
   "series_points": [],
   "income_categories": [],
   "income_years": [],
+  "income_sections": [],
   "income_lines": [],
   "income_rates": [],
   "goal_buckets": [],

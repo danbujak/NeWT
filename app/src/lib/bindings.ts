@@ -139,16 +139,19 @@ export const commands = {
 	 * [`fetch_update_rate`], the database isn't held while the requests run.
 	 */
 	fetchIncomeRates: (options?: InvokeOptions) => __TAURI_INVOKE<IncomeRates>("fetch_income_rates", undefined, options),
-	/** The lines of one year, for the Money flow view. */
-	incomeLinesScreen: (year: number | null, options?: InvokeOptions) => __TAURI_INVOKE<IncomeLinesScreen>("income_lines_screen", { year }, options),
+	/** The lines of one section, for the Money flow view. */
+	incomeLinesScreen: (section: string | null, options?: InvokeOptions) => __TAURI_INVOKE<IncomeLinesScreen>("income_lines_screen", { section }, options),
 	/** Creates the starting income categories, if there are none. */
 	addStarterCategories: (options?: InvokeOptions) => __TAURI_INVOKE<null>("add_starter_categories", undefined, options),
-	/** The one-page editor of a year's income lines. */
-	incomeYearEditor: (year: number, options?: InvokeOptions) => __TAURI_INVOKE<IncomeEditor>("income_year_editor", { year }, options),
+	/** The one-page editor of a section's income lines. */
+	incomeSectionEditor: (section: string | null, options?: InvokeOptions) => __TAURI_INVOKE<IncomeEditor>("income_section_editor", { section }, options),
+	/** Makes an income section, with another's rows if asked. */
+	newIncomeSection: (section: IncomeSectionInput, copyFrom: string | null, options?: InvokeOptions) => __TAURI_INVOKE<string>("new_income_section", { section, copyFrom }, options),
+	deleteIncomeSection: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("delete_income_section", { id }, options),
 	/** The totals of the lines being typed. */
 	incomeYearTotals: (year: number, lines: IncomeLineInput[], options?: InvokeOptions) => __TAURI_INVOKE<IncomeSectionTotal[]>("income_year_totals", { year, lines }, options),
-	/** Saves a year's income lines. */
-	saveIncomeYearLines: (year: number, lines: IncomeLineInput[], shown: IncomeLineInput[], options?: InvokeOptions) => __TAURI_INVOKE<null>("save_income_year_lines", { year, lines, shown }, options),
+	/** Saves a section and its income lines. */
+	saveIncomeSectionLines: (section: IncomeSectionInput, shownSection: IncomeSectionInput, lines: IncomeLineInput[], shown: IncomeLineInput[], options?: InvokeOptions) => __TAURI_INVOKE<null>("save_income_section_lines", { section, shownSection, lines, shown }, options),
 	saveIncomeCategory: (category: IncomeCategoryInput, shown: IncomeCategoryInput | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("save_income_category", { category, shown }, options),
 	moveIncomeCategory: (id: string, up: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("move_income_category", { id, up }, options),
 	deleteIncomeCategory: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("delete_income_category", { id }, options),
@@ -1532,6 +1535,8 @@ export type IncomeColumn = {
 	typed: boolean,
 	/**  The values for the edit form. */
 	form: IncomeYearInput,
+	/**  The section its heading's button opens; `None` before the year has one. */
+	section?: string | null,
 };
 
 export type IncomeDiagram = {
@@ -1539,33 +1544,33 @@ export type IncomeDiagram = {
 	bands: IncomeBand[],
 };
 
-/**  The one-page editor of a year's lines. */
+/**  The one-page editor of a section's lines. */
 export type IncomeEditor = {
+	/**  Every section, the latest first. */
+	sections: IncomeChoice[],
+	/**  The one shown; `None` before the first is made. */
+	section?: IncomeSectionInput | null,
+	/**  The year its lines count in. */
 	year: number,
-	so_far: boolean,
+	/**  Whether it covers 1 January to 31 December. */
+	whole_year: boolean,
+	/**
+	 *  The counted section that has some of the same days, when this one
+	 *  isn't counted.
+	 */
+	counted_by?: string | null,
 	/**  The Years table shows the year's typed figures, not these lines. */
 	typed: boolean,
 	/**  By category, then date. */
 	lines: IncomeLineInput[],
-	/**  For each of `lines`, what to show of the year before beside it. */
+	/**  For each of `lines`, what to show of the compared section beside it. */
 	before: string[],
-	/**  The year before's rows with no amounts, offered to a year with none. */
-	copy: IncomeLineInput[],
-	/**  For each of `copy`, what to show of the year before beside it. */
-	copy_before: string[],
-	previous_year: number,
+	/**  The name of the section compared with. */
+	compared?: string | null,
 	previous: IncomePrevious[],
 	categories: IncomeCategoryRow[],
 	types: IncomeTypeChoice[],
 	totals: IncomeSectionTotal[],
-	/**  The date a new payment starts on. */
-	payment_date: string,
-};
-
-export type IncomeEnter = {
-	year: number,
-	/**  The year is in the table, so its button says Edit rather than Enter. */
-	started: boolean,
 };
 
 /**  A pension or other income's fields, as typed. An empty ID adds one. */
@@ -1581,18 +1586,18 @@ export type IncomeInput = {
 	indexed: boolean,
 };
 
-/**  One line as the year editor shows and sends it. */
+/**  One line as the section editor shows and sends it. */
 export type IncomeLineInput = {
 	/**  Empty for a new line. */
 	id: string,
 	/**
 	 *  The first day it covers; empty means the one day of `date`. Not read
-	 *  for a whole year.
+	 *  for a whole period.
 	 */
 	from: string,
 	/**
-	 *  The last day it covers. Not read for a whole year, which is 1 January
-	 *  to 31 December.
+	 *  The last day it covers. Not read for a whole period, which is the
+	 *  section's.
 	 */
 	date: string,
 	category_id: string,
@@ -1611,12 +1616,14 @@ export type IncomeLineInput = {
 /**  The Money flow view. */
 export type IncomeLinesScreen = {
 	currency: string,
-	/**  The years that have lines, newest first. */
-	years: number[],
-	/**  The year shown. */
-	year?: number | null,
+	/**  The sections that have amounts, the latest first. */
+	sections: IncomeChoice[],
+	/**  The ID of the section shown. */
+	section?: string | null,
+	/**  Its name. */
+	name?: string | null,
 	/**
-	 *  The year's money flow without rental; `None` when there is nothing to
+	 *  The section's money flow without rental; `None` when there is nothing to
 	 *  draw or a line of it can't be converted.
 	 */
 	flow?: IncomeDiagram | null,
@@ -1664,14 +1671,20 @@ export type IncomeScreen = {
 	/**  Newest first. */
 	columns: IncomeColumn[],
 	rows: IncomeTableRow[],
-	/**
-	 *  The year editors offered above the table: last year, which is the
-	 *  one to finish, then this year.
-	 */
-	enter: IncomeEnter[],
 	charts: IncomeCharts,
 	/**  One line naming the years that lack a rate. */
 	note?: string | null,
+};
+
+/**  A section's name and period, as its form shows and sends them. */
+export type IncomeSectionInput = {
+	/**  Empty for a new section. */
+	id: string,
+	name: string,
+	from: string,
+	to: string,
+	/**  Whether the Years table and charts add it up. */
+	counted: boolean,
 };
 
 /**  The total of one type's lines, in the display currency. */

@@ -10,7 +10,7 @@ use crate::calc::Ledger;
 use crate::db::{Columns, Db, Val, Writer};
 use crate::error::{Error, Result};
 use crate::goals::in_range;
-use crate::ids::{IncomeCategoryId, IncomeLineId};
+use crate::ids::{IncomeCategoryId, IncomeLineId, IncomeSectionId};
 use crate::money::Currency;
 use crate::store::rows;
 
@@ -166,6 +166,8 @@ pub struct Line {
     pub whole_year: bool,
     /// A row still to be filled in: its amount is 0 and nothing adds it up.
     pub blank: bool,
+    /// The section it is in. Saved without one, it goes in its year's.
+    pub section_id: Option<IncomeSectionId>,
 }
 
 /// Every live category, in type then list order.
@@ -218,7 +220,7 @@ pub fn rows_of_lines(db: &Db) -> Result<Vec<Line>> {
 fn read_lines(conn: &rusqlite::Connection) -> Result<Vec<Line>> {
     rows(
         conn,
-        "SELECT id, year, date, category_id, amount, currency, source, note, whole_year, blank, from_date
+        "SELECT id, year, date, category_id, amount, currency, source, note, whole_year, blank, from_date, section_id
          FROM income_lines WHERE deleted_at IS NULL ORDER BY id",
         [],
     )?
@@ -244,6 +246,7 @@ fn read_lines(conn: &rusqlite::Connection) -> Result<Vec<Line>> {
             note: r.opt_text(7)?,
             whole_year,
             blank: r.int(9)? != 0,
+            section_id: r.opt_text(11)?.map(|_| r.parse(11)).transpose()?,
         })
     })
     .collect()
@@ -290,6 +293,7 @@ fn line_columns(l: &Line) -> Columns {
         ("note", Val::opt(l.note.as_deref())),
         ("whole_year", Val::Int(l.whole_year.into())),
         ("blank", Val::Int(l.blank.into())),
+        ("section_id", Val::opt(l.section_id)),
     ]
 }
 
@@ -460,11 +464,37 @@ impl Writer<'_> {
         Ok(())
     }
 
-    /// The live lines with an amount that count in `year`, in the order added.
-    pub(crate) fn income_lines_of(&self, year: i32) -> Result<Vec<Line>> {
-        let mut found = read_lines(self.conn())?;
-        found.retain(|l| l.year == year && !l.blank);
+    /// The live lines with an amount in `section`, in the order added.
+    pub(crate) fn income_lines_with_amounts(&self, section: IncomeSectionId) -> Result<Vec<Line>> {
+        let mut found = self.income_lines_in(section)?;
+        found.retain(|l| !l.blank);
         Ok(found)
+    }
+
+    /// Every live line of `section`, in the order added.
+    pub(crate) fn income_lines_in(&self, section: IncomeSectionId) -> Result<Vec<Line>> {
+        let mut found = read_lines(self.conn())?;
+        found.retain(|l| l.section_id == Some(section));
+        Ok(found)
+    }
+
+    /// Puts every line without a section in its year's.
+    pub(crate) fn file_income_lines(&mut self) -> Result<()> {
+        for line in read_lines(self.conn())? {
+            if line.section_id.is_none() {
+                let section = self.year_section(line.year)?;
+                // Nothing else of the line changes, and none is checked, so
+                // that this can't stop the file opening.
+                self.update_row(
+                    "income_lines",
+                    "id",
+                    &line.id.to_string(),
+                    &vec![("section_id", Val::opt(None::<String>))],
+                    &vec![("section_id", Val::text(section))],
+                )?;
+            }
+        }
+        Ok(())
     }
 
     /// A line's columns as stored. One from before lines had a first day has
@@ -488,6 +518,11 @@ impl Writer<'_> {
 
     /// Adds or changes a line.
     pub fn save_income_line(&mut self, line: &Line) -> Result<()> {
+        let mut line = line.clone();
+        if line.section_id.is_none() {
+            line.section_id = Some(self.year_section(line.year)?);
+        }
+        let line = &line;
         if !(1900..=2200).contains(&line.year) {
             return Err(Error::invalid("year", "that is not a year"));
         }

@@ -41,7 +41,7 @@ Out: uploading it anywhere; editing from the phone; the History log; beneficiari
 6. **Snapshots:** the newest 12 with their change, growth figures, change by category and notes; charts of the change and year-over-year growth at the last 8; then every snapshot with its net worth, change and year-over-year percentage.
 7. **Trends:** each of the Charts screen's type and debt charts over all history, allocation over time (the last 8 snapshots) and assets and appreciation.
 8. **Retirement:** current income, next milestones, what the money pays today and from the last age something changes, income levels with their progress, net worth needed for the desired income, pensions and other income, and sources.
-9. **Income:** the last three years of the income table, net worth growth by year, and the latest year's money flow and rental flow.
+9. **Income:** the last three years of the income table, net worth growth by year, and the money flow and rental flow of the latest section with amounts.
 10. **Accounts and holdings:** every open account by institution with your share and when it was updated; then the holdings of each account that has more than a plain balance, in the account's currency, with a holding in another currency marked. No part of an account number is written.
 11. **Plan:** the steps to do, the things not to buy and the notes.
 

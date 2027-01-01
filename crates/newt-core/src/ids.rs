@@ -121,6 +121,8 @@ id_type!(
     IncomeCategoryId,
     /// Identifies a row in `income_lines`.
     IncomeLineId,
+    /// Identifies a row in `income_sections`.
+    IncomeSectionId,
     /// Identifies a row in `past_mix`.
     PastMixId,
 );
