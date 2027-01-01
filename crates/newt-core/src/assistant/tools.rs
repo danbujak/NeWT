@@ -723,6 +723,7 @@ fn holdings(db: &Db, input: &Input, today: NaiveDate) -> Looked {
                 "kind": h.kind_label,
                 "value": shown(&h.value)?,
                 "quantity": h.quantity,
+                "cost": h.cost.as_ref().map(shown).transpose()?,
             }));
         }
     }

@@ -48,7 +48,8 @@ export const helpTopics: HelpTopic[] = [
 					'Why? splits that change into exchange rate, market prices, property and money in or out.',
 					'The ring shows what your money is in. Click a slice to list those accounts.',
 					'Trends holds the smaller charts. Click one to see it full size on Charts.',
-					'Due next shows the next two steps from Plan and what not to buy yet.'
+					'Due next shows the next two steps from Plan and what not to buy yet.',
+					'Untaxed adds what is in pre-tax accounts to the gains you have not sold. Details lists the accounts, and those with a cost missing.'
 				]
 			}
 		]
@@ -73,7 +74,8 @@ export const helpTopics: HelpTopic[] = [
 					'Open an account and press Add entry, or press ✎ while updating. If you see one balance box, press Use holdings instead.',
 					'Manual input starts from your last holdings, ready to change.',
 					'JSON input takes what your own AI assistant makes from a pasted statement, using the prompt NeWT gives you.',
-					'Statement total checks that nothing is missing.'
+					'Statement total checks that nothing is missing.',
+					'Cost is optional: the total you paid for the holding. The account screen then shows the gain.'
 				]
 			},
 			{

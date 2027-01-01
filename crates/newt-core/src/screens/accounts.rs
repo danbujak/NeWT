@@ -852,6 +852,10 @@ pub struct HoldingRow {
     pub kind_label: String,
     pub value: Amount,
     pub quantity: Option<String>,
+    /// The total cost (spec 047).
+    pub cost: Option<Amount>,
+    /// Value less cost.
+    pub gain: Option<Amount>,
 }
 
 /// The holdings of `entry` as screen rows, ordered by security name.
@@ -872,6 +876,10 @@ pub(crate) fn holding_rows(db: &Db, entry: &Entry) -> ScreenResult<Vec<HoldingRo
             kind_label: security_kind_label(s.kind).to_string(),
             value: Amount::new(Money::new(h.value, s.currency)),
             quantity: h.quantity.map(|q| q.normalize().to_string()),
+            cost: h.cost.map(|c| Amount::new(Money::new(c, s.currency))),
+            gain: h
+                .cost
+                .map(|c| signed_amount(Money::new(h.value - c, s.currency))),
             name: s.name,
         });
     }
@@ -915,6 +923,8 @@ fn general_row(
         .to_string(),
         value: Amount::new(Money::new(value, currency)),
         quantity: None,
+        cost: None,
+        gain: None,
     })
 }
 

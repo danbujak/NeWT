@@ -622,3 +622,37 @@ test('a type gone before the range does not shift the table columns', async () =
 		expect(screen.queryByRole('columnheader', { name: 'Gone' })).not.toBeInTheDocument()
 	);
 });
+
+test('the Untaxed card shows the core figures and lists the accounts', async () => {
+	const a = (text: string) => ({ amount: text, currency: 'CAD', text });
+	const row = (id: string, name: string, kind: string, text: string) => ({
+		account_id: id,
+		account_name: name,
+		kind,
+		amount: a(text)
+	});
+	core({
+		dashboard_screen: () => ({
+			...dashboardScreen,
+			untaxed: {
+				total: a('1,500.00'),
+				net_worth: a('5,000.00'),
+				share: '30%',
+				pre_tax: a('1,000.00'),
+				gains: a('500.00'),
+				rows: [row('a1', 'Example Retirement', 'pre_tax', '1,000.00')],
+				unknown: [row('a2', 'Example Broker', 'unknown', '250.00')],
+				note: 'Cost missing for 1 account.'
+			}
+		})
+	});
+	render(Dashboard);
+	const card = await screen.findByRole('region', { name: 'Untaxed' });
+	expect(card).toHaveTextContent('of net worth 5,000.00 (30%)');
+	expect(card).toHaveTextContent('Cost missing for 1 account.');
+	await fireEvent.click(within(card).getByRole('button', { name: 'Details…' }));
+	expect(within(card).getByRole('link', { name: 'Example Broker' })).toHaveAttribute(
+		'href',
+		'/accounts/a2'
+	);
+});

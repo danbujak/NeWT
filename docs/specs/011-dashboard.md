@@ -206,6 +206,10 @@ The **Net worth over time** chart, with its range and **Hover values** switches 
 
 On both screens the large chart pans through history when its range is shorter than it ([spec 030](030-projections.md), Panning). On the dashboard its table still lists the range's dates, a drag moves the chart without opening Charts, and a click on the bar under it opens nothing. The Trends cards don't pan. The note about left-out figures covers every date the large chart can show.
 
+### Untaxed
+
+A card under the top two cards shows how much of net worth has not been taxed yet. See [spec 047](047-cost-and-untaxed.md#dashboard-card).
+
 ## Acceptance criteria
 
 - [x] `/` opens the dashboard, and the sidebar's Dashboard item is a link that is highlighted there.

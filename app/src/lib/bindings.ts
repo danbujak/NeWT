@@ -1019,6 +1019,11 @@ export type DashboardScreen = {
 	growth?: GrowthFigures | null,
 	/**  `None` when today's valuation is missing a rate. */
 	composition?: Composition | null,
+	/**
+	 *  What has not been taxed yet (spec 047); `None` with nothing to show or
+	 *  a missing rate.
+	 */
+	untaxed?: Untaxed | null,
 	chart: NetWorthChart,
 	/**  The shown trend cards. */
 	trends: Trend[],
@@ -1409,6 +1414,8 @@ export type HoldingInput = {
 	value: string,
 	/**  Optional units, for reference only. Empty for none. */
 	quantity: string,
+	/**  Optional total cost, in the security's currency (spec 047). Empty for none. */
+	cost: string,
 };
 
 /**  One holding of an entry, in its security's own currency. */
@@ -1423,6 +1430,10 @@ export type HoldingRow = {
 	kind_label: string,
 	value: Amount,
 	quantity?: string | null,
+	/**  The total cost (spec 047). */
+	cost?: Amount | null,
+	/**  Value less cost. */
+	gain?: Amount | null,
 };
 
 /**  A box worked out from the other two, and what to put in it. */
@@ -2068,6 +2079,8 @@ export type PasteLine = {
 	currency: string,
 	value?: Amount | null,
 	units?: string | null,
+	/**  The total cost, when the paste gives one (spec 047). */
+	cost?: Amount | null,
 	/**  The class a matched security has, or a new one's suggested class. */
 	class_id?: string | null,
 	class_label: string,
@@ -2921,6 +2934,33 @@ export type TypeRow = {
 	account_count: number,
 	first: boolean,
 	last: boolean,
+};
+
+/**  The dashboard's Untaxed card. */
+export type Untaxed = {
+	total: Amount,
+	/**  Net worth, when it is above zero. */
+	net_worth?: Amount | null,
+	/**  `total` as a part of `net_worth`, such as "42%". */
+	share?: string | null,
+	pre_tax: Amount,
+	/**  Value less cost in taxable accounts; losses lower it. */
+	gains: Amount,
+	/**  The accounts that add to `total`, largest first. */
+	rows: UntaxedRow[],
+	/**  Accounts holding something whose cost isn't known. */
+	unknown: UntaxedRow[],
+	/**  "Cost missing for 2 accounts.", or empty. */
+	note: string,
+};
+
+export type UntaxedRow = {
+	account_id: string,
+	account_name: string,
+	/**  `pre_tax`, `gains` or `unknown`. */
+	kind: string,
+	/**  What it adds, or for `unknown` the value left out. */
+	amount: Amount,
 };
 
 /**  How far one way of counting pays a level. */

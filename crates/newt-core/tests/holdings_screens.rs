@@ -78,6 +78,7 @@ fn row(security: &str, value: &str) -> HoldingInput {
         security_id: security.into(),
         value: value.into(),
         quantity: String::new(),
+        cost: String::new(),
     }
 }
 

@@ -46,6 +46,8 @@ pub struct PasteLine {
     pub currency: String,
     pub value: Option<Amount>,
     pub units: Option<String>,
+    /// The total cost, when the paste gives one (spec 047).
+    pub cost: Option<Amount>,
     /// The class a matched security has, or a new one's suggested class.
     pub class_id: Option<String>,
     pub class_label: String,
@@ -125,6 +127,7 @@ struct Parsed {
     currency: Currency,
     value: Decimal,
     units: Option<Decimal>,
+    cost: Option<Decimal>,
     class: Option<String>,
 }
 
@@ -322,6 +325,17 @@ fn parse_line(position: u32, value: &RawValue) -> Result<Parsed, Unreadable> {
             }
         },
     };
+    let cost = match field_text(o, "cost").filter(|_| kind != SecurityKind::Currency) {
+        None => None,
+        Some(c) => match read_amount(&c) {
+            Some(amount) if amount >= Decimal::ZERO => Some(amount),
+            _ => {
+                return Err(fail(format!(
+                    "The cost \"{c}\" doesn't read as an amount of zero or more."
+                )));
+            }
+        },
+    };
     if kind != SecurityKind::Currency && symbol.is_none() && name.is_none() {
         return Err(fail(
             "This line has no symbol or name to tell what the holding is.".into(),
@@ -348,6 +362,7 @@ fn parse_line(position: u32, value: &RawValue) -> Result<Parsed, Unreadable> {
         } else {
             units
         },
+        cost,
         class: field_text(o, "class"),
     })
 }
@@ -542,6 +557,7 @@ fn match_lines(securities: &[Security], pasted: &Pasted) -> (Vec<Merged>, Vec<Un
                 }
                 first.line.value += line.value;
                 first.line.units = first.line.units.zip(line.units).map(|(a, b)| a + b);
+                first.line.cost = first.line.cost.zip(line.cost).map(|(a, b)| a + b);
                 first.combined += 1;
                 continue;
             }
@@ -554,6 +570,32 @@ fn match_lines(securities: &[Security], pasted: &Pasted) -> (Vec<Merged>, Vec<Un
         });
     }
     (merged, unreadable)
+}
+
+/// A statement often leaves the cost out. A line for a security the account
+/// already holds, in the same number of units, keeps that holding's cost
+/// (spec 047).
+fn keep_costs(db: &Db, account: AccountId, merged: &mut [Merged]) -> ScreenResult<()> {
+    let Some(latest) = db
+        .entries_for_account(account)?
+        .into_iter()
+        .max_by_key(|e| e.date)
+    else {
+        return Ok(());
+    };
+    for m in merged.iter_mut() {
+        let Found::Matched(Some(id)) = &m.found else {
+            continue;
+        };
+        if m.line.cost.is_none() && m.line.units.is_some() {
+            m.line.cost = latest
+                .holdings
+                .iter()
+                .find(|h| h.security_id == *id && h.quantity == m.line.units)
+                .and_then(|h| h.cost);
+        }
+    }
+    Ok(())
 }
 
 /// The class a hint names: a full label, then a top-level name, then a
@@ -643,7 +685,8 @@ fn read(
     let securities = db.securities()?;
     let classes = db.asset_classes()?;
     let cash = cash_class(&classes);
-    let (merged, unreadable) = match_lines(&securities, &pasted);
+    let (mut merged, unreadable) = match_lines(&securities, &pasted);
+    keep_costs(db, account.id, &mut merged)?;
     let by_id: HashMap<SecurityId, &Security> = securities.iter().map(|s| (s.id, s)).collect();
     let mut choices = security_choices(db, account.currency)?;
     super::entries::add_general_choices(&mut choices, current);
@@ -664,6 +707,7 @@ fn read(
             currency: l.currency.to_string(),
             value: Some(Amount::new(Money::new(l.value, l.currency))),
             units: l.units.map(|u| u.normalize().to_string()),
+            cost: l.cost.map(|c| Amount::new(Money::new(c, l.currency))),
             class_id: None,
             class_label: String::new(),
             message: if m.combined > 1 {
@@ -766,6 +810,7 @@ fn read(
                 currency: u.currency.clone().unwrap_or_default(),
                 value: None,
                 units: None,
+                cost: None,
                 class_id: None,
                 class_label: String::new(),
                 message: u.message.clone(),
@@ -870,6 +915,7 @@ struct Row {
     source: Source,
     value: Decimal,
     units: Option<Decimal>,
+    cost: Option<Decimal>,
     position: u32,
 }
 
@@ -941,12 +987,14 @@ pub(super) fn plan_pasted(db: &Db, account_id: &str, input: &PasteApply) -> Scre
         {
             row.value += m.line.value;
             row.units = row.units.zip(m.line.units).map(|(a, b)| a + b);
+            row.cost = row.cost.zip(m.line.cost).map(|(a, b)| a + b);
             continue;
         }
         rows.push(Row {
             source,
             value: m.line.value,
             units: m.line.units,
+            cost: m.line.cost,
             position: line.position,
         });
     }
@@ -1048,6 +1096,10 @@ pub(super) fn create_planned(db: &mut Db, plans: &[Plan]) -> ScreenResult<Vec<Ve
                     quantity: row
                         .units
                         .map(|u| u.normalize().to_string())
+                        .unwrap_or_default(),
+                    cost: row
+                        .cost
+                        .map(|c| c.normalize().to_string())
                         .unwrap_or_default(),
                 })
                 .collect()

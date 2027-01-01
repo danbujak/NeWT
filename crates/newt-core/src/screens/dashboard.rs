@@ -58,6 +58,9 @@ pub struct DashboardScreen {
     pub growth: Option<GrowthFigures>,
     /// `None` when today's valuation is missing a rate.
     pub composition: Option<Composition>,
+    /// What has not been taxed yet (spec 047); `None` with nothing to show or
+    /// a missing rate.
+    pub untaxed: Option<Untaxed>,
     pub chart: NetWorthChart,
     /// The shown trend cards.
     pub trends: Vec<Trend>,
@@ -439,10 +442,12 @@ fn screen(
     // Today.
     let mut net_worth = None;
     let mut composition = None;
+    let mut untaxed = None;
     let mut missing_rates = Vec::new();
     match ledger.net_worth(today, currency) {
         Ok(v) => {
             net_worth = Some(Amount::new(v.net_worth));
+            untaxed = super::untaxed::untaxed(db, &ledger, &v)?;
             composition = Some(build_composition(
                 &types,
                 &ledger.netted_loans(&v)?,
@@ -736,6 +741,7 @@ fn screen(
         since_last_snapshot,
         growth,
         composition,
+        untaxed,
         chart: NetWorthChart {
             types: shown
                 .iter()
