@@ -1,8 +1,6 @@
 //! The lines behind the Income screen (spec 036): the money-flow diagrams, the
 //! one-page editor of a year's lines, and the categories.
 
-use std::collections::BTreeSet;
-
 use chrono::{Datelike, NaiveDate};
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
@@ -147,14 +145,11 @@ pub struct IncomeLinesScreen {
     pub note: Option<String>,
 }
 
-/// What the year before had in one category.
+/// The currency an earlier section used in one category, for its new rows.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct IncomePrevious {
     pub category_id: String,
-    /// Such as `1,000 CAD`, or one amount per currency joined by `+`.
-    pub text: String,
-    /// The currency a new line of this category starts in.
     pub currency: String,
 }
 
@@ -186,10 +181,6 @@ pub struct IncomeEditor {
     pub typed: bool,
     /// By category, then date.
     pub lines: Vec<IncomeLineInput>,
-    /// For each of `lines`, what to show of the compared section beside it.
-    pub before: Vec<String>,
-    /// The name of the section compared with.
-    pub compared: Option<String>,
     pub previous: Vec<IncomePrevious>,
     pub categories: Vec<IncomeCategoryRow>,
     pub types: Vec<IncomeTypeChoice>,
@@ -408,42 +399,15 @@ fn type_choices() -> Vec<IncomeTypeChoice> {
         .collect()
 }
 
-/// Such as `1,000 CAD`, or one amount per currency joined by `+`.
-fn summed<'a>(category: &Category, found: impl Iterator<Item = &'a Line>) -> Option<String> {
-    let mut sums: Vec<(Currency, Decimal)> = Vec::new();
-    for line in found {
-        let amount = if line.amount.is_zero() {
-            Decimal::ZERO
-        } else {
-            category.direction.apply(line.amount)
-        };
-        match sums.iter_mut().find(|(c, _)| *c == line.currency) {
-            Some((_, sum)) => *sum += amount,
-            None => sums.push((line.currency, amount)),
-        }
-    }
-    let text: Vec<String> = sums
-        .into_iter()
-        .map(|(currency, sum)| format!("{} {currency}", shown(sum, true)))
-        .collect();
-    (!text.is_empty()).then(|| text.join(" + "))
-}
-
-/// What a section had in each category.
+/// The currency a section used first in each category.
 fn previous(all_categories: &[Category], earlier: &[&Line]) -> Vec<IncomePrevious> {
     all_categories
         .iter()
         .filter_map(|category| {
-            let found = || {
-                earlier
-                    .iter()
-                    .copied()
-                    .filter(|l| l.category_id == category.id)
-            };
+            let first = earlier.iter().find(|l| l.category_id == category.id)?;
             Some(IncomePrevious {
                 category_id: category.id.to_string(),
-                text: summed(category, found())?,
-                currency: found().next()?.currency.to_string(),
+                currency: first.currency.to_string(),
             })
         })
         .collect()
@@ -473,60 +437,9 @@ fn with_years(text: &str, from: i32, by: Option<i32>) -> String {
     out
 }
 
-/// What a row of `year` is for, so that it can be found in another year: its
-/// own year and the next, such as a tax return's, don't count.
-fn described(source: Option<&str>, note: Option<&str>, year: i32) -> (String, String) {
-    let plain =
-        |text: Option<&str>| with_years(&text.unwrap_or_default().to_lowercase(), year, None);
-    (plain(source), plain(note))
-}
-
-fn key_of(line: &Line) -> (String, String) {
-    described(line.source.as_deref(), line.note.as_deref(), line.year)
-}
-
-/// Beside each row, the compared section's amount for the same thing. A
-/// category whose earlier amounts don't all match a row shows its total on its
-/// first row instead.
-fn before(
-    all_categories: &[Category],
-    earlier_lines: &[&Line],
-    rows: &[(&Line, &Category)],
-) -> Vec<String> {
-    let mut found = vec![String::new(); rows.len()];
-    for category in all_categories {
-        let earlier: Vec<&Line> = earlier_lines
-            .iter()
-            .copied()
-            .filter(|l| l.category_id == category.id)
-            .collect();
-        let here: Vec<usize> = (0..rows.len())
-            .filter(|&at| rows[at].1.id == category.id)
-            .collect();
-        let matched = earlier
-            .iter()
-            .all(|l| here.iter().any(|&at| key_of(rows[at].0) == key_of(l)));
-        if !matched {
-            if let Some(&first) = here.first() {
-                found[first] = summed(category, earlier.iter().copied()).unwrap_or_default();
-            }
-            continue;
-        }
-        let mut seen = BTreeSet::new();
-        for &at in &here {
-            let key = key_of(rows[at].0);
-            if seen.insert(key.clone()) {
-                let same = earlier.iter().copied().filter(|l| key_of(l) == key);
-                found[at] = summed(category, same).unwrap_or_default();
-            }
-        }
-    }
-    found
-}
-
-/// The section to show beside `section`: the one with the same days a year
-/// earlier, else the one that ended last before it started.
-fn compared<'a>(all: &'a [Section], section: &Section) -> Option<&'a Section> {
+/// The section whose currencies new rows of `section` start in: the one with
+/// the same days a year earlier, else the one that ended last before it started.
+fn prior<'a>(all: &'a [Section], section: &Section) -> Option<&'a Section> {
     let year_ago = |d: NaiveDate| d.checked_sub_months(chrono::Months::new(12));
     all.iter()
         .find(|s| Some(s.from) == year_ago(section.from) && Some(s.to) == year_ago(section.to))
@@ -683,21 +596,14 @@ pub fn income_section_editor(
         .find(|s| Some(s.id.to_string().as_str()) == section)
         .or_else(|| all.first());
     let year = shown.map_or(today.year(), Section::year);
-    let earlier = shown.and_then(|s| compared(&all, s));
+    let earlier = shown.and_then(|s| prior(&all, s));
     let earlier_lines: Vec<&Line> = all_lines
         .iter()
         .filter(|l| earlier.is_some_and(|s| l.section_id == Some(s.id)))
         .collect();
-    let (forms, beside) = match shown {
-        Some(s) => {
-            let rows = ordered(&all_categories, &every_row, s.id);
-            (
-                section_forms(&all_categories, &every_row, s.id),
-                before(&all_categories, &earlier_lines, &rows),
-            )
-        }
-        None => Default::default(),
-    };
+    let forms = shown.map_or_else(Vec::new, |s| {
+        section_forms(&all_categories, &every_row, s.id)
+    });
     Ok(IncomeEditor {
         sections: choices(&all),
         section: shown.map(section_form),
@@ -712,8 +618,6 @@ pub fn income_section_editor(
             .any(|y| y.year == year && y.is_typed()),
         totals: income_year_totals(db, year, &forms)?,
         lines: forms,
-        before: beside,
-        compared: earlier.map(|s| s.name.clone()),
         previous: previous(&all_categories, &earlier_lines),
         categories: category_rows(&all_categories, &every_row),
         types: type_choices(),

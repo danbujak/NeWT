@@ -65,7 +65,7 @@
 
 {#if screen}
 	{#if screen.sections.length > 0}
-		<div class="top">
+		<div class="top picker">
 			<div class="seg" role="group" aria-label="Section">
 				{#each screen.sections as each (each.value)}
 					<button
@@ -85,7 +85,7 @@
 
 	<p class="muted">Drawn from the amounts entered in each section.</p>
 	<Details>
-		<p>To add or change amounts, use Sections, type them and Save.</p>
+		<p>To add or change amounts, use Details, type them and Save.</p>
 		<p>A year with only totals on Years has no diagram until its amounts are entered.</p>
 	</Details>
 
@@ -98,3 +98,9 @@
 		<IncomeFlow name={screen.name!} flow={screen.flow ?? null} rental={screen.rental ?? null} />
 	{/if}
 {/if}
+
+<style>
+	.picker {
+		align-items: flex-start;
+	}
+</style>
