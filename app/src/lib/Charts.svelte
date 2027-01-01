@@ -35,32 +35,30 @@
 		['all', 'All']
 	] as const;
 
-	/** The sections closed on this computer. */
+	/** The sections closed on this computer, as remembered. */
 	const CLOSED = 'charts-closed';
-	let closed = $state<string[]>(
-		untrack(() => {
-			try {
-				const saved = JSON.parse(localStorage.getItem(CLOSED) ?? '[]');
-				// A link opens the section its chart is in, without saving that.
-				const linked = !show
-					? null
-					: show === NET_WORTH
-						? 'net-worth'
-						: show.startsWith('income-')
-							? 'income'
-							: 'trends';
-				return Array.isArray(saved) ? saved.filter((s) => s !== linked) : [];
-			} catch {
-				return [];
-			}
-		})
-	);
+	function remembered(): string[] {
+		try {
+			const saved = JSON.parse(localStorage.getItem(CLOSED) ?? '[]');
+			return Array.isArray(saved) ? saved : [];
+		} catch {
+			return [];
+		}
+	}
+	/** The section a link's chart is in: open for this visit, without saving that. */
+	const linked = untrack(() => {
+		if (!show) return null;
+		if (show === NET_WORTH) return 'net-worth';
+		return show.startsWith('income-') ? 'income' : 'trends';
+	});
+	let closed = $state(remembered().filter((s) => s !== linked));
 
 	function toggle(section: string) {
-		closed = closed.includes(section)
-			? closed.filter((s) => s !== section)
-			: [...closed, section];
-		localStorage.setItem(CLOSED, JSON.stringify(closed));
+		const close = !closed.includes(section);
+		const others = (list: string[]) => list.filter((s) => s !== section);
+		closed = close ? [...closed, section] : others(closed);
+		const saved = others(remembered());
+		localStorage.setItem(CLOSED, JSON.stringify(close ? [...saved, section] : saved));
 	}
 
 	// The link only sets where the screen starts.
@@ -82,6 +80,7 @@
 	 * everything that isn't a card. */
 	let screen = $state<DashboardScreen | null>(null);
 	let income = $state<IncomeScreen | null>(null);
+	let ratesAsked = false;
 	let error = $state<string | null>(null);
 	// A closed projection is not drawn, so there is nothing to wait for.
 	let projectionReady = $state(untrack(() => closed.includes('projection')));
@@ -110,20 +109,34 @@
 			const picked = { ...cardRanges };
 			const large = range;
 			const wanted = [...new Set(['all', large, ...Object.values(picked)])];
+			// Income failing leaves the other charts working.
 			const [nextIncome, ...next] = await Promise.all([
-				commands.incomeScreen(),
+				commands.incomeScreen().catch((e) => screenError(e).message),
 				...wanted.map((r) => commands.chartsScreen(r, r, currency))
 			]);
 			if (mine !== sent) return;
-			income = nextIncome;
+			const failed = typeof nextIncome === 'string' ? nextIncome : null;
+			if (typeof nextIncome !== 'string') income = nextIncome;
 			answers = Object.fromEntries(wanted.map((r, i) => [r, next[i]]));
 			screen = next[0];
 			shownRange = large;
 			shownRanges = picked;
-			error = null;
+			error = failed;
+			// Not waited for, so nothing waits on the network.
+			if (income?.note && !ratesAsked) void fetchRates();
 		} catch (e) {
 			if (mine !== sent) return;
 			error = screenError(e).message;
+		}
+	}
+
+	/** The rates income lacks come from the Bank of Canada, once. */
+	async function fetchRates() {
+		ratesAsked = true;
+		try {
+			if ((await commands.fetchIncomeRates()).saved) await load();
+		} catch {
+			// The note naming the years without a rate stays.
 		}
 	}
 

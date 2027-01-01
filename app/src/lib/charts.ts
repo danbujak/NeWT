@@ -577,6 +577,12 @@ function yearly(
 	labels = false
 ): EChartsOption {
 	const label = (y: IncomeChartYear) => (y.so_far ? `${y.year} so far` : String(y.year));
+	// A share is written only in a part tall enough to hold it. Amounts are
+	// numbers here only to compare heights, as the chart itself does.
+	const stacks = years.map((y) => lines.map((line) => Number(y[line.key]?.amount ?? 0)));
+	const top = Math.max(0, ...stacks.map((s) => s.reduce((t, v) => t + Math.max(v, 0), 0)));
+	const bottom = Math.min(0, ...stacks.map((s) => s.reduce((t, v) => t + Math.min(v, 0), 0)));
+	const room = (top - bottom) * 0.06;
 	return {
 		animation: false,
 		...axes(4),
@@ -594,9 +600,9 @@ function yearly(
 				const rows = lines.flatMap((line) => {
 					const value = y[line.key];
 					const share = line.share && y[line.share];
-				return value
-					? [`${line.name} ${esc(value.text)} ${esc(value.currency)}${share ? ` (${share})` : ''}`]
-					: [];
+				if (!value) return [];
+				const part = share ? ` (${share})` : '';
+				return [`${line.name} ${esc(value.text)} ${esc(value.currency)}${part}`];
 				});
 				return [`<b>${esc(label(y))}</b>`, ...rows].join('<br>');
 			}
@@ -617,9 +623,12 @@ function yearly(
 								show: true,
 								color: '#fff',
 								fontWeight: 600,
-								formatter: (p: { dataIndex: number }) => years[p.dataIndex]?.[line.share!] ?? ''
-							},
-							labelLayout: { hideOverlap: true }
+								formatter: (p: { dataIndex: number }) => {
+									const y = years[p.dataIndex];
+									const tall = Number(y?.[line.key]?.amount ?? 0) > room;
+									return (tall && y[line.share!]) || '';
+								}
+							}
 						}
 					: {}),
 				data: years.map((y) => y[line.key]?.amount ?? null)

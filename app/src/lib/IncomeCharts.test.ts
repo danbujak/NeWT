@@ -64,3 +64,15 @@ test('passes the exact amounts to the chart, with gaps for blank ones', () => {
 	expect(bars.series.map((s) => s.stack)).toEqual(['growth', 'growth']);
 	expect(bars.series[1].data).toEqual([null, '-500']);
 });
+
+test('writes a share only in a part tall enough to hold it', () => {
+	type Bars = { series: { label: { formatter: (p: { dataIndex: number }) => string } }[] };
+	const split = year({
+		savings_growth: money('99000', '99,000'),
+		investment_growth: money('1000', '1,000'),
+		savings_share: '99%',
+		investment_share: '1%'
+	});
+	const bars = growthSourceOption([split], () => 'red', true) as unknown as Bars;
+	expect(bars.series.map((s) => s.label.formatter({ dataIndex: 0 }))).toEqual(['99%', '']);
+});

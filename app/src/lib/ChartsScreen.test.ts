@@ -197,4 +197,7 @@ test('a section closes, stays closed, and opens for a link into it', async () =>
 		'aria-expanded',
 		'true'
 	);
+	// Closing another section keeps what is remembered about the linked one.
+	await fireEvent.click(screen.getByRole('button', { name: 'Projection' }));
+	expect(JSON.parse(localStorage.getItem('charts-closed')!)).toEqual(['trends', 'projection']);
 });
