@@ -83,7 +83,7 @@
 		if (await run(() => commands.saveIncomeCategory(form, shown))) {
 			editing = null;
 			// Opened to add one: that is done.
-			if (adding) onclose();
+			if (adding && !shown) onclose();
 		}
 		saving = false;
 	}

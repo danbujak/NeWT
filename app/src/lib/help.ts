@@ -191,7 +191,7 @@ export const helpTopics: HelpTopic[] = [
 				points: [
 					'Each amount goes in once: income before tax under Income, then where it went under Deductions, Saving or Spending. Rental is separate.',
 					'Stock pay: its full value under Income, its tax under Deductions, and what you keep under Saving.',
-					'Leave out investments rising or falling in value, transfers between your own accounts and credit card payments.',
+					'Money you put into savings or investments goes under Saving. Leave out other transfers between your own accounts, credit card payments, and investments rising or falling in value.',
 					'A large “Left over” or “From savings” in Money flow usually means something is missing or counted twice.'
 				]
 			},

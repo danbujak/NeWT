@@ -73,7 +73,7 @@
 						{column.year}{#if column.saved?.so_far}&nbsp;so far{/if}
 						{#if !draft && onenter && column.saved}
 							<button
-								class={['btn', 'enter', { pri: column.saved.so_far }]}
+								class="btn enter"
 								type="button"
 								onclick={() => onenter(column.saved!.year)}
 								>Edit {column.year}{#if column.saved.typed}&nbsp;detail{/if}</button
