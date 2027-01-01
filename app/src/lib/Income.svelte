@@ -8,21 +8,26 @@
 	import IncomeCharts from './IncomeCharts.svelte';
 	import IncomeTable, { type Draft } from './IncomeTable.svelte';
 	import IncomeSectionEditor from './IncomeSectionEditor.svelte';
+	import IncomeNewEntry from './IncomeNewEntry.svelte';
 	import MoneyFlow from './MoneyFlow.svelte';
 	import type { FlowShow } from './charts.ts';
 
 	// The Income screen (spec 036). The core works out every figure; this
 	// screen sends what is typed to it and shows what comes back.
 
-	let view = $state<'years' | 'sections' | 'flow'>('years');
-	/** What Money flow writes on its diagrams. */
+	let view = $state<'years' | 'flow'>('years');
+	/** What the Sankey view writes on its diagrams. */
 	let flowShow = $state<FlowShow>('amounts');
-	/** The section picked on Details or Money flow. */
+	/** The section picked when editing or on Sankey. */
 	let section = $state<string | null>(null);
-	/** A year without a section, to offer a new one for. */
-	let adding_section = $state<number | null>(null);
+	/** Whether the entries are shown for editing in place of the table. */
+	let editing = $state(false);
+	/** Whether the pop-up for a new entry is open. */
+	let creating = $state(false);
+	let editor = $state<ReturnType<typeof IncomeSectionEditor>>();
 	let sectionDirty = $state(false);
-	/** Whether Money flow's bank figures are being typed. */
+	let editorBusy = $state(false);
+	/** Whether the Sankey view's bank figures are being typed. */
 	let bankEditing = $state(false);
 	let screen = $state<IncomeScreen | null>(null);
 	let error = $state<string | null>(null);
@@ -39,8 +44,15 @@
 	/** Counts the loads sent, so an answer to an older request is ignored. */
 	let sent = 0;
 
+	const typedDirty = $derived(
+		draft !== null &&
+			JSON.stringify(Object.values(draft)) !==
+				JSON.stringify([...shown].sort((a, b) => Number(a.year) - Number(b.year)))
+	);
+	const dirty = $derived(sectionDirty || typedDirty);
+
 	holdCurrency(() => draft !== null);
-	holdUnsaved(() => draft !== null);
+	holdUnsaved(() => typedDirty);
 
 	onMount(() => load());
 	onDataChanged(() => load());
@@ -59,18 +71,39 @@
 		}
 	}
 
-	function show(next: 'years' | 'sections' | 'flow') {
+	function show(next: 'years' | 'flow') {
 		if (view === next) return;
-		adding_section = null;
+		leave();
 		view = next;
 		if (next === 'years') load();
 	}
 
-	/** Opens a section on Details; without one, a new one for `year`. */
-	function open(id: string | null, year: number | null = null) {
+	function edit(id: string | null = section) {
 		section = id;
-		adding_section = id === null ? year : null;
-		view = 'sections';
+		view = 'years';
+		editing = true;
+	}
+
+	/** Back to the overview, dropping anything not saved. */
+	function leave() {
+		cancelTyped();
+		editing = false;
+		sectionDirty = false;
+		editorBusy = false;
+	}
+
+	/** Saves what is typed and goes back; stays if it is refused. */
+	async function done() {
+		if (draft) {
+			if (typedDirty && !(await saveTyped())) return;
+		} else if (editor && !(await editor.save())) return;
+		leave();
+		await load();
+	}
+
+	function showTyped(on: boolean) {
+		if (!on) cancelTyped();
+		else if (!draft) startTyped();
 	}
 
 	/** The rates lacking come from the Bank of Canada, once. */
@@ -89,13 +122,13 @@
 		figures: { ...form.figures }
 	});
 
-	function edit() {
+	function startTyped() {
 		shown = screen!.columns.map((c) => copy(c.form));
 		draft = Object.fromEntries(shown.map((f) => [f.year, copy(f)]));
 		saveError = null;
 	}
 
-	function cancel() {
+	function cancelTyped() {
 		draft = null;
 		adding = null;
 		deleting = null;
@@ -113,24 +146,23 @@
 			addError = `${year} is already there`;
 			return;
 		}
-		if (!draft) edit();
 		draft![year] = { year, usd_rate: '', figures: {} };
 		adding = null;
 	}
 
-	async function save() {
-		if (saving) return;
+	async function saveTyped(): Promise<boolean> {
+		if (saving) return false;
 		saving = true;
 		try {
 			await commands.saveIncomeYears(
 				Object.values($state.snapshot(draft!)) as IncomeYearInput[],
 				shown
 			);
-			cancel();
-			await load();
+			return true;
 		} catch (e) {
 			const { field, message } = screenError(e);
 			saveError = { field: field ?? '', message };
+			return false;
 		} finally {
 			saving = false;
 		}
@@ -152,7 +184,6 @@
 				draft[String(year)] = copy(left.form);
 				shown.push(copy(left.form));
 			}
-			if (screen!.columns.length === 0 && Object.keys(draft).length === 0) cancel();
 		} catch (e) {
 			saveError = { field: '', message: screenError(e).message };
 		}
@@ -163,74 +194,9 @@
 	<p class="alert" role="alert">{error}</p>
 {/if}
 
-{#if screen}
-	<div class="top">
-		<div class="title">
-			<h1>Income</h1>
-			<div class="seg" role="group" aria-label="View">
-				<button
-					type="button"
-					aria-pressed={view === 'years'}
-					disabled={bankEditing || (sectionDirty && view === 'sections')}
-					onclick={() => show('years')}>Years</button
-				>
-				<button
-					type="button"
-					aria-pressed={view === 'sections'}
-					disabled={draft !== null || adding !== null || bankEditing}
-					onclick={() => show('sections')}>Details</button
-				>
-				<button
-					type="button"
-					aria-pressed={view === 'flow'}
-					disabled={draft !== null || adding !== null || (sectionDirty && view === 'sections')}
-					onclick={() => show('flow')}>Money flow</button
-				>
-			</div>
-		</div>
-		<div class="actions" hidden={view !== 'years'}>
-			{#if adding !== null}
-				<form class="actions" aria-label="Add a past year" onsubmit={addYear}>
-					<label
-						>Year
-						<input type="text" inputmode="numeric" size="6" bind:value={adding} />
-					</label>
-					<button class="btn pri" type="submit">Add</button>
-					<button class="btn cancel" type="button" onclick={() => (adding = null)}>Cancel</button>
-					{#if addError}<span class="err" role="alert">{addError}</span>{/if}
-				</form>
-			{:else}
-				<button
-					class="btn"
-					type="button"
-					onclick={() => {
-						adding = '';
-						addError = null;
-					}}>Add a past year</button
-				>
-			{/if}
-			{#if draft}
-				<button class="btn pri" type="button" disabled={saving} onclick={save}>Save</button>
-				<button class="btn cancel" type="button" onclick={cancel}>Cancel</button>
-			{:else if screen.columns.length > 0}
-				<button class="btn" type="button" onclick={edit}>Edit typed totals</button>
-			{/if}
-		</div>
-	</div>
-
-	{#if view === 'sections'}
-		<IncomeSectionEditor bind:section bind:dirty={sectionDirty} adding={adding_section} />
-	{:else if view === 'flow'}
-		<MoneyFlow
-			bind:section
-			bind:editing={bankEditing}
-			bind:show={flowShow}
-			onedit={(id) => open(id)}
-		/>
-	{:else}
-		{#if screen.note}<p class="note" role="status">{screen.note}</p>{/if}
-		{#if rateError}<p class="note" role="status">{rateError}</p>{/if}
-		{#if draft && screen.currency !== 'CAD'}
+{#snippet totals()}
+	{#if screen}
+		{#if screen.currency !== 'CAD'}
 			<p class="note" role="status">Boxes are in CAD; other rows are in {screen.currency}.</p>
 		{/if}
 		{#if saveError}<p class="alert" role="alert">{saveError.message}</p>{/if}
@@ -238,26 +204,122 @@
 			<div class="actions confirm" role="group" aria-label="Delete typed figures">
 				<span
 					>Delete the typed figures for {deleting}? It is then worked out from its lines, or
-					disappears if it has none. This happens now, not on Save.</span
+					disappears if it has none. This happens now, not on Done.</span
 				>
 				<button class="btn danger" type="button" onclick={() => remove(deleting!)}>Delete</button>
 				<button class="btn cancel" type="button" onclick={() => (deleting = null)}>Cancel</button>
 			</div>
 		{/if}
-
-		{#if screen.columns.length === 0 && !draft}
-			<p class="muted">No income yet.</p>
+		{#if adding !== null}
+			<form class="actions past" aria-label="Add a past year" onsubmit={addYear}>
+				<label
+					>Year
+					<input type="text" inputmode="numeric" size="6" bind:value={adding} />
+				</label>
+				<button class="btn pri" type="submit">Add year</button>
+				<button class="btn cancel" type="button" onclick={() => (adding = null)}>Cancel</button>
+				{#if addError}<span class="err" role="alert">{addError}</span>{/if}
+			</form>
 		{:else}
-			<IncomeCharts charts={screen.charts} />
+			<button
+				class="link past"
+				type="button"
+				onclick={() => {
+					adding = '';
+					addError = null;
+				}}>+ Add a past year</button
+			>
+		{/if}
+		{#if draft}
 			<IncomeTable
 				{screen}
 				{draft}
 				invalid={saveError?.field ?? ''}
 				ondelete={(year) => (deleting = year)}
-				onenter={adding === null
-					? (year) => open(screen!.columns.find((c) => c.year === year)?.section ?? null, year)
-					: undefined}
 			/>
+		{/if}
+	{/if}
+{/snippet}
+
+{#if screen}
+	<div class={['top', { stuck: editing }]}>
+		<div class="title">
+			<h1>Income</h1>
+			<div class="seg" role="group" aria-label="View">
+				<button
+					type="button"
+					aria-pressed={view === 'years'}
+					disabled={bankEditing}
+					onclick={() => show('years')}>Years</button
+				>
+				<button
+					type="button"
+					aria-pressed={view === 'flow'}
+					disabled={bankEditing || dirty}
+					onclick={() => show('flow')}>Sankey</button
+				>
+			</div>
+		</div>
+		<div class="actions">
+			{#if editing}
+				<button class="btn pri" type="button" disabled={saving || editorBusy} onclick={done}
+					>Done</button
+				>
+				<button
+					class="btn cancel"
+					type="button"
+					disabled={saving || editorBusy}
+					onclick={() => {
+						leave();
+						load();
+					}}>Cancel</button
+				>
+			{:else}
+				<button
+					class="btn pri"
+					type="button"
+					disabled={bankEditing}
+					onclick={() => (creating = true)}>Add</button
+				>
+				<button class="btn" type="button" disabled={bankEditing} onclick={() => edit()}>Edit</button
+				>
+			{/if}
+		</div>
+	</div>
+
+	{#if creating}
+		<IncomeNewEntry
+			onclose={() => (creating = false)}
+			oncreated={(id) => {
+				creating = false;
+				edit(id);
+			}}
+		/>
+	{/if}
+
+	{#if view === 'flow'}
+		<MoneyFlow bind:section bind:editing={bankEditing} bind:show={flowShow} />
+	{:else}
+		{#if screen.note}<p class="note" role="status">{screen.note}</p>{/if}
+		{#if rateError}<p class="note" role="status">{rateError}</p>{/if}
+		{#if screen.columns.length > 0}
+			<IncomeCharts charts={screen.charts} />
+		{/if}
+		{#if editing}
+			<IncomeSectionEditor
+				bind:this={editor}
+				bind:section
+				bind:dirty={sectionDirty}
+				bind:busy={editorBusy}
+				typed={draft !== null}
+				{typedDirty}
+				totalsView={totals}
+				ontyped={showTyped}
+			/>
+		{:else if screen.columns.length === 0}
+			<p class="muted">No income yet.</p>
+		{:else}
+			<IncomeTable {screen} draft={null} invalid="" ondelete={() => {}} />
 		{/if}
 	{/if}
 {/if}
@@ -267,6 +329,10 @@
 	   the view adds or takes away on the right can move it. */
 	.top {
 		align-items: flex-start;
+		background: var(--bg);
+		padding: 8px 0;
+		margin-top: -8px;
+		margin-bottom: 10px;
 	}
 	.title {
 		display: flex;
@@ -277,8 +343,14 @@
 	.title h1 {
 		margin: 0;
 	}
-	.actions[hidden] {
-		display: none;
+	/* Done and Cancel stay in reach however far down the entries go. */
+	.top.stuck {
+		position: sticky;
+		top: 0;
+		z-index: 2;
+	}
+	.past {
+		margin-bottom: 10px;
 	}
 	.confirm {
 		margin-bottom: 14px;

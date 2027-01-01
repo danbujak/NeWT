@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onMount, tick } from 'svelte';
+	import { onMount, tick, type Snippet } from 'svelte';
 	import {
 		commands,
 		type IncomeEditor,
@@ -19,15 +19,25 @@
 
 	let {
 		section = $bindable(null),
-		adding = null,
-		dirty = $bindable(false)
+		dirty = $bindable(false),
+		busy = $bindable(false),
+		typed = false,
+		typedDirty = false,
+		totalsView,
+		ontyped
 	}: {
 		/** The ID of the section shown; `null` shows the latest. */
 		section?: string | null;
-		/** A year to offer a new section for, as the screen opens. */
-		adding?: number | null;
 		/** Something typed isn't saved. */
 		dirty?: boolean;
+		/** Saving, or the categories are open, so Done and Cancel wait. */
+		busy?: boolean;
+		/** Past years' typed totals are shown in place of a section. */
+		typed?: boolean;
+		typedDirty?: boolean;
+		totalsView?: Snippet;
+		/** Turns the typed totals on or off; without it there is no choice. */
+		ontyped?: (on: boolean) => void;
 	} = $props();
 
 	/** What goes in each section, and where to find it. */
@@ -52,9 +62,6 @@
 	let error = $state<string | null>(null);
 	/** The section's name, period and whether it is counted, as typed. */
 	let form = $state<IncomeSectionInput | null>(null);
-	/** The new section being described, and the one to copy rows from. */
-	let creating = $state<{ form: IncomeSectionInput; from: string } | null>(null);
-	let createError = $state<string | null>(null);
 	let deleting = $state(false);
 	const year = $derived(editor?.year ?? new Date().getFullYear());
 	/** The row and field a save was refused for. */
@@ -97,13 +104,15 @@
 	$effect(() => {
 		dirty = changed;
 	});
+	$effect(() => {
+		busy = saving || choosing !== null;
+	});
 	holdUnsaved(() => changed);
 	// The totals are in the display currency, and a reload would lose what is typed.
 	holdCurrency(() => changed);
 
-	onMount(async () => {
-		await load();
-		if (adding !== null) startNew('', adding);
+	onMount(() => {
+		load();
 	});
 	// With something typed, the lines stay as opened, so that Save still refuses
 	// a year changed elsewhere.
@@ -234,41 +243,6 @@
 		left = left ? null : rows.filter((r) => !r.gone && todo(r)).map((r) => r.key);
 	}
 
-	/** Opens the form for a new section, copying the rows of `from`. */
-	function startNew(from: string, of: number | null = null) {
-		const offered = of ?? new Date().getFullYear();
-		const name = of === null && editor?.sections.length ? '' : String(offered);
-		creating = {
-			form: {
-				id: '',
-				name,
-				from: `${offered}-01-01`,
-				to: `${offered}-12-31`,
-				counted: true
-			},
-			from
-		};
-		createError = null;
-	}
-
-	async function create(event: Event) {
-		event.preventDefault();
-		if (saving || !creating) return;
-		saving = true;
-		try {
-			const id = await commands.newIncomeSection(
-				$state.snapshot(creating.form),
-				creating.from || null
-			);
-			creating = null;
-			await load(id);
-		} catch (e) {
-			createError = screenError(e).message;
-		} finally {
-			saving = false;
-		}
-	}
-
 	async function removeSection() {
 		if (saving || !section) return;
 		saving = true;
@@ -311,8 +285,10 @@
 		void total();
 	}
 
-	async function save() {
-		if (saving || !editor?.section || !form) return;
+	/** Saves what is typed; false if it is refused, and the page stays. */
+	export async function save(): Promise<boolean> {
+		if (saving) return false;
+		if (!changed || !editor?.section || !form) return true;
 		saving = true;
 		const order = rows.filter((r) => filled(r.line) && !r.gone);
 		try {
@@ -323,7 +299,7 @@
 				$state.snapshot(editor.lines)
 			);
 			error = null;
-			await load();
+			return true;
 		} catch (e) {
 			const { field, message } = screenError(e);
 			error = message;
@@ -332,6 +308,7 @@
 			invalid = refused ? { key: refused.key, field: name } : null;
 			// The refused row may be one that isn't among what's left.
 			if (refused) left = null;
+			return false;
 		} finally {
 			saving = false;
 		}
@@ -419,59 +396,38 @@
 {/snippet}
 
 <div class="sections">
-	{#if editor?.sections.length}
+	{#if editor?.sections.length || ontyped}
 		<div class="seg" role="group" aria-label="Section">
-			{#each editor.sections as each (each.value)}
+			{#each editor?.sections ?? [] as each (each.value)}
 				<button
 					type="button"
-					aria-pressed={each.value === section}
-					disabled={changed && each.value !== section}
-					onclick={() => load(each.value)}>{each.label}</button
+					aria-pressed={!typed && each.value === section}
+					disabled={typedDirty || (changed && each.value !== section)}
+					onclick={() => {
+						ontyped?.(false);
+						if (each.value !== section) load(each.value);
+					}}>{each.label}</button
 				>
 			{/each}
+			{#if ontyped}
+				<button type="button" aria-pressed={typed} disabled={changed} onclick={() => ontyped(true)}
+					>Typed totals</button
+				>
+			{/if}
 		</div>
-	{/if}
-	{#if editor}
-		<button class="btn pri" type="button" disabled={changed} onclick={() => startNew('')}
-			>+ New section</button
-		>
-		{#if editor.sections.length}
-			<button class="btn" type="button" disabled={changed} onclick={() => startNew(section ?? '')}
-				>Copy from…</button
-			>
-		{/if}
 	{/if}
 </div>
 
+{#if typed}
+	{@render totalsView?.()}
+{:else}
 {#if error}<p class="alert" role="alert">{error}</p>{/if}
 
-{#if creating && editor}
-	<form class="card fields" aria-label="New section" onsubmit={create}>
-		<label>Section name <input type="text" bind:value={creating.form.name} placeholder="2026-Q1" /></label>
-		<label>From <input type="date" bind:value={creating.form.from} /></label>
-		<label>To <input type="date" bind:value={creating.form.to} /></label>
-		<label
-			>Copy from
-			<select bind:value={creating.from}>
-				<option value="">Nothing</option>
-				{#each editor.sections as each (each.value)}
-					<option value={each.value}>{each.label}</option>
-				{/each}
-			</select>
-		</label>
-		<button class="btn pri" type="submit" disabled={saving}>Create</button>
-		<button class="btn cancel" type="button" onclick={() => (creating = null)}>Cancel</button>
-		{#if createError}<span class="err" role="alert">{createError}</span>{/if}
-	</form>
-{/if}
-
-{#if editor && !editor.section && !creating}
-	<p class="muted">No income sections yet.</p>
+{#if editor && !editor.section}
+	<p class="muted">No income entries yet. Press Cancel, then Add.</p>
 {/if}
 
 {#if editor?.section && form}
-	<!-- Still while a new section is described, as making it reloads the page. -->
-	<div inert={creating !== null}>
 	<div class="top">
 		<h2>{editor.section.name} income</h2>
 		<div class="actions">
@@ -481,36 +437,24 @@
 				disabled={choosing !== null}
 				onclick={() => (choosing = { adding: null })}>Edit categories</button
 			>
-			<button
-				class="btn pri"
-				type="button"
-				disabled={saving || choosing !== null}
-				onclick={save}>Save</button
-			>
-			<button
-				class="btn cancel"
-				type="button"
-				disabled={choosing !== null}
-				onclick={() => load()}>Cancel</button
-			>
 		</div>
 	</div>
 	<div class="fields">
-		<label>Section name <input type="text" bind:value={form.name} /></label>
+		<label>Name <input type="text" bind:value={form.name} /></label>
 		<label>From <input type="date" bind:value={form.from} onchange={periodChanged} /></label>
 		<label>To <input type="date" bind:value={form.to} onchange={periodChanged} /></label>
 		<label
 			><input type="checkbox" bind:checked={form.counted} /> Counts in Years and charts</label
 		>
 		<button class="btn danger" type="button" disabled={changed} onclick={() => (deleting = true)}
-			>Delete section</button
+			>Delete entry</button
 		>
 	</div>
 	{#if editor.counted_by && !form.counted}
 		<p class="note" role="status">{editor.counted_by} already counts these dates.</p>
 	{/if}
 	{#if deleting}
-		<div class="actions confirm" role="group" aria-label="Delete section">
+		<div class="actions confirm" role="group" aria-label="Delete entry">
 			<span>Delete {editor.section.name} and all its rows?</span>
 			<button class="btn danger" type="button" disabled={saving} onclick={removeSection}
 				>Delete</button
@@ -520,7 +464,7 @@
 	{/if}
 	{#if editor.typed}
 		<p class="note" role="status">
-			The Years table keeps {year}'s typed totals. These entries feed Money flow only.
+			The Years table keeps {year}'s typed totals. These entries feed Sankey only.
 		</p>
 	{/if}
 	<p class="muted">
@@ -538,14 +482,14 @@
 			your own accounts, credit card payments, and investments rising or falling in value.
 		</p>
 		<p>
-			Large "Small differences" (or "Left over") in Money flow usually means something is missing or
+			Large "Small differences" (or "Left over") on Sankey usually means something is missing or
 			counted twice.
 		</p>
 		<p>
 			Use a row for each number you gather, and say what it is in Source and Note. A row with
 			either is kept while its amount is empty, and is yellow until you fill it in.
 		</p>
-		<p>After Save, open Money flow and pick {editor.section.name} to see the diagram.</p>
+		<p>After Done, open Sankey and pick {editor.section.name} to see the diagram.</p>
 	</Details>
 
 	{#if choosing}
@@ -642,7 +586,7 @@
 			</tbody>
 		</table>
 	</div>
-	</div>
+{/if}
 {/if}
 
 <style>
@@ -729,10 +673,6 @@
 		gap: 8px 14px;
 		align-items: center;
 		margin-bottom: 12px;
-	}
-	/* Where Money flow has the same switch, so it doesn't move between them. */
-	.sections {
-		align-items: flex-start;
 	}
 	.sections .seg {
 		flex-wrap: wrap;

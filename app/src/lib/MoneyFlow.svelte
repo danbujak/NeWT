@@ -8,20 +8,17 @@
 	import BankChange from './BankChange.svelte';
 	import type { FlowShow } from './charts.ts';
 
-	// The Money flow view (spec 036): one section's diagrams. Lines are edited on
-	// Details.
+	// The Sankey view (spec 036): one section's diagrams. Lines are edited from
+	// the Edit button above it.
 
 	let {
 		section = $bindable(null),
 		editing = $bindable(false),
-		onedit,
 		show = $bindable('amounts')
 	}: {
 		section?: string | null;
 		/** Whether the bank figures are being typed. */
 		editing?: boolean;
-		/** Opens a section's editor. */
-		onedit: (section: string) => void;
 		/** What is written on the diagrams. */
 		show?: FlowShow;
 	} = $props();
@@ -89,15 +86,6 @@
 					>
 				{/each}
 			</div>
-			{#if screen.section != null}
-				<button
-					class="btn"
-					type="button"
-					disabled={editing}
-					onclick={() => onedit(screen!.section!)}
-					>Edit {screen.name} amounts</button
-				>
-			{/if}
 		</div>
 	{/if}
 
@@ -107,8 +95,8 @@
 			: 'Drawn from the amounts entered in each section.'}
 	</p>
 	<Details>
-		<p>To add or change amounts, press Edit beside the section, type them and Save.</p>
-		<p>A year with only totals on Years has no diagram until its amounts are entered.</p>
+		<p>To add or change amounts, press Edit, type them and press Done.</p>
+		<p>A year with only typed totals has no diagram until its amounts are entered.</p>
 	</Details>
 
 	{#if screen.note}<p class="note" role="status">{screen.note}</p>{/if}

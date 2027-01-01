@@ -4,6 +4,7 @@ Newest first. Each entry records what was decided and why. To change a decision,
 
 | Date | Decision | Why |
 | --- | --- | --- |
+| 2027-01-01 | Income has two views, Years and Sankey (was Money flow). One Add and one Edit button: Add is a pop-up that can start from an earlier entry's rows, and Edit shows the entries and the typed totals under the charts until Done or Cancel. This replaces the Details view and the Edit button under each year. | The owner found two views of the same figures, and two ways to start an entry, confusing. |
 | 2027-01-01 | Money flow splits what is left over into Change in bank balance (checking and credit cards, less last year's refund) and Small differences. A tax refund stays in the year it is for. | Money arriving in the bank is then explained instead of looking lost, and each year's tax stays right. Savings and investments are left out of the balances because moves between them would distort it. |
 | 2027-01-01 | Money flow can write amounts, percentages or nothing on its diagrams ([spec 036](specs/036-income.md)). A percentage is of the Income or Rental income box, bands keep their widths, the choice is not saved, and the snapshot PDF keeps amounts | So a diagram can be shared without dollar figures; opening the screen on Amounts means a figure is never missing by surprise |
 | 2027-01-01 | The income section editor shows no other section's amounts ([spec 036](specs/036-income.md)) | A column of the year before's figures, some per row and some a category total, read as the total of the rows being typed |
