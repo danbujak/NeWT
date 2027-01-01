@@ -130,39 +130,41 @@
 		{#if database.info?.open}
 			<CurrencySwitch place={`${path} ${database.info.name}`} />
 		{/if}
-		<!-- Opens at the screen you're on (spec 046). -->
-		<a
-			class={["help", { on: onHelp }]}
-			href="/help?topic={helpTopicFor(path)}"
-			aria-label="Help"
-			title="Help"
-			aria-current={onHelp ? 'page' : undefined}
-		>
-			<svg viewBox="0 0 24 24" aria-hidden="true">
-				<circle cx="12" cy="12" r="9" />
-				<path d="M9.2 9.2a2.9 2.9 0 0 1 5.6 1c0 1.9-2.8 2.5-2.8 4.3M12 17.6v.1" />
-			</svg>
-		</a>
-		<a
-			class={["gear", { on: onSettings }]}
-			href="/settings"
-			aria-label="Settings"
-			title="Settings"
-			aria-current={onSettings ? 'page' : undefined}
-		>
-			<svg viewBox="0 0 24 24" aria-hidden="true">
-				<circle cx="12" cy="12" r="3" />
-				<path
-					d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"
-				/>
-			</svg>
-		</a>
-		<button class="quit" type="button" aria-label="Quit" title="Quit" onclick={() => (confirmingQuit = true)}>
-			<svg viewBox="0 0 24 24" aria-hidden="true">
-				<path d="M12 3v9" />
-				<path d="M17.7 6.7a8 8 0 1 1-11.4 0" />
-			</svg>
-		</button>
+		<div class="icons">
+			<!-- Opens at the screen you're on (spec 046). -->
+			<a
+				class={["help", { on: onHelp }]}
+				href="/help?topic={helpTopicFor(path)}"
+				aria-label="Help"
+				title="Help"
+				aria-current={onHelp ? 'page' : undefined}
+			>
+				<svg viewBox="0 0 24 24" aria-hidden="true">
+					<circle cx="12" cy="12" r="9" />
+					<path d="M9.2 9.2a2.9 2.9 0 0 1 5.6 1c0 1.9-2.8 2.5-2.8 4.3M12 17.6v.1" />
+				</svg>
+			</a>
+			<a
+				class={["gear", { on: onSettings }]}
+				href="/settings"
+				aria-label="Settings"
+				title="Settings"
+				aria-current={onSettings ? 'page' : undefined}
+			>
+				<svg viewBox="0 0 24 24" aria-hidden="true">
+					<circle cx="12" cy="12" r="3" />
+					<path
+						d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"
+					/>
+				</svg>
+			</a>
+			<button class="quit" type="button" aria-label="Quit" title="Quit" onclick={() => (confirmingQuit = true)}>
+				<svg viewBox="0 0 24 24" aria-hidden="true">
+					<path d="M12 3v9" />
+					<path d="M17.7 6.7a8 8 0 1 1-11.4 0" />
+				</svg>
+			</button>
+		</div>
 	</div>
 </nav>
 
@@ -228,20 +230,27 @@
 		color: #04140d;
 		font-weight: 600;
 	}
-	/* Sends what follows to the bottom. */
+	/* Sends what follows to the bottom, apart from the screens above it. */
 	.push {
 		margin-top: auto;
+		padding-top: 10px;
+		margin-bottom: 12px;
+		border-bottom: 1px solid #17291f;
+		flex-shrink: 0;
 	}
-	/* The currency on the left, Settings and Quit on the right, under a hairline. */
+	/* Two rows: the currency, then the icons under a hairline. */
 	.foot {
 		display: flex;
-		align-items: center;
-		gap: 2px;
-		border-top: 1px solid #17291f;
-		padding: 12px 0 0;
+		flex-direction: column;
+		align-items: flex-start;
+		gap: 14px;
 	}
-	.help {
-		margin-left: auto;
+	.icons {
+		align-self: stretch;
+		display: flex;
+		justify-content: space-between;
+		border-top: 1px solid #17291f;
+		padding: 10px 4px 0;
 	}
 	/* The icons at the bottom share one style. */
 	.help,
@@ -250,7 +259,7 @@
 		display: grid;
 		place-items: center;
 		flex-shrink: 0;
-		width: 28px;
+		width: 40px;
 		height: 36px;
 		border-radius: 8px;
 		color: #8fa79a;
