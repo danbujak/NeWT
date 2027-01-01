@@ -4,12 +4,21 @@
 	import { screenError } from './api.ts';
 	import { onDataChanged } from './dataChanged.svelte.ts';
 	import IncomeFlow from './IncomeFlow.svelte';
+	import Details from './Details.svelte';
 
 	// The Money flow view (spec 036): one year's diagrams. Lines are edited on
 	// the year editor.
 
+	let {
+		year = $bindable(null),
+		onedit
+	}: {
+		year?: number | null;
+		/** Opens a year's editor. */
+		onedit: (year: number) => void;
+	} = $props();
+
 	let screen = $state<IncomeLinesScreen | null>(null);
-	let year = $state<number | null>(null);
 	let error = $state<string | null>(null);
 	let rateError = $state<string | null>(null);
 	let sent = 0;
@@ -64,14 +73,27 @@
 					>
 				{/each}
 			</div>
+			{#if screen.year != null}
+				<button class="btn" type="button" onclick={() => onedit(screen!.year!)}
+					>Edit {screen.year} amounts</button
+				>
+			{/if}
 		</div>
 	{/if}
+
+	<p class="muted">Drawn from the amounts entered for each year.</p>
+	<Details>
+		<p>
+			To add or change a year, use its Enter or Edit button on Years, type the amounts and Save.
+		</p>
+		<p>A year with only totals on Years has no diagram until its amounts are entered.</p>
+	</Details>
 
 	{#if screen.note}<p class="note" role="status">{screen.note}</p>{/if}
 	{#if rateError}<p class="note" role="status">{rateError}</p>{/if}
 
 	{#if screen.year == null}
-		<p class="muted">No lines yet.</p>
+		<p class="muted">No amounts entered yet.</p>
 	{:else}
 		<IncomeFlow year={screen.year} flow={screen.flow ?? null} rental={screen.rental ?? null} />
 	{/if}

@@ -622,10 +622,18 @@ fn the_year_editor_signs_amounts_saves_changes_and_deletes_emptied_lines() {
     assert!(later.is_err());
 }
 
+fn enter(db: &Db) -> Vec<(i32, bool)> {
+    screen(db)
+        .enter
+        .iter()
+        .map(|e| (e.year, e.started))
+        .collect()
+}
+
 #[test]
 fn the_year_editor_shows_the_year_before_and_the_screen_says_which_years_can_be_entered() {
     let mut db = Db::open_in_memory().unwrap();
-    assert_eq!(screen(&db).enter, [2031, 2030]);
+    assert_eq!(enter(&db), [(2030, false), (2031, false)]);
     for amount in ["100", "20"] {
         let salary = line(&mut db, 2030, "Salary", amount);
         add_line(&mut db, &salary);
@@ -642,13 +650,9 @@ fn the_year_editor_shows_the_year_before_and_the_screen_says_which_years_can_be_
     assert_eq!(found.previous[0].text, "120 CAD + 5 USD");
     assert_eq!(found.previous[0].currency, "CAD");
 
-    let shown = screen(&db);
-    assert_eq!(shown.enter, [2031]);
-    let editable: Vec<_> = shown.columns.iter().map(|c| (c.year, c.editable)).collect();
-    assert_eq!(editable, [(2030, true), (2029, false)]);
-    // Last year keeps its editor without lines.
-    add(&mut db, input(2031, &[("gross", "1")]));
-    assert!(screen(&db).columns[0].editable);
+    assert_eq!(enter(&db), [(2030, true), (2031, false)]);
+    // A typed year with no lines can have them entered too.
+    assert!(editor(&db, 2029).lines.is_empty());
 }
 
 #[test]

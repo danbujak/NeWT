@@ -12,7 +12,7 @@ const form = { year: '2030', usd_rate: '', figures: { salary: '100000' } };
 
 const shown: IncomeScreen = {
 	currency: 'CAD',
-	columns: [{ year: 2030, so_far: false, typed: true, editable: true, form }],
+	columns: [{ year: 2030, so_far: false, typed: true, form }],
 	rows: [
 		{ kind: 'heading', label: 'Gross income', field: null, cells: [] },
 		{
@@ -24,7 +24,10 @@ const shown: IncomeScreen = {
 		{ kind: 'plain', label: 'Growth', field: null, cells: [cell('5,000')] }
 	],
 	charts: { summary_year: null, years: [] },
-	enter: [2031],
+	enter: [
+		{ year: 2030, started: true },
+		{ year: 2031, started: false }
+	],
 	note: null
 };
 

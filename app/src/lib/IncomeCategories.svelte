@@ -14,12 +14,15 @@
 	let {
 		screen,
 		adding = null,
+		addOnly = false,
 		onchange,
 		onclose
 	}: {
 		screen: Pick<IncomeEditor, 'categories' | 'types'>;
 		/** A type to open the new-category form for. */
 		adding?: string | null;
+		/** Amounts are unsaved, so existing categories stay as they are. */
+		addOnly?: boolean;
 		onchange: () => Promise<void>;
 		onclose: () => void;
 	} = $props();
@@ -31,9 +34,13 @@
 	let error = $state<string | null>(null);
 	let saving = $state(false);
 
+	let section: HTMLElement;
+
 	holdUnsaved(() => editing !== null);
 	onMount(() => {
 		if (adding) add(adding);
+		// The button that opened this can be far down the page.
+		section.scrollIntoView?.({ block: 'nearest' });
 	});
 
 	const choices = $derived(
@@ -73,7 +80,11 @@
 		if (saving) return;
 		saving = true;
 		const { form, shown } = $state.snapshot(editing!);
-		if (await run(() => commands.saveIncomeCategory(form, shown))) editing = null;
+		if (await run(() => commands.saveIncomeCategory(form, shown))) {
+			editing = null;
+			// Opened to add one: that is done.
+			if (adding && !shown) onclose();
+		}
 		saving = false;
 	}
 
@@ -82,7 +93,7 @@
 	}
 </script>
 
-<section class="card" aria-label="Categories">
+<section class="card" aria-label="Categories" bind:this={section}>
 	<div class="top">
 		<h2>Categories</h2>
 		<div class="actions">
@@ -93,6 +104,9 @@
 		</div>
 	</div>
 	{#if error}<p class="alert" role="alert">{error}</p>{/if}
+	{#if addOnly}
+		<p class="note" role="status">Save your amounts to change existing categories.</p>
+	{/if}
 
 	{#if editing}
 		<form class="edit" aria-label="Category" onsubmit={save}>
@@ -162,21 +176,21 @@
 								class="link"
 								type="button"
 								aria-label={`Move ${row.form.name} up`}
-								disabled={row.first || editing !== null}
+								disabled={row.first || addOnly || editing !== null}
 								onclick={() => run(() => commands.moveIncomeCategory(row.form.id, true))}>↑</button
 							>
 							<button
 								class="link"
 								type="button"
 								aria-label={`Move ${row.form.name} down`}
-								disabled={row.last || editing !== null}
+								disabled={row.last || addOnly || editing !== null}
 								onclick={() => run(() => commands.moveIncomeCategory(row.form.id, false))}>↓</button
 							>
 							<button
 								class="link"
 								type="button"
 								aria-label={`Edit category ${row.form.name}`}
-								disabled={editing !== null}
+								disabled={addOnly || editing !== null}
 								onclick={() => {
 									error = null;
 									deleting = null;
@@ -188,7 +202,7 @@
 									class="link remove"
 									type="button"
 									aria-label={`Delete category ${row.form.name}`}
-									disabled={editing !== null}
+									disabled={addOnly || editing !== null}
 									onclick={() => (deleting = row)}>Delete</button
 								>
 							{/if}

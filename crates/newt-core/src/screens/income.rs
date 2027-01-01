@@ -1,7 +1,7 @@
 //! The Income screen (spec 036): the table of years and the typed figures.
 //! The lines behind worked-out years are in `income_lines`.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 use chrono::{Datelike, NaiveDate};
 use rust_decimal::{Decimal, RoundingStrategy};
@@ -36,8 +36,6 @@ pub struct IncomeColumn {
     /// Whether its figures are typed; else they are worked out from lines and
     /// only its rate can be typed.
     pub typed: bool,
-    /// Its year editor is offered: it has lines, or is this year or last.
-    pub editable: bool,
     /// The values for the edit form.
     pub form: IncomeYearInput,
 }
@@ -100,13 +98,22 @@ pub struct IncomeCharts {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct IncomeEnter {
+    pub year: i32,
+    /// The year is in the table, so its button says Edit rather than Enter.
+    pub started: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct IncomeScreen {
     pub currency: String,
     /// Newest first.
     pub columns: Vec<IncomeColumn>,
     pub rows: Vec<IncomeTableRow>,
-    /// This year and the one before, where they have no column yet.
-    pub enter: Vec<i32>,
+    /// The year editors offered above the table: last year, which is the
+    /// one to finish, then this year.
+    pub enter: Vec<IncomeEnter>,
     pub charts: IncomeCharts,
     /// One line naming the years that lack a rate.
     pub note: Option<String>,
@@ -311,10 +318,12 @@ pub fn income_screen(db: &Db, today: NaiveDate) -> ScreenResult<IncomeScreen> {
     let mut table = year_table(db, currency)?;
     table.reverse();
     let years = income_years(db)?;
-    let with_lines: BTreeSet<i32> = lines(db)?.iter().map(|l| l.year).collect();
-    let enter = [today.year(), today.year() - 1]
+    let enter = [today.year() - 1, today.year()]
         .into_iter()
-        .filter(|y| table.iter().all(|t| t.year != *y))
+        .map(|year| IncomeEnter {
+            year,
+            started: table.iter().any(|t| t.year == year),
+        })
         .collect();
     let columns = table
         .iter()
@@ -324,7 +333,6 @@ pub fn income_screen(db: &Db, today: NaiveDate) -> ScreenResult<IncomeScreen> {
                 year: t.year,
                 so_far: t.year == today.year(),
                 typed: record.is_some_and(IncomeYear::is_typed),
-                editable: with_lines.contains(&t.year) || t.year >= today.year() - 1,
                 form: record.map_or_else(|| blank_form(t.year), form),
             }
         })

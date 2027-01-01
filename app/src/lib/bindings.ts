@@ -1530,8 +1530,6 @@ export type IncomeColumn = {
 	 *  only its rate can be typed.
 	 */
 	typed: boolean,
-	/**  Its year editor is offered: it has lines, or is this year or last. */
-	editable: boolean,
 	/**  The values for the edit form. */
 	form: IncomeYearInput,
 };
@@ -1556,6 +1554,12 @@ export type IncomeEditor = {
 	totals: IncomeSectionTotal[],
 	/**  The date a new payment starts on. */
 	payment_date: string,
+};
+
+export type IncomeEnter = {
+	year: number,
+	/**  The year is in the table, so its button says Edit rather than Enter. */
+	started: boolean,
 };
 
 /**  A pension or other income's fields, as typed. An empty ID adds one. */
@@ -1648,8 +1652,11 @@ export type IncomeScreen = {
 	/**  Newest first. */
 	columns: IncomeColumn[],
 	rows: IncomeTableRow[],
-	/**  This year and the one before, where they have no column yet. */
-	enter: number[],
+	/**
+	 *  The year editors offered above the table: last year, which is the
+	 *  one to finish, then this year.
+	 */
+	enter: IncomeEnter[],
 	charts: IncomeCharts,
 	/**  One line naming the years that lack a rate. */
 	note?: string | null,

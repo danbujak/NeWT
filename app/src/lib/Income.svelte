@@ -14,6 +14,8 @@
 	// screen sends what is typed to it and shows what comes back.
 
 	let view = $state<'years' | 'flow'>('years');
+	/** The year picked on Money flow, kept while its editor is open. */
+	let flowYear = $state<number | null>(null);
 	/** The year whose editor is open. */
 	let entering = $state<number | null>(null);
 	let screen = $state<IncomeScreen | null>(null);
@@ -193,9 +195,9 @@
 				>
 			{/if}
 			{#if !draft && adding === null}
-				{#each screen.enter as year, i (year)}
+				{#each screen.enter as { year, started }, i (year)}
 					<button class={['btn', { pri: i === 0 }]} type="button" onclick={() => (entering = year)}
-						>Enter {year}</button
+						>{started ? 'Edit' : 'Enter'} {year}</button
 					>
 				{/each}
 			{/if}
@@ -209,7 +211,7 @@
 	</div>
 
 	{#if view === 'flow'}
-		<MoneyFlow />
+		<MoneyFlow bind:year={flowYear} onedit={(year) => (entering = year)} />
 	{:else}
 		{#if screen.note}<p class="note" role="status">{screen.note}</p>{/if}
 		{#if rateError}<p class="note" role="status">{rateError}</p>{/if}
