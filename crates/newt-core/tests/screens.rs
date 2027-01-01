@@ -637,7 +637,8 @@ fn a_new_entry_form_copies_parts_but_not_amounts() {
         [HoldingInput {
             security_id: "general:invested:USD".into(),
             value: String::new(),
-            quantity: String::new()
+            quantity: String::new(),
+            cost: String::new()
         }]
     );
 

@@ -347,6 +347,9 @@
 													<thead>
 														<tr>
 															<th>Security</th><th>Class</th><th class="n">Value</th><th class="n">Units</th>
+															{#if e.holdings.some((h) => h.cost)}
+																<th class="n">Cost</th><th class="n">Gain</th>
+															{/if}
 														</tr>
 													</thead>
 													<tbody>
@@ -356,6 +359,10 @@
 																<td>{h.class_label}</td>
 																<td class="n">{h.value.text} {h.value.currency}</td>
 																<td class="n">{h.quantity ?? ''}</td>
+																{#if e.holdings.some((h) => h.cost)}
+																	<td class="n">{h.cost ? `${h.cost.text} ${h.cost.currency}` : ''}</td>
+																	<td class="n">{h.gain ? `${h.gain.text} ${h.gain.currency}` : ''}</td>
+																{/if}
 															</tr>
 														{/each}
 													</tbody>

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import PlanDue from './PlanDue.svelte';
+	import UntaxedCard from './UntaxedCard.svelte';
 	import Details from './Details.svelte';
 	import { onMount } from 'svelte';
 	import { commands, type Amount as AmountT, type CompositionRow, type DashboardScreen } from './bindings.ts';
@@ -298,6 +299,10 @@
 				{/if}
 			</div>
 		</div>
+
+		{#if screen.untaxed}
+			<UntaxedCard untaxed={screen.untaxed} />
+		{/if}
 
 		{#if !screen.has_entries}
 			<div class="card">

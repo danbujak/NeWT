@@ -231,7 +231,7 @@
 		clearAmountErrors();
 		savedBalances = $state.snapshot(input.balances);
 		input.balances = [];
-		input.holdings = savedHoldings ?? [{ security_id: '', value: '', quantity: '' }];
+		input.holdings = savedHoldings ?? [{ security_id: '', value: '', quantity: '', cost: '' }];
 		savedHoldings = null;
 		mode = 'holdings';
 		refreshPreview();
@@ -362,7 +362,7 @@
 	function shownHere(field: string): boolean {
 		if (field === '' || field === 'date' || field === 'ownership' || field === 'balances') return true;
 		if (field === 'holdings') return mode === 'holdings';
-		if (/^holdings\.\d+\.(security|value|quantity)$/.test(field)) return mode === 'holdings';
+		if (/^holdings\.\d+\.(security|value|quantity|cost)$/.test(field)) return mode === 'holdings';
 		return /^balances\.\d+\.(amount|currency)$/.test(field);
 	}
 </script>

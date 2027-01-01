@@ -1,7 +1,7 @@
 {
   "format": "newt-export",
-  "format_version": 21,
-  "schema_version": 23,
+  "format_version": 22,
+  "schema_version": 24,
   "exported_at": "2026-12-20T14:30:00Z",
   "account_types": [
     {
@@ -431,35 +431,40 @@
       "entry_id": "id27",
       "security_id": "id37",
       "value": "1000",
-      "quantity": null
+      "quantity": null,
+      "cost": null
     },
     {
       "id": "id42",
       "entry_id": "id28",
       "security_id": "id38",
       "value": "100",
-      "quantity": null
+      "quantity": null,
+      "cost": null
     },
     {
       "id": "id43",
       "entry_id": "id28",
       "security_id": "id39",
       "value": "900",
-      "quantity": null
+      "quantity": null,
+      "cost": null
     },
     {
       "id": "id44",
       "entry_id": "id29",
       "security_id": "id40",
       "value": "600000",
-      "quantity": null
+      "quantity": null,
+      "cost": null
     },
     {
       "id": "id45",
       "entry_id": "id30",
       "security_id": "id37",
       "value": "0.10",
-      "quantity": null
+      "quantity": null,
+      "cost": null
     }
   ],
   "allocation_targets": [],

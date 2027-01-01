@@ -354,6 +354,8 @@ pub struct Holding {
     /// Units held. Net worth never uses it; Why it changed estimates price
     /// moves from it (spec 041).
     pub quantity: Option<Decimal>,
+    /// The total paid for what is held, in the security's currency (spec 047).
+    pub cost: Option<Decimal>,
 }
 
 impl Holding {
@@ -363,6 +365,7 @@ impl Holding {
             security_id,
             value,
             quantity: None,
+            cost: None,
         }
     }
 }
