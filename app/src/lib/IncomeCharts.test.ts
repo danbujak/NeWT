@@ -20,6 +20,8 @@ const year = (over: Partial<IncomeChartYear>): IncomeChartYear => ({
 	capital_gains: null,
 	savings_growth: null,
 	investment_growth: null,
+	savings_share: null,
+	investment_share: null,
 	...over
 });
 const years = [
@@ -27,34 +29,27 @@ const years = [
 	year({ year: 2031, so_far: true, investment_growth: money('-500', '-500') })
 ];
 
-test('summarises the picked year, with a dash for a figure it lacks', () => {
-	const two = [
-		year({ year: 2030, investment_growth: money('-500', '-500') }),
-		year({ year: 2031, so_far: true, gross: money('2000', '2,000') })
-	];
+test('summarises the picked entry, with a dash for a figure it lacks', () => {
+	const entry = (id: string, name: string) => ({
+		id,
+		name,
+		year: 2030,
+		gross: null,
+		take_home: null,
+		savings_growth: null,
+		investment_growth: money('-500', '-500')
+	});
 	render(IncomeSummary, {
-		screen: {
-			currency: 'CAD',
-			columns: [{ year: 2031, so_far: true, typed: false, form: null as never, section: 'y' }],
-			rows: [],
-			charts: { summary_year: 2030, years: two },
-			entries: [
-				{ id: 'q', name: '2031-Q1', year: 2031 },
-				{ id: 'y', name: '2031', year: 2031 }
-			],
-			note: null
-		},
-		picked: 'y:2030',
+		entries: [entry('y', '2030'), entry('q', 'Made-up trip')],
+		picked: 'q',
 		onpick: () => {}
 	});
-	const card = screen.getByRole('region', { name: 'Year summary' });
+	const card = screen.getByRole('region', { name: 'Summary' });
 	expect(card).toHaveTextContent('Investment growth -$500');
 	expect(card).toHaveTextContent('Gross income —');
-	// A year is one choice; another of its entries follows by name.
-	expect(screen.getAllByRole('option').map((o) => o.textContent?.trim())).toEqual([
-		'2031 so far',
-		'2031-Q1',
-		'2030'
+	expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual([
+		'2030',
+		'Made-up trip'
 	]);
 });
 
@@ -77,4 +72,16 @@ test('passes the exact amounts to the chart, with gaps for blank ones', () => {
 	const bars = growthSourceOption(years, () => 'red') as unknown as Option;
 	expect(bars.series.map((s) => s.stack)).toEqual(['growth', 'growth']);
 	expect(bars.series[1].data).toEqual([null, '-500']);
+});
+
+test('writes a share only in a part tall enough to hold it', () => {
+	type Bars = { series: { label: { formatter: (p: { dataIndex: number }) => string } }[] };
+	const split = year({
+		savings_growth: money('99000', '99,000'),
+		investment_growth: money('1000', '1,000'),
+		savings_share: '99%',
+		investment_share: '1%'
+	});
+	const bars = growthSourceOption([split], () => 'red', true) as unknown as Bars;
+	expect(bars.series.map((s) => s.label.formatter({ dataIndex: 0 }))).toEqual(['99%', '']);
 });

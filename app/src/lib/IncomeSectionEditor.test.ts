@@ -34,8 +34,7 @@ const section = {
 	id: 'sec-2030',
 	name: '2030',
 	from: '2030-01-01',
-	to: '2030-12-31',
-	counted: true
+	to: '2030-12-31'
 };
 
 const editor: IncomeEditor = {
@@ -46,7 +45,6 @@ const editor: IncomeEditor = {
 	section,
 	year: 2030,
 	whole_year: true,
-	counted_by: null,
 	typed: false,
 	lines: [line('line-food', 'cat-food', '1000')],
 	previous: [{ category_id: 'cat-salary', currency: 'USD' }],

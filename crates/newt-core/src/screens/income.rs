@@ -84,6 +84,11 @@ pub struct IncomeChartYear {
     pub capital_gains: Option<Amount>,
     pub savings_growth: Option<Amount>,
     pub investment_growth: Option<Amount>,
+    /// Each part's share of what grew net worth that year, such as "60%". A
+    /// negative part has none and the other is "100%". Both are `None` unless
+    /// both parts are known and one is above zero.
+    pub savings_share: Option<String>,
+    pub investment_share: Option<String>,
 }
 
 /// The summary card and both charts.
@@ -263,7 +268,13 @@ fn charts(table: &[YearFigures], currency: Currency, today: NaiveDate) -> Income
         .rev()
         .map(|y| {
             let figure = |f| amount(y.values.get(&f).copied(), exact);
+            let shares = growth_shares(
+                y.values.get(&Figure::SavingsGrowth).copied(),
+                y.investment_growth,
+            );
             IncomeChartYear {
+                savings_share: shares.0,
+                investment_share: shares.1,
                 year: y.year,
                 so_far: y.year == today.year(),
                 gross: figure(Figure::Gross),
@@ -297,6 +308,30 @@ fn charts(table: &[YearFigures], currency: Currency, today: NaiveDate) -> Income
         summary_year,
         years,
     }
+}
+
+/// The two parts of a year's growth as whole percentages of what grew it,
+/// adding up to 100. A part that took away counts as nothing and has none.
+fn growth_shares(
+    savings: Option<Decimal>,
+    investment: Option<Decimal>,
+) -> (Option<String>, Option<String>) {
+    let (Some(savings), Some(investment)) = (savings, investment) else {
+        return (None, None);
+    };
+    let grew = savings.max(Decimal::ZERO) + investment.max(Decimal::ZERO);
+    if grew.is_zero() {
+        return (None, None);
+    }
+    let first = (savings.max(Decimal::ZERO) * Decimal::ONE_HUNDRED / grew)
+        .round_dp_with_strategy(0, RoundingStrategy::MidpointAwayFromZero);
+    let text = |part: Decimal, share: Decimal| {
+        (part >= Decimal::ZERO).then(|| format!("{}%", share.normalize()))
+    };
+    (
+        text(savings, first),
+        text(investment, Decimal::ONE_HUNDRED - first),
+    )
 }
 
 fn form(year: &IncomeYear) -> IncomeYearInput {

@@ -13,6 +13,8 @@
 	import MoneyFlow from './MoneyFlow.svelte';
 	import type { FlowShow } from './charts.ts';
 
+	let { goto }: { goto?: (path: string) => void } = $props();
+
 	// The Income screen (spec 036). The core works out every figure; this
 	// screen sends what is typed to it and shows what comes back.
 
@@ -363,7 +365,7 @@
 			{/if}
 		{:else}
 			{#if screen.columns.length > 0}
-				<IncomeCharts charts={screen.charts} />
+				<IncomeCharts charts={screen.charts} {goto} />
 				<IncomeTable {screen} draft={null} invalid="" ondelete={() => {}} />
 			{:else}
 				<p class="muted">No income yet.</p>

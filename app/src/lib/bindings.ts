@@ -1564,6 +1564,13 @@ export type IncomeChartYear = {
 	capital_gains?: Amount | null,
 	savings_growth?: Amount | null,
 	investment_growth?: Amount | null,
+	/**
+	 *  Each part's share of what grew net worth that year, such as "60%". A
+	 *  negative part has none and the other is "100%". Both are `None` unless
+	 *  both parts are known and one is above zero.
+	 */
+	savings_share?: string | null,
+	investment_share?: string | null,
 };
 
 /**  The summary card and both charts. */
