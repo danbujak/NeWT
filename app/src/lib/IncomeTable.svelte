@@ -71,7 +71,7 @@
 				{#each columns as column (column.year)}
 					<th class="n">
 						{column.year}{#if column.saved?.so_far}&nbsp;so far{/if}
-						{#if !draft && onenter && column.saved?.editable}
+						{#if !draft && onenter && column.saved}
 							<button
 								class={['btn', 'enter', { pri: column.saved.so_far }]}
 								type="button"

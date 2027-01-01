@@ -179,10 +179,20 @@ export const helpTopics: HelpTopic[] = [
 			{
 				heading: 'Enter a year',
 				steps: [
-					'On Years, press Enter or Edit for this year or last year.',
+					'On Years, press Enter or Edit above the table for last year or this year.',
 					'Type one total per category. For separate payments, press More, then Add another payment. The year before’s figures show beside yours.',
 					'Pick CAD or USD on each row. Type a minus for money back. Leave boxes that don’t apply empty.',
+					'Missing a category? Press + Add a category. What you have typed stays.',
 					'Press Save.'
+				]
+			},
+			{
+				heading: 'What to enter',
+				points: [
+					'Each amount goes in once: income before tax under Income, then where it went under Deductions, Saving or Spending. Rental is separate.',
+					'Stock pay: its full value under Income, its tax under Deductions, and what you keep under Saving.',
+					'Leave out investments rising or falling in value, transfers between your own accounts and credit card payments.',
+					'A large “Left over” or “From savings” in Money flow usually means something is missing or counted twice.'
 				]
 			},
 			{
@@ -190,7 +200,7 @@ export const helpTopics: HelpTopic[] = [
 				points: [
 					'Add a past year adds a column for yearly totals, in CAD. Edit typed totals changes them.',
 					'If a year has typed totals, the table keeps them, and payments you enter feed only Money flow.',
-					'Payments for an earlier year can only be entered if it already has some.'
+					'Edit under any year’s heading opens that year, to enter its amounts by category.'
 				]
 			},
 			{
@@ -206,6 +216,7 @@ export const helpTopics: HelpTopic[] = [
 				heading: 'Money flow',
 				points: [
 					'Draws a diagram of one year from its lines. Pick the year with its button.',
+					'Edit amounts opens the year shown.',
 					'Only years with payments are listed. A year with only typed totals has no diagram.'
 				]
 			}

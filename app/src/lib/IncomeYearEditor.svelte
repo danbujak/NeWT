@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onMount, tick } from 'svelte';
 	import {
 		commands,
 		type IncomeEditor,
@@ -11,11 +11,21 @@
 	import { onDataChanged } from './dataChanged.svelte.ts';
 	import { holdCurrency } from './currencyHold.svelte.ts';
 	import IncomeCategories from './IncomeCategories.svelte';
+	import Details from './Details.svelte';
 
 	// Every category of one year on one page (spec 036). The core reads,
 	// checks, totals and saves what is typed.
 
 	let { year, onclose }: { year: number; onclose: () => void } = $props();
+
+	/** What goes in each section, and where to find it. */
+	const help: Record<string, string> = {
+		income: 'Pay and bonus: your last pay statement of the year. Interest and gains: tax slips.',
+		deductions: 'Tax and benefits: your last pay statement of the year.',
+		saving: 'What you added to savings and investments: pay and account statements.',
+		spending: "Each category's total: your budgeting app, or bank and card statements.",
+		rental: 'Rent, expenses, tax and prepayments: your rental records.'
+	};
 
 	interface Row {
 		key: number;
@@ -73,14 +83,17 @@
 
 	const row = (line: IncomeLineInput): Row => ({ key: ++keys, line: { ...line }, open: false });
 
+	/** A blank row for each category without a row. */
+	function blanks(from: IncomeEditor) {
+		return from.categories
+			.filter(({ form }) => !rows.some((r) => r.line.category_id === form.id))
+			.map(({ form }) => blank(form.id, usualCurrency(from, form.id)));
+	}
+
 	/** Every stored line, and a blank row for each category without one. */
 	function show(next: IncomeEditor) {
 		rows = next.lines.map(row);
-		for (const { form } of next.categories) {
-			if (!rows.some((r) => r.line.category_id === form.id)) {
-				rows.push(row(blank(form.id, usualCurrency(next, form.id))));
-			}
-		}
+		rows.push(...blanks(next).map(row));
 		loaded = $state.snapshot(rows.map((r) => r.line)) as IncomeLineInput[];
 		editor = next;
 		totals = next.totals;
@@ -100,6 +113,36 @@
 		} catch (e) {
 			if (mine === loads) error = screenError(e).message;
 		}
+	}
+
+	/** After a category change. What is typed stays, and so do the lines as
+	 * opened, which Save checks against. */
+	async function reload() {
+		if (!dirty) return load();
+		const mine = ++loads;
+		try {
+			const next = await commands.incomeYearEditor(year);
+			if (mine !== loads) return;
+			const added = blanks(next);
+			rows.push(...added.map(row));
+			loaded.push(...added);
+			editor = { ...editor!, categories: next.categories, types: next.types };
+			void total();
+		} catch (e) {
+			error = screenError(e).message;
+		}
+	}
+
+	/** Closes the categories, back to the section they were opened from. */
+	async function closeCategories() {
+		const kind = choosing?.adding;
+		choosing = null;
+		const label = editor!.types.find((t) => t.value === kind)?.label;
+		if (!label) return;
+		await tick();
+		document
+			.querySelector(`[aria-label="Add a ${label} category"]`)
+			?.scrollIntoView?.({ block: 'center' });
 	}
 
 	async function total() {
@@ -225,7 +268,7 @@
 		<button
 			class="btn"
 			type="button"
-			disabled={dirty || choosing !== null}
+			disabled={choosing !== null}
 			onclick={() => (choosing = { adding: null })}>Edit categories</button
 		>
 		<button class="btn pri" type="button" disabled={saving || !editor || choosing !== null} onclick={save}>Save</button>
@@ -243,18 +286,36 @@
 			The Years table keeps {year}'s typed totals. These entries feed Money flow only.
 		</p>
 	{/if}
-	<p class="muted">Type a minus for money back. Empty boxes are left out.</p>
-
-	{#if dirty}
-		<p class="muted">Save or cancel to change categories.</p>
-	{/if}
+	<p class="muted">
+		Enter each amount once: income before tax under Income, then where it went. Type a minus for
+		money back.
+	</p>
+	<Details>
+		<p>Where it went is Deductions, Saving or Spending. Rental is separate.</p>
+		<p>
+			Stock pay: its full value under Income, its tax under Deductions, and what you keep under
+			Saving.
+		</p>
+		<p>
+			Leave out: investments rising or falling in value, transfers between your own accounts and
+			credit card payments.
+		</p>
+		<p>
+			A large "Left over" or "From savings" in Money flow usually means something is missing or
+			counted twice.
+		</p>
+		<p>Enter one total per category. Empty boxes are left out. Set CAD or USD on each row.</p>
+		<p>The {editor.previous_year} column is there to compare.</p>
+		<p>After Save, open Money flow and pick {year} to see the diagram.</p>
+	</Details>
 
 	{#if choosing}
 		<IncomeCategories
 			screen={editor}
 			adding={choosing.adding}
-			onchange={load}
-			onclose={() => (choosing = null)}
+			addOnly={dirty}
+			onchange={reload}
+			onclose={closeCategories}
 		/>
 	{/if}
 
@@ -278,6 +339,11 @@
 						<td class="n">{totals.find((t) => t.kind === type.value)?.text ?? ''}</td>
 						<td colspan="3"></td>
 					</tr>
+					{#if help[type.value]}
+						<tr>
+							<td class="help" colspan="6">{help[type.value]}</td>
+						</tr>
+					{/if}
 					{#each editor.categories.filter((c) => c.form.kind === type.value) as c (c.form.id)}
 						{const own = $derived(rows.filter((r) => r.line.category_id === c.form.id))}
 						{const before = $derived(editor!.previous.find((p) => p.category_id === c.form.id)?.text ?? '')}
@@ -318,7 +384,6 @@
 								class="link"
 								type="button"
 								aria-label={`Add a ${type.label} category`}
-								disabled={dirty}
 								onclick={() => (choosing = { adding: type.value })}>+ Add a category</button
 							>
 						</td>
@@ -334,10 +399,6 @@
 		vertical-align: middle;
 		padding: 5px 10px;
 	}
-	.link:disabled {
-		opacity: 0.4;
-		cursor: default;
-	}
 	.amount {
 		text-align: right;
 		width: 9em;
@@ -345,6 +406,10 @@
 	input,
 	select {
 		min-height: 36px;
+	}
+	.help {
+		color: var(--ink2);
+		font-size: 14px;
 	}
 	.before {
 		color: var(--ink2);

@@ -106,13 +106,35 @@ test('adds a dated payment, and marks a typed year and a refused amount', async 
 	expect(screen.getByLabelText('Food 2 2030')).toHaveAttribute('aria-invalid', 'true');
 });
 
-test('holds categories back while something typed is unsaved', async () => {
-	fakeCore({ income_year_editor: editor, income_year_totals: editor.totals });
+test('adds a category with amounts unsaved, and keeps them', async () => {
+	let current = editor;
+	const calls = fakeCore({
+		income_year_editor: () => current,
+		income_year_totals: editor.totals,
+		save_income_category: () => {
+			const added = category('cat-travel', 'Travel', 'spending');
+			current = { ...editor, categories: [...editor.categories, added] };
+			return null;
+		},
+		save_income_year_lines: null
+	});
 	render(IncomeYearEditor, { year: 2030, onclose: () => {} });
 
-	await screen.findByLabelText('Salary 2030');
-	const categories = screen.getByRole('button', { name: 'Edit categories' });
-	expect(categories).toBeEnabled();
-	await fireEvent.change(screen.getByLabelText('Salary currency'), { target: { value: 'CAD' } });
-	expect(categories).toBeDisabled();
+	await fireEvent.input(await screen.findByLabelText('Salary 2030'), {
+		target: { value: '6000' }
+	});
+	await fireEvent.click(screen.getByRole('button', { name: 'Add a Spending category' }));
+	expect(screen.getByRole('button', { name: 'Edit category Food' })).toBeDisabled();
+	await fireEvent.input(screen.getByLabelText('Name'), { target: { value: 'Travel' } });
+	await fireEvent.click(screen.getByRole('button', { name: 'Save category' }));
+
+	await fireEvent.input(await screen.findByLabelText('Travel 2030'), {
+		target: { value: '50' }
+	});
+	expect(screen.getByLabelText('Salary 2030')).toHaveValue('6000');
+	await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+	const saved = await sent(calls, 'save_income_year_lines');
+	expect(saved.args.shown).toEqual(editor.lines);
+	expect(saved.args.lines).toHaveLength(3);
 });
