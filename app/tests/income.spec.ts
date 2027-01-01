@@ -63,6 +63,14 @@ test('the Income switches stay where they are on every view', async ({ page }) =
 	expect(await places(page, 'View')).toEqual(years);
 	expect(await places(page, 'Section')).toEqual(picker);
 
+	// The figures switch stays put when clicked.
+	const figures = await places(page, 'Figures on the diagrams');
+	await page.getByRole('button', { name: 'Percent' }).click();
+	expect(await places(page, 'Figures on the diagrams')).toEqual(figures);
+	expect(await places(page, 'View')).toEqual(years);
+	await page.getByRole('button', { name: 'Hidden' }).click();
+	expect(await places(page, 'Figures on the diagrams')).toEqual(figures);
+
 	await page.getByRole('button', { name: 'Years', exact: true }).click();
 	await expect(page.getByRole('button', { name: 'Add a past year' })).toBeVisible();
 	expect(await places(page, 'View')).toEqual(years);

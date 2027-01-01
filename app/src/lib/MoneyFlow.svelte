@@ -5,17 +5,21 @@
 	import { onDataChanged } from './dataChanged.svelte.ts';
 	import IncomeFlow from './IncomeFlow.svelte';
 	import Details from './Details.svelte';
+	import type { FlowShow } from './charts.ts';
 
 	// The Money flow view (spec 036): one section's diagrams. Lines are edited on
 	// Details.
 
 	let {
 		section = $bindable(null),
-		onedit
+		onedit,
+		show
 	}: {
 		section?: string | null;
 		/** Opens a section's editor. */
 		onedit: (section: string) => void;
+		/** What is written on the diagrams. */
+		show: FlowShow;
 	} = $props();
 
 	let screen = $state<IncomeLinesScreen | null>(null);
@@ -83,7 +87,11 @@
 		</div>
 	{/if}
 
-	<p class="muted">Drawn from the amounts entered in each section.</p>
+	<p class="muted">
+		{show === 'percent'
+			? 'Percentages are of the Income box, or of Rental income for rental.'
+			: 'Drawn from the amounts entered in each section.'}
+	</p>
 	<Details>
 		<p>To add or change amounts, press Edit beside the section, type them and Save.</p>
 		<p>A year with only totals on Years has no diagram until its amounts are entered.</p>
@@ -97,7 +105,7 @@
 	{:else if !screen.flow && !screen.rental && !screen.note}
 		<p class="muted">Nothing to draw for {screen.name} yet.</p>
 	{:else}
-		<IncomeFlow name={screen.name!} flow={screen.flow ?? null} rental={screen.rental ?? null} />
+		<IncomeFlow name={screen.name!} flow={screen.flow ?? null} rental={screen.rental ?? null} {show} />
 	{/if}
 {/if}
 

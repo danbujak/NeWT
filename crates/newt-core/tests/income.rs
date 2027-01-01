@@ -610,7 +610,10 @@ fn a_quarter_beside_its_year_is_not_counted_twice() {
     // Each section draws its own money.
     let flow = income_lines_screen(&db, Some(&id)).unwrap();
     assert_eq!(flow.name.as_deref(), Some("2030-Q1"));
-    assert_eq!(flow.flow.unwrap().boxes[0].text, "30");
+    let drawn = flow.flow.unwrap();
+    assert_eq!(drawn.boxes[0].text, "30");
+    let hub = drawn.boxes.iter().find(|b| b.column == 1).unwrap();
+    assert_eq!(hub.percent, "100%");
 
     delete_income_section(&mut db, &id).unwrap();
     assert_eq!(lines(&db).unwrap().len(), 1);
@@ -820,6 +823,8 @@ fn the_money_flow_has_the_years_diagrams_in_the_currency_shown() {
         ]
     );
     assert_eq!(flow.bands.len(), 4);
+    let shares: Vec<&str> = flow.boxes.iter().map(|b| b.percent.as_str()).collect();
+    assert_eq!(shares, ["100%", "100%", "39.8%", "39.8%", "60.2%"]);
 
     usd_rate_on(&mut db, "2030-01-01", dec!(2));
     let found = income_lines_screen(&db, None).unwrap();

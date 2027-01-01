@@ -628,8 +628,17 @@ function gutter(boxes: IncomeDiagram['boxes']): number {
 	return Math.max(120, longest * 7 + 16);
 }
 
+/** What is written beside a money-flow box and shown on hover. */
+export type FlowShow = 'amounts' | 'percent' | 'hidden';
+
 /** A money-flow diagram: the core's boxes and bands, in its order. */
-export function moneyFlowOption(diagram: IncomeDiagram, resolve: Resolve): EChartsOption {
+export function moneyFlowOption(
+	diagram: IncomeDiagram,
+	resolve: Resolve,
+	show: FlowShow = 'amounts'
+): EChartsOption {
+	const figure = (item: { text: string; percent: string }) =>
+		show === 'amounts' ? `$${item.text}` : show === 'percent' ? item.percent : '';
 	const color = (tone: string) => resolve(flowColors[tone] ?? '--ink2');
 	// The core's ids name the boxes: two can share a name.
 	const boxes = new Map(diagram.boxes.map((b) => [b.id, b]));
@@ -642,13 +651,13 @@ export function moneyFlowOption(diagram: IncomeDiagram, resolve: Resolve): EChar
 			formatter: (params: unknown) => {
 				const p = params as {
 					dataType: string;
-					data: { name?: string; source?: string; target?: string; text: string };
+					data: { name?: string; source?: string; target?: string; figure: string };
 				};
 				const what =
 					p.dataType === 'edge'
 						? `${name(p.data.source!)} to ${name(p.data.target!)}`
 						: name(p.data.name!);
-				return `${esc(what)} $${esc(p.data.text)}`;
+				return `${esc(what)} ${esc(p.data.figure)}`.trim();
 			}
 		},
 		series: {
@@ -674,13 +683,15 @@ export function moneyFlowOption(diagram: IncomeDiagram, resolve: Resolve): EChar
 				formatter: (params: unknown) => {
 					const box = boxes.get((params as { name: string }).name);
 					// Braces would be read as styling.
-					return box ? `${box.name.replace(/[{}|]/g, ' ')} {v|$${box.text}}` : '';
+					if (!box) return '';
+					const named = box.name.replace(/[{}|]/g, ' ');
+					return show === 'hidden' ? named : `${named} {v|${figure(box)}}`;
 				}
 			},
 			data: diagram.boxes.map((b) => ({
 				name: b.id,
 				depth: b.column,
-				text: b.text,
+				figure: figure(b),
 				itemStyle: { color: color(b.tone), borderWidth: 0 },
 				label: { position: b.column === 0 ? 'left' : 'right' }
 			})),
@@ -688,7 +699,7 @@ export function moneyFlowOption(diagram: IncomeDiagram, resolve: Resolve): EChar
 				source: b.from,
 				target: b.to,
 				value: b.value,
-				text: b.text,
+				figure: figure(b),
 				lineStyle: { color: color(b.tone), opacity: 0.3, curveness: 0.5 }
 			}))
 		}
