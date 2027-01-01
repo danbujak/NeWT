@@ -211,7 +211,21 @@ impl Table {
         let line = i16::from(self.size) + 3;
         let count = |n: usize| i16::try_from(n).unwrap_or_default();
         let left_height = count(names.len().max(1)) * line + count(subs.len()) * 11;
-        let right_height = line + i16::from(rest.iter().any(|r| !r.sub.is_empty())) * 11;
+        // A long figure or typed amount wraps within its column.
+        let wrapped: Vec<Vec<String>> = rest
+            .iter()
+            .zip(&self.widths)
+            .map(|(cell, w)| {
+                let bold = cell.bold || matches!(style, RowStyle::Top | RowStyle::Total);
+                lines(&cell.text, bold, self.size, w - 6)
+            })
+            .collect();
+        let right_height = rest
+            .iter()
+            .zip(&wrapped)
+            .map(|(cell, w)| count(w.len().max(1)) * line + i16::from(!cell.sub.is_empty()) * 11)
+            .max()
+            .unwrap_or(line);
         let height = left_height.max(right_height) + 7;
         if c.need(height) {
             self.draw_head(c);
@@ -234,10 +248,15 @@ impl Table {
         for (i, cell) in rest.iter().enumerate() {
             let right = self.right_of(i + 1) - if style == RowStyle::Top { 2 } else { 0 };
             let bold = cell.bold || matches!(style, RowStyle::Top | RowStyle::Total);
-            c.text_right(right, base, bold, self.size, cell.color, &cell.text);
+            let mut y = base;
+            for text in &wrapped[i] {
+                c.text_right(right, y, bold, self.size, cell.color, text);
+                y += line;
+            }
             if !cell.sub.is_empty() {
                 let color = if cell.color == INK { MUTED } else { cell.color };
-                c.text_right(right, base + 11, false, 8, color, &cell.sub);
+                let under = base + 11 + (count(wrapped[i].len().max(1)) - 1) * line;
+                c.text_right(right, under, false, 8, color, &cell.sub);
             }
         }
         c.advance(height);
@@ -254,19 +273,54 @@ pub fn bar(c: &mut Canvas, part: Decimal, of: Decimal, color: Color) {
     c.advance(14);
 }
 
-/// Line names, each with its colour.
-pub fn legend(c: &mut Canvas, items: &[(String, Color)]) {
+/// A line's name in a legend, with how it is drawn.
+pub struct Key {
+    name: String,
+    color: Color,
+    dash: &'static [u8],
+    diamond: bool,
+}
+
+impl Key {
+    pub fn line(name: &str, color: Color, dash: &'static [u8]) -> Self {
+        Key {
+            name: name.to_string(),
+            color,
+            dash,
+            diamond: false,
+        }
+    }
+
+    pub fn diamond(name: &str, color: Color) -> Self {
+        Key {
+            diamond: true,
+            ..Key::line(name, color, &[])
+        }
+    }
+}
+
+/// Line names, each with its mark.
+pub fn legend(c: &mut Canvas, keys: &[Key]) {
     let mut x = LEFT;
     c.need(14);
     c.advance(13);
-    for (name, color) in items {
-        let w = 14 + text_width(name, false, 8) + 10;
+    for key in keys {
+        let w = 20 + text_width(&key.name, false, 8) + 10;
         if x + w - 10 > RIGHT && x > LEFT {
             x = LEFT;
             c.advance(12);
         }
-        c.block(x, c.y - 4, 10, 3, *color);
-        c.text_at(x + 14, c.y, false, 8, INK, name);
+        let y = c.y - 3;
+        if key.diamond {
+            let mx = x + 8;
+            c.polygon(
+                &[(mx, y - 4), (mx + 4, y), (mx, y + 4), (mx - 4, y)],
+                key.color,
+            );
+        } else {
+            c.polyline(&[(x, y), (x + 16, y)], key.color, 2, key.dash);
+        }
+        c.text_at(x + 20, c.y, false, 8, INK, &key.name);
         x += w;
     }
     c.advance(4);
@@ -278,8 +332,10 @@ pub fn ring(c: &mut Canvas, slices: &[(String, Decimal, Color)]) {
     if total <= Decimal::ZERO {
         return;
     }
-    c.need(140);
-    let (cx, cy, outer, inner) = (LEFT + 65, c.y + 70, 62, 40);
+    let names = i16::try_from(slices.len()).unwrap_or_default() * 16;
+    let height = names.max(140);
+    c.need(height);
+    let (cx, cy, outer, inner) = (LEFT + 65, c.y + height / 2, 62, 40);
     // Sines of every third of a degree would be overkill: a table of the
     // circle in 120 steps, as thousandths, drawn as wedges.
     let at = |step: usize, radius: i32| {
@@ -313,7 +369,7 @@ pub fn ring(c: &mut Canvas, slices: &[(String, Decimal, Color)]) {
         c.text_at(LEFT + 163, y, false, 10, INK, &format!("{name} {percent}%"));
         y += 16;
     }
-    c.advance(140);
+    c.advance(height);
 }
 
 /// The sine of `step` 120ths of a turn, in thousandths.

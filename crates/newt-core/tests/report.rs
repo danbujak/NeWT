@@ -54,3 +54,33 @@ fn saving_remembers_the_folder() {
         "NeWT snapshot 2030-06-30.pdf"
     );
 }
+
+fn text_of(db: &newt_core::Db) -> String {
+    String::from_utf8_lossy(&report::render(db, today()).unwrap()).into_owned()
+}
+
+#[test]
+fn an_empty_database_leaves_out_empty_sections() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = newt_core::files::create_new(&dir.path().join("empty.db")).unwrap();
+    let text = text_of(&db);
+    assert!(text.contains("Net worth"));
+    for title in ["What it's made of", "Net worth, with targets", "Allocation"] {
+        assert!(!text.contains(title), "{title} is empty");
+    }
+}
+
+#[test]
+fn a_missing_rate_is_named() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("sample.db");
+    drop(sample::create_at(&path, today()).unwrap());
+    let raw = rusqlite::Connection::open(&path).unwrap();
+    raw.execute("DELETE FROM fx_rates", []).unwrap();
+    drop(raw);
+    let db = newt_core::files::open_existing(&path).unwrap();
+    let text = text_of(&db);
+    assert!(text.contains("USD"));
+    assert!(text.contains("Milestones"));
+    assert!(!text.contains("No targets set"));
+}

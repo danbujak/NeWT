@@ -33,7 +33,7 @@ Out: uploading it anywhere; editing from the phone; the History log; beneficiari
 
 ### Pages, in order
 
-1. **Summary:** net worth and the dashboard's headline; change since the last snapshot; growth figures; the next milestone's target, actual, gap and progress; what net worth is made of; the next two plan steps and the things not to buy.
+1. **Summary:** net worth and the dashboard's headline; change since the last snapshot (since the one before, once today's is recorded); growth figures; the next milestone's target, actual, gap and progress; what net worth is made of; the next two plan steps and the things not to buy.
 2. **Net worth, with targets:** the projection chart (5 years each way) with the lines switched on in the app, milestones and target; the year the target is reached.
 3. **What changed** since the last snapshot, by cause and account.
 4. **Allocation:** every class with what is held, the target amount and share, and how far over or under; a ring of today's mix.

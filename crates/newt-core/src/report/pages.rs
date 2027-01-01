@@ -40,16 +40,20 @@ pub fn summary(c: &mut Canvas, db: &Db, currency: &str, today: NaiveDate) -> Scr
     if dash.title != "Dashboard" {
         note(c, &dash.title);
     }
-    for missing in &dash.notes {
-        note(c, missing);
-    }
-    for pair in &dash.missing_rates {
-        note(c, &format!("No exchange rate for {pair}."));
+    // The dashboard's other notes are about charts that aren't on this page.
+    if dash.net_worth.is_none() {
+        for pair in &dash.missing_rates {
+            note(c, &format!("No exchange rate for {pair}."));
+        }
     }
     c.advance(6);
 
     let table = Table::new(&[130]);
-    if let Some(last) = &dash.last_snapshot {
+    // A snapshot recorded today has nothing since it, so the change shown is
+    // the one since the snapshot before, as on "What changed".
+    if let Some(last) = &dash.last_snapshot
+        && *last != today.to_string()
+    {
         table.row(
             c,
             RowStyle::Plain,
@@ -60,6 +64,16 @@ pub fn summary(c: &mut Canvas, db: &Db, currency: &str, today: NaiveDate) -> Scr
         );
     }
     if let Some(g) = &dash.growth {
+        if dash.last_snapshot.as_deref() == Some(today.to_string().as_str()) {
+            table.row(
+                c,
+                RowStyle::Plain,
+                &[
+                    cell("Since the snapshot before"),
+                    change(g.since_previous.as_ref()),
+                ],
+            );
+        }
         for (name, amount) in [
             ("Over the year before the last snapshot", &g.over_year),
             ("Per month, last 2 years", &g.per_month_2y),
@@ -70,6 +84,10 @@ pub fn summary(c: &mut Canvas, db: &Db, currency: &str, today: NaiveDate) -> Scr
     }
 
     let milestones = screens::milestones_screen(db, today)?;
+    if let Some(text) = &milestones.missing_rate {
+        heading(c, "Next milestone", "");
+        note(c, text);
+    }
     let next = milestones
         .columns
         .iter()
@@ -102,7 +120,9 @@ pub fn summary(c: &mut Canvas, db: &Db, currency: &str, today: NaiveDate) -> Scr
         note(c, &column.headline);
     }
 
-    if let Some(made) = &dash.composition {
+    if let Some(made) = &dash.composition
+        && !made.rows.is_empty()
+    {
         heading(c, "What it's made of", "");
         let table = Table::new(&[100, 50]);
         for row in &made.rows {
@@ -152,7 +172,13 @@ pub fn summary(c: &mut Canvas, db: &Db, currency: &str, today: NaiveDate) -> Scr
             );
         }
         for hold in &plan.holds {
-            note(c, &format!("Don't buy {} until {}", hold.what, hold.until));
+            note(
+                c,
+                &format!(
+                    "Don't buy {} until {} ({})",
+                    hold.what, hold.until, hold.account
+                ),
+            );
         }
     }
     Ok(())
@@ -167,6 +193,17 @@ fn dollars(text: &str) -> String {
     match text.split_at_checked(1) {
         Some((sign @ ("+" | "-"), rest)) => format!("{sign}${}", rest.trim_start_matches('$')),
         _ => format!("${text}"),
+    }
+}
+
+/// Red when short of a milestone, grey when there is nothing to compare.
+fn gap_color(text: &str) -> Color {
+    if text.is_empty() {
+        MUTED
+    } else if text.starts_with('-') {
+        RED
+    } else {
+        GREEN
     }
 }
 
@@ -196,6 +233,18 @@ pub fn projection(c: &mut Canvas, db: &Db, today: NaiveDate) -> ScreenResult<()>
     ) else {
         return Ok(());
     };
+    let nothing = [
+        &lines.actual,
+        &lines.trend,
+        &lines.saving,
+        &lines.coast,
+        &lines.goals,
+    ]
+    .iter()
+    .all(|l| l.iter().all(|p| value(&p.value).is_zero()));
+    if nothing && lines.series.is_empty() && lines.target.is_none() {
+        return Ok(());
+    }
     c.section();
     heading(
         c,
@@ -211,7 +260,7 @@ pub fn projection(c: &mut Canvas, db: &Db, today: NaiveDate) -> ScreenResult<()>
         ("Coast", &lines.coast, ORANGE, &[2, 2][..]),
     ] {
         if !points.is_empty() {
-            names.push((name.to_string(), color));
+            names.push(Key::line(name, color, dash));
             drawn.push(Line {
                 points: dated(points),
                 color,
@@ -221,7 +270,7 @@ pub fn projection(c: &mut Canvas, db: &Db, today: NaiveDate) -> ScreenResult<()>
     }
     for (i, series) in lines.series.iter().enumerate() {
         let color = [WINE, PURPLE, AMBER, GREY][i % 4];
-        names.push((series.name.clone(), color));
+        names.push(Key::line(&series.name, color, &[]));
         drawn.push(Line {
             points: series
                 .points
@@ -237,7 +286,7 @@ pub fn projection(c: &mut Canvas, db: &Db, today: NaiveDate) -> ScreenResult<()>
     }
     let marks = dated(&lines.goals);
     if !marks.is_empty() {
-        names.push(("Milestones".to_string(), INK));
+        names.push(Key::diamond("Milestones", INK));
     }
     // The target never stretches the amount axis far.
     let highest = drawn
@@ -250,7 +299,7 @@ pub fn projection(c: &mut Canvas, db: &Db, today: NaiveDate) -> ScreenResult<()>
     if let (Some(target), Some(highest)) = (&lines.target, highest) {
         let v = value(target);
         if v <= highest * Decimal::new(125, 2) {
-            names.push((format!("Target {}", short(v)), GREY));
+            names.push(Key::line(&format!("Target {}", short(v)), GREY, &[6, 3]));
             drawn.push(Line {
                 points: vec![(from, v), (to, v)],
                 color: GREY,
@@ -371,7 +420,7 @@ pub fn changes(c: &mut Canvas, db: &Db, currency: &str, today: NaiveDate) -> Scr
 }
 
 /// A colour for each top-level class, in the order they are listed.
-const CLASS_COLORS: [Color; 6] = [BLUE, ORANGE, BRIGHT, PURPLE, AMBER, WINE];
+const CLASS_COLORS: [Color; 9] = [BLUE, ORANGE, BRIGHT, PURPLE, AMBER, WINE, RED, INK, GREY];
 
 pub fn allocation(c: &mut Canvas, db: &Db, currency: &str, today: NaiveDate) -> ScreenResult<()> {
     let screen = screens::allocation_screen(db, None, currency, today)?;
@@ -379,10 +428,12 @@ pub fn allocation(c: &mut Canvas, db: &Db, currency: &str, today: NaiveDate) -> 
         return Ok(());
     }
     c.section();
-    let targets = screen.targets.as_ref().map_or_else(
-        || "No targets set.".to_string(),
-        |t| format!("Targets set {}.", day(&t.effective_on)),
-    );
+    // With a rate missing the screen doesn't say which targets are in force.
+    let targets = match &screen.targets {
+        Some(t) => format!("Targets set {}.", day(&t.effective_on)),
+        None if screen.missing_rate.is_some() => String::new(),
+        None => "No targets set.".to_string(),
+    };
     heading(
         c,
         "Allocation",
@@ -457,6 +508,12 @@ pub fn allocation(c: &mut Canvas, db: &Db, currency: &str, today: NaiveDate) -> 
 
 pub fn milestones(c: &mut Canvas, db: &Db, today: NaiveDate) -> ScreenResult<()> {
     let screen = screens::milestones_screen(db, today)?;
+    if let Some(text) = &screen.missing_rate {
+        c.section();
+        heading(c, "Milestones", "");
+        note(c, text);
+        return Ok(());
+    }
     if screen.columns.is_empty() {
         return Ok(());
     }
@@ -485,11 +542,7 @@ pub fn milestones(c: &mut Canvas, db: &Db, today: NaiveDate) -> ScreenResult<()>
                 screens::MilestoneRowKind::NetWorth => RowStyle::Total,
                 _ => RowStyle::Top,
             };
-            let gap = if figures.gap.starts_with('-') {
-                RED
-            } else {
-                GREEN
-            };
+            let gap = gap_color(&figures.gap);
             table.row(
                 c,
                 style,
@@ -502,8 +555,6 @@ pub fn milestones(c: &mut Canvas, db: &Db, today: NaiveDate) -> ScreenResult<()>
             );
         }
         note(c, "Gap is actual minus target.");
-    } else if let Some(text) = &screen.missing_rate {
-        note(c, text);
     }
 
     let Some(net) = screen
@@ -516,11 +567,7 @@ pub fn milestones(c: &mut Canvas, db: &Db, today: NaiveDate) -> ScreenResult<()>
     heading(c, "All milestones", "Newest first");
     let table = Table::new(&[82, 82, 78]).head(&["Date", "Target", "Actual", "Gap"], c);
     for (column, figures) in screen.columns.iter().zip(&net.cells) {
-        let gap = if figures.gap.starts_with('-') {
-            RED
-        } else {
-            GREEN
-        };
+        let gap = gap_color(&figures.gap);
         let sub = if column.kind == MilestoneKind::Next {
             "next"
         } else {
