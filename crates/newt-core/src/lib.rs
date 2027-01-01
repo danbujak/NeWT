@@ -33,6 +33,7 @@
 pub mod assessments;
 pub mod assistant;
 pub mod backup;
+pub mod bank_change;
 pub mod beneficiaries;
 pub mod calc;
 mod convert;

@@ -1,1 +1,1 @@
-﻿id,name,from_date,to_date,counted
+﻿id,name,from_date,to_date,counted,bank_change,bank_change_currency,refund_received,refund_currency

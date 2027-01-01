@@ -17,8 +17,8 @@ use newt_core::screens::{
     IncomeSectionInput, IncomeYearInput, add_starter_categories, delete_income_category,
     delete_income_figures, delete_income_section, fetch_income_rates, income_lines_screen,
     income_rates_wanted, income_screen, income_section_editor, move_income_category,
-    new_income_section, save_income_category, save_income_rates, save_income_section_lines,
-    save_income_years, set_dashboard_currency,
+    new_income_section, save_income_bank, save_income_category, save_income_rates,
+    save_income_section_lines, save_income_years, set_dashboard_currency,
 };
 use newt_core::{Currency, Db, Queries};
 use rust_decimal::dec;
@@ -608,7 +608,7 @@ fn a_quarter_beside_its_year_is_not_counted_twice() {
     assert_eq!(row(&screen(&db), "Salary", 0), ["30"]);
 
     // Each section draws its own money.
-    let flow = income_lines_screen(&db, Some(&id)).unwrap();
+    let flow = income_lines_screen(&db, Some(&id), date("2031-01-01")).unwrap();
     assert_eq!(flow.name.as_deref(), Some("2030-Q1"));
     let drawn = flow.flow.unwrap();
     assert_eq!(drawn.boxes[0].text, "30");
@@ -804,7 +804,7 @@ fn the_money_flow_has_the_years_diagrams_in_the_currency_shown() {
     add_line(&mut db, &rent);
 
     // The rent has no rate: only its diagram waits.
-    let found = income_lines_screen(&db, None).unwrap();
+    let found = income_lines_screen(&db, None, date("2031-01-01")).unwrap();
     assert_eq!(found.rental, None);
     let flow = found.flow.unwrap();
     let boxes: Vec<(&str, &str)> = flow
@@ -827,7 +827,7 @@ fn the_money_flow_has_the_years_diagrams_in_the_currency_shown() {
     assert_eq!(shares, ["100%", "100%", "39.8%", "39.8%", "60.2%"]);
 
     usd_rate_on(&mut db, "2030-01-01", dec!(2));
-    let found = income_lines_screen(&db, None).unwrap();
+    let found = income_lines_screen(&db, None, date("2031-01-01")).unwrap();
     let rental = found.rental.unwrap();
     assert_eq!(rental.boxes[0].name, "Rent");
     assert_eq!(rental.boxes[0].text, "200");
@@ -1118,4 +1118,199 @@ fn a_file_is_refused_where_its_lines_would_not_count() {
     new_income_section(&mut db, &quarter, None, date(TODAY)).unwrap();
     let refused = newt_core::income_import::plan_income(&db, LINES).unwrap_err();
     assert!(refused.to_string().contains("2029-Q1"));
+}
+
+/// An account of the starting type `kind`, with balances on the dates given.
+fn bank_account(db: &mut Db, name: &str, kind: &str, balances: &[(&str, i64)]) {
+    let types = db.account_types().unwrap();
+    let kind = types.iter().find(|t| t.name == kind).unwrap();
+    let account = Account::new(name, kind.id, Currency::CAD);
+    db.write(|w| {
+        w.create_account(&account)?;
+        for &(on, amount) in balances {
+            let value = newt_core::Money::new(amount.into(), Currency::CAD);
+            let parts = vec![EntryPart::new(kind.default_part_kind, value)];
+            w.save_entry(&Entry::new(&account, date(on), parts))?;
+        }
+        Ok(())
+    })
+    .unwrap();
+}
+
+fn flow_screen(db: &Db) -> newt_core::screens::IncomeLinesScreen {
+    income_lines_screen(db, None, date("2031-06-15")).unwrap()
+}
+
+fn working(db: &Db) -> Vec<(String, String)> {
+    let bank = flow_screen(db).bank.unwrap();
+    bank.rows.into_iter().map(|r| (r.label, r.text)).collect()
+}
+
+fn pairs(rows: &[(&str, &str)]) -> Vec<(String, String)> {
+    rows.iter()
+        .map(|&(label, text)| (label.to_string(), text.to_string()))
+        .collect()
+}
+
+#[test]
+fn the_money_flow_explains_what_is_left_over_by_the_change_in_bank_balances() {
+    let mut db = Db::open_in_memory().unwrap();
+    let salary = line(&mut db, 2030, "Salary", "1000");
+    add_line(&mut db, &salary);
+    let food = line(&mut db, 2030, "Food", "400");
+    add_line(&mut db, &food);
+
+    // No checking or card account: one leftover box, and it says why.
+    let found = flow_screen(&db);
+    let bank = found.bank.unwrap();
+    assert!(bank.rows.is_empty());
+    assert!(bank.note.unwrap().starts_with("No checking"));
+    assert!(
+        found
+            .flow
+            .unwrap()
+            .boxes
+            .iter()
+            .any(|b| b.name == "Left over")
+    );
+
+    let chequing = [("2029-12-31", 2000), ("2031-01-05", 2900)];
+    bank_account(&mut db, "Example Chequing", "Cash", &chequing);
+    // Owing more is a fall; savings don't count.
+    let card = [("2029-12-20", 100), ("2030-12-30", 150)];
+    bank_account(&mut db, "Example Card", "Credit card", &card);
+    let savings = [("2029-12-31", 5000), ("2030-12-31", 9000)];
+    bank_account(&mut db, "Example Savings", "Cash", &savings);
+
+    assert_eq!(
+        working(&db),
+        pairs(&[
+            ("Bank and card balances went up", "850"),
+            ("Small differences", "-250"),
+            ("Total left over", "600"),
+        ])
+    );
+    let bank = flow_screen(&db).bank.unwrap();
+    assert_eq!(
+        bank.basis.as_deref(),
+        Some("From balances dated 2029-12-20 to 2031-01-05.")
+    );
+    assert_eq!(bank.accounts.len(), 2);
+
+    // A refund of the year before explains part of the rise.
+    let id = section_of(&mut db, 2030);
+    let shown = bank.form;
+    let mut typed = shown.clone();
+    typed.refund = "300".into();
+    save_income_bank(&mut db, &id, &typed, &shown).unwrap();
+    assert_eq!(
+        working(&db),
+        pairs(&[
+            ("Bank and card balances went up", "850"),
+            ("Less last year's refund, received this year", "-300"),
+            ("Kept from 2030 income", "550"),
+            ("Small differences", "50"),
+            ("Total left over", "600"),
+        ])
+    );
+    let flow = flow_screen(&db).flow.unwrap();
+    let ends: Vec<(&str, &str)> = flow
+        .boxes
+        .iter()
+        .filter(|b| b.tone == "balance")
+        .map(|b| (b.name.as_str(), b.text.as_str()))
+        .collect();
+    assert_eq!(
+        ends,
+        [
+            ("Change in bank balance", "550"),
+            ("Small differences", "50")
+        ]
+    );
+
+    // A typed change wins over the balances, and an old form is refused.
+    let mut again = typed.clone();
+    again.change = "-100".into();
+    assert!(save_income_bank(&mut db, &id, &again, &shown).is_err());
+    save_income_bank(&mut db, &id, &again, &typed).unwrap();
+    assert_eq!(
+        working(&db),
+        pairs(&[
+            ("Bank and card balances went down", "-100"),
+            ("Less last year's refund, received this year", "-300"),
+            ("Taken from the bank in 2030", "-400"),
+            ("Small differences", "1,000"),
+            ("Total left over", "600"),
+        ])
+    );
+    let bank = flow_screen(&db).bank.unwrap();
+    assert!(bank.accounts.is_empty());
+    assert_eq!(bank.basis.as_deref(), Some("Typed by you."));
+
+    // Renaming or editing the section keeps what is typed.
+    let was = editor(&mut db, 2030);
+    let section = was.section.unwrap();
+    let mut renamed = section.clone();
+    renamed.name = "2030 all".into();
+    save_income_section_lines(
+        &mut db,
+        &renamed,
+        &section,
+        &was.lines,
+        &was.lines,
+        date(TODAY),
+    )
+    .unwrap();
+    assert_eq!(flow_screen(&db).bank.unwrap().form.change, "-100");
+
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("all.json");
+    write_json(&db, &path, chrono::Utc::now()).unwrap();
+    let text = std::fs::read_to_string(path).unwrap();
+    assert!(text.contains("refund_received"));
+}
+
+#[test]
+fn a_missing_balance_leaves_the_change_unknown_and_names_the_account() {
+    let mut db = Db::open_in_memory().unwrap();
+    let salary = line(&mut db, 2030, "Salary", "1000");
+    add_line(&mut db, &salary);
+    bank_account(&mut db, "Example Checking", "Cash", &[("2030-08-01", 10)]);
+    let bank = flow_screen(&db).bank.unwrap();
+    assert!(bank.rows.is_empty());
+    assert_eq!(
+        bank.note.as_deref(),
+        Some("No balance near the start or end of 2030 for Example Checking.")
+    );
+}
+
+#[test]
+fn rental_cash_is_not_counted_as_unexplained_and_usd_balances_ask_for_the_rate() {
+    let mut db = Db::open_in_memory().unwrap();
+    for (name, amount) in [("Salary", "1000"), ("Rent", "200")] {
+        let line = line(&mut db, 2030, name, amount);
+        add_line(&mut db, &line);
+    }
+    let balances = [("2029-12-31", 0), ("2030-12-31", 1200)];
+    bank_account(&mut db, "Example Chequing", "Cash", &balances);
+    assert_eq!(
+        working(&db),
+        pairs(&[
+            ("Bank and card balances went up", "1,200"),
+            ("Less rental cash, counted under Rental", "-200"),
+            ("Kept from 2030 income", "1,000"),
+            ("Small differences", "0"),
+            ("Total left over", "1,000"),
+        ])
+    );
+
+    let wanted = |db: &Db| years_needing_average(db, date(TODAY), Currency::CAD).unwrap();
+    assert!(wanted(&db).is_empty());
+    let id = section_of(&mut db, 2030);
+    let shown = flow_screen(&db).bank.unwrap().form;
+    let mut typed = shown.clone();
+    typed.refund = "10".into();
+    typed.refund_currency = "USD".into();
+    save_income_bank(&mut db, &id, &typed, &shown).unwrap();
+    assert_eq!(wanted(&db), [2030]);
 }

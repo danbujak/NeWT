@@ -7,13 +7,14 @@ use serde::{Deserialize, Serialize};
 
 use super::income::shown;
 use super::*;
+use crate::bank_change::{self, Found, Typed, balances};
 use crate::calc::Ledger;
 use crate::db::Db;
 use crate::ids::{IncomeCategoryId, IncomeLineId, IncomeSectionId};
 use crate::income::{income_years, line_converter};
-use crate::income_flow::{Flow, FlowTone, main_flow, rental_flow};
+use crate::income_flow::{Flow, FlowTone, left_over, main_flow, rental_flow};
 use crate::income_lines::{
-    Category, CategoryType, CountsAs, Direction, Line, categories, lines, rows_of_lines,
+    Category, CategoryType, Converter, CountsAs, Direction, Line, categories, lines, rows_of_lines,
 };
 use crate::income_sections::{Section, counted_over, moved, sections, year_period};
 
@@ -129,6 +130,53 @@ pub struct IncomeDiagram {
     pub bands: Vec<IncomeBand>,
 }
 
+/// What is typed about a section's bank balances, as its form shows and sends
+/// it. An empty amount means not typed.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct IncomeBankInput {
+    pub change: String,
+    pub change_currency: String,
+    pub refund: String,
+    pub refund_currency: String,
+}
+
+/// One figure of the bank change's working, in the display currency.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct IncomeBankRow {
+    pub label: String,
+    pub text: String,
+    /// Of the Income box, as on the diagram.
+    pub percent: String,
+}
+
+/// The balances used for one account, in its own currency.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct IncomeBankAccount {
+    pub name: String,
+    pub start: String,
+    pub start_text: String,
+    pub end: String,
+    pub end_text: String,
+}
+
+/// "Change in bank balance" under the money flow.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct IncomeBank {
+    pub form: IncomeBankInput,
+    /// Empty when the change isn't known, so nothing is split out.
+    pub rows: Vec<IncomeBankRow>,
+    /// One line saying why the change isn't known.
+    pub note: Option<String>,
+    /// Where the change came from: typed, or balances of these dates.
+    pub basis: Option<String>,
+    /// The accounts the balances came from; empty when the change is typed.
+    pub accounts: Vec<IncomeBankAccount>,
+}
+
 /// The Money flow view.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
@@ -145,6 +193,8 @@ pub struct IncomeLinesScreen {
     pub flow: Option<IncomeDiagram>,
     /// The same for rental alone.
     pub rental: Option<IncomeDiagram>,
+    /// Present with `flow`.
+    pub bank: Option<IncomeBank>,
     /// One line when a line can't be converted.
     pub note: Option<String>,
 }
@@ -326,7 +376,11 @@ fn diagram(flow: Flow, exact: bool) -> IncomeDiagram {
 /// The Money flow view: the diagrams of `section`, else of the latest one with
 /// amounts. Every section is listed, as in the editor, so that the switch is
 /// the same on both.
-pub fn income_lines_screen(db: &Db, section: Option<&str>) -> ScreenResult<IncomeLinesScreen> {
+pub fn income_lines_screen(
+    db: &Db,
+    section: Option<&str>,
+    today: NaiveDate,
+) -> ScreenResult<IncomeLinesScreen> {
     let currency = dashboard_currency_code("display_currency", &dashboard_currency(db)?)?;
     let all_categories = categories(db)?;
     let all_lines = lines(db)?;
@@ -362,9 +416,54 @@ pub fn income_lines_screen(db: &Db, section: Option<&str>) -> ScreenResult<Incom
             None => lacking[part] = true,
         }
     }
-    let flow = main_flow(&all_categories, &amounts)
+    let typed = bank_change::typed(db)?;
+    // Rent and rental costs go through the bank too, and have their own
+    // diagram.
+    let rental_cash = (!lacking[1]).then(|| {
+        amounts
+            .iter()
+            .filter(|(id, _)| {
+                all_categories
+                    .iter()
+                    .any(|c| c.id == *id && c.kind == CategoryType::Rental)
+            })
+            .fold(Decimal::ZERO, |sum, (_, v)| sum.saturating_add(*v))
+    });
+    let bank = shown
+        .filter(|_| !lacking[0])
+        .zip(left_over(&all_categories, &amounts))
+        .map(|(section, left)| {
+            let typed = typed.get(&section.id).copied().unwrap_or_default();
+            bank_view(
+                &ledger,
+                &converter,
+                section,
+                typed,
+                left,
+                rental_cash,
+                today,
+            )
+        });
+    let kept = bank.as_ref().and_then(|b| b.kept);
+    // Cents are shown only when nothing was converted.
+    exact[0] &= bank
+        .as_ref()
+        .is_none_or(|b| b.kept.is_none() || !b.converted);
+    let flow = main_flow(&all_categories, &amounts, kept)
         .filter(|_| !lacking[0])
         .map(|f| diagram(f, exact[0]));
+    // The working's percentages are of the Income box, as the diagram's are.
+    let income = flow
+        .as_ref()
+        .and_then(|f| f.boxes.iter().find(|b| b.column == 1))
+        .and_then(|b| b.value.parse::<Decimal>().ok())
+        .unwrap_or_default();
+    let bank = bank.map(|mut bank| {
+        for (row, &value) in bank.view.rows.iter_mut().zip(&bank.values) {
+            row.percent = share(value, income);
+        }
+        bank
+    });
     let rental = rental_flow(&all_categories, &amounts)
         .filter(|_| !lacking[1])
         .map(|f| diagram(f, exact[1]));
@@ -373,6 +472,7 @@ pub fn income_lines_screen(db: &Db, section: Option<&str>) -> ScreenResult<Incom
         currency: currency.to_string(),
         section: shown.map(|s| s.id.to_string()),
         name: shown.map(|s| s.name.clone()),
+        bank: bank.filter(|_| flow.is_some()).map(|b| b.view),
         flow,
         rental,
         note: shown
@@ -380,6 +480,222 @@ pub fn income_lines_screen(db: &Db, section: Option<&str>) -> ScreenResult<Incom
             .map(|s| format!("No USD to CAD rate for some lines of {}.", s.name)),
         sections: choices(&all),
     })
+}
+
+struct BankView {
+    view: IncomeBank,
+    /// The figure behind each of the view's rows.
+    values: Vec<Decimal>,
+    /// How much of what is left over the bank accounts for.
+    kept: Option<Decimal>,
+    converted: bool,
+}
+
+fn bank_form(typed: Typed, currency: Currency) -> IncomeBankInput {
+    let amount = |m: Option<Money>| m.map(|m| typed_amount(m.amount)).unwrap_or_default();
+    let code = |m: Option<Money>| m.map_or(currency, |m| m.currency).to_string();
+    IncomeBankInput {
+        change: amount(typed.change),
+        change_currency: code(typed.change),
+        refund: amount(typed.refund),
+        refund_currency: code(typed.refund),
+    }
+}
+
+/// The working under the diagram: the change typed, else worked out from the
+/// accounts, less the refund typed.
+fn bank_view(
+    ledger: &Ledger,
+    converter: &Converter<'_>,
+    section: &Section,
+    typed: Typed,
+    left: Decimal,
+    rental_cash: Option<Decimal>,
+    today: NaiveDate,
+) -> BankView {
+    let mut note;
+    let mut basis = None;
+    let mut accounts = Vec::new();
+    let mut converted = false;
+    let mut convert = |amount: Money| {
+        converted |= amount.currency != converter.currency;
+        converter.convert_money(section.year(), section.to, amount)
+    };
+    let no_rate = "No USD to CAD rate to convert the bank balances.";
+    let change = match typed.change {
+        Some(change) => {
+            basis = Some("Typed by you.".to_string());
+            let change = convert(change);
+            note = change.is_none().then(|| no_rate.to_string());
+            change
+        }
+        None => {
+            let found = balances(ledger, section.from, section.to, today);
+            note = match &found {
+                Found::Accounts(_) => None,
+                Found::NoAccounts => Some(
+                    "No checking or credit card account to work the bank change out from."
+                        .to_string(),
+                ),
+                Found::Missing(names) => Some(format!(
+                    "No balance near the start or end of {} for {}.",
+                    section.name,
+                    names.join(", ")
+                )),
+                Found::NothingRecorded => Some(format!(
+                    "No balances recorded during {} to work the bank change out from.",
+                    section.name
+                )),
+            };
+            let total = found.change().and_then(|by_currency| {
+                by_currency
+                    .into_iter()
+                    .try_fold(Decimal::ZERO, |sum, (currency, value)| {
+                        sum.checked_add(convert(Money::new(value, currency))?)
+                    })
+            });
+            if let Found::Accounts(found) = found {
+                note = total.is_none().then(|| no_rate.to_string());
+                let first = found.iter().map(|a| a.start).min();
+                let last = found.iter().map(|a| a.end).max();
+                basis = first
+                    .zip(last)
+                    .map(|(first, last)| format!("From balances dated {first} to {last}."));
+                accounts = found.into_iter().map(bank_account).collect();
+            }
+            total
+        }
+    };
+    let refund = typed.refund.and_then(&mut convert);
+    if typed.refund.is_some() && refund.is_none() {
+        note = Some(no_rate.to_string());
+    }
+    // A refund that can't be converted would leave the split wrong.
+    let change = change.filter(|_| typed.refund.is_none() || refund.is_some());
+    if rental_cash.is_none() {
+        note = Some("No USD to CAD rate for some rental lines.".to_string());
+    }
+    let change = change.filter(|_| rental_cash.is_some());
+    let rental = rental_cash
+        .unwrap_or_default()
+        .round_dp_with_strategy(2, RoundingStrategy::MidpointAwayFromZero);
+    let kept = change.map(|change| change - refund.unwrap_or_default() - rental);
+    let mut rows = Vec::new();
+    let mut values = Vec::new();
+    if let Some((change, kept)) = change.zip(kept) {
+        let cents =
+            |v: Decimal| v.round_dp_with_strategy(2, RoundingStrategy::MidpointAwayFromZero);
+        let mut row = |label: String, value: Decimal| {
+            values.push(value);
+            rows.push(IncomeBankRow {
+                label,
+                text: shown(cents(value), !converted),
+                percent: String::new(),
+            });
+        };
+        let moved = if change < Decimal::ZERO { "down" } else { "up" };
+        row(format!("Bank and card balances went {moved}"), change);
+        if let Some(refund) = refund {
+            if refund < Decimal::ZERO {
+                row("Add back last year's tax, paid this year".into(), -refund);
+            } else {
+                row(
+                    "Less last year's refund, received this year".into(),
+                    -refund,
+                );
+            }
+        }
+        if rental > Decimal::ZERO {
+            row("Less rental cash, counted under Rental".into(), -rental);
+        } else if rental < Decimal::ZERO {
+            row("Add back the rental shortfall".into(), -rental);
+        }
+        if refund.is_some() || !rental.is_zero() {
+            let label = if kept < Decimal::ZERO {
+                format!("Taken from the bank in {}", section.name)
+            } else {
+                format!("Kept from {} income", section.name)
+            };
+            row(label, kept);
+        }
+        row("Small differences".into(), cents(left) - cents(kept));
+        row("Total left over".into(), left);
+    }
+    BankView {
+        view: IncomeBank {
+            form: bank_form(typed, converter.currency),
+            rows,
+            note,
+            basis,
+            accounts,
+        },
+        values,
+        kept,
+        converted,
+    }
+}
+
+fn bank_account(account: bank_change::AccountChange) -> IncomeBankAccount {
+    // A card with money owed is negative inside; shown as it is owed or held.
+    let text = |values: &std::collections::BTreeMap<Currency, Decimal>| {
+        if values.is_empty() {
+            return "0".to_string();
+        }
+        values
+            .iter()
+            .map(|(currency, value)| format!("{} {currency}", shown(*value, true)))
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+    IncomeBankAccount {
+        name: account.name,
+        start: account.start.to_string(),
+        start_text: text(&account.from),
+        end: account.end.to_string(),
+        end_text: text(&account.to),
+    }
+}
+
+fn read_bank(input: &IncomeBankInput) -> ScreenResult<Typed> {
+    let money = |field: &str, amount: &str, currency: &str| -> ScreenResult<Option<Money>> {
+        let Some(amount) = optional_amount(field, amount)? else {
+            return Ok(None);
+        };
+        if !crate::goals::in_range(amount) {
+            return Err(ScreenError::field(field, "that amount is too large"));
+        }
+        let currency = dashboard_currency_code(&format!("{field}_currency"), currency)?;
+        Ok(Some(Money::new(amount, currency)))
+    };
+    Ok(Typed {
+        change: money("change", &input.change, &input.change_currency)?,
+        refund: money("refund", &input.refund, &input.refund_currency)?,
+    })
+}
+
+/// Saves what is typed about a section's bank balances. `shown` is the form as
+/// it was when opened.
+pub fn save_income_bank(
+    db: &mut Db,
+    section: &str,
+    input: &IncomeBankInput,
+    shown: &IncomeBankInput,
+) -> ScreenResult<()> {
+    let id = sections(db)?
+        .into_iter()
+        .find(|s| s.id.to_string() == section)
+        .ok_or_else(|| stale("section"))?
+        .id;
+    let old = bank_change::typed(db)?
+        .get(&id)
+        .copied()
+        .unwrap_or_default();
+    if read_bank(shown)? != old {
+        return Err(stale("bank figure"));
+    }
+    let new = read_bank(input)?;
+    db.write(|w| w.save_income_bank(id, &old, &new))?;
+    Ok(())
 }
 
 fn choices(all: &[Section]) -> Vec<IncomeChoice> {

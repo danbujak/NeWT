@@ -172,7 +172,7 @@ pub fn average_rates(db: &Db) -> Result<BTreeMap<i32, AverageRate>> {
 /// The years shown whose average is to be fetched: those with no typed rate
 /// and no stored average, or one asked for before the year was over. The
 /// latter is asked for at most once a day. In the CAD view only a year with a
-/// USD line uses its average.
+/// USD line or USD bank figures uses its average.
 pub fn years_needing_average(db: &Db, today: NaiveDate, currency: Currency) -> Result<Vec<i32>> {
     let averages = average_rates(db)?;
     let records = income_years(db)?;
@@ -185,10 +185,12 @@ pub fn years_needing_average(db: &Db, today: NaiveDate, currency: Currency) -> R
             .chain(lines.iter().map(|l| l.year))
             .collect()
     } else {
+        let line_years: Vec<i32> = lines.iter().map(|l| l.year).collect();
         lines
             .iter()
             .filter(|l| l.currency == Currency::USD)
             .map(|l| l.year)
+            .chain(crate::bank_change::usd_years(db, &line_years)?)
             .collect()
     };
     Ok(shown
