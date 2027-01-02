@@ -1,6 +1,6 @@
 # 048: Retirement simulation and a shorter Retirement screen
 
-Status: Draft
+Status: Ready
 Phase: 6
 Depends on: [031 retirement levels](031-retirement-levels.md), [043 pensions](043-pensions.md), [030 projections](030-projections.md) (birth year), [018 holdings](018-holdings-core.md) (asset classes), [047 untaxed](047-cost-and-untaxed.md) (tax treatments)
 Last updated: 2027-01-02
@@ -13,7 +13,7 @@ The owner sees how likely their money is to last under a plan for retiring, redo
 
 In: saved plans; a simulation with random and past markets; a spending-cut rule; saved results; a shorter Retirement screen.
 
-Out: tax rules by country (one typed rate); exchange-rate movement; fees; history of non-US markets (see Open questions); changing the mix with age; couples with two ages.
+Out: tax rules by country (one typed rate); exchange-rate movement; fees; history of non-US markets; changing the mix with age; couples with two ages.
 
 ## Screen
 
@@ -82,7 +82,7 @@ All in `newt-core`, in today's money, with `Decimal`.
 
 ## Build plan
 
-One short build step per pull request:
+One short build step per pull request, each updating specs 031 and 043 where it changes what they say:
 
 1. Shorter screen (removals, four figures, Setup), PDF, chat lookup and Help.
 2. History file, simulation in the core with tests, migration and a `newt-cli simulate` command.
@@ -97,5 +97,4 @@ One short build step per pull request:
 
 ## Open questions
 
-1. Build the screen as pictured, including the removals (the age switch too)? Recommended: yes.
-2. Non-US stocks behave like US stocks. The one long free source of other countries ([JST Macrohistory](https://www.macrohistory.net/database/)) is non-commercial use only and stops at 2020. Recommended: leave it out for now; "Returns lower than history" allows for caution.
+None. The owner approved the pictured screen with its removals, including the age switch. Non-US stocks behave like US stocks for now: the one long free source of other countries ([JST Macrohistory](https://www.macrohistory.net/database/)) is non-commercial use only and stops at 2020.
