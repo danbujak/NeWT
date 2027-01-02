@@ -17,15 +17,15 @@ Out: tax rules by country (one typed rate); exchange-rate movement; fees; histor
 
 ## Screen
 
-Top to bottom. The title row and its **Show me** age switch stay as they are; the switch changes the first two parts only, since a plan has its own ages.
+Top to bottom. The **Show me** age switch of spec 043 is removed: the screen shows today, and a plan's simulation counts pensions from their ages.
 
-1. **Current retirement income** and **Next Milestones**. The income card adds the four ways of counting as four figures (Cash income only, + Investments, + Real Estate, + Primary Residence).
+1. **Current retirement income** and **Next Milestones**. The income card adds the four ways of counting as four figures (Cash income only, + Investments, + Real Estate, + Primary Residence), and, when pensions start later, one line with the income from the last such age: "With pensions from 65: $48,000 a year."
 2. **Income levels**, as today.
 3. **Your plan.**
 4. **Simulation.**
 5. **Setup: sources, pensions, birth year, inflation.** Closed at first; which way it was left is remembered on this computer. It holds the Sources table without its four tick columns, Pensions and other income, Birth year, Inflation % and Details. A note that needs action ("Check the sources of: …", "Add your birth year to count these") shows on the closed heading.
 
-Removed from spec 031: the "What your money pays a year" chart, "Required NW for a desired income" (also from the snapshot PDF and the chat's retirement lookup; the saved value and the import file's `desired_income` are ignored) and the tick columns.
+Removed from spec 031: the "What your money pays a year" chart, "Required NW for a desired income" (also from the snapshot PDF and the chat's retirement lookup; the saved value and the import file's `desired_income` are ignored) and the tick columns, the age switch.
 
 ### Your plan
 
@@ -55,9 +55,8 @@ Several named plans, one shown: **+ Add plan** (a copy of the shown one), **Rena
 A run shows:
 
 1. Four figures: chance with random markets; past starting years in which the money lasts ("n of m"); both without cuts; typical years with cuts, the longest run of them, and the typical age at which money runs out in failing runs.
-2. A chart of savings by age: good (90th percentile), typical (median), bad (10th), a retirement marker, and the picked past year as a dashed line.
-3. **Retiring into past markets:** worst, bad (10th percentile), middle, best and a picked year, each with whether it lasts (or the age it runs out), what is left and years with cuts. Years are ranked by the age money runs out, then what is left.
-4. **Retirement age against spending:** 5 × 5, ages at −5, −2, 0, +3, +5 from the plan's and total spending at 5/6, 11/12, 1, 13/12 and 7/6 of it, random markets, with the plan's rule. Extra or reduced spending changes nice-to-have first.
+2. One chart of savings by age, with a retirement marker and a **Random markets / Past markets** switch. Random shows good (90th percentile), typical (median) and bad (10th). Past shows the best, middle, bad (10th percentile), worst and a picked retirement year, each named in the legend with what is left, or the age the money runs out. Years are ranked by that age, then by what is left. A **10Y / 20Y / 30Y / All** switch (default All) sets the width shown; a narrower chart moves sideways by dragging, swipe, wheel or scrollbar, as in [spec 030](030-projections.md).
+3. **Retirement age against spending:** 5 × 5, ages at −5, −2, 0, +3, +5 from the plan's and total spending at 5/6, 11/12, 1, 13/12 and 7/6 of it, random markets, with the plan's rule. Extra or reduced spending changes nice-to-have first.
 
 Without a birth year, retirement age or spending, Run is disabled and one line says what is missing.
 
@@ -98,5 +97,5 @@ One short build step per pull request:
 
 ## Open questions
 
-1. Build the screen as pictured, including the removals? Recommended: yes.
+1. Build the screen as pictured, including the removals (the age switch too)? Recommended: yes.
 2. Non-US stocks behave like US stocks. The one long free source of other countries ([JST Macrohistory](https://www.macrohistory.net/database/)) is non-commercial use only and stops at 2020. Recommended: leave it out for now; "Returns lower than history" allows for caution.
