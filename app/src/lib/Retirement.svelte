@@ -146,10 +146,10 @@
 					{:else}
 						From investments and real estate, keeping your home.
 					{/if}
-					{#if screen.current.later}
-						With pensions from {screen.current.later.age}: {screen.current.later.yearly} a year.
-					{/if}
 				</p>
+				{#if screen.current.later}
+					<p>With pensions from {screen.current.later.age}: {screen.current.later.yearly} a year.</p>
+				{/if}
 				<dl class="fourways">
 					{#each screen.steps as step, i (step.name)}
 						<div style="border-color:{wayColor(i)}">

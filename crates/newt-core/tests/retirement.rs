@@ -391,6 +391,33 @@ fn pensions_count_from_their_start_age() {
 }
 
 #[test]
+fn a_pension_being_paid_lowers_the_net_worth_a_milestone_needs() {
+    // It pays the whole 60,000 level, and cash income pays 16,000 of it.
+    let db = with_incomes(&[income("Company", "44000", "40", "", true)]);
+    let now = retirement_screen(&db, today()).unwrap();
+    assert_eq!(now.levels[0].status.as_deref(), Some("Cash Only"));
+    assert!(now.milestones.is_empty());
+
+    // Half of it leaves 30,000 for the money, which pays 16,000 as cash on
+    // the 800,000 outside the 300,000 home.
+    let db = with_incomes(&[income("Company", "30000", "40", "", true)]);
+    let now = retirement_screen(&db, today()).unwrap();
+    let required: Vec<&str> = now.milestones.iter().map(|m| &*m.required).collect();
+    assert_eq!(required, ["$1.8M"]);
+}
+
+#[test]
+fn a_missing_rate_for_a_later_pension_only_drops_its_line() {
+    let mut later = income("Later", "1000", "60", "", true);
+    later.currency = "USD".to_string();
+    let db = with_incomes(&[later]);
+    let now = retirement_screen(&db, today()).unwrap();
+    assert_eq!(now.missing_rate, None);
+    let current = now.current.unwrap();
+    assert_eq!((&*current.yearly, current.later), ("$30,000", None));
+}
+
+#[test]
 fn an_income_that_does_not_rise_is_shown_in_todays_money() {
     let db = with_incomes(&[income("Annuity", "10000", "60", "", false)]);
     let now = retirement_screen(&db, today()).unwrap();

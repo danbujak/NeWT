@@ -566,7 +566,10 @@ pub fn retirement_screen(db: &Db, today: NaiveDate) -> ScreenResult<RetirementSc
     };
     let (counted, missing) = paid_at(current_age);
     let (later_counted, later_missing) = paid_at(later_age);
-    unconverted |= missing | later_missing;
+    unconverted |= missing;
+    // A rate missing only for a pension still to start drops its line, not
+    // every figure on the screen.
+    let later_age = later_age.filter(|_| !later_missing);
     let extra: Decimal = counted.iter().flatten().copied().sum();
     let mut screen = RetirementScreen {
         incomes: income_list
