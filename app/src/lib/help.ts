@@ -159,17 +159,16 @@ export const helpTopics: HelpTopic[] = [
 			{
 				heading: 'Setting it up',
 				steps: [
-					'Under Sources, press Edit. Group asset classes into sources and give each a yearly rate.',
+					'Open Setup at the bottom. Under Sources, press Edit, group asset classes into sources and give each a yearly rate.',
 					'Add income levels: the yearly incomes you care about.',
-					'Add pensions or other income with the age they start, and your birth year below them. Without it they aren’t counted.'
+					'In Setup, add pensions or other income with the age they start, and your birth year below them. Without it they aren’t counted.'
 				]
 			},
 			{
 				heading: 'Reading it',
 				points: [
 					'Each level shows how far it is covered, counted four ways, from cash income only to including your home.',
-					'Show me switches between today and a later age. It appears when a pension starts or ends later.',
-					'Type a desired income to see the net worth it needs.'
+					'The top card shows what each of the four ways pays a year. When a pension starts later, it also says what you get from then.'
 				]
 			}
 		]

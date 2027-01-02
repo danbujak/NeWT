@@ -126,8 +126,8 @@ export const commands = {
 	showLine: (key: string, shown: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("show_line", { key, shown }, options),
 	/** Every series, for the Targets screen. */
 	seriesScreen: (options?: InvokeOptions) => __TAURI_INVOKE<SeriesScreen>("series_screen", undefined, options),
-	/** The Retirement screen as of today, with the pensions paid at `age`. */
-	retirementScreen: (age: number | null, options?: InvokeOptions) => __TAURI_INVOKE<RetirementScreen>("retirement_screen", { age }, options),
+	/** The Retirement screen as of today. */
+	retirementScreen: (options?: InvokeOptions) => __TAURI_INVOKE<RetirementScreen>("retirement_screen", undefined, options),
 	/** The Income screen as of today (spec 036). */
 	incomeScreen: (options?: InvokeOptions) => __TAURI_INVOKE<IncomeScreen>("income_screen", undefined, options),
 	/** Saves the typed income figures that changed. */
@@ -161,8 +161,6 @@ export const commands = {
 	saveRetirementLevel: (input: LevelInput, shown: LevelInput, currency: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("save_retirement_level", { input, shown, currency }, options),
 	/** Deletes a retirement level. */
 	deleteRetirementLevel: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("delete_retirement_level", { id }, options),
-	/** Saves the desired retirement income. */
-	saveDesiredIncome: (income: string, shown: string, currency: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("save_desired_income", { income, shown, currency }, options),
 	/** Saves the retirement sources, which buckets they hold and the home. */
 	saveRetirementSources: (edit: SourcesEdit, options?: InvokeOptions) => __TAURI_INVOKE<null>("save_retirement_sources", { edit }, options),
 	/** Adds or changes a pension or other income. */
@@ -986,14 +984,14 @@ export type CurrentIncome = {
 	yearly: string,
 	/**  A twelfth of the year, before tax. */
 	monthly: string,
-	/**  What cash income alone pays a year. */
-	cash: string,
 	/**
 	 *  The part from the sources, and the part from pensions and other
 	 *  income when there is some.
 	 */
 	savings: string,
 	pensions?: string | null,
+	/**  The income once the last pension still to start has started. */
+	later?: LaterIncome | null,
 };
 
 /**  Everything the dashboard shows. */
@@ -1725,8 +1723,8 @@ export type IncomeRow = {
 	end_age?: number | null,
 	indexed: boolean,
 	/**
-	 *  What it counts as in the age shown, in today's money and the screen's
-	 *  currency. `None` when it isn't being paid then.
+	 *  What it counts as today, in the screen's currency. `None` when it
+	 *  isn't being paid yet or any more.
 	 */
 	counts?: string | null,
 	form: IncomeInput,
@@ -1810,6 +1808,12 @@ export type InlineSaved = {
 	undo?: RowUndo | null,
 };
 
+/**  What `CurrentIncome::yearly` becomes from an age, with today's money. */
+export type LaterIncome = {
+	age: number,
+	yearly: string,
+};
+
 /**  A line's name in the chart's legend, which switches it on and off. */
 export type LegendEntry = {
 	/**  A built-in line's key, or a series' ID. */
@@ -1851,13 +1855,6 @@ export type LevelInput = {
 	name: string,
 	income: string,
 	monthly: string,
-};
-
-/**  A level's line on the chart. */
-export type LevelMark = {
-	name: string,
-	amount: string,
-	pct: string,
 };
 
 /**  What the owner chose for one line. */
@@ -2118,7 +2115,7 @@ export type PasteReview = {
 	can_fill: boolean,
 };
 
-/**  One bar of "What your money pays a year". */
+/**  What one way of counting pays a year today. */
 export type PayStep = {
 	name: string,
 	/**  Which rates on which sources make it up. */
@@ -2126,19 +2123,6 @@ export type PayStep = {
 	total: string,
 	/**  What it adds to the step before; empty for the first. */
 	added: string,
-	/**
-	 *  Widths on the chart's axis, as percents. Both include the other
-	 *  income, which is the first `extra_pct` of the bar.
-	 */
-	extra_pct: string,
-	before_pct: string,
-	total_pct: string,
-	/**
-	 *  The net worth the desired income needs, and the share of the pay it
-	 *  would use.
-	 */
-	required?: string | null,
-	used?: string | null,
 };
 
 /**  A percentage, worded for display. */
@@ -2373,11 +2357,8 @@ export type RetirementScreen = {
 	levels: LevelCard[],
 	/**  None without sources or amounts. */
 	current?: CurrentIncome | null,
-	/**  Empty without sources. */
+	/**  The four ways; empty without sources or amounts. */
 	steps: PayStep[],
-	marks: LevelMark[],
-	/**  As typed, with separators. */
-	desired_income: string,
 	milestones: Milestone[],
 	/**  What to say when there is no milestone. */
 	milestone_note: string,
@@ -2398,10 +2379,6 @@ export type RetirementScreen = {
 	incomes: IncomeRow[],
 	/**  What they count as together; `None` without one or without amounts. */
 	income_total?: string | null,
-	/**  The later ages at which what is paid changes. */
-	ages: number[],
-	/**  The one of `ages` shown; `None` is today. */
-	age?: number | null,
 	/**  The year of birth as saved (shared with the projection), or empty. */
 	birth_year: string,
 	/**  Inflation a year as a percent. */
@@ -2693,8 +2670,6 @@ export type SourceRow = {
 	/**  Percents, as typed. */
 	total_rate: string,
 	cash_rate: string,
-	/**  Which of the four ways count it. */
-	counted: boolean[],
 };
 
 /**  The whole Sources form, saved in one write. Sources left out are deleted. */

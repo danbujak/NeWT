@@ -19,8 +19,8 @@ use crate::ids::{
     AccountId, AssetClassId, RetirementIncomeId, RetirementLevelId, RetirementSourceId,
 };
 use crate::retirement::{
-    Level, Source, SourceKind, Standing, Way, class_sources, desired_income, home_accounts, levels,
-    moved_classes, sources, standing,
+    Level, Source, SourceKind, Standing, Way, class_sources, home_accounts, levels, moved_classes,
+    sources, standing,
 };
 use crate::retirement_incomes::{Income, incomes, inflation};
 use crate::store::Queries;
@@ -106,13 +106,13 @@ pub struct IncomeRow {
     pub start_age: u32,
     pub end_age: Option<u32>,
     pub indexed: bool,
-    /// What it counts as in the age shown, in today's money and the screen's
-    /// currency. `None` when it isn't being paid then.
+    /// What it counts as today, in the screen's currency. `None` when it
+    /// isn't being paid yet or any more.
     pub counts: Option<String>,
     pub form: IncomeInput,
 }
 
-/// One bar of "What your money pays a year".
+/// What one way of counting pays a year today.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct PayStep {
@@ -122,24 +122,6 @@ pub struct PayStep {
     pub total: String,
     /// What it adds to the step before; empty for the first.
     pub added: String,
-    /// Widths on the chart's axis, as percents. Both include the other
-    /// income, which is the first `extra_pct` of the bar.
-    pub extra_pct: String,
-    pub before_pct: String,
-    pub total_pct: String,
-    /// The net worth the desired income needs, and the share of the pay it
-    /// would use.
-    pub required: Option<String>,
-    pub used: Option<String>,
-}
-
-/// A level's line on the chart.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "specta", derive(specta::Type))]
-pub struct LevelMark {
-    pub name: String,
-    pub amount: String,
-    pub pct: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -164,8 +146,6 @@ pub struct SourceRow {
     /// Percents, as typed.
     pub total_rate: String,
     pub cash_rate: String,
-    /// Which of the four ways count it.
-    pub counted: Vec<bool>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -196,12 +176,20 @@ pub struct CurrentIncome {
     pub yearly: String,
     /// A twelfth of the year, before tax.
     pub monthly: String,
-    /// What cash income alone pays a year.
-    pub cash: String,
     /// The part from the sources, and the part from pensions and other
     /// income when there is some.
     pub savings: String,
     pub pensions: Option<String>,
+    /// The income once the last pension still to start has started.
+    pub later: Option<LaterIncome>,
+}
+
+/// What `CurrentIncome::yearly` becomes from an age, with today's money.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct LaterIncome {
+    pub age: u32,
+    pub yearly: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -214,11 +202,8 @@ pub struct RetirementScreen {
     pub levels: Vec<LevelCard>,
     /// None without sources or amounts.
     pub current: Option<CurrentIncome>,
-    /// Empty without sources.
+    /// The four ways; empty without sources or amounts.
     pub steps: Vec<PayStep>,
-    pub marks: Vec<LevelMark>,
-    /// As typed, with separators.
-    pub desired_income: String,
     pub milestones: Vec<Milestone>,
     /// What to say when there is no milestone.
     pub milestone_note: String,
@@ -237,10 +222,6 @@ pub struct RetirementScreen {
     pub incomes: Vec<IncomeRow>,
     /// What they count as together; `None` without one or without amounts.
     pub income_total: Option<String>,
-    /// The later ages at which what is paid changes.
-    pub ages: Vec<u32>,
-    /// The one of `ages` shown; `None` is today.
-    pub age: Option<u32>,
     /// The year of birth as saved (shared with the projection), or empty.
     pub birth_year: String,
     /// Inflation a year as a percent.
@@ -531,17 +512,6 @@ fn income_row(i: &Income, shown_in: Currency, counts: Option<Decimal>) -> Income
 
 /// The Retirement screen as of `today`.
 pub fn retirement_screen(db: &Db, today: NaiveDate) -> ScreenResult<RetirementScreen> {
-    retirement_screen_at(db, today, None)
-}
-
-/// The Retirement screen with the pensions and other income paid at `age`
-/// (spec 043), or today's when `age` is `None` or not one of the screen's
-/// `ages`. What the money pays is today's either way.
-pub fn retirement_screen_at(
-    db: &Db,
-    today: NaiveDate,
-    age: Option<u32>,
-) -> ScreenResult<RetirementScreen> {
     let list = sources(db)?;
     let currency = dashboard_currency_code("display_currency", &dashboard_currency(db)?)?;
     let placed = class_sources(db)?;
@@ -557,46 +527,49 @@ pub fn retirement_screen_at(
         })
         .collect();
     all_levels.sort_by(|a, b| (a.income.amount, &a.name).cmp(&(b.income.amount, &b.name)));
-    let desired = desired_income(db)?.map(|figure| {
-        figure_in(&ledger, figure, currency, today, today).unwrap_or_else(|| {
-            unconverted = true;
-            figure.amount
-        })
-    });
     let income_list = incomes(db)?;
     let inflation_rate = inflation(db)?;
     let born = birth_year(db)?;
     let current_age = age_now(&born, today);
-    let mut ages: Vec<u32> = income_list
-        .iter()
-        .flat_map(|i| [Some(i.start_age), i.end_age])
-        .flatten()
-        .filter(|a| current_age.is_some_and(|now| *a > now))
-        .collect();
-    ages.sort_unstable();
-    ages.dedup();
-    let age = age.filter(|a| ages.contains(a));
-    // What each income counts as at the age shown.
-    let counted: Vec<Option<Decimal>> = income_list
-        .iter()
-        .map(|i| {
-            let at = age.or(current_age)?;
-            if !i.paid_at(at) {
-                return None;
-            }
-            // Unrounded: only the total paid is rounded.
-            let amount = match ledger.convert(today, i.amount, currency) {
-                _ if i.amount.currency == currency => i.amount.amount,
-                Some(converted) => converted.amount,
-                None => {
-                    unconverted = true;
-                    i.amount.amount
+    // The latest age at which a pension not yet paid starts.
+    let later_age = current_age.and_then(|now| {
+        income_list
+            .iter()
+            .map(|i| i.start_age)
+            .filter(|a| *a > now)
+            .max()
+    });
+    // What each income counts as at `at`, unrounded: only the total paid is
+    // rounded. The second value says whether a rate was missing.
+    let paid_at = |at: Option<u32>| -> (Vec<Option<Decimal>>, bool) {
+        let mut missing = false;
+        let counted = income_list
+            .iter()
+            .map(|i| {
+                let at = at?;
+                if !i.paid_at(at) {
+                    return None;
                 }
-            };
-            let years = at.saturating_sub(current_age.unwrap_or(at));
-            Some(i.todays_value(amount, years, inflation_rate))
-        })
-        .collect();
+                let amount = match ledger.convert(today, i.amount, currency) {
+                    _ if i.amount.currency == currency => i.amount.amount,
+                    Some(converted) => converted.amount,
+                    None => {
+                        missing = true;
+                        i.amount.amount
+                    }
+                };
+                let years = at.saturating_sub(current_age.unwrap_or(at));
+                Some(i.todays_value(amount, years, inflation_rate))
+            })
+            .collect();
+        (counted, missing)
+    };
+    let (counted, missing) = paid_at(current_age);
+    let (later_counted, later_missing) = paid_at(later_age);
+    unconverted |= missing;
+    // A rate missing only for a pension still to start drops its line, not
+    // every figure on the screen.
+    let later_age = later_age.filter(|_| !later_missing);
     let extra: Decimal = counted.iter().flatten().copied().sum();
     let mut screen = RetirementScreen {
         incomes: income_list
@@ -605,8 +578,6 @@ pub fn retirement_screen_at(
             .map(|(i, c)| income_row(i, currency, *c))
             .collect(),
         income_total: None,
-        ages,
-        age,
         birth_year: born,
         inflation: percent_of_fraction(inflation_rate),
 
@@ -615,8 +586,6 @@ pub fn retirement_screen_at(
         levels: all_levels.iter().map(|l| level_card(l, None)).collect(),
         current: None,
         steps: Vec::new(),
-        marks: Vec::new(),
-        desired_income: desired.map(whole).unwrap_or_default(),
         milestones: Vec::new(),
         milestone_note: String::new(),
         net_worth: None,
@@ -684,36 +653,27 @@ pub fn retirement_screen_at(
             .collect();
     }
 
-    let pays: Vec<Decimal> = Way::ALL.iter().map(|w| now.pays(&list, *w)).collect();
-    let highest = all_levels
-        .iter()
-        .map(|l| l.income.amount)
-        .chain(pays.iter().copied())
-        .max()
-        .unwrap_or_default();
-    // Room at the right for the last label.
-    let axis = highest * Decimal::new(106, 2);
-    screen.marks = all_levels
-        .iter()
-        .map(|l| LevelMark {
-            name: l.name.clone(),
-            amount: short(l.income.amount),
-            pct: pct(l.income.amount, axis),
-        })
-        .collect();
     if paying {
         let yearly = now.pays(&list, Way::RealEstate);
+        let later = later_age.map(|age| {
+            let extra_then: Decimal = later_counted.iter().flatten().copied().sum();
+            LaterIncome {
+                age,
+                yearly: dollars(
+                    (now.from_sources(&list, Way::RealEstate) + extra_then).round_dp(2),
+                ),
+            }
+        });
         screen.current = Some(CurrentIncome {
             savings: dollars(now.from_sources(&list, Way::RealEstate)),
             pensions: (!extra.is_zero()).then(|| dollars(extra)),
             yearly: dollars(yearly),
             monthly: dollars(yearly / Decimal::from(12)),
-            cash: dollars(now.pays(&list, Way::CashIncome)),
+            later,
         });
         let mut before = extra;
         for (i, way) in Way::ALL.into_iter().enumerate() {
-            let total = pays[i];
-            let required = desired.and_then(|d| now.required(&list, way, d));
+            let total = now.pays(&list, way);
             screen.steps.push(PayStep {
                 name: WAY_NAMES[i].to_string(),
                 detail: match (i, extra.is_zero()) {
@@ -734,13 +694,6 @@ pub fn retirement_screen_at(
                 } else {
                     format!("+{}", dollars(total - before))
                 },
-                extra_pct: pct(extra, axis),
-                before_pct: pct(before.min(total), axis),
-                total_pct: pct(total, axis),
-                required: required.map(short),
-                used: required
-                    .and(desired)
-                    .map(|d| format!("{:.2}%", round(d / total * Decimal::ONE_HUNDRED, 2))),
             });
             before = total;
         }
@@ -803,7 +756,6 @@ fn source_rows(list: &[Source], now: Option<&Standing>) -> Vec<SourceRow> {
             bar_pct: pct(value(s), largest),
             total_rate: percent_of_fraction(s.total_rate),
             cash_rate: percent_of_fraction(s.cash_rate),
-            counted: Way::ALL.iter().map(|w| w.counts(s.kind)).collect(),
         })
         .collect()
 }
@@ -882,24 +834,6 @@ pub fn save_retirement_level(
 pub fn delete_retirement_level(db: &mut Db, id: &str) -> ScreenResult<()> {
     let id: RetirementLevelId = parse_id("id", id)?;
     db.write(|w| w.delete_level(id))?;
-    Ok(())
-}
-
-/// Saves the desired income typed in `currency`, unless it is what was shown.
-pub fn save_desired_income(
-    db: &mut Db,
-    text: &str,
-    shown: &str,
-    currency: &str,
-) -> ScreenResult<()> {
-    let currency = dashboard_currency_code("currency", currency)?;
-    let income = kept(
-        money_field("desired_income", text)?,
-        money_field("desired_income", shown)?,
-        desired_income(db)?,
-        currency,
-    );
-    db.write(|w| w.set_desired_income(income))?;
     Ok(())
 }
 

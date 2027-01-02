@@ -18,9 +18,9 @@ const core = `
 const level = ${level.toString()};
 state.levels = [level('Basics', '4,800', 4)];
 handlers.retirement_screen = () => ({
-  currency: 'CAD', missing_rate: null, current: null, levels: state.levels, steps: [], marks: [], desired_income: '',
+  currency: 'CAD', missing_rate: null, current: null, levels: state.levels, steps: [],
   milestones: [], milestone_note: '', net_worth: '$1,000', sources: [], unplaced: null, classes: [], moved: [], accounts: [],
-  incomes: [], income_total: null, ages: [], age: null, birth_year: '', inflation: '2'
+  incomes: [], income_total: null, birth_year: '', inflation: '2'
 });
 handlers.save_retirement_level = ({ input }) => {
   state.levels = [...state.levels, level(input.name, input.income, 4)];
