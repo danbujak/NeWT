@@ -583,3 +583,34 @@ fn nothing_is_lost_when_the_apps_locks_are_dropped_and_the_cli_runs() {
     let seen = classes();
     assert!(seen.contains("Saved afterwards"), "{seen}");
 }
+
+#[test]
+fn simulating_the_sample_plan_gives_chances_and_can_keep_one() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("newt.db");
+    let mut db = newt_core::Db::open(&path).unwrap();
+    newt_core::sample::fill(&mut db, newt_core::screens::today()).unwrap();
+    drop(db);
+    let (ok, out, err) = newt(&[
+        "simulate".as_ref(),
+        "--year".as_ref(),
+        "2008".as_ref(),
+        "--save-result".as_ref(),
+        "--db".as_ref(),
+        path.as_os_str(),
+    ]);
+    assert!(ok, "{err}");
+    for part in [
+        "Retire at 52:",
+        "Random markets: the money lasts in",
+        "Past markets:",
+        "picked: 2008",
+        "Chance by retirement age",
+        "Result saved.",
+    ] {
+        assert!(out.contains(part), "no \"{part}\" in:\n{out}");
+    }
+    let db = newt_core::Db::open(&path).unwrap();
+    let saved = newt_core::retirement_plans::saved_runs(&db).unwrap();
+    assert_eq!(saved.len(), 1);
+}

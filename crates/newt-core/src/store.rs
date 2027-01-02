@@ -1306,6 +1306,13 @@ impl Raw {
             .ok_or_else(|| corrupt(format!("column {i} is empty")))
     }
 
+    pub(crate) fn opt_int(&self, i: usize) -> Result<Option<i64>> {
+        match self.0.get(i) {
+            Some(Value::Null) | None => Ok(None),
+            _ => self.int(i).map(Some),
+        }
+    }
+
     pub(crate) fn int(&self, i: usize) -> Result<i64> {
         match self.0.get(i) {
             Some(Value::Integer(n)) => Ok(*n),

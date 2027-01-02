@@ -49,6 +49,10 @@ const MIGRATIONS: &[(i64, &str)] = &[
     (22, include_str!("../migrations/0022_income_sections.sql")),
     (23, include_str!("../migrations/0023_income_bank.sql")),
     (24, include_str!("../migrations/0024_holding_cost.sql")),
+    (
+        25,
+        include_str!("../migrations/0025_retirement_simulation.sql"),
+    ),
 ];
 
 /// The newest schema version this code knows.
@@ -161,6 +165,7 @@ impl Db {
         crate::series::carry_old_plan(&mut db)?;
         crate::retirement_carry::carry_bucket_sources(&mut db)?;
         crate::income_sections::carry_lines(&mut db)?;
+        crate::retirement_plans::carry_behaviours(&mut db)?;
         Ok(db)
     }
 

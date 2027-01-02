@@ -7,6 +7,7 @@ use crate::db::Writer;
 use crate::error::Result;
 use crate::ids::{AccountTypeId, AssetClassId, TaxTreatmentId};
 use crate::model::{AccountType, AssetClass, Category, PartKind, TaxClass, TaxTreatment};
+use crate::retirement_plans::starting_behaviour;
 use crate::store::Queries;
 
 /// Name, category and default part kind of each starting account type.
@@ -94,7 +95,7 @@ fn seed_classes(w: &mut Writer<'_>) -> Result<HashMap<String, AssetClassId>> {
     let mut ids = HashMap::new();
     for (order, (top, children)) in (1..).zip(STARTING_ASSET_CLASSES) {
         let parent = AssetClass::new(*top, None, order);
-        w.create_asset_class(&parent)?;
+        w.create_asset_class_behaving(&parent, starting_behaviour(top))?;
         ids.insert(top.to_lowercase(), parent.id);
         for (child_order, child) in (1..).zip(*children) {
             let class = AssetClass::new(*child, Some(parent.id), child_order);

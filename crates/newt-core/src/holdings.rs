@@ -17,6 +17,7 @@ use crate::error::{Error, Result};
 use crate::ids::*;
 use crate::model::*;
 use crate::money::{Currency, Money};
+use crate::simulation::Behaviour;
 use crate::store::{FROM_HOLDINGS, Queries, Raw, corrupt, one, rows};
 
 // ---------------------------------------------------------------------------
@@ -405,8 +406,22 @@ impl Writer<'_> {
     // --- asset classes -----------------------------------------------------
 
     pub fn create_asset_class(&mut self, c: &AssetClass) -> Result<AssetClassId> {
+        self.create_asset_class_behaving(c, None)
+    }
+
+    /// [`Writer::create_asset_class`] with what the class behaves like in a
+    /// retirement simulation (spec 048).
+    pub(crate) fn create_asset_class_behaving(
+        &mut self,
+        c: &AssetClass,
+        behaviour: Option<Behaviour>,
+    ) -> Result<AssetClassId> {
         self.check_class(c, None)?;
-        self.insert_row("asset_classes", "id", &c.id.to_string(), class_columns(c))?;
+        let mut columns = class_columns(c);
+        if let Some(behaviour) = behaviour {
+            columns.push(("behaves_like", Val::text(behaviour.as_str())));
+        }
+        self.insert_row("asset_classes", "id", &c.id.to_string(), columns)?;
         Ok(c.id)
     }
 
