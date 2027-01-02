@@ -291,7 +291,7 @@ fn progress(pays: Decimal, income: Decimal) -> String {
 }
 
 /// `$1.25M`, `$500k`, `$950`.
-fn short(value: Decimal) -> String {
+pub(super) fn short(value: Decimal) -> String {
     let thousand = Decimal::ONE_THOUSAND;
     let million = thousand * thousand;
     let sign = if value < Decimal::ZERO { "-" } else { "" };
@@ -305,7 +305,7 @@ fn short(value: Decimal) -> String {
     }
 }
 
-fn dollars(value: Decimal) -> String {
+pub(super) fn dollars(value: Decimal) -> String {
     let text = whole(value);
     match text.strip_prefix('-') {
         Some(rest) => format!("-${rest}"),
@@ -480,7 +480,7 @@ fn age_now(birth_year: &str, today: NaiveDate) -> Option<u32> {
 }
 
 /// An amount with its currency said when it isn't the screen's.
-fn own_amount(amount: Money, shown_in: Currency) -> String {
+pub(super) fn own_amount(amount: Money, shown_in: Currency) -> String {
     let text = dollars(amount.amount);
     match amount.currency {
         c if c == shown_in => text,

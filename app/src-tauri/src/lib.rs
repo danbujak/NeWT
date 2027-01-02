@@ -26,13 +26,14 @@ use newt_core::screens::{
     EntryInput, FormChoices, GroupInput, GroupRow, Grouping, HistoryScreen, HoldingField,
     HoldingInput, HoldingSolved, HoldingsPreview, IncomeBankInput, IncomeCategoryInput,
     IncomeEditor, IncomeInput, IncomeLineInput, IncomeLinesScreen, IncomeRates, IncomeScreen,
-    IncomeSectionInput, IncomeSectionTotal, IncomeYearInput, InlineSaved, LevelInput, ListsScreen,
-    MarkedUnchanged, MilestoneEdit, MilestonesScreen, PasteApplied, PasteApply, PasteReview,
-    PlanHoldInput, PlanScreen, PlanStepInput, ProjectionInput, ProjectionScreen, RateBox, RateView,
-    RestorePreview, RetirementScreen, RowUndo, ScreenError, ScreenResult, SecuritiesScreen,
-    SecurityChoice, SecurityInput, SeriesInput, SettingsScreen, SnapshotCheck, SnapshotInput,
-    SnapshotRecorded, SnapshotsScreen, SourcesEdit, StatementCheck, SuggestedPaths, TargetEditor,
-    TargetsCheck, TargetsInput, TaxTreatmentInput, TodayRate, TypeColour, TypeInput, WhyScreen,
+    IncomeSectionInput, IncomeSectionTotal, IncomeYearInput, InlineSaved, KeptResult, LevelInput,
+    ListsScreen, MarkedUnchanged, MilestoneEdit, MilestonesScreen, PasteApplied, PasteApply,
+    PasteReview, PlanForm, PlanHoldInput, PlanScreen, PlanStepInput, ProjectionInput,
+    ProjectionScreen, RateBox, RateView, RestorePreview, RetirementScreen, RowUndo, ScreenError,
+    ScreenResult, SecuritiesScreen, SecurityChoice, SecurityInput, SeriesInput, SettingsScreen,
+    SimulationRun, SimulationScreen, SnapshotCheck, SnapshotInput, SnapshotRecorded,
+    SnapshotsScreen, SourcesEdit, StatementCheck, SuggestedPaths, TargetEditor, TargetsCheck,
+    TargetsInput, TaxTreatmentInput, TodayRate, TypeColour, TypeInput, WhyScreen,
 };
 use specta_typescript::Typescript;
 use tauri::{Manager, State};
@@ -1028,6 +1029,67 @@ fn retirement_screen(db: State<'_, Database>) -> Result<RetirementScreen, Screen
     db.with(|db| screens::retirement_screen(db, screens::today()))
 }
 
+/// "Your plan" and the saved results on Retirement (spec 048).
+#[tauri::command]
+fn simulation_screen(
+    db: State<'_, Database>,
+    plan: String,
+) -> Result<SimulationScreen, ScreenError> {
+    db.with(|db| screens::simulation_screen(db, &plan, screens::today()))
+}
+
+/// Saves the fields of a plan and returns its ID.
+#[tauri::command]
+fn save_retirement_plan(
+    db: State<'_, Database>,
+    input: PlanForm,
+    shown: PlanForm,
+    currency: String,
+) -> Result<String, ScreenError> {
+    db.with(|db| screens::save_retirement_plan(db, &input, &shown, &currency))
+}
+
+#[tauri::command]
+fn add_retirement_plan(db: State<'_, Database>, from: String) -> Result<String, ScreenError> {
+    db.with(|db| screens::add_retirement_plan(db, &from))
+}
+
+#[tauri::command]
+fn delete_retirement_plan(db: State<'_, Database>, id: String) -> Result<(), ScreenError> {
+    db.with(|db| screens::delete_retirement_plan(db, &id))
+}
+
+#[tauri::command]
+fn set_class_behaviour(
+    db: State<'_, Database>,
+    class: String,
+    behaves: String,
+) -> Result<(), ScreenError> {
+    db.with(|db| screens::set_class_behaviour(db, &class, &behaves))
+}
+
+/// Runs a plan. The database is held only while its figures are gathered.
+#[tauri::command]
+async fn run_retirement_simulation(
+    db: State<'_, Database>,
+    plan: String,
+) -> Result<SimulationRun, ScreenError> {
+    let of = db.with(|db| screens::simulation_inputs(db, &plan, screens::today()))?;
+    tauri::async_runtime::spawn_blocking(move || screens::run_simulation(&of))
+        .await
+        .map_err(|e| ScreenError::general(e.to_string()))?
+}
+
+#[tauri::command]
+fn save_retirement_result(db: State<'_, Database>, kept: KeptResult) -> Result<(), ScreenError> {
+    db.with(|db| screens::save_retirement_result(db, &kept, screens::today()))
+}
+
+#[tauri::command]
+fn delete_retirement_result(db: State<'_, Database>, id: String) -> Result<(), ScreenError> {
+    db.with(|db| screens::delete_retirement_result(db, &id))
+}
+
 /// The Plan screen as of today (spec 044).
 #[tauri::command]
 fn plan_screen(db: State<'_, Database>) -> Result<PlanScreen, ScreenError> {
@@ -1672,6 +1734,14 @@ fn specta_builder() -> Builder<tauri::Wry> {
             show_line,
             series_screen,
             retirement_screen,
+            simulation_screen,
+            save_retirement_plan,
+            add_retirement_plan,
+            delete_retirement_plan,
+            set_class_behaviour,
+            run_retirement_simulation,
+            save_retirement_result,
+            delete_retirement_result,
             income_screen,
             save_income_years,
             delete_income_figures,

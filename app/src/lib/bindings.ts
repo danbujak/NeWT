@@ -128,6 +128,17 @@ export const commands = {
 	seriesScreen: (options?: InvokeOptions) => __TAURI_INVOKE<SeriesScreen>("series_screen", undefined, options),
 	/** The Retirement screen as of today. */
 	retirementScreen: (options?: InvokeOptions) => __TAURI_INVOKE<RetirementScreen>("retirement_screen", undefined, options),
+	/** "Your plan" and the saved results on Retirement (spec 048). */
+	simulationScreen: (plan: string, options?: InvokeOptions) => __TAURI_INVOKE<SimulationScreen>("simulation_screen", { plan }, options),
+	/** Saves the fields of a plan and returns its ID. */
+	saveRetirementPlan: (input: PlanForm, shown: PlanForm, currency: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("save_retirement_plan", { input, shown, currency }, options),
+	addRetirementPlan: (from: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("add_retirement_plan", { from }, options),
+	deleteRetirementPlan: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("delete_retirement_plan", { id }, options),
+	setClassBehaviour: (_class: string, behaves: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_class_behaviour", { class: _class, behaves }, options),
+	/** Runs a plan. The database is held only while its figures are gathered. */
+	runRetirementSimulation: (plan: string, options?: InvokeOptions) => __TAURI_INVOKE<SimulationRun>("run_retirement_simulation", { plan }, options),
+	saveRetirementResult: (kept: KeptResult, options?: InvokeOptions) => __TAURI_INVOKE<null>("save_retirement_result", { kept }, options),
+	deleteRetirementResult: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("delete_retirement_result", { id }, options),
 	/** The Income screen as of today (spec 036). */
 	incomeScreen: (options?: InvokeOptions) => __TAURI_INVOKE<IncomeScreen>("income_screen", undefined, options),
 	/** Saves the typed income figures that changed. */
@@ -750,6 +761,23 @@ export type BalanceRow = {
 	amount: Amount,
 };
 
+/**  One asset class and what its money behaves like. */
+export type BehavingClass = {
+	id: string,
+	name: string,
+	/**  The class it is under, for a second-level class. */
+	parent?: string | null,
+	/**  Today's value without the home; a top class counts those under it. */
+	today: string,
+	/**  The choice shown: empty follows the parent. */
+	behaves: string,
+};
+
+export type BehaviourChoice = {
+	value: string,
+	name: string,
+};
+
 /**  One beneficiary as typed, or as the account screen shows it. */
 export type BeneficiaryInput = {
 	name: string,
@@ -1262,6 +1290,20 @@ export type FormChoices = {
 	part_kinds: string[],
 	/**  Every live asset class, labelled "Equities / US equity" (spec 019). */
 	classes: ListChoice[],
+};
+
+export type GridCell = {
+	/**  `None` when that age can't be simulated. */
+	chance?: string | null,
+	/**  `good`, `warn` or `bad`. */
+	tone: string,
+	/**  The plan's own age and spending. */
+	here: boolean,
+};
+
+export type GridRow = {
+	age: number,
+	cells: GridCell[],
 };
 
 /**  The group form's fields, as typed. */
@@ -1808,6 +1850,16 @@ export type InlineSaved = {
 	undo?: RowUndo | null,
 };
 
+/**  What "Save result" keeps, as the run gave it. */
+export type KeptResult = {
+	plan_id: string,
+	plan_name: string,
+	savings: string,
+	currency: string,
+	chance: string,
+	chance_without_cuts: string,
+};
+
 /**  What `CurrentIncome::yearly` becomes from an age, with today's money. */
 export type LaterIncome = {
 	age: number,
@@ -2051,6 +2103,16 @@ export type PartialShare = {
 	whole: Amount,
 };
 
+/**  One past starting year. Amounts are whole, from retirement on. */
+export type PastLine = {
+	year: number,
+	/**  "$1.2M left", or "runs out at 84". */
+	ends: string,
+	/**  The years history covers, when fewer than the plan needs. */
+	covers?: number | null,
+	values: string[],
+};
+
 /**  The lines to put in the form. */
 export type PasteApplied = {
 	holdings: HoldingInput[],
@@ -2150,6 +2212,27 @@ export type PlanAccount = {
 	name: string,
 };
 
+/**
+ *  A plan's fields, as typed. Amounts are in the screen's currency and rates
+ *  are percents. An empty ID is a plan not saved yet.
+ */
+export type PlanForm = {
+	id: string,
+	name: string,
+	retire_age: string,
+	last_age: string,
+	must: string,
+	nice: string,
+	saving: string,
+	tax_rate: string,
+	cut_on: boolean,
+	cut_by: string,
+	cut_below: string,
+	/**  `today` or `targets`. */
+	invested_as: string,
+	lower_returns: string,
+};
+
 /**  A hold's fields, as typed. An empty ID adds one. */
 export type PlanHoldInput = {
 	id: string,
@@ -2182,6 +2265,11 @@ export type PlanInput = {
 	saving: string,
 	growth: string,
 	raise: string,
+};
+
+export type PlanName = {
+	id: string,
+	name: string,
 };
 
 export type PlanScreen = {
@@ -2400,6 +2488,15 @@ export type RowUndo = {
 	previous?: EntryInput | null,
 };
 
+export type SavedResult = {
+	id: string,
+	date: string,
+	plan: string,
+	savings: string,
+	chance: string,
+	chance_without_cuts: string,
+};
+
 /**  An error to show on a screen. */
 export type ScreenError = {
 	/**
@@ -2538,6 +2635,61 @@ export type SettingsScreen = {
 	last_backup?: string | null,
 	/**  Why the last daily backup failed, until one succeeds. */
 	last_error?: string | null,
+};
+
+export type SimulationRun = {
+	stamp: string,
+	plan_name: string,
+	last_age: number,
+	/**  The age today, where the chart starts. */
+	age: number,
+	/**  The age retirement starts in the run. */
+	retire_age: number,
+	runs: string,
+	chance: string,
+	chance_without_cuts: string,
+	past_lasted: number,
+	past_lasted_without_cuts: number,
+	past_total: number,
+	cuts_on: boolean,
+	cut_years: number,
+	longest_cut: number,
+	/**  The typical age the money runs out, in the runs where it does. */
+	out_at?: number | null,
+	/**  Savings at each age from today: 90th percentile, median and 10th. */
+	good: string[],
+	typical: string[],
+	bad: string[],
+	best?: PastLine | null,
+	middle?: PastLine | null,
+	tenth?: PastLine | null,
+	worst?: PastLine | null,
+	/**  Every history year, to pick from. */
+	years: PastLine[],
+	pick: number,
+	/**  Total spending of each grid column. */
+	spending: string[],
+	grid: GridRow[],
+	keep: KeptResult,
+};
+
+export type SimulationScreen = {
+	currency: string,
+	plans: PlanName[],
+	plan: PlanForm,
+	/**  What the plan starts from; `None` when a rate is missing. */
+	starts_from?: string | null,
+	/**  Money not counted, such as "Other $4,000"; the home isn't listed. */
+	left_out: string[],
+	/**  One line on how the money is invested, for the closed heading. */
+	invested: string,
+	choices: BehaviourChoice[],
+	classes: BehavingClass[],
+	/**  Why the plan can't be run. */
+	missing?: string | null,
+	/**  Changes when anything a run works from does. */
+	stamp: string,
+	saved: SavedResult[],
 };
 
 /**  What recording a snapshot on a date would do. */
