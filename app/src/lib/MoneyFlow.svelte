@@ -7,28 +7,26 @@
 	import BankChange from './BankChange.svelte';
 	import type { FlowShow } from './charts.ts';
 
-	// The Money flow view (spec 036): one section's diagrams. Lines are edited on
-	// Details.
+	// The Sankey view (spec 036): one section's diagrams. Lines are edited from
+	// the Edit button above it.
 
 	let {
-		section = $bindable(null),
+		section,
 		editing = $bindable(false),
-		onedit,
 		show = $bindable('amounts')
 	}: {
-		section?: string | null;
+		/** The entry drawn, picked in the card above. */
+		section: string;
 		/** Whether the bank figures are being typed. */
 		editing?: boolean;
-		/** Opens a section's editor. */
-		onedit: (section: string) => void;
 		/** What is written on the diagrams. */
 		show?: FlowShow;
 	} = $props();
 
-	const shows: [FlowShow, string][] = [
-		['amounts', 'Amounts'],
-		['percent', 'Percent'],
-		['hidden', 'Hidden']
+	const shows: [FlowShow, string, string][] = [
+		['amounts', 'Amounts', '$'],
+		['percent', 'Percent', '%'],
+		['hidden', 'Hidden', '✕']
 	];
 	let screen = $state<IncomeLinesScreen | null>(null);
 	let error = $state<string | null>(null);
@@ -44,7 +42,6 @@
 			const next = await commands.incomeLinesScreen(section);
 			if (mine !== sent) return;
 			screen = next;
-			section = next.section ?? section;
 			error = null;
 		} catch (e) {
 			if (mine === sent) error = screenError(e).message;
@@ -65,10 +62,6 @@
 		}
 	}
 
-	function pick(next: string) {
-		section = next;
-		load();
-	}
 </script>
 
 {#if error}
@@ -76,52 +69,37 @@
 {/if}
 
 {#if screen}
-	{#if screen.sections.length > 0}
-		<div class="top picker">
-			<div class="seg" role="group" aria-label="Section">
-				{#each screen.sections as each (each.value)}
-					<button
-						type="button"
-						aria-pressed={each.value === screen.section}
-						disabled={editing}
-						onclick={() => pick(each.value)}>{each.label}</button
-					>
-				{/each}
-			</div>
-			{#if screen.section != null}
-				<button
-					class="btn"
-					type="button"
-					disabled={editing}
-					onclick={() => onedit(screen!.section!)}
-					>Edit {screen.name} amounts</button
-				>
-			{/if}
-		</div>
-	{/if}
-
 	{#if screen.note}<p class="note" role="status">{screen.note}</p>{/if}
 	{#if rateError}<p class="note" role="status">{rateError}</p>{/if}
 
-	{#if screen.section == null}
-		<p class="muted">No amounts entered yet.</p>
-	{:else if !screen.flow && !screen.rental && !screen.note}
-		<p class="muted">No amounts to draw for {screen.name} yet.</p>
+	{#if !screen.flow && !screen.rental}
+		{#if !screen.note}<p class="muted">No amounts to draw for {screen.name} yet.</p>{/if}
 	{:else}
-		<!-- On its own line, so that it fits the narrowest window. -->
-		<div class="seg figures" role="group" aria-label="Figures on the diagrams">
-			{#each shows as [value, label] (value)}
-				<button type="button" aria-pressed={show === value} disabled={editing}
-					onclick={() => (show = value)}
-					>{label}</button
-				>
-			{/each}
-		</div>
-		<IncomeFlow name={screen.name!} flow={screen.flow ?? null} rental={screen.rental ?? null} {show} />
+		<IncomeFlow
+			name={screen.name!}
+			flow={screen.flow ?? null}
+			rental={screen.rental ?? null}
+			{show}
+		>
+			{#snippet tools()}
+				<div class="seg small" role="group" aria-label="Figures on the diagrams">
+					{#each shows as [value, label, sign] (value)}
+						<button
+							type="button"
+							aria-label={label}
+							title={label}
+							aria-pressed={show === value}
+							disabled={editing}
+							onclick={() => (show = value)}>{sign}</button
+						>
+					{/each}
+				</div>
+			{/snippet}
+		</IncomeFlow>
 		{#if screen.bank}
-			{#key screen.section}
+			{#key section}
 				<BankChange
-					section={screen.section}
+					section={section}
 					bank={screen.bank}
 					{show}
 					bind:editing
@@ -133,13 +111,10 @@
 {/if}
 
 <style>
-	.picker {
-		align-items: flex-start;
-	}
-	.picker .seg {
-		flex-wrap: wrap;
-	}
-	.figures {
-		margin-bottom: 12px;
+	.small button {
+		min-height: 30px;
+		min-width: 34px;
+		padding: 3px 9px;
+		font-size: 14px;
 	}
 </style>

@@ -13,17 +13,21 @@ const fakes = {
 		currency: 'CAD',
 		columns: [],
 		rows: [],
-		charts: { summary: [], lines: [], growth: [] },
+		entries: [
+			{ id: 'q1', name: '2030-Q1', year: 2030 },
+			{ id: 'y29', name: '2029', year: 2029 }
+		],
+		summary_entry: 'q1',
+		charts: { summary_year: null, years: [] },
 		note: null
 	},
 	fetch_income_rates: { saved: false, error: null },
 	add_starter_categories: null,
 	income_section_editor: {
 		sections,
-		section: { id: 'q1', name: '2030-Q1', from: '2030-01-01', to: '2030-03-31', counted: true },
+		section: { id: 'q1', name: '2030-Q1', from: '2030-01-01', to: '2030-03-31' },
 		year: 2030,
 		whole_year: false,
-		counted_by: null,
 		typed: false,
 		lines: [],
 		previous: [],
@@ -70,14 +74,18 @@ async function switchesStay(page: Page) {
 	await page.goto('/income');
 	const years = await places(page, 'View');
 
-	await page.getByRole('button', { name: 'Details', exact: true }).click();
-	const picker = await places(page, 'Section');
-	expect(await places(page, 'View')).toEqual(years);
+	const add = page.getByRole('button', { name: 'Add', exact: true });
+	const main = await add.boundingBox();
 
-	await page.getByRole('button', { name: 'Money flow' }).click();
-	await expect(page.getByRole('button', { name: 'Edit 2030-Q1 amounts' })).toBeVisible();
+	await page.getByRole('button', { name: 'Edit', exact: true }).click();
+	await expect(page.getByRole('button', { name: 'Done' })).toBeVisible();
 	expect(await places(page, 'View')).toEqual(years);
-	expect(await places(page, 'Section')).toEqual(picker);
+	await page.getByRole('button', { name: 'Cancel' }).click();
+
+	await page.getByRole('button', { name: 'Sankey' }).click();
+	await expect(page.getByRole('combobox', { name: 'Income entry' })).toBeVisible();
+	expect(await places(page, 'View')).toEqual(years);
+	expect(await add.boundingBox()).toEqual(main);
 
 	// The figures switch stays put when clicked.
 	const figures = await places(page, 'Figures on the diagrams');
@@ -88,9 +96,19 @@ async function switchesStay(page: Page) {
 	expect(await places(page, 'Figures on the diagrams')).toEqual(figures);
 
 	await page.getByRole('button', { name: 'Years', exact: true }).click();
-	await expect(page.getByRole('button', { name: 'Add a past year' })).toBeVisible();
+	await expect(add).toBeVisible();
 	expect(await places(page, 'View')).toEqual(years);
 }
+
+test('Add asks for the entry in a pop-up', async ({ page }) => {
+	await fakeTauri(page, fakes);
+	await page.goto('/income');
+	await page.getByRole('button', { name: 'Add', exact: true }).click();
+	const dialog = page.getByRole('dialog', { name: 'Add income' });
+	await expect(dialog.getByLabel('Start with the rows of')).toHaveValue('q1');
+	await dialog.getByRole('button', { name: 'Cancel' }).click();
+	await expect(dialog).toBeHidden();
+});
 
 test('a click on an income chart opens it large on Charts', async ({ page }) => {
 	const money = (amount: string) => ({ amount, text: amount, currency: 'CAD' });

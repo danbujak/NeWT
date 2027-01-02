@@ -9,7 +9,7 @@ use crate::db::Db;
 use crate::error::{Error, Result};
 use crate::ids::IncomeLineId;
 use crate::income_lines::{Category, CategoryType, Line, categories, first_day, rows_of_lines};
-use crate::income_sections::{not_counted, sections, year_section};
+use crate::income_sections::{sections, year_section};
 use crate::money::Currency;
 
 #[derive(Deserialize)]
@@ -146,12 +146,9 @@ pub fn plan_rows(db: &Db, file: &str) -> Result<RowPlan> {
         }
         wanted.push((line, category));
     }
-    // Rows go in, and are matched with, each year's whole-year section.
+    // Rows go in, and are matched with, the entry named after each year.
     let all_sections = sections(db)?;
     for (line, _) in &mut wanted {
-        if let Some(why) = not_counted(&all_sections, line.year) {
-            return Err(Error::invalid("year", why));
-        }
         line.section_id = year_section(&all_sections, line.year).map(|s| s.id);
     }
 

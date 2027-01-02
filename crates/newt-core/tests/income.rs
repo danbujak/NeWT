@@ -387,7 +387,6 @@ fn period(name: &str, from: &str, to: &str) -> IncomeSectionInput {
         name: name.into(),
         from: from.into(),
         to: to.into(),
-        counted: true,
         ..IncomeSectionInput::default()
     }
 }
@@ -539,27 +538,28 @@ fn a_section_takes_currencies_from_the_one_before_and_each_year_column_says_whic
     assert_eq!(found.previous.len(), 1);
     assert_eq!(found.previous[0].currency, "CAD");
 
-    let columns = screen(&db).columns;
-    assert_eq!(columns[0].year, 2030);
-    assert_eq!(columns[0].section, Some(section_of(&mut db, 2030)));
-    // A typed year with no section has none to open.
-    assert_eq!(columns[1].section, None);
+    // 2031 was made empty above; a typed year with no section is still listed.
+    let entries = screen(&db).entries;
+    let names: Vec<&str> = entries.iter().map(|e| e.name.as_str()).collect();
+    assert_eq!(names, ["2031", "2030", "2029"]);
+    assert_eq!(entries[1].id, section_of(&mut db, 2030));
+    assert_eq!(entries[2].id, "y:2029");
+    assert_eq!(entries[2].gross.as_ref().unwrap().text, "1");
+    // It opens on the latest finished year.
+    assert_eq!(screen(&db).summary_entry.as_deref(), Some("y:2029"));
 }
 
 #[test]
-fn a_quarter_beside_its_year_is_not_counted_twice() {
+fn only_the_entry_named_after_a_year_is_added_into_it() {
     let mut db = Db::open_in_memory().unwrap();
     let salary = line(&mut db, 2030, "Salary", "100");
     add_line(&mut db, &salary);
     let quarter = period("2030-Q1", "2030-01-01", "2030-03-31");
     let id = new_income_section(&mut db, &quarter, None, date(TODAY)).unwrap();
-    let opened = open(&db, &id);
-    assert!(!opened.section.as_ref().unwrap().counted);
-    assert_eq!(opened.counted_by.as_deref(), Some("2030"));
 
     let mut pay = line(&mut db, 2030, "Salary", "30");
     pay.whole_year = true;
-    let form = opened.section.clone().unwrap();
+    let form = open(&db, &id).section.unwrap();
     save_income_section_lines(&mut db, &form, &form, &[pay], &[], date(TODAY)).unwrap();
     // A row for the whole period covers the quarter.
     let stored = &open(&db, &id).lines[0];
@@ -567,45 +567,16 @@ fn a_quarter_beside_its_year_is_not_counted_twice() {
         (stored.from.as_str(), stored.date.as_str()),
         ("2030-01-01", "2030-03-31")
     );
-    assert_eq!(row(&screen(&db), "Salary", 0), ["100"]);
-
-    // Both can't count, so the quarter is refused until the year is unticked.
-    let shown = open(&db, &id);
-    let form = shown.section.clone().unwrap();
-    let mut ticked = form.clone();
-    ticked.counted = true;
-    let refused = save_income_section_lines(
-        &mut db,
-        &ticked,
-        &form,
-        &shown.lines,
-        &shown.lines,
-        date(TODAY),
-    );
-    assert!(refused.is_err());
-    let year = editor(&mut db, 2030);
-    let was = year.section.clone().unwrap();
-    let mut unticked = was.clone();
-    unticked.counted = false;
-    save_income_section_lines(
-        &mut db,
-        &unticked,
-        &was,
-        &year.lines,
-        &year.lines,
-        date(TODAY),
-    )
-    .unwrap();
-    save_income_section_lines(
-        &mut db,
-        &ticked,
-        &form,
-        &shown.lines,
-        &shown.lines,
-        date(TODAY),
-    )
-    .unwrap();
-    assert_eq!(row(&screen(&db), "Salary", 0), ["30"]);
+    // The year keeps its own; each entry shows what is in it.
+    let shown = screen(&db);
+    assert_eq!(row(&shown, "Salary", 0), ["100"]);
+    let gross: Vec<(&str, &str)> = shown
+        .entries
+        .iter()
+        .map(|e| (e.name.as_str(), e.gross.as_ref().unwrap().text.as_str()))
+        .collect();
+    assert_eq!(gross, [("2030", "100"), ("2030-Q1", "30")]);
+    assert!(shown.entries[1].investment_growth.is_none());
 
     // Each section draws its own money.
     let flow = income_lines_screen(&db, Some(&id), date("2031-01-01")).unwrap();
@@ -682,7 +653,7 @@ fn a_file_from_before_sections_gets_one_for_each_year() {
     let all = sections(&db).unwrap();
     let names: Vec<&str> = all.iter().map(|s| s.name.as_str()).collect();
     assert_eq!(names, ["2030", "2029"]);
-    assert!(all.iter().all(|s| s.counted && s.is_whole_year()));
+    assert!(all.iter().all(|s| s.counted() && s.is_whole_year()));
     let after = lines(&db).unwrap();
     for (old, new) in before.iter().zip(&after) {
         assert_eq!(
@@ -1133,15 +1104,6 @@ fn a_line_from_before_ranges_keeps_the_first_day_when_its_last_moves() {
         (now.from.as_str(), now.date.as_str()),
         ("2030-01-01", "2030-03-31")
     );
-}
-
-#[test]
-fn a_file_is_refused_where_its_lines_would_not_count() {
-    let mut db = Db::open_in_memory().unwrap();
-    let quarter = period("2029-Q1", "2029-01-01", "2029-03-31");
-    new_income_section(&mut db, &quarter, None, date(TODAY)).unwrap();
-    let refused = newt_core::income_import::plan_income(&db, LINES).unwrap_err();
-    assert!(refused.to_string().contains("2029-Q1"));
 }
 
 /// An account of the starting type `kind`, with balances on the dates given.

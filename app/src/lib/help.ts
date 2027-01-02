@@ -184,24 +184,24 @@ export const helpTopics: HelpTopic[] = [
 				points: ['Click a chart to see it large on Charts, with a table of its figures.']
 			},
 			{
-				heading: 'Details',
+				heading: 'Entries',
 				points: [
-					'A section holds the figures of one period: a year, a quarter or any dates within one year. Name it what you like, such as 2030 or 2030-Q1.',
-					'Each earlier year with payments is already a section named after it.',
-					'Counts in Years and charts adds the section into its year. Two counted sections can’t share a day, so a quarter beside its full year starts unticked.'
+					'An entry holds the figures of one period: a year, a quarter or any dates within one year. Name it what you like, such as 2030 or 2030-Q1.',
+					'Each earlier year with payments is already an entry named after it.',
+					'The entry named after a year, such as 2030, is that year in the table and charts. Any other entry only draws its own money flow.'
 				]
 			},
 			{
 				heading: 'Enter figures',
 				steps: [
-					'Press Details and pick a section, or press + New section.',
-					'Copy from starts a new section with an earlier one’s rows and blank amounts.',
+					'Press Add for a new entry. It can start with an earlier one’s rows, with blank amounts.',
+					'Press Edit to change entries, and pick one in the card at the top.',
 					'Fill in each row. Source and Note say what it is, and + Add a row adds another under a category.',
 					'Pick CAD or USD on each row. Type a minus for money back, and 0 if there was nothing.',
 					'A row with a source or note is kept while its amount is empty, and is yellow. Show only what’s left lists those.',
-					'Each row covers From to To. Whole year, or Whole period, is all of the section’s dates; untick it to set others. × takes a row away.',
+					'Each row covers From to To. Whole year, or Whole period, is all of the entry’s dates; untick it to set others. × takes a row away.',
 					'Missing a category? Press + Add a category. What you have typed stays.',
-					'Press Save.'
+					'Press Done to save, or Cancel to drop what you typed.'
 				]
 			},
 			{
@@ -210,15 +210,14 @@ export const helpTopics: HelpTopic[] = [
 					'Each amount goes in once: income before tax under Income, then where it went under Deductions, Saving or Spending. Rental is separate.',
 					'Stock pay: its full value under Income, its tax under Deductions, and what you keep under Saving.',
 					'Money you put into savings or investments goes under Saving. Leave out other transfers between your own accounts, credit card payments, and investments rising or falling in value.',
-					'Large “Small differences” (or “Left over”) in Money flow usually means something is missing or counted twice.'
+					'Large “Small differences” (or “Left over”) on Sankey usually means something is missing or counted twice.'
 				]
 			},
 			{
 				heading: 'Earlier years',
 				points: [
-					'Add a past year adds a column for yearly totals, in CAD. Edit typed totals changes them.',
-					'If a year has typed totals, the table keeps them, and payments you enter feed only Money flow.',
-					'Edit under any year’s heading opens that year’s section, to enter its amounts by category.'
+					'Press Edit, pick Typed totals in the card at the top, to change yearly totals, in CAD. + Add a past year adds a column.',
+					'If a year has typed totals, the table keeps them, and payments you enter feed only Sankey.'
 				]
 			},
 			{
@@ -231,13 +230,13 @@ export const helpTopics: HelpTopic[] = [
 				]
 			},
 			{
-				heading: 'Money flow',
+				heading: 'Sankey',
 				points: [
-					'Draws a diagram of one section from its lines. Pick the section with its button.',
-					'To add or change amounts, press the Edit button beside the section buttons, type them and Save.',
+					'Draws a diagram of one entry from its lines. It draws the entry picked in the card at the top.',
+					'To add or change amounts, press Edit, type them and press Done.',
 					'Change in bank balance is how much your checking and credit card balances improved, less last year’s tax refund. Small differences is the rest.',
 					'Type the figures if your balances weren’t recorded near the start and end, and to give the refund.',
-					'Before sharing a diagram, choose Percent or Hidden above it to leave dollar amounts off it. The bands keep their widths.',
+					'Before sharing a diagram, choose % or ✕ at its top right to leave dollar amounts off it. The bands keep their widths.',
 					'A year with only typed totals has no diagram until its amounts are entered.'
 				]
 			}

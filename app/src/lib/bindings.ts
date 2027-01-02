@@ -1600,8 +1600,6 @@ export type IncomeColumn = {
 	typed: boolean,
 	/**  The values for the edit form. */
 	form: IncomeYearInput,
-	/**  The section its heading's button opens; `None` before the year has one. */
-	section?: string | null,
 };
 
 export type IncomeDiagram = {
@@ -1619,11 +1617,6 @@ export type IncomeEditor = {
 	year: number,
 	/**  Whether it covers 1 January to 31 December. */
 	whole_year: boolean,
-	/**
-	 *  The counted section that has some of the same days, when this one
-	 *  isn't counted.
-	 */
-	counted_by?: string | null,
 	/**  The Years table shows the year's typed figures, not these lines. */
 	typed: boolean,
 	/**  By category, then date. */
@@ -1632,6 +1625,19 @@ export type IncomeEditor = {
 	categories: IncomeCategoryRow[],
 	types: IncomeTypeChoice[],
 	totals: IncomeSectionTotal[],
+};
+
+/**  One choice of the dropdown, with the four figures shown for it. */
+export type IncomeEntry = {
+	/**  The section's ID, or `y:2030` for typed totals with no section. */
+	id: string,
+	name: string,
+	year: number,
+	gross?: Amount | null,
+	take_home?: Amount | null,
+	savings_growth?: Amount | null,
+	/**  Only an entry that is a whole year has one. */
+	investment_growth?: Amount | null,
 };
 
 /**  A pension or other income's fields, as typed. An empty ID adds one. */
@@ -1732,6 +1738,13 @@ export type IncomeScreen = {
 	columns: IncomeColumn[],
 	rows: IncomeTableRow[],
 	charts: IncomeCharts,
+	/**
+	 *  What the dropdown lists, the latest first: every section, and each year
+	 *  of typed totals that has none named after it.
+	 */
+	entries: IncomeEntry[],
+	/**  The one shown to begin with. */
+	summary_entry?: string | null,
 	/**  One line naming the years that lack a rate. */
 	note?: string | null,
 };
@@ -1743,8 +1756,6 @@ export type IncomeSectionInput = {
 	name: string,
 	from: string,
 	to: string,
-	/**  Whether the Years table and charts add it up. */
-	counted: boolean,
 };
 
 /**  The total of one type's lines, in the display currency. */

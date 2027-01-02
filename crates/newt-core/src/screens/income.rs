@@ -12,11 +12,11 @@ use crate::db::Db;
 use crate::error::Error;
 use crate::fx::{FetchError, RateSource, year_average};
 use crate::income::{
-    AverageRate, Figure, IncomeYear, RUNNING, YearFigures, income_years, year_table,
-    years_needing_average,
+    AverageRate, Figure, IncomeYear, RUNNING, YearFigures, income_years, section_figures,
+    year_table, years_needing_average,
 };
 use crate::income_lines::lines;
-use crate::income_sections::{sections, year_section};
+use crate::income_sections::{Section, sections, year_section};
 
 /// The typed fields of one year. An empty field is blank.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -39,8 +39,6 @@ pub struct IncomeColumn {
     pub typed: bool,
     /// The values for the edit form.
     pub form: IncomeYearInput,
-    /// The section its heading's button opens; `None` before the year has one.
-    pub section: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
@@ -104,6 +102,21 @@ pub struct IncomeCharts {
     pub years: Vec<IncomeChartYear>,
 }
 
+/// One choice of the dropdown, with the four figures shown for it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct IncomeEntry {
+    /// The section's ID, or `y:2030` for typed totals with no section.
+    pub id: String,
+    pub name: String,
+    pub year: i32,
+    pub gross: Option<Amount>,
+    pub take_home: Option<Amount>,
+    pub savings_growth: Option<Amount>,
+    /// Only an entry that is a whole year has one.
+    pub investment_growth: Option<Amount>,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct IncomeScreen {
@@ -112,6 +125,11 @@ pub struct IncomeScreen {
     pub columns: Vec<IncomeColumn>,
     pub rows: Vec<IncomeTableRow>,
     pub charts: IncomeCharts,
+    /// What the dropdown lists, the latest first: every section, and each year
+    /// of typed totals that has none named after it.
+    pub entries: Vec<IncomeEntry>,
+    /// The one shown to begin with.
+    pub summary_entry: Option<String>,
     /// One line naming the years that lack a rate.
     pub note: Option<String>,
 }
@@ -339,6 +357,66 @@ fn blank_form(year: i32) -> IncomeYearInput {
     form(&IncomeYear::new(year))
 }
 
+/// An entry named after its year shows that year's figures; any other shows
+/// what its own lines add up to.
+fn entries(
+    db: &Db,
+    all: &[Section],
+    table: &[YearFigures],
+    charts: &IncomeCharts,
+    currency: Currency,
+) -> ScreenResult<Vec<IncomeEntry>> {
+    let year_entry = |id: String, name: String, year: i32| {
+        let found = charts.years.iter().find(|y| y.year == year);
+        IncomeEntry {
+            id,
+            name,
+            year,
+            gross: found.and_then(|y| y.gross.clone()),
+            take_home: found.and_then(|y| y.take_home.clone()),
+            savings_growth: found.and_then(|y| y.savings_growth.clone()),
+            investment_growth: found.and_then(|y| y.investment_growth.clone()),
+        }
+    };
+    let mut entries = Vec::new();
+    for section in all {
+        let (id, name, year) = (section.id.to_string(), section.name.clone(), section.year());
+        if section.counted() {
+            entries.push(year_entry(id, name, year));
+            continue;
+        }
+        let figures = section_figures(db, currency, section.id)?;
+        let amount = |figure| {
+            figures.get(&figure).map(|&value| Amount {
+                amount: value.normalize().to_string(),
+                currency: currency.to_string(),
+                text: shown(value, currency == Currency::CAD),
+            })
+        };
+        entries.push(IncomeEntry {
+            id,
+            name,
+            year,
+            gross: amount(Figure::Gross),
+            take_home: amount(Figure::TakeHome),
+            savings_growth: amount(Figure::SavingsGrowth),
+            investment_growth: None,
+        });
+    }
+    for year in table {
+        if year_section(all, year.year).is_none() {
+            entries.push(year_entry(
+                format!("y:{}", year.year),
+                year.year.to_string(),
+                year.year,
+            ));
+        }
+    }
+    // Newest year first, the year's own entry before the others.
+    entries.sort_by_key(|e| (std::cmp::Reverse(e.year), e.name != e.year.to_string()));
+    Ok(entries)
+}
+
 /// The Income screen as of `today`.
 pub fn income_screen(db: &Db, today: NaiveDate) -> ScreenResult<IncomeScreen> {
     let currency = dashboard_currency_code("display_currency", &dashboard_currency(db)?)?;
@@ -355,18 +433,17 @@ pub fn income_screen(db: &Db, today: NaiveDate) -> ScreenResult<IncomeScreen> {
                 so_far: t.year == today.year(),
                 typed: record.is_some_and(IncomeYear::is_typed),
                 form: record.map_or_else(|| blank_form(t.year), form),
-                // The whole year's, else a counted part of it, else any.
-                section: year_section(&all_sections, t.year)
-                    .or_else(|| {
-                        all_sections
-                            .iter()
-                            .filter(|s| s.year() == t.year)
-                            .max_by_key(|s| s.counted)
-                    })
-                    .map(|s| s.id.to_string()),
             }
         })
         .collect();
+    let charts = charts(&table, currency, today);
+    let entries = entries(db, &all_sections, &table, &charts, currency)?;
+    // The latest finished year with figures, else the latest entry.
+    let summary_entry = entries
+        .iter()
+        .find(|e| Some(e.year) == charts.summary_year && e.name == e.year.to_string())
+        .or_else(|| entries.first())
+        .map(|e| e.id.clone());
     let lacking: Vec<String> = table
         .iter()
         .rev()
@@ -376,8 +453,10 @@ pub fn income_screen(db: &Db, today: NaiveDate) -> ScreenResult<IncomeScreen> {
     Ok(IncomeScreen {
         currency: currency.to_string(),
         rows: table_rows(&table, currency == Currency::CAD),
-        charts: charts(&table, currency, today),
+        charts,
         columns,
+        entries,
+        summary_entry,
         note: (!lacking.is_empty())
             .then(|| format!("No USD to CAD rate for {}.", lacking.join(", "))),
     })

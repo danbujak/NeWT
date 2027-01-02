@@ -34,8 +34,7 @@ const section = {
 	id: 'sec-2030',
 	name: '2030',
 	from: '2030-01-01',
-	to: '2030-12-31',
-	counted: true
+	to: '2030-12-31'
 };
 
 const editor: IncomeEditor = {
@@ -46,7 +45,6 @@ const editor: IncomeEditor = {
 	section,
 	year: 2030,
 	whole_year: true,
-	counted_by: null,
 	typed: false,
 	lines: [line('line-food', 'cat-food', '1000')],
 	previous: [{ category_id: 'cat-salary', currency: 'USD' }],
@@ -74,14 +72,14 @@ test('starts in the currency of the year before and saves only the lines filled 
 		income_year_totals: editor.totals,
 		save_income_section_lines: null
 	});
-	render(IncomeSectionEditor);
+	const { component } = render(IncomeSectionEditor, { section: 'sec-2030' });
 
 	const salary = await screen.findByLabelText('Salary amount');
 	expect(screen.getByLabelText('Salary currency')).toHaveValue('USD');
 	await fireEvent.input(salary, { target: { value: '6000' } });
 	// Emptied: sent so that the core deletes it.
 	await fireEvent.input(screen.getByLabelText('Food amount'), { target: { value: '' } });
-	await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+	await component.save();
 
 	const saved = await sent(calls, 'save_income_section_lines');
 	expect(saved.args).toEqual({
@@ -103,7 +101,7 @@ test('adds a dated payment, and marks a typed year and a refused amount', async 
 			throw { field: '1.amount', message: '"x" is not a number' };
 		}
 	});
-	render(IncomeSectionEditor);
+	const { component } = render(IncomeSectionEditor, { section: 'sec-2030' });
 
 	expect(await screen.findByText(/typed totals/)).toBeInTheDocument();
 	await fireEvent.click(screen.getByRole('button', { name: 'Add a row to Food' }));
@@ -112,7 +110,7 @@ test('adds a dated payment, and marks a typed year and a refused amount', async 
 	await fireEvent.click(screen.getByLabelText('Food 2 whole year'));
 	expect(screen.getByLabelText('Food 2 from')).toBeEnabled();
 	await fireEvent.input(screen.getByLabelText('Food 2 amount'), { target: { value: 'x' } });
-	await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+	await component.save();
 
 	await sent(calls, 'save_income_section_lines');
 	expect(await screen.findByRole('alert')).toHaveTextContent('is not a number');
@@ -131,7 +129,7 @@ test('adds a category with amounts unsaved, and keeps them', async () => {
 		},
 		save_income_section_lines: null
 	});
-	render(IncomeSectionEditor);
+	const { component } = render(IncomeSectionEditor, { section: 'sec-2030' });
 
 	await fireEvent.input(await screen.findByLabelText('Salary amount'), {
 		target: { value: '6000' }
@@ -145,7 +143,7 @@ test('adds a category with amounts unsaved, and keeps them', async () => {
 		target: { value: '50' }
 	});
 	expect(screen.getByLabelText('Salary amount')).toHaveValue('6000');
-	await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+	await component.save();
 
 	const saved = await sent(calls, 'save_income_section_lines');
 	expect(saved.args.shown).toEqual(editor.lines);
@@ -163,7 +161,7 @@ test('counts what is left and removes a stored row', async () => {
 		income_year_totals: editor.totals,
 		save_income_section_lines: null
 	});
-	render(IncomeSectionEditor);
+	const { component } = render(IncomeSectionEditor, { section: 'sec-2030' });
 
 	expect(await screen.findByText('0 of 2 filled in', { selector: 'strong' })).toBeInTheDocument();
 	await fireEvent.input(screen.getByLabelText('Food 1 amount'), { target: { value: '0' } });
@@ -175,40 +173,8 @@ test('counts what is left and removes a stored row', async () => {
 	expect(screen.getByLabelText('Food 2 amount')).toBeInTheDocument();
 
 	await fireEvent.click(screen.getByRole('button', { name: 'Remove Food 2' }));
-	await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+	await component.save();
 	const saved = await sent(calls, 'save_income_section_lines');
 	// The removed row is left out, which deletes it.
 	expect(saved.args.lines).toEqual([row('one', 'Groceries', '0')]);
-});
-
-test('makes a section from another, and holds the switch while unsaved', async () => {
-	const calls = fakeCore({
-		income_section_editor: editor,
-		income_year_totals: editor.totals,
-		new_income_section: 'sec-q1'
-	});
-	render(IncomeSectionEditor);
-
-	await fireEvent.click(await screen.findByRole('button', { name: 'Copy from…' }));
-	expect(screen.getByLabelText('Copy from')).toHaveValue('sec-2030');
-	// Nothing can be typed below that making the section would lose.
-	let within: HTMLElement | null = screen.getByLabelText('Salary amount');
-	// jsdom keeps `inert` as a property only.
-	while (within && !within.inert) within = within.parentElement;
-	expect(within).not.toBeNull();
-	await fireEvent.input(screen.getByLabelText('Section name', { selector: 'form input' }), {
-		target: { value: '2030-Q1' }
-	});
-	await fireEvent.click(screen.getByRole('button', { name: 'Create' }));
-	const made = await sent(calls, 'new_income_section');
-	expect(made.args.copyFrom).toBe('sec-2030');
-	expect(made.args.section).toMatchObject({ name: '2030-Q1', counted: true });
-
-	await vi.waitFor(() =>
-		expect(calls.filter((c) => c.cmd === 'income_section_editor')).toHaveLength(2)
-	);
-	await new Promise((done) => setTimeout(done));
-	await fireEvent.input(screen.getByLabelText('Salary amount'), { target: { value: '1' } });
-	expect(screen.getByRole('button', { name: '2029' })).toBeDisabled();
-	expect(screen.getByRole('button', { name: '+ New section' })).toBeDisabled();
 });

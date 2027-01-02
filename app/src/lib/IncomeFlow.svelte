@@ -1,4 +1,5 @@
 <script lang="ts">
+	import type { Snippet } from 'svelte';
 	import type { IncomeDiagram } from './bindings.ts';
 	import { moneyFlowOption, type FlowShow } from './charts.ts';
 	import Chart from './Chart.svelte';
@@ -10,12 +11,15 @@
 		name,
 		flow,
 		rental,
-		show
+		show,
+		tools
 	}: {
 		name: string;
 		flow: IncomeDiagram | null;
 		rental: IncomeDiagram | null;
 		show: FlowShow;
+		/** Controls at the top right of the first diagram. */
+		tools?: Snippet;
 	} = $props();
 
 	const cards = $derived(
@@ -33,9 +37,12 @@
 	}
 </script>
 
-{#each cards as card (card.title)}
+{#each cards as card, i (card.title)}
 	<section class="card" aria-label={card.title}>
-		<h2>{card.title}</h2>
+		<div class="head">
+			<h2>{card.title}</h2>
+			{#if i === 0}{@render tools?.()}{/if}
+		</div>
 		<div class="scroll">
 			<div class="wide">
 				<Chart
@@ -49,8 +56,15 @@
 {/each}
 
 <style>
+	.head {
+		display: flex;
+		justify-content: space-between;
+		align-items: flex-start;
+		gap: 12px;
+		margin-bottom: 8px;
+	}
 	h2 {
-		margin: 0 0 8px;
+		margin: 0;
 		font-size: 17px;
 	}
 	.scroll {

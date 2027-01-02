@@ -16,7 +16,7 @@ use crate::income_flow::{Flow, FlowTone, left_over, main_flow, rental_flow};
 use crate::income_lines::{
     Category, CategoryType, Converter, CountsAs, Direction, Line, categories, lines, rows_of_lines,
 };
-use crate::income_sections::{Section, counted_over, moved, sections, year_period};
+use crate::income_sections::{Section, moved, sections, year_period};
 
 /// A section's name and period, as its form shows and sends them.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -27,8 +27,6 @@ pub struct IncomeSectionInput {
     pub name: String,
     pub from: String,
     pub to: String,
-    /// Whether the Years table and charts add it up.
-    pub counted: bool,
 }
 
 /// One line as the section editor shows and sends it.
@@ -228,9 +226,6 @@ pub struct IncomeEditor {
     pub year: i32,
     /// Whether it covers 1 January to 31 December.
     pub whole_year: bool,
-    /// The counted section that has some of the same days, when this one
-    /// isn't counted.
-    pub counted_by: Option<String>,
     /// The Years table shows the year's typed figures, not these lines.
     pub typed: bool,
     /// By category, then date.
@@ -863,7 +858,6 @@ fn section_form(section: &Section) -> IncomeSectionInput {
         name: section.name.clone(),
         from: section.from.to_string(),
         to: section.to.to_string(),
-        counted: section.counted,
     }
 }
 
@@ -950,10 +944,6 @@ pub fn income_section_editor(
         section: shown.map(section_form),
         year,
         whole_year: shown.is_none_or(Section::is_whole_year),
-        counted_by: shown
-            .filter(|s| !s.counted)
-            .and_then(|s| counted_over(&all, s))
-            .map(|s| s.name.clone()),
         typed: income_years(db)?
             .iter()
             .any(|y| y.year == year && y.is_typed()),
@@ -965,7 +955,7 @@ pub fn income_section_editor(
     })
 }
 
-/// Reads a section's form, keeping `counted` as it says.
+/// Reads a section's form.
 fn checked_section(input: &IncomeSectionInput, today: NaiveDate) -> ScreenResult<Section> {
     let id: Option<IncomeSectionId> = optional_id("id", &input.id)?;
     let from = parse_date("from", &input.from)?;
@@ -978,12 +968,11 @@ fn checked_section(input: &IncomeSectionInput, today: NaiveDate) -> ScreenResult
         name: input.name.trim().to_string(),
         from,
         to,
-        counted: input.counted,
     })
 }
 
-/// Makes a section, with the rows of `copy_from` and no amounts. It is counted
-/// unless a counted section already has some of its days. Returns its ID.
+/// Makes a section, with the rows of `copy_from` and no amounts. Returns its
+/// ID.
 pub fn new_income_section(
     db: &mut Db,
     input: &IncomeSectionInput,
@@ -995,7 +984,6 @@ pub fn new_income_section(
     let all = sections(db)?;
     let mut section = checked_section(input, today)?;
     section.id = IncomeSectionId::new();
-    section.counted = counted_over(&all, &section).is_none();
     let source = match copy_from {
         Some(id) => Some(
             all.iter()
