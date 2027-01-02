@@ -5,7 +5,10 @@ import Retirement from './Retirement.svelte';
 import type { RetirementScreen } from './bindings.ts';
 import { fakeCore } from './testing.ts';
 
-afterEach(() => clearMocks());
+afterEach(() => {
+	clearMocks();
+	localStorage.clear();
+});
 
 const form = { id: 'l1', name: 'Basics', income: '12000', monthly: '900' };
 
@@ -15,22 +18,10 @@ const shown: RetirementScreen = {
 	levels: [
 		{ id: 'l1', name: 'Basics', income: '$12,000', monthly: '$900', form, status: 'Cash Only', rank: 0, progress: [{ name: 'RE Bonus', pct: '40' }] }
 	],
-	current: { yearly: '$17,000', monthly: '$1,417', cash: '$15,000', savings: '$17,000', pensions: null },
+	current: { yearly: '$17,000', monthly: '$1,417', savings: '$17,000', pensions: null, later: { age: 65, yearly: '$29,000' } },
 	steps: [
-		{
-			name: 'Cash income only',
-			detail: '3% on Savings ($500k)',
-			total: '$15,000',
-			added: '',
-			extra_pct: '0',
-			before_pct: '0',
-			total_pct: '50',
-			required: '$2M',
-			used: '400.00%'
-		}
+		{ name: 'Cash income only', detail: '3% on Savings ($500k)', total: '$15,000', added: '' }
 	],
-	marks: [{ name: 'Basics', amount: '$12k', pct: '40' }],
-	desired_income: '60,000',
 	milestones: [{ name: 'Plenty', required: '$2M', pct: '25' }],
 	milestone_note: '',
 	net_worth: '$500,000',
@@ -43,8 +34,7 @@ const shown: RetirementScreen = {
 			value: '$500,000',
 			bar_pct: '100',
 			total_rate: '4',
-			cash_rate: '3',
-			counted: [true, true, true, true]
+			cash_rate: '3'
 		}
 	],
 	unplaced: null,
@@ -53,11 +43,20 @@ const shown: RetirementScreen = {
 	accounts: [],
 	incomes: [],
 	income_total: null,
-	ages: [],
-	age: null,
 	birth_year: '',
 	inflation: '2'
 };
+
+/** Opens Setup, which starts closed. */
+async function openSetup() {
+	const summary = await screen.findByRole('heading', { name: /^Setup:/ });
+	const details = summary.closest('details')!;
+	if (!details.open) {
+		details.open = true;
+		await fireEvent(details, new Event('toggle'));
+	}
+	return details;
+}
 
 function core(extra: Record<string, unknown> = {}) {
 	return fakeCore({ retirement_screen: shown, ...extra });
@@ -91,16 +90,10 @@ test('adds, changes and deletes a level', async () => {
 	);
 });
 
-test('saves the sources, their classes and the desired income', async () => {
-	const calls = core({ save_retirement_sources: null, save_desired_income: null });
+test('saves the sources and their classes', async () => {
+	const calls = core({ save_retirement_sources: null });
 	render(Retirement);
-
-	const income = await screen.findByLabelText('Required NW for a desired income of');
-	await fireEvent.input(income, { target: { value: '70000' } });
-	await fireEvent.change(income);
-	await vi.waitFor(() =>
-		expect(calls).toContainEqual({ cmd: 'save_desired_income', args: { income: '70000', shown: shown.desired_income, currency: 'CAD' } })
-	);
+	await openSetup();
 
 	await fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
 	const edit = screen.getByRole('form', { name: 'Edit sources' });
@@ -136,14 +129,26 @@ test('leads with the current retirement income', async () => {
 	const now = await screen.findByRole('region', { name: 'Current retirement income' });
 	expect(now).toHaveTextContent('$17,000a year');
 	expect(now).toHaveTextContent('$1,417 a month before tax');
-	expect(now).toHaveTextContent('Cash income only: $15,000 a year');
+	expect(now).toHaveTextContent('With pensions from 65: $29,000 a year.');
+	expect(now).toHaveTextContent('Cash income only $15,000');
 	expect(screen.getByRole('meter', { name: 'RE Bonus' })).toHaveAttribute('aria-valuenow', '40');
 });
 
-test('names the classes to check', async () => {
+test('keeps Setup closed, with the notes that need action on its heading', async () => {
 	core({ retirement_screen: { ...shown, moved: ['Cash', 'US equity'] } });
+	const first = render(Retirement);
+	const heading = await screen.findByRole('heading', { name: /^Setup:/ });
+	const details = heading.closest('details')!;
+	expect(details.open).toBe(false);
+	expect(
+		within(details.querySelector('summary')!).getByText('Check the sources of: Cash, US equity.')
+	).toBeInTheDocument();
+
+	await openSetup();
+	first.unmount();
 	render(Retirement);
-	expect(await screen.findByText('Check the sources of: Cash, US equity.')).toBeInTheDocument();
+	const again = await screen.findByRole('heading', { name: /^Setup:/ });
+	expect(again.closest('details')!.open).toBe(true);
 });
 
 const pension = {
@@ -165,25 +170,6 @@ const pension = {
 	}
 };
 
-test('switches to the age a pension starts', async () => {
-	const calls = core({
-		retirement_screen: (args: Record<string, unknown>) => ({
-			...shown,
-			incomes: [pension],
-			ages: [60],
-			age: args.age,
-			birth_year: '1980'
-		})
-	});
-	render(Retirement);
-	await fireEvent.click(await screen.findByRole('button', { name: 'From 60' }));
-	expect(
-		await screen.findByRole('region', { name: 'Retirement income from age 60' })
-	).toBeInTheDocument();
-	expect(screen.getByRole('columnheader', { name: 'Counted at 60' })).toBeInTheDocument();
-	expect(calls).toContainEqual({ cmd: 'retirement_screen', args: { age: 60 } });
-});
-
 test('adds and deletes a pension', async () => {
 	const calls = core({
 		retirement_screen: { ...shown, incomes: [pension] },
@@ -191,7 +177,10 @@ test('adds and deletes a pension', async () => {
 		delete_retirement_income: null
 	});
 	render(Retirement);
-	expect(await screen.findByText('Add your birth year to count these.')).toBeInTheDocument();
+	const setup = await openSetup();
+	expect(
+		within(setup).getByRole('status')
+	).toHaveTextContent('Add your birth year to count these.');
 
 	await fireEvent.click(screen.getByRole('button', { name: 'Add income' }));
 	const form = screen.getByRole('form', { name: 'Add income' });

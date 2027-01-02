@@ -17,7 +17,6 @@ use crate::model::AssetClass;
 use crate::money::{Currency, Money, parse_decimal};
 use crate::store::{Queries, rows};
 
-const DESIRED_INCOME: &str = "retirement_desired_income";
 /// The classes whose money counts differently since sources are made of
 /// classes, one to a line, until the sources are saved.
 pub(crate) const MOVED_CLASSES: &str = "retirement_moved_classes";
@@ -208,14 +207,6 @@ pub fn home_accounts(db: &Db) -> Result<HashSet<AccountId>> {
     .iter()
     .map(|r| r.parse(0))
     .collect()
-}
-
-/// The yearly income aimed for.
-pub fn desired_income(db: &Db) -> Result<Option<Money>> {
-    db.setting(DESIRED_INCOME)?
-        .filter(|t| !t.is_empty())
-        .map(|t| parse_figure(&t))
-        .transpose()
 }
 
 /// What there is on a date, by source, in one currency.
@@ -558,23 +549,14 @@ impl Writer<'_> {
         }
         Ok(())
     }
-
-    pub fn set_desired_income(&mut self, income: Option<Money>) -> Result<()> {
-        if income.is_some_and(|i| i.amount <= Decimal::ZERO || !in_range(i.amount)) {
-            return Err(Error::invalid("desired_income", "use an amount above zero"));
-        }
-        let text = income.map(stored).unwrap_or_default();
-        if self.setting(DESIRED_INCOME)?.unwrap_or_default() != text {
-            self.set_setting(DESIRED_INCOME, &text)?;
-        }
-        Ok(())
-    }
 }
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct File {
-    desired_income: Option<String>,
+    /// No longer used (spec 048); files that still have it are read.
+    #[serde(default, rename = "desired_income")]
+    _desired_income: Option<String>,
     #[serde(default)]
     home: Vec<String>,
     #[serde(default, rename = "level")]
@@ -607,7 +589,6 @@ struct FileSource {
 /// Everything a retirement file sets, checked against the database.
 #[derive(Clone, Debug)]
 pub struct RetirementFile {
-    pub desired_income: Option<Money>,
     pub levels: Vec<Level>,
     pub sources: Vec<Source>,
     pub classes: Vec<(AssetClassId, RetirementSourceId)>,
@@ -625,7 +606,6 @@ pub fn read_file(db: &Db, text: &str) -> Result<RetirementFile> {
     let class_list = db.asset_classes()?;
     let account_list = db.accounts()?;
     let mut read = RetirementFile {
-        desired_income: file.desired_income.as_deref().map(cad).transpose()?,
         levels: Vec::new(),
         sources: Vec::new(),
         classes: Vec::new(),
@@ -689,8 +669,7 @@ pub fn read_file(db: &Db, text: &str) -> Result<RetirementFile> {
 }
 
 impl Writer<'_> {
-    /// Replaces the levels, sources, class placing, home and desired income
-    /// with a file's.
+    /// Replaces the levels, sources, class placing and home with a file's.
     pub fn replace_retirement(&mut self, file: &RetirementFile) -> Result<()> {
         let ids = |w: &Writer, table: &str| -> Result<Vec<String>> {
             rows(
@@ -717,8 +696,7 @@ impl Writer<'_> {
             self.set_class_source(*class, Some(*source))?;
         }
         self.clear_moved_classes()?;
-        self.set_home(&file.home)?;
-        self.set_desired_income(file.desired_income)
+        self.set_home(&file.home)
     }
 }
 

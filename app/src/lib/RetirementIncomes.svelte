@@ -26,8 +26,6 @@
 		assumption = null;
 	});
 
-	const heading = $derived(screen.age === null ? 'Counted today' : `Counted at ${screen.age}`);
-
 	function open(income: IncomeInput) {
 		editing = { ...income };
 		error = null;
@@ -89,7 +87,7 @@
 	const bad = (field: string) => (error?.field === field ? 'true' : undefined);
 </script>
 
-<section class="card" aria-label="Pensions and other income">
+<section aria-label="Pensions and other income">
 	<div class="head">
 		<h2>Pensions and other income</h2>
 		<button class="btn add" type="button" aria-label="Add income" title="Add income" onclick={add}
@@ -106,7 +104,7 @@
 						<th class="n">Amount a year</th>
 						<th class="n">Ages</th>
 						<th>Rises with inflation</th>
-						<th class="n">{heading}</th>
+						<th class="n">Counts today as</th>
 						<th><span class="sr">Actions</span></th>
 					</tr>
 				</thead>
@@ -211,42 +209,43 @@
 	{/if}
 	{#if error}<p class="err" role="alert">{error.message}</p>{/if}
 
-	{#if screen.incomes.length > 0}
-		{#if !screen.birth_year}
-			<p class="note" role="status">Add your birth year to count these.</p>
-		{/if}
-		<div class="assume">
-			<label
-				>Birth year<input
-					class="short"
-					type="text"
-					inputmode="numeric"
-					aria-invalid={assumption?.field === 'birth_year' ? 'true' : undefined}
-					bind:value={born}
-					onchange={saveAssumptions}
-				/></label
-			>
-			<label
-				>Inflation % a year<input
-					class="short"
-					type="text"
-					inputmode="decimal"
-					aria-invalid={assumption?.field === 'inflation' ? 'true' : undefined}
-					bind:value={inflation}
-					onchange={saveAssumptions}
-				/></label
-			>
-			{#if assumption}<span class="err" role="alert">{assumption.message}</span>{/if}
-		</div>
-		<Details>
-			Amounts are before tax. Type one that rises with inflation in today's money. One that doesn't is
-			reduced to today's money with the inflation rate, up to the age shown. What your savings pay is
-			worked out from what you have today. The birth year is the one on Charts.
-		</Details>
+	{#if screen.incomes.length > 0 && !screen.birth_year}
+		<p class="note" role="status">Add your birth year to count these.</p>
 	{/if}
+	<div class="assume">
+		<label
+			>Birth year<input
+				class="short"
+				type="text"
+				inputmode="numeric"
+				aria-invalid={assumption?.field === 'birth_year' ? 'true' : undefined}
+				bind:value={born}
+				onchange={saveAssumptions}
+			/></label
+		>
+		<label
+			>Inflation % a year<input
+				class="short"
+				type="text"
+				inputmode="decimal"
+				aria-invalid={assumption?.field === 'inflation' ? 'true' : undefined}
+				bind:value={inflation}
+				onchange={saveAssumptions}
+			/></label
+		>
+		{#if assumption}<span class="err" role="alert">{assumption.message}</span>{/if}
+	</div>
+	<Details>
+		Amounts are before tax. Type one that rises with inflation in today's money. One that doesn't is
+		reduced to today's money with the inflation rate, up to the age it counts from. What your savings pay is
+		worked out from what you have today. The birth year is the one on Charts.
+	</Details>
 </section>
 
 <style>
+	section {
+		margin-top: 18px;
+	}
 	.head {
 		display: flex;
 		justify-content: space-between;
