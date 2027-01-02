@@ -68,5 +68,6 @@ A spec describes one piece of work well enough that someone (a person or an AI a
 | 045 | [Snapshot PDF](045-snapshot-pdf.md) (where things stand, on phone-shaped pages, made from each row of the Snapshots screen) | 3 | Done |
 | 046 | [Help](046-help.md) (a Help screen with an overview and a topic per screen, opened from a ? button in the sidebar) | 5 | Done |
 | 047 | [Cost per holding and untaxed net worth](047-cost-and-untaxed.md) (an optional total cost on each holding, and a dashboard card of pre-tax money and unsold gains) | 6 | Done |
+| 048 | [Retirement simulation and a shorter Retirement screen](048-retirement-simulation.md) (saved plans, random and past markets, spending cuts) | 6 | Draft |
 
 Specs 003 to 016 are the phase 1 build. What each adds, the order they are built in and how each is tested are in [PHASE_1_PLAN.md](../PHASE_1_PLAN.md). Spec 017 starts phase 2; the steps and the specs that build it are in [PHASE_2_PLAN.md](../PHASE_2_PLAN.md).
