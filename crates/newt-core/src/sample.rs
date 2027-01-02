@@ -708,9 +708,7 @@ pub fn fill(db: &mut Db, today: NaiveDate) -> Result<()> {
         ),
         ("Home", "residence", "4", "0", vec![]),
     ];
-    let mut file = String::from(
-        "desired_income = \"60000\"\nhome = [\"12 Main St.\", \"12 Main St. mortgage\"]\n",
-    );
+    let mut file = String::from("home = [\"12 Main St.\", \"12 Main St. mortgage\"]\n");
     for (name, income, monthly) in [
         ("Basics", "4800", "380"),
         ("Simple", "8400", "650"),

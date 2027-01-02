@@ -319,7 +319,20 @@ pub fn retirement(c: &mut Canvas, db: &Db, today: NaiveDate) -> ScreenResult<()>
         c.text_at(LEFT, c.y, true, 26, INK, &format!("{} a year", now.yearly));
         c.advance(6);
         note(c, &format!("{} a month before tax", now.monthly));
-        note(c, &format!("Cash income only: {} a year", now.cash));
+        if let Some(later) = &now.later {
+            note(
+                c,
+                &format!("With pensions from {}: {} a year.", later.age, later.yearly),
+            );
+        }
+        let table = Table::new(&[90]);
+        for step in &screen.steps {
+            table.row(
+                c,
+                RowStyle::Plain,
+                &[cell(&step.name), cell(&step.total).bold()],
+            );
+        }
     }
     let hundred = Decimal::ONE_HUNDRED;
     if !screen.milestones.is_empty() {
@@ -336,36 +349,6 @@ pub fn retirement(c: &mut Canvas, db: &Db, today: NaiveDate) -> ScreenResult<()>
     }
     if !screen.milestone_note.is_empty() {
         note(c, &screen.milestone_note);
-    }
-
-    // What the money pays, today and at the last age something changes.
-    let mut views = vec![(None, screen.steps.clone())];
-    if let Some(age) = screen.ages.last() {
-        let later = screens::retirement_screen_at(db, today, Some(*age))?;
-        views.push((Some(*age), later.steps));
-    }
-    for (age, steps) in &views {
-        if steps.is_empty() {
-            continue;
-        }
-        let title = age.map_or_else(
-            || "What your money pays a year".to_string(),
-            |a| format!("From age {a}"),
-        );
-        heading(c, &title, "");
-        let table = Table::new(&[90]);
-        for step in steps {
-            c.need(50);
-            table.row(
-                c,
-                RowStyle::Plain,
-                &[
-                    cell(&step.name).sub(step.added.as_str()),
-                    cell(&step.total).bold(),
-                ],
-            );
-            bar(c, percent(&step.total_pct), hundred, GREEN);
-        }
     }
 
     if !screen.levels.is_empty() {
@@ -394,27 +377,6 @@ pub fn retirement(c: &mut Canvas, db: &Db, today: NaiveDate) -> ScreenResult<()>
                     c,
                     RowStyle::Sub,
                     &[cell(&way.name), cell(format!("{}%", way.pct))],
-                );
-            }
-        }
-    }
-
-    if !screen.desired_income.is_empty() && screen.steps.iter().any(|s| s.required.is_some()) {
-        heading(
-            c,
-            &format!(
-                "Net worth needed for {} a year",
-                with_unit("", &screen.desired_income)
-            ),
-            "",
-        );
-        let table = Table::new(&[90]);
-        for step in &screen.steps {
-            if let Some(required) = &step.required {
-                table.row(
-                    c,
-                    RowStyle::Plain,
-                    &[cell(&step.name), cell(required).bold()],
                 );
             }
         }

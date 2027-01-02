@@ -13,8 +13,6 @@
 
 	let screen = $state<RetirementScreen | null>(null);
 	let error = $state<string | null>(null);
-	let income = $state('');
-	let incomeError = $state<string | null>(null);
 	/** The level being added (empty ID) or changed. */
 	let editing = $state<LevelInput | null>(null);
 	/** The level form as opened, and the currency it was opened in. */
@@ -22,12 +20,13 @@
 	let levelError = $state<{ field: string; message: string } | null>(null);
 	let deleting = $state<string | null>(null);
 	let editingSources = $state(false);
-	/** The age whose pensions are shown; null is today. */
-	let age: number | null = null;
+	/** Which way Setup was left is remembered on this computer. */
+	const SETUP = 'retirement.setupOpen';
+	let setupOpen = $state(localStorage.getItem(SETUP) === 'true');
 	/** Counts the loads sent, so an answer to an older request is ignored. */
 	let sent = 0;
 
-	holdCurrency(() => editing !== null || incomeError !== null);
+	holdCurrency(() => editing !== null);
 
 	onMount(load);
 	onDataChanged(load);
@@ -35,29 +34,12 @@
 	async function load() {
 		const mine = ++sent;
 		try {
-			const next = await commands.retirementScreen(age);
+			const next = await commands.retirementScreen();
 			if (mine !== sent) return;
 			screen = next;
-			age = next.age ?? null;
-			income = next.desired_income;
-			incomeError = null;
 			error = null;
 		} catch (e) {
 			if (mine === sent) error = screenError(e).message;
-		}
-	}
-
-	async function show(next: number | null) {
-		age = next;
-		await load();
-	}
-
-	async function saveIncome() {
-		try {
-			await commands.saveDesiredIncome(income, screen!.desired_income, screen!.currency);
-			await load();
-		} catch (e) {
-			incomeError = screenError(e).message;
 		}
 	}
 
@@ -91,6 +73,11 @@
 		}
 	}
 
+	function toggleSetup(event: Event) {
+		setupOpen = (event.currentTarget as HTMLDetailsElement).open;
+		localStorage.setItem(SETUP, String(setupOpen));
+	}
+
 	async function sourcesDone() {
 		editingSources = false;
 		await load();
@@ -98,13 +85,7 @@
 
 	/** Status colours: cash only, covered some other way, not started. */
 	const chip = (rank: number) => (rank === 0 ? 'full' : rank < 4 ? 'part' : 'none');
-	const title = $derived(
-		screen?.age == null ? 'Current retirement income' : `Retirement income from age ${screen.age}`
-	);
 	const wayColor = (i: number) => `var(--w${i})`;
-	/** A width on the chart as a percent of a bar that is `total` wide. */
-	const inBar = (part: string, total: string) =>
-		Number(total) === 0 ? 0 : (Number(part) / Number(total)) * 100;
 </script>
 
 {#snippet levelForm()}
@@ -148,40 +129,35 @@
 	<div class="top">
 		<h1>Retirement</h1>
 		<span class="muted">{screen.currency}</span>
-		{#if screen.ages.length > 0}
-			<div class="ages">
-				<span class="muted">Show me</span>
-				<div class="seg" role="group" aria-label="Age">
-					<button type="button" aria-pressed={screen.age === null} onclick={() => show(null)}
-						>Today</button
-					>
-					{#each screen.ages as a (a)}
-						<button type="button" aria-pressed={screen.age === a} onclick={() => show(a)}
-							>From {a}</button
-						>
-					{/each}
-				</div>
-			</div>
-		{/if}
 	</div>
 
 	{#if screen.missing_rate}<p class="note" role="status">{screen.missing_rate}</p>{/if}
 
 	{#if screen.current}
 		<div class="pair">
-			<section class="card now" aria-label={title}>
-				<h2>{title}</h2>
+			<section class="card now" aria-label="Current retirement income">
+				<h2>Current retirement income</h2>
 				<div class="hero">{screen.current.yearly}<span> a year</span></div>
 				<div class="permonth">{screen.current.monthly} a month before tax</div>
-				{#if screen.current.pensions}
-					<p class="muted">
+				<p class="muted">
+					{#if screen.current.pensions}
 						{screen.current.savings} from investments and real estate, keeping your home, plus {screen
 							.current.pensions} from pensions and other income.
-					</p>
-				{:else}
-					<p class="muted">From investments and real estate, keeping your home.</p>
-				{/if}
-				<p class="muted">Cash income only: {screen.current.cash} a year</p>
+					{:else}
+						From investments and real estate, keeping your home.
+					{/if}
+					{#if screen.current.later}
+						With pensions from {screen.current.later.age}: {screen.current.later.yearly} a year.
+					{/if}
+				</p>
+				<dl class="fourways">
+					{#each screen.steps as step, i (step.name)}
+						<div style="border-color:{wayColor(i)}">
+							<dt>{step.name}</dt>
+							<dd>{step.total}</dd>
+						</div>
+					{/each}
+				</dl>
 			</section>
 			<section class="card" aria-label="Next Milestones">
 				<h2>Next Milestones</h2>
@@ -198,46 +174,7 @@
 				{/each}
 			</section>
 		</div>
-		<section class="card" aria-label="What your money pays a year">
-			<h2>What your money pays a year</h2>
-			<div class="chart">
-				<div class="marks" aria-hidden="true">
-					{#each screen.marks as mark, i (i)}
-						<div class={['mark', { low: i % 2 }]} style="left:{mark.pct}%">
-							<span><b>{mark.name}</b><br />{mark.amount}</span>
-						</div>
-					{/each}
-				</div>
-				<ul class="bars">
-					{#each screen.steps as step, i (step.name)}
-						<li aria-label={step.name}>
-							<div>
-								<div class="way">{step.name}</div>
-								<div class="detail">{step.detail}</div>
-							</div>
-							<div class="plot">
-								<div class="track">
-									<div
-										class="bar"
-										style="width:{step.total_pct}%;background:linear-gradient(to right, var(--pension) 0 {inBar(
-											step.extra_pct,
-											step.total_pct
-										)}%, var(--before) 0 {inBar(step.before_pct, step.total_pct)}%, {wayColor(i)} 0)"
-									></div>
-									<div class="amount" style="left:{step.total_pct}%">
-										<b>{step.total}</b>
-										{#if step.added}<span>{step.added}</span>{/if}
-									</div>
-								</div>
-							</div>
-						</li>
-					{/each}
-				</ul>
-			</div>
-		</section>
 	{/if}
-
-	<RetirementIncomes {screen} changed={load} />
 
 	<section class="card" aria-label="Income levels">
 		<div class="head">
@@ -317,116 +254,88 @@
 		</ul>
 	</section>
 
-	{#if screen.steps.length > 0}
-		<section class="card" aria-label="Required net worth">
-			<h2>
-				<label for="desired-income">Required NW for a desired income of</label>
-				<span class="money">
-					<input
-						id="desired-income"
-						type="text"
-						inputmode="decimal"
-						aria-invalid={incomeError ? 'true' : undefined}
-						bind:value={income}
-						onchange={saveIncome}
-					/>
-				</span>
-			</h2>
-			{#if incomeError}<p class="err" role="alert">{incomeError}</p>{/if}
-			<dl class="required">
-				{#each screen.steps as step, i (step.name)}
-					<div style="border-color:{wayColor(i)}">
-						<dt>{step.name}</dt>
-						<dd class="big">{step.required ?? '—'}</dd>
-						{#if step.used}<dd class="muted">{step.used} used</dd>{/if}
-					</div>
-				{/each}
-			</dl>
-		</section>
-	{/if}
-
-	<section class="card" aria-label="Sources">
-		<div class="head">
-			<h2>Sources</h2>
-			{#if !editingSources}
-				<button class="btn" type="button" onclick={() => (editingSources = true)}>Edit</button>
+	<details class="card setup" open={setupOpen} ontoggle={toggleSetup}>
+		<summary>
+			<h2>Setup: sources, pensions, birth year, inflation</h2>
+			{#if !setupOpen}
+				{#if screen.moved.length > 0}
+					<span class="note">Check the sources of: {screen.moved.join(', ')}.</span>
+				{/if}
+				{#if screen.incomes.length > 0 && !screen.birth_year}
+					<span class="note">Add your birth year to count these.</span>
+				{/if}
 			{/if}
-		</div>
-		{#if screen.moved.length > 0}
-			<div class="moved">
-				<p class="note">Check the sources of: {screen.moved.join(', ')}.</p>
-				<Details>
-					Sources are now made of asset classes, so this money counts differently than it did by
-					bucket. Choose Edit, pick each class's source, then Save.
-					{#if screen.moved.includes('Unclassified')}
-						Unclassified money needs an asset class first: give its account one on Accounts.
-					{/if}
-				</Details>
+		</summary>
+		<section aria-label="Sources">
+			<div class="head">
+				<h2>Sources</h2>
+				{#if !editingSources}
+					<button class="btn" type="button" onclick={() => (editingSources = true)}>Edit</button>
+				{/if}
 			</div>
-		{/if}
-		{#if editingSources}
-			<RetirementSources {screen} done={sourcesDone} />
-		{:else if screen.sources.length === 0}
-			<p class="muted">No sources yet.</p>
-		{:else}
-			<div class="scroll">
-				<table>
-					<thead>
-						<tr>
-							<th>Sources</th>
-							<th class="n">Values</th>
-							<th class="barcol"></th>
-							<th class="n">Total Rate</th>
-							<th class="n">Cash Rate</th>
-							{#each ['Cash income only', '+ Investments', '+ Real Estate', '+ Primary Residence'] as way, i (way)}
-								<th class="tick" style="border-top:4px solid {wayColor(i)}">{way}</th>
-							{/each}
-						</tr>
-					</thead>
-					<tbody>
-						{#each screen.sources as s (s.id)}
+			{#if screen.moved.length > 0}
+				<div class="moved">
+					<p class="note">Check the sources of: {screen.moved.join(', ')}.</p>
+					<Details>
+						Sources are now made of asset classes, so this money counts differently than it did by
+						bucket. Choose Edit, pick each class's source, then Save.
+						{#if screen.moved.includes('Unclassified')}
+							Unclassified money needs an asset class first: give its account one on Accounts.
+						{/if}
+					</Details>
+				</div>
+			{/if}
+			{#if editingSources}
+				<RetirementSources {screen} done={sourcesDone} />
+			{:else if screen.sources.length === 0}
+				<p class="muted">No sources yet.</p>
+			{:else}
+				<div class="scroll">
+					<table>
+						<thead>
 							<tr>
-								<td><b>{s.name}</b> <span class="muted">{s.note}</span></td>
-								<td class="n">{s.value}</td>
-								<td class="barcol"><div style="width:{s.bar_pct}%"></div></td>
-								<td class="n">{s.total_rate}%</td>
-								<td class="n">{s.cash_rate}%</td>
-								{#each s.counted as counted, i (i)}
-									<td class={['tick', { yes: counted }]}>
-										<span aria-hidden="true">{counted ? '✓' : '–'}</span>
-										<span class="sr">{counted ? 'Counted' : 'Not counted'}</span>
-									</td>
-								{/each}
+								<th>Sources</th>
+								<th class="n">Values</th>
+								<th class="barcol"></th>
+								<th class="n">Total Rate</th>
+								<th class="n">Cash Rate</th>
 							</tr>
-						{/each}
-						<tr class="total">
-							<td>Total</td>
-							<td class="n">{screen.net_worth ?? ''}</td>
-							<td colspan="7">
-								{#if screen.unplaced}<span class="muted">{screen.unplaced} is in no source.</span>{/if}
-							</td>
-						</tr>
-					</tbody>
-				</table>
-			</div>
-		{/if}
-	</section>
+						</thead>
+						<tbody>
+							{#each screen.sources as s (s.id)}
+								<tr>
+									<td><b>{s.name}</b> <span class="muted">{s.note}</span></td>
+									<td class="n">{s.value}</td>
+									<td class="barcol"><div style="width:{s.bar_pct}%"></div></td>
+									<td class="n">{s.total_rate}%</td>
+									<td class="n">{s.cash_rate}%</td>
+								</tr>
+							{/each}
+							<tr class="total">
+								<td>Total</td>
+								<td class="n">{screen.net_worth ?? ''}</td>
+								<td colspan="3">
+									{#if screen.unplaced}<span class="muted">{screen.unplaced} is in no source.</span>{/if}
+								</td>
+							</tr>
+						</tbody>
+					</table>
+				</div>
+			{/if}
+		</section>
+
+		<RetirementIncomes {screen} changed={load} />
+	</details>
 {/if}
 
 <style>
-	section {
+	section,
+	details {
 		--w0: light-dark(#00633e, #1f8f62);
 		--w1: light-dark(#00875a, #27ab78);
 		--w2: light-dark(#00a86b, #3fd39a);
 		--w3: light-dark(#5fc79b, #93e6c3);
 		--before: light-dark(#d5ebe0, #1e3a2c);
-		--pension: light-dark(#7c5cd6, #9d82ea);
-	}
-	.ages {
-		margin-left: auto;
-		display: flex;
-		gap: 10px;
-		align-items: center;
 	}
 	.add {
 		font-size: 22px;
@@ -488,11 +397,6 @@
 	.pct {
 		text-align: right;
 		font-variant-numeric: tabular-nums;
-	}
-	.big {
-		font-size: 20px;
-		font-weight: 800;
-		margin: 2px 0;
 	}
 	.now .hero {
 		font-size: 44px;
@@ -597,96 +501,9 @@
 	.money input {
 		padding-left: 24px;
 	}
-	.chart {
-		--label: clamp(170px, 26%, 310px);
-		/* Room at the right for the amount beside the longest bar. */
-		--room: 90px;
-		position: relative;
-	}
-	.marks {
-		position: absolute;
-		left: calc(var(--label) + 18px);
-		right: var(--room);
-		top: 0;
-		bottom: 0;
-	}
-	.mark {
-		position: absolute;
-		top: 4px;
-		bottom: 0;
-		border-left: 2px dashed var(--line);
-	}
-	.mark.low {
-		top: 46px;
-	}
-	.mark span {
-		position: absolute;
-		top: 0;
-		left: 0;
-		transform: translateX(-50%);
-		background: var(--bg);
-		padding: 0 6px;
-		text-align: center;
-		white-space: nowrap;
-		font-size: 13px;
-		line-height: 1.25;
-		color: var(--ink2);
-	}
-	.mark b {
-		color: var(--ink);
-	}
-	.bars {
-		position: relative;
-		list-style: none;
-		margin: 0;
-		padding: 92px 0 0;
-	}
-	.bars li {
-		display: grid;
-		grid-template-columns: var(--label) 1fr;
-		gap: 18px;
-		align-items: center;
-		min-height: 64px;
-	}
-	.way {
-		font-weight: 700;
-	}
-	.detail {
-		font-size: 12px;
-		line-height: 1.35;
-		color: var(--ink2);
-	}
-	.plot {
-		padding-right: var(--room);
-	}
-	.track {
-		position: relative;
-		height: 30px;
-	}
-	.bar {
-		height: 100%;
-		border-radius: 0 8px 8px 0;
-	}
-	.amount {
-		position: absolute;
-		top: -2px;
-		margin-left: 8px;
-		padding: 0 4px;
-		background: var(--bg);
-		line-height: 1.15;
-		white-space: nowrap;
-	}
-	.amount b {
-		display: block;
-	}
-	.amount span {
-		font-size: 12px;
-		font-weight: 600;
-		color: var(--ink2);
-	}
 	.pair {
 		display: grid;
-		grid-template-columns: 2fr 3fr;
+		grid-template-columns: 1fr 1fr;
 		gap: 14px;
 	}
 	@media (max-width: 1100px) {
@@ -695,26 +512,40 @@
 			gap: 0;
 		}
 	}
-	h2 input {
-		width: 150px;
-		font-weight: 700;
-	}
-	.required {
+	.fourways {
 		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+		grid-template-columns: repeat(auto-fit, minmax(90px, 1fr));
 		gap: 12px;
-		margin: 0;
+		margin: 14px 0 0;
 	}
-	.required div {
-		border-left: 5px solid;
-		padding-left: 12px;
+	.fourways div {
+		display: flex;
+		flex-direction: column;
+		border-left: 4px solid;
+		padding-left: 10px;
 	}
-	.required dt {
+	.fourways dt {
+		flex: 1;
 		font-size: 13px;
-		font-weight: 600;
+		color: var(--ink2);
 	}
-	.required dd {
+	.fourways dd {
 		margin: 0;
+		font-weight: 800;
+		font-variant-numeric: tabular-nums;
+	}
+	.setup summary {
+		cursor: pointer;
+	}
+	.setup summary h2 {
+		display: inline;
+	}
+	.setup summary .note {
+		display: block;
+		margin: 6px 0 0;
+	}
+	.setup[open] summary {
+		margin-bottom: 14px;
 	}
 	.milestone {
 		margin-top: 12px;
@@ -755,24 +586,6 @@
 		margin-top: 6px;
 		border-radius: 0 6px 6px 0;
 		background: var(--s-type-5);
-	}
-	.tick {
-		text-align: center;
-		width: 90px;
-	}
-	td.tick {
-		color: var(--ink2);
-		font-weight: 800;
-	}
-	td.tick.yes {
-		color: var(--up);
-	}
-	.sr {
-		position: absolute;
-		width: 1px;
-		height: 1px;
-		overflow: hidden;
-		clip-path: inset(50%);
 	}
 	.total td {
 		font-weight: 800;

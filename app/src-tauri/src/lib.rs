@@ -1022,13 +1022,10 @@ fn series_screen(db: State<'_, Database>) -> Result<screens::SeriesScreen, Scree
     db.with(|db| screens::series_screen(db, screens::today()))
 }
 
-/// The Retirement screen as of today, with the pensions paid at `age`.
+/// The Retirement screen as of today.
 #[tauri::command]
-fn retirement_screen(
-    db: State<'_, Database>,
-    age: Option<u32>,
-) -> Result<RetirementScreen, ScreenError> {
-    db.with(|db| screens::retirement_screen_at(db, screens::today(), age))
+fn retirement_screen(db: State<'_, Database>) -> Result<RetirementScreen, ScreenError> {
+    db.with(|db| screens::retirement_screen(db, screens::today()))
 }
 
 /// The Plan screen as of today (spec 044).
@@ -1230,17 +1227,6 @@ fn save_retirement_level(
 #[tauri::command]
 fn delete_retirement_level(db: State<'_, Database>, id: String) -> Result<(), ScreenError> {
     db.with(|db| screens::delete_retirement_level(db, &id))
-}
-
-/// Saves the desired retirement income.
-#[tauri::command]
-fn save_desired_income(
-    db: State<'_, Database>,
-    income: String,
-    shown: String,
-    currency: String,
-) -> Result<(), ScreenError> {
-    db.with(|db| screens::save_desired_income(db, &income, &shown, &currency))
 }
 
 /// Adds or changes a pension or other income.
@@ -1703,7 +1689,6 @@ fn specta_builder() -> Builder<tauri::Wry> {
             delete_income_category,
             save_retirement_level,
             delete_retirement_level,
-            save_desired_income,
             save_retirement_sources,
             save_retirement_income,
             delete_retirement_income,

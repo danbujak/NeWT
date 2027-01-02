@@ -26,7 +26,7 @@ Out: currencies other than CAD and USD.
 
 The one setting is `dashboard_currency`, read with `dashboard_currency` and changed by one small CAD / USD switch at the bottom of the sidebar, on its own row above the Help, Settings and Quit icons, while a database is open. Each screen reads it when it loads, and loads again on a switch.
 
-While a milestone is being edited, a Retirement level or a series on Targets is being added or changed, or a typed Projection field or desired income has been refused, the switch is disabled (hover: "Finish editing first"), so the typed boxes and the figures around them stay in one currency.
+While a milestone is being edited, a Retirement level or a series on Targets is being added or changed, or a typed Projection field has been refused, the switch is disabled (hover: "Finish editing first"), so the typed boxes and the figures around them stay in one currency.
 
 | Screen | Follows the choice |
 | --- | --- |
@@ -44,7 +44,7 @@ When that rate isn't dated today, NeWT, on opening a screen, asks the Bank of Ca
 
 ## Typed planning figures
 
-Projection's amounts, Goals' targets, actuals and rent, and Retirement's level incomes and desired income are typed in the currency on view, and **each keeps the currency it was typed in**:
+Projection's amounts, Goals' targets, actuals and rent, and Retirement's level incomes are typed in the currency on view, and **each keeps the currency it was typed in**:
 
 - A figure typed in USD is that exact USD amount from then on. The CAD view converts it, to cents, at the latest rate on or before today; a past goal set's actuals use the rate on its date. The reverse holds for CAD figures.
 - Switching currency writes nothing. A save writes only the figures whose value changed from what was shown, so saving a form leaves the others as they were typed.

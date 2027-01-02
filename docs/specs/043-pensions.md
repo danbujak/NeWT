@@ -3,7 +3,7 @@
 Status: Done
 Phase: 3
 Depends on: [031 retirement levels](031-retirement-levels.md), [030 projections](030-projections.md) (birth year), [032 display currency](032-display-currency.md)
-Last updated: 2026-12-29
+Last updated: 2027-01-02
 
 ## Goal
 
@@ -11,7 +11,7 @@ Income the owner will get from an age, such as a government pension, a company p
 
 ## Scope
 
-In: a list of incomes with a start and optional end age; a choice of age on the Retirement screen.
+In: a list of incomes with a start and optional end age; what they add once they start.
 
 Out: tax; other effects of age on what the money is worth (savings are those of today); the projection, whose target is a typed net worth; net worth and Allocation, since a pension can't be sold. A pension with a balance (defined contribution, group RRSP, 401(k)) is an account, not an income. A pension being paid is recorded on Income like any other.
 
@@ -30,18 +30,17 @@ The name is required, the amount above zero, the ages from 0 to 120 with the end
 ### What counts
 
 - The age today is this year minus the birth year. An income is paid at an age from its start age up to, not including, its end age.
-- **Today** counts the incomes paid at today's age. A later age counts those paid then. Without a birth year none count.
-- An income that **rises with inflation** is typed in today's money and counts as typed. One that doesn't counts as `amount ÷ (1 + inflation)^(age shown − age today)`, to cents.
+- **Today** counts the incomes paid at today's age. Without a birth year none count.
+- The screen also says what is received from the latest age at which an income not yet paid starts, counting those paid then.
+- An income that **rises with inflation** is typed in today's money and counts as typed. One that doesn't counts as `amount ÷ (1 + inflation)^(that age − age today)`, to cents.
 - A USD amount is converted at today's rate.
 
-The total counted is added to every one of the four ways of spec 031: levels, statuses, progress bars, milestones and current retirement income all include it. Level names, source rates and source values don't change. **Required NW** covers only what the incomes don't: `home + (net worth − home) × (desired − incomes) ÷ (sources pay)`, without the home part for + Primary Residence. When the incomes alone reach the desired income it is the home (nothing for + Primary Residence). "Share used" stays the desired income divided by everything paid.
+The total counted today is added to every one of the four ways of spec 031: levels, statuses, progress bars, milestones and current retirement income all include it. Level names, source rates and source values don't change. A milestone's net worth covers only what the incomes don't: `home + (net worth − home) × (level − incomes) ÷ (sources pay)`, without the home part for + Primary Residence.
 
 ### Screen
 
-- **Show me:** Today, then "From N" for each later age at which what is paid changes (a start or an end). Hidden when there is none. It opens on Today.
-- On a later age the first card is headed "Retirement income from age N" and says how much comes from investments and real estate and how much from pensions and other income.
-- Each bar of "What your money pays a year" starts with the incomes in their own colour.
-- **Pensions and other income**, after that chart: name, amount a year in its own currency, ages, rises with inflation, what it counts as at the age shown, Edit and Delete (asks first), and a total. **+** adds one. Below the table: Birth year and Inflation % fields, saved when left, and **Details…**. Without a birth year: "Add your birth year to count these."
+- When an income starts later, the current retirement income card has one line: "With pensions from 65: $48,000 a year." It is the sources' + Real Estate pay today plus every income paid at that age. When some are counted today, the card also says how much comes from investments and real estate and how much from pensions and other income.
+- **Pensions and other income**, in the Setup section (spec 031): name, amount a year in its own currency, ages, rises with inflation, what it counts as today, Edit and Delete (asks first), and a total. **+** adds one. Below the table: Birth year and Inflation % fields, saved when left, and **Details…**. Without a birth year: "Add your birth year to count these."
 
 ### Command line and chat
 
@@ -49,8 +48,8 @@ The total counted is added to every one of the four ways of spec 031: levels, st
 
 ## Acceptance criteria
 
-- [x] Core tests with made-up round numbers: start and end ages, inflation, required net worth, no birth year, refused input
-- [x] Incomes can be added, changed and deleted on the screen, and the age chosen
+- [x] Core tests with made-up round numbers: start and end ages, inflation, the later income, no birth year, refused input
+- [x] Incomes can be added, changed and deleted on the screen
 - [x] `cargo fmt`, `cargo clippy -- -D warnings`, `cargo test --workspace`, `npm run check` and `npm run test` pass
 - [x] Docs updated
 

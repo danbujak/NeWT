@@ -946,8 +946,6 @@ fn retirement(db: &Db, today: NaiveDate) -> Looked {
                 "detail": s.detail,
                 "pays_a_year": s.total,
                 "more_than_the_way_before": s.added,
-                "net_worth_required": s.required,
-                "desired_income_as_percent_of_this_pay": s.used,
             })
         })
         .collect();
@@ -973,9 +971,11 @@ fn retirement(db: &Db, today: NaiveDate) -> Looked {
     let mut out = json!({
         "currency": screen.currency,
         "net_worth": screen.net_worth,
-        "desired_income_a_year": converted.then_some(&screen.desired_income),
         "net_worth_in_no_source": screen.unplaced,
         "income_from_sources": steps,
+        "with_pensions_still_to_start": screen.current.as_ref().and_then(|c| c.later.as_ref()).map(
+            |l| json!({ "from_age": l.age, "pays_a_year": l.yearly }),
+        ),
         "milestones": milestones,
     });
     if let Some(missing) = screen.missing_rate {

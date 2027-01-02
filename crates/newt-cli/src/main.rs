@@ -1139,12 +1139,10 @@ fn retirement(db: &DbArg) -> Result<(), String> {
     }
     println!("A year pays:");
     for step in &screen.steps {
-        println!(
-            "  {}  {}  needs {}",
-            step.name,
-            step.total,
-            step.required.as_deref().unwrap_or("-")
-        );
+        println!("  {}  {}", step.name, step.total);
+    }
+    if let Some(later) = screen.current.as_ref().and_then(|c| c.later.as_ref()) {
+        println!("With pensions from {}: {} a year.", later.age, later.yearly);
     }
     Ok(())
 }
