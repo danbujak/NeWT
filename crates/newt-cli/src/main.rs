@@ -376,8 +376,6 @@ enum FxCommand {
     },
 }
 
-/// The Projection fields (spec 030). Amounts are CAD and growth is a percent.
-/// An empty value clears a field.
 /// Amounts are a year, in today's CAD; rates are percents.
 #[derive(clap::Args)]
 struct PlanArgs {
@@ -425,6 +423,8 @@ struct PlanArgs {
     save_result: bool,
 }
 
+/// The Projection fields (spec 030). Amounts are CAD and growth is a percent.
+/// An empty value clears a field.
 #[derive(clap::Args)]
 struct ProjectionArgs {
     #[arg(long)]
@@ -1207,6 +1207,7 @@ fn retirement(db: &DbArg) -> Result<(), String> {
 }
 
 /// The plan to run: the saved one asked for, with the fields given changed.
+/// Also says whether it is exactly as saved.
 fn plan_to_run(db: &Db, args: &PlanArgs) -> Result<(Plan, bool), String> {
     let mut saved = retirement_plans::plans(db).map_err(|e| e.to_string())?;
     let found = match &args.plan {
@@ -1215,7 +1216,7 @@ fn plan_to_run(db: &Db, args: &PlanArgs) -> Result<(Plan, bool), String> {
             .position(|p| p.name.eq_ignore_ascii_case(name.trim())),
         None => (!saved.is_empty()).then_some(0),
     };
-    let is_saved = found.is_some();
+    let stored = found.map(|at| saved[at].clone());
     let mut plan = match found {
         Some(at) => saved.swap_remove(at),
         None => {
@@ -1223,7 +1224,11 @@ fn plan_to_run(db: &Db, args: &PlanArgs) -> Result<(Plan, bool), String> {
             if args.plan.is_some() && !args.save_plan {
                 return Err(format!("no plan called \"{name}\""));
             }
-            Plan::new(name)
+            Plan {
+                // After the plans there are, so the default stays the first.
+                sort_order: saved.iter().map(|p| p.sort_order + 1).max().unwrap_or(0),
+                ..Plan::new(name)
+            }
         }
     };
     let cad = |v| Money::new(v, Currency::CAD);
@@ -1245,19 +1250,20 @@ fn plan_to_run(db: &Db, args: &PlanArgs) -> Result<(Plan, bool), String> {
         plan.invested_as = InvestedAs::Targets;
     }
     plan.lower_returns = args.lower.map_or(plan.lower_returns, fraction);
-    Ok((plan, is_saved))
+    let unchanged = stored.as_ref() == Some(&plan);
+    Ok((plan, unchanged))
 }
 
 fn simulate(args: PlanArgs, db: &DbArg) -> Result<(), String> {
     use newt_core::screens;
     let mut db = db.open()?;
-    let (plan, is_saved) = plan_to_run(&db, &args)?;
+    let (plan, as_saved) = plan_to_run(&db, &args)?;
     if args.save_plan {
         db.write(|w| w.save_plan(&plan))
             .map_err(|e| e.to_string())?;
     }
-    if args.save_result && !(is_saved || args.save_plan) {
-        return Err("a result is kept under a saved plan: add --save-plan".to_string());
+    if args.save_result && !(as_saved || args.save_plan) {
+        return Err("a result is kept under the plan as saved: add --save-plan".to_string());
     }
     let currency = match screens::dashboard_currency(&db)
         .map_err(|e| e.message)?
@@ -1295,7 +1301,8 @@ fn simulate(args: PlanArgs, db: &DbArg) -> Result<(), String> {
         money(inputs.nice)
     );
     for (behaviour, share) in &inputs.mix.shares {
-        println!("  {}  {}", behaviour.as_str(), percent(*share));
+        let share = (*share * Decimal::ONE_HUNDRED).round_dp(0);
+        println!("  {}  {share}%", behaviour.as_str());
     }
     for (class, amount) in &prepared.left_out {
         println!("  left out: {class}  {}", money(*amount));

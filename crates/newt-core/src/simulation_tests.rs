@@ -131,12 +131,50 @@ fn tax_raises_the_draw_and_pensions_lower_it_by_their_after_tax_amount() {
     };
     // 10,000 ÷ (1 − 0.25 × 0.8) = 12,500.
     assert_eq!(inputs.draw(60, d("10000")), d("12500"));
-    assert_eq!(inputs.draw(61, d("10000")), d("9500"));
+    // At 61 the pension is 3,000 after tax: 7,000 ÷ 0.8.
+    assert_eq!(inputs.draw(61, d("10000")), d("8750"));
     // The fixed one is 5,000 ÷ 1.25² = 3,200 at 62.
     assert_eq!(inputs.pensions_at(62), d("7200"));
     assert_eq!(inputs.pensions_at(63), d("2560"));
     // Never below zero.
     assert_eq!(inputs.draw(62, d("1000")), d("0"));
+}
+
+#[test]
+fn a_pension_that_covers_the_spending_leaves_savings_alone() {
+    let inputs = Inputs {
+        tax_rate: d("0.25"),
+        pensions: vec![Pension {
+            amount: d("16000"),
+            start_age: 60,
+            end_age: None,
+            indexed: true,
+        }],
+        nice: d("2000"),
+        cut: Some(Cut {
+            by: d("0.5"),
+            below: d("0.2"),
+        }),
+        ..plan()
+    };
+    // 12,000 after tax covers 10,000 and 2,000, so nothing is drawn, and a
+    // fall brings no cut years: there is nothing to cut.
+    assert_eq!(inputs.draw(60, d("12000")), d("0"));
+    let p = path(&inputs, &["-0.5", "0", "0", "0", "0"]);
+    assert_eq!((p.cut_years, p.longest_cut), (0, 0));
+}
+
+#[test]
+fn drawing_down_before_retiring_can_run_out() {
+    let inputs = Inputs {
+        retire_age: 64,
+        savings: d("25000"),
+        saving: d("-10000"),
+        ..plan()
+    };
+    let p = path(&inputs, &["0", "0", "0", "0", "0"]);
+    assert_eq!(p.out_at, Some(62));
+    assert_eq!(p.savings[3..], [d("0"), d("0"), d("0")]);
 }
 
 #[test]

@@ -202,6 +202,65 @@ fn targets_leave_out_the_homes_part_of_its_class() {
 }
 
 #[test]
+fn targets_find_the_home_in_a_class_below_or_above_the_targeted_one() {
+    // The home in a class below a targeted parent, then in the parent above
+    // a targeted class: either way a quarter of the real estate counts.
+    for home_below in [true, false] {
+        let mut db = Db::open_in_memory().unwrap();
+        born(&mut db, "1980");
+        let real = class(&db, "Real estate");
+        db.write(|w| {
+            w.create_asset_class(&AssetClass::new("Rentals", Some(real), 1))?;
+            w.create_asset_class(&AssetClass::new("House", Some(real), 2))
+        })
+        .unwrap();
+        account(&mut db, "Fund", "100000", "Equities", None);
+        account(&mut db, "Rental", "100000", "Rentals", None);
+        let holder = if home_below { "House" } else { "Real estate" };
+        let home = account(&mut db, "Home", "300000", holder, None);
+        db.write(|w| w.set_home(&[home.id].into())).unwrap();
+        let mut lines = vec![("Equities", "0.2"), ("Real estate", "0.8")];
+        if !home_below {
+            lines.push(("Rentals", "1"));
+        }
+        let lines = lines
+            .into_iter()
+            .map(|(name, share)| {
+                let share = newt_core::model::Share::new(d(share)).unwrap();
+                TargetLine::new(class(&db, name), share)
+            })
+            .collect();
+        let set = TargetSet::new(NaiveDate::from_ymd_opt(2026, 1, 1).unwrap(), lines);
+        db.write(|w| w.save_target_set(&set)).unwrap();
+        let targeted = Plan {
+            invested_as: InvestedAs::Targets,
+            ..plan()
+        };
+        assert_eq!(
+            prepared(&db, &targeted).unwrap().inputs.mix.shares,
+            [
+                (Behaviour::HomeAndRent, d("0.5")),
+                (Behaviour::UsStocks, d("0.5"))
+            ],
+            "home below: {home_below}"
+        );
+    }
+}
+
+#[test]
+fn a_plan_that_was_never_saved_is_checked_before_it_runs() {
+    let mut db = Db::open_in_memory().unwrap();
+    born(&mut db, "1980");
+    account(&mut db, "Fund", "1000", "Equities", None);
+    let ledger = Ledger::load(&db).unwrap();
+    let bad = Plan {
+        tax_rate: d("1"),
+        ..plan()
+    };
+    assert!(prepare(&db, &ledger, &bad, today(), Currency::CAD).is_err());
+}
+
+#[test]
 fn pensions_and_the_plans_own_saving_are_taken() {
     let mut db = Db::open_in_memory().unwrap();
     born(&mut db, "1980");

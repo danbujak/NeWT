@@ -204,7 +204,10 @@ impl Inputs {
     /// What has to come out of savings at `age` to spend `spending` after tax.
     pub fn draw(&self, age: u32, spending: Decimal) -> Decimal {
         let kept = Decimal::ONE - self.tax_rate * self.taxed_share;
-        let needed = spending / kept - self.pensions_at(age) * (Decimal::ONE - self.tax_rate);
+        // Pensions are taxed first; only what they don't cover comes out of
+        // savings, and is taxed on the way out.
+        let pensions = self.pensions_at(age) * (Decimal::ONE - self.tax_rate);
+        let needed = (spending - pensions) / kept;
         needed.max(Decimal::ZERO).round_dp(2)
     }
 
@@ -276,22 +279,29 @@ fn walk(
     for (age, earned) in (from_age..inputs.last_age).zip(returns) {
         if path.out_at.is_none() {
             if age < inputs.retire_age {
-                now = grown(now + inputs.saving, earned);
+                // Drawing down before retiring can use everything up too.
+                if inputs.saving < Decimal::ZERO && now + inputs.saving <= Decimal::ZERO {
+                    path.out_at = Some(age);
+                    now = Decimal::ZERO;
+                } else {
+                    now = grown(now + inputs.saving, earned);
+                }
             } else {
                 let peak = high.map_or(now, |h| h.max(now));
                 high = Some(peak);
                 let cutting = cut.is_some_and(|c| {
                     peak > Decimal::ZERO && now <= peak * (Decimal::ONE - c.below)
                 });
-                if cutting {
+                let (full, reduced) = draws[(age - inputs.age) as usize];
+                let draw = if cutting { reduced } else { full };
+                // A year with nothing to cut isn't a cut year.
+                if draw < full {
                     path.cut_years += 1;
                     streak += 1;
                     path.longest_cut = path.longest_cut.max(streak);
                 } else {
                     streak = 0;
                 }
-                let (full, reduced) = draws[(age - inputs.age) as usize];
-                let draw = if cutting { reduced } else { full };
                 if draw > Decimal::ZERO && now - draw <= Decimal::ZERO {
                     path.out_at = Some(age);
                     now = Decimal::ZERO;

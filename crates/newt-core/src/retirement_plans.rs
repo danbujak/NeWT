@@ -459,6 +459,85 @@ struct Piece {
     tax_free: bool,
 }
 
+/// `rest ÷ all` for what some classes hold: the part of their money that
+/// isn't the home. All of it when they hold nothing.
+fn counted(all: Decimal, rest: Decimal) -> Decimal {
+    if all > Decimal::ZERO {
+        (rest / all).clamp(Decimal::ZERO, Decimal::ONE)
+    } else {
+        Decimal::ONE
+    }
+}
+
+/// The targets as weights by behaviour, the home's part and the classes left
+/// out taken away. `held` is what each class holds, with and without the home.
+fn targets_mix(
+    classes: &[AssetClass],
+    share: &HashMap<AssetClassId, Decimal>,
+    held: &HashMap<AssetClassId, (Decimal, Decimal)>,
+    behaves: impl Fn(Option<AssetClassId>) -> Behaviour,
+) -> Vec<(Behaviour, Decimal)> {
+    let holds = |id: AssetClassId| held.get(&id).copied().unwrap_or_default();
+    let mut mix: BTreeMap<&str, (Behaviour, Decimal)> = BTreeMap::new();
+    let mut add = |behaviour: Behaviour, weight: Decimal| {
+        if behaviour != Behaviour::LeaveOut {
+            mix.entry(behaviour.as_str())
+                .or_insert((behaviour, Decimal::ZERO))
+                .1 += weight;
+        }
+    };
+    for top in classes.iter().filter(|c| c.parent_id.is_none()) {
+        let Some(&own) = share.get(&top.id) else {
+            continue;
+        };
+        let (targeted, others): (Vec<&AssetClass>, Vec<&AssetClass>) = classes
+            .iter()
+            .filter(|c| c.parent_id == Some(top.id))
+            .partition(|c| share.contains_key(&c.id));
+        let family_all: Decimal = classes
+            .iter()
+            .filter(|c| c.id == top.id || c.parent_id == Some(top.id))
+            .map(|c| holds(c.id).0)
+            .sum();
+        // A home held in the parent itself is part of every child's target.
+        let (direct_all, direct_rest) = holds(top.id);
+        let direct = counted(family_all, family_all - (direct_all - direct_rest));
+        let mut taken = Decimal::ZERO;
+        for child in targeted {
+            let of_parent = share.get(&child.id).copied().unwrap_or_default();
+            taken += of_parent;
+            let (all, rest) = holds(child.id);
+            let mut weight = own * of_parent * counted(all, rest);
+            if direct_all > direct_rest {
+                weight *= direct;
+            }
+            add(behaves(Some(child.id)), weight);
+        }
+        // What the targeted classes don't take is split as the parent and its
+        // other classes are held.
+        let left = own * (Decimal::ONE - taken).max(Decimal::ZERO);
+        let members: Vec<AssetClassId> = std::iter::once(top.id)
+            .chain(others.iter().map(|c| c.id))
+            .collect();
+        let all: Decimal = members.iter().map(|&id| holds(id).0).sum();
+        let rest: Decimal = members.iter().map(|&id| holds(id).1).sum();
+        let weight = left * counted(all, rest);
+        let money: Decimal = members
+            .iter()
+            .map(|&id| holds(id).1.max(Decimal::ZERO))
+            .sum();
+        if money > Decimal::ZERO {
+            for &id in &members {
+                let part = holds(id).1.max(Decimal::ZERO);
+                add(behaves(Some(id)), weight * part / money);
+            }
+        } else {
+            add(behaves(Some(top.id)), weight);
+        }
+    }
+    mix.into_values().collect()
+}
+
 /// Gathers what a simulation of `plan` works from, as of `today`, in
 /// `currency`. The inner error says what is missing.
 pub fn prepare(
@@ -468,6 +547,8 @@ pub fn prepare(
     today: NaiveDate,
     currency: Currency,
 ) -> Result<std::result::Result<Prepared, Missing>> {
+    // A plan that was never saved is held to the same limits.
+    check_plan(plan)?;
     let born: Option<i32> = db
         .setting("projection_birth_year")?
         .and_then(|t| t.parse().ok());
@@ -557,39 +638,7 @@ pub fn prepare(
                 .iter()
                 .map(|l| (l.asset_class_id, l.share.value()))
                 .collect();
-            let mut mix: BTreeMap<&str, (Behaviour, Decimal)> = BTreeMap::new();
-            for class in &classes {
-                let Some(own) = share.get(&class.id) else {
-                    continue;
-                };
-                let of_net_worth = match class.parent_id {
-                    Some(parent) => share.get(&parent).copied().unwrap_or_default() * own,
-                    // What its classes don't take stays with the parent.
-                    None => {
-                        let below: Decimal = classes
-                            .iter()
-                            .filter(|c| c.parent_id == Some(class.id))
-                            .filter_map(|c| share.get(&c.id))
-                            .copied()
-                            .sum();
-                        own * (Decimal::ONE - below).max(Decimal::ZERO)
-                    }
-                };
-                // The home's part of a class's target is left out with it.
-                let counted = match held.get(&class.id) {
-                    Some((all, rest)) if *all > Decimal::ZERO => {
-                        (rest / all).clamp(Decimal::ZERO, Decimal::ONE)
-                    }
-                    _ => Decimal::ONE,
-                };
-                let behaviour = behaves(Some(class.id));
-                if behaviour != Behaviour::LeaveOut {
-                    mix.entry(behaviour.as_str())
-                        .or_insert((behaviour, Decimal::ZERO))
-                        .1 += of_net_worth * counted;
-                }
-            }
-            mix.into_values().collect()
+            targets_mix(&classes, &share, &held, behaves)
         }
     };
     let total: Decimal = weights.iter().map(|(_, v)| *v).sum();
