@@ -102,30 +102,47 @@
 		return saving;
 	}
 
-	/** On leaving a field. */
-	function save() {
-		then(async () => {
-			const typed = { ...form! };
-			const id = await commands.saveRetirementPlan(typed, shown!, data!.currency);
+	/**
+	 * On leaving a field. Only that field is sent, so one that was refused
+	 * doesn't hold back the others. What was typed and the currency it was
+	 * typed in are taken now, before the writes ahead of this one are done.
+	 */
+	function save<K extends keyof PlanForm>(key: K, value: PlanForm[K] = form![key]) {
+		const currency = data!.currency;
+		return then(async () => {
+			const before = { ...shown! };
+			const typed = { ...before, [key]: value };
+			const id = await commands.saveRetirementPlan(typed, before, currency);
 			chosen = id;
 			localStorage.setItem(CHOSEN, id);
 			form!.id = id;
 			shown = { ...typed, id };
-			fieldError = null;
+			if (key === 'name') {
+				form!.name = typed.name;
+				renaming = null;
+			}
+			if (fieldError?.field === key) fieldError = null;
 		});
+	}
+
+	function closeRename() {
+		renaming = null;
+		if (fieldError?.field === 'name') fieldError = null;
 	}
 
 	function choose(id: string) {
 		saving = saving.then(async () => {
 			chosen = id;
 			localStorage.setItem(CHOSEN, id);
-			renaming = null;
+			closeRename();
 			deleting = false;
 			await load();
 		});
 	}
 
 	function add() {
+		closeRename();
+		deleting = false;
 		then(async () => {
 			chosen = await commands.addRetirementPlan(form!.id);
 			localStorage.setItem(CHOSEN, chosen);
@@ -134,9 +151,8 @@
 
 	function rename(event: Event) {
 		event.preventDefault();
-		form!.name = renaming!;
-		renaming = null;
-		save();
+		// The box stays open until the name is accepted.
+		save('name', renaming!);
 	}
 
 	function remove() {
@@ -155,7 +171,8 @@
 
 	async function run() {
 		await saving;
-		if (!form || data?.missing) return;
+		// A refused field means the screen and the saved plan differ.
+		if (!form || data?.missing || fieldError) return;
 		running = true;
 		const id = form.id;
 		try {
@@ -218,7 +235,7 @@
 					inputmode="decimal"
 					bind:value={form[key]}
 					aria-invalid={fieldError?.field === key ? 'true' : undefined}
-					onchange={save}
+					onchange={() => save(key)}
 				/>
 				{#if unit.startsWith('%')}<span aria-hidden="true">{unit}</span>{/if}
 			</span>
@@ -240,7 +257,8 @@
 					<form class="actions" aria-label="Rename plan" onsubmit={rename}>
 						<input type="text" aria-label="Plan name" bind:value={renaming} />
 						<button class="btn pri" type="submit">Save</button>
-						<button class="btn cancel" type="button" onclick={() => (renaming = null)}>Cancel</button>
+						<button class="btn cancel" type="button" onclick={closeRename}>Cancel</button>
+						{#if fieldError?.field === 'name'}<span class="err" role="alert">{fieldError.message}</span>{/if}
 					</form>
 				{:else if deleting}
 					<span>Delete {form.name}?</span>
@@ -275,14 +293,14 @@
 		</div>
 
 		<div class="cut">
-			<label><input type="checkbox" bind:checked={form.cut_on} onchange={save} /> Cut nice-to-have by</label>
+			<label><input type="checkbox" bind:checked={form.cut_on} onchange={() => save('cut_on')} /> Cut nice-to-have by</label>
 			<input
 				type="text"
 				inputmode="decimal"
 				aria-label="Cut by percent"
 				aria-invalid={fieldError?.field === 'cut_by' ? 'true' : undefined}
 				bind:value={form.cut_by}
-				onchange={save}
+				onchange={() => save('cut_by')}
 			/>
 			<span>% while savings are</span>
 			<input
@@ -291,7 +309,7 @@
 				aria-label="Below their high by percent"
 				aria-invalid={fieldError?.field === 'cut_below' ? 'true' : undefined}
 				bind:value={form.cut_below}
-				onchange={save}
+				onchange={() => save('cut_below')}
 			/>
 			<span>% or more below their high</span>
 			{#if fieldError?.field.startsWith('cut_')}<span class="err" role="alert">{fieldError.message}</span>{/if}
@@ -346,7 +364,7 @@
 			<div class="fields">
 				<div class="field">
 					<label for="plan-invested">Invested as</label>
-					<select id="plan-invested" bind:value={form.invested_as} onchange={save}>
+					<select id="plan-invested" bind:value={form.invested_as} onchange={() => save('invested_as')}>
 						<option value="today">Today's mix</option>
 						<option value="targets">My targets</option>
 					</select>
@@ -360,10 +378,10 @@
 		<div class="head">
 			<h2>Simulation{form.id ? `: ${form.name}` : ''}</h2>
 			<div class="actions">
-				<button class="btn" type="button" disabled={!result || changed || running} onclick={keep}
+				<button class="btn" type="button" disabled={!result || changed || running || !!fieldError} onclick={keep}
 					>Save result</button
 				>
-				<button class="btn pri run" type="button" disabled={!!data.missing || running} onclick={run}
+				<button class="btn pri run" type="button" disabled={!!data.missing || running || !!fieldError} onclick={run}
 					>{running ? 'Running…' : 'Run'}</button
 				>
 			</div>

@@ -200,3 +200,37 @@ test('the best line does not set the scale alone', () => {
 	]);
 	expect(past[1].data[0]).toEqual([50, 100]);
 });
+
+test('a refused field holds back only itself, and stops Run', async () => {
+	const calls = fakeCore({
+		simulation_screen: shown,
+		save_retirement_plan: (args: Record<string, unknown>) => {
+			const input = args.input as { retire_age: string; name: string };
+			if (input.retire_age === 'x') throw { field: 'retire_age', message: 'use a whole number' };
+			if (!input.name) throw { field: 'name', message: 'must not be empty' };
+			return 'p1';
+		}
+	});
+	render(Simulation, { version: 0 });
+	const age = await screen.findByLabelText('Retire at age');
+	await fireEvent.input(age, { target: { value: 'x' } });
+	await fireEvent.change(age);
+	expect(await screen.findByText('use a whole number')).toBeInTheDocument();
+	expect(screen.getByRole('button', { name: 'Run' })).toBeDisabled();
+
+	const must = screen.getByLabelText('Must-have spending a year');
+	await fireEvent.input(must, { target: { value: '50,000' } });
+	await fireEvent.change(must);
+	await vi.waitFor(() =>
+		expect(calls).toContainEqual({
+			cmd: 'save_retirement_plan',
+			args: { input: { ...shown.plan, must: '50,000' }, shown: shown.plan, currency: 'CAD' }
+		})
+	);
+
+	await fireEvent.click(screen.getByRole('button', { name: 'Rename' }));
+	const box = screen.getByRole('form', { name: 'Rename plan' });
+	await fireEvent.input(within(box).getByLabelText('Plan name'), { target: { value: '' } });
+	await fireEvent.click(within(box).getByRole('button', { name: 'Save' }));
+	expect(await within(box).findByText('must not be empty')).toBeInTheDocument();
+});

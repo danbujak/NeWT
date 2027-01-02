@@ -714,10 +714,16 @@ pub fn save_retirement_result(
     today: NaiveDate,
 ) -> ScreenResult<()> {
     let currency = dashboard_currency_code("currency", &kept.currency)?;
+    let plan_id = parse_id("plan", &kept.plan_id)?;
+    // The name the plan has now: it may have been renamed since the run.
+    let plan_name = plans(db)?
+        .into_iter()
+        .find(|p| p.id == plan_id)
+        .map_or_else(|| kept.plan_name.clone(), |p| p.name);
     let run = SavedRun {
         id: RetirementRunId::new(),
-        plan_id: parse_id("plan", &kept.plan_id)?,
-        plan_name: kept.plan_name.clone(),
+        plan_id,
+        plan_name,
         date: today,
         savings: Money::new(parse_amount("savings", &kept.savings)?, currency),
         chance: parse_amount("chance", &kept.chance)?,

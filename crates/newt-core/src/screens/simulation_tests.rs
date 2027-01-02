@@ -128,7 +128,9 @@ fn a_run_gives_every_part_and_can_be_kept() {
         simulation_screen(&db, "", today()).unwrap().stamp
     );
 
-    save_retirement_result(&mut db, &run.keep, today()).unwrap();
+    let mut kept = run.keep.clone();
+    kept.plan_name = "An older name".to_string();
+    save_retirement_result(&mut db, &kept, today()).unwrap();
     let saved = simulation_screen(&db, "", today()).unwrap().saved;
     assert_eq!(saved.len(), 1);
     assert_eq!(saved[0].date, "30 Jun 2026");
