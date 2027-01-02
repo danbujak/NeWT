@@ -7,6 +7,7 @@
 	import Details from './Details.svelte';
 	import RetirementIncomes from './RetirementIncomes.svelte';
 	import RetirementSources from './RetirementSources.svelte';
+	import Simulation from './Simulation.svelte';
 
 	// The Retirement screen (spec 031). The core works out every figure; this
 	// screen sends what is typed to it and shows what comes back.
@@ -253,6 +254,8 @@
 			{#if editing && !editing.id}<li>{@render levelForm()}</li>{/if}
 		</ul>
 	</section>
+
+	<Simulation version={screen} />
 
 	<details class="card setup" open={setupOpen} ontoggle={toggleSetup}>
 		<summary>

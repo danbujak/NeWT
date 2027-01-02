@@ -165,6 +165,23 @@ export const helpTopics: HelpTopic[] = [
 				]
 			},
 			{
+				heading: 'Simulating your plan',
+				steps: [
+					'Under Your plan, type the age to retire at and your spending a year, after tax, in today’s dollars. Must-have is never cut; nice-to-have can be.',
+					'Press Run. Nothing is recalculated until you press it again.',
+					'Press Save result to keep today’s chances and compare them later.'
+				]
+			},
+			{
+				heading: 'What the simulation says',
+				points: [
+					'Random markets: how often your money lasts across many futures built from US history. Past markets: retiring into each real starting year.',
+					'The table shows how the chance changes if you retire earlier or later, or spend more or less.',
+					'How your money is invested sets what each asset class behaves like. Your home is never counted.',
+					'The past is no promise, and tax is one rate you type.'
+				]
+			},
+			{
 				heading: 'Reading it',
 				points: [
 					'Each level shows how far it is covered, counted four ways, from cash income only to including your home.',

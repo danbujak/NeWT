@@ -453,10 +453,50 @@ pub struct Prepared {
 }
 
 /// One piece of today's money that isn't the home.
-struct Piece {
-    class: Option<AssetClassId>,
-    amount: Decimal,
+pub(crate) struct Piece {
+    pub(crate) class: Option<AssetClassId>,
+    pub(crate) amount: Decimal,
     tax_free: bool,
+}
+
+/// Today's money, by asset class.
+pub(crate) struct Held {
+    /// Everything but the home.
+    pub(crate) pieces: Vec<Piece>,
+    /// What each class holds itself, with and without the home.
+    pub(crate) classes: HashMap<AssetClassId, (Decimal, Decimal)>,
+}
+
+pub(crate) fn money_today(
+    db: &Db,
+    ledger: &Ledger,
+    today: NaiveDate,
+    currency: Currency,
+) -> Result<Held> {
+    let at_home = home_accounts(db)?;
+    let valuation = ledger.net_worth(today, currency)?;
+    let mut pieces = Vec::new();
+    let mut classes: HashMap<AssetClassId, (Decimal, Decimal)> = HashMap::new();
+    for line in &valuation.lines {
+        let home = at_home.contains(&line.account_id);
+        for (class, _, amount) in ledger.place_line(line, today)? {
+            if let Some(class) = class {
+                let total = classes.entry(class).or_default();
+                total.0 += amount;
+                if !home {
+                    total.1 += amount;
+                }
+            }
+            if !home {
+                pieces.push(Piece {
+                    class,
+                    amount,
+                    tax_free: line.tax_class == Some(TaxClass::TaxFree),
+                });
+            }
+        }
+    }
+    Ok(Held { pieces, classes })
 }
 
 /// `rest ÷ all` for what some classes hold: the part of their money that
@@ -578,30 +618,10 @@ pub fn prepare(
             behaviour_of(&classes, &behaviours, c)
         })
     };
-    let at_home = home_accounts(db)?;
-    let valuation = ledger.net_worth(today, currency)?;
-    let mut pieces = Vec::new();
-    // What each class holds, with and without the home.
-    let mut held: HashMap<AssetClassId, (Decimal, Decimal)> = HashMap::new();
-    for line in &valuation.lines {
-        let home = at_home.contains(&line.account_id);
-        for (class, _, amount) in ledger.place_line(line, today)? {
-            if let Some(class) = class {
-                let total = held.entry(class).or_default();
-                total.0 += amount;
-                if !home {
-                    total.1 += amount;
-                }
-            }
-            if !home {
-                pieces.push(Piece {
-                    class,
-                    amount,
-                    tax_free: line.tax_class == Some(TaxClass::TaxFree),
-                });
-            }
-        }
-    }
+    let Held {
+        pieces,
+        classes: held,
+    } = money_today(db, ledger, today, currency)?;
 
     let mut savings = Decimal::ZERO;
     let mut tax_free = Decimal::ZERO;

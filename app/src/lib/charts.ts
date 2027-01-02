@@ -1,7 +1,9 @@
 // Turns the core's chart data into ECharts options. These functions map
 // fields and pick colours; they do no arithmetic on amounts. Values go to
 // ECharts as the core's exact decimal strings, and every number a person
-// reads (tooltips) is the core's own text. Stacking is ECharts' job.
+// reads (tooltips) is the core's own text. Stacking is ECharts' job. The
+// retirement chart alone compares and subtracts amounts, to place its band and
+// axis; none of that is ever shown as a figure.
 
 import type {
 	AccountChart,
@@ -13,6 +15,7 @@ import type {
 	IncomeDiagram,
 	NetWorthChart,
 	ProjectionChart,
+	SimulationRun,
 	Trend,
 	TrendPoint,
 	YoyChart
@@ -740,5 +743,160 @@ export function moneyFlowOption(
 				lineStyle: { color: color(b.tone), opacity: 0.3, curveness: 0.5 }
 			}))
 		}
+	};
+}
+
+/** The retirement chart's lines, with the key their legend uses (spec 048). */
+export const simulationLines = {
+	random: [
+		{ key: 'good', name: 'Good (1 in 10 do better)', color: '--s-type-1' },
+		{ key: 'typical', name: 'Typical', color: '--accent-ink' },
+		{ key: 'bad', name: 'Bad (1 in 10 do worse)', color: '--s-type-3' }
+	],
+	past: [
+		{ key: 'best', name: 'Best', color: '--s-type-1' },
+		{ key: 'middle', name: 'Middle', color: '--accent-ink' },
+		{ key: 'tenth', name: 'Bad', color: '--s-type-3' },
+		{ key: 'worst', name: 'Worst', color: '--down' },
+		{ key: 'pick', name: 'Your pick', color: '--s-type-7' }
+	]
+} as const;
+
+export type Markets = keyof typeof simulationLines;
+
+type AgeLine = {
+	key: string;
+	name: string;
+	color: string;
+	/** `[age, amount]` pairs. */
+	data: [number, number][];
+};
+
+/** The lines of one run, each as ages and amounts. */
+export function simulationData(run: SimulationRun, markets: Markets, pick: number): AgeLine[] {
+	const at = (from: number, values: string[]) =>
+		values.map((v, i): [number, number] => [from + i, Number(v)]);
+	if (markets === 'random') {
+		return simulationLines.random.map((l) => ({ ...l, data: at(run.age, run[l.key]) }));
+	}
+	// Past markets start at retirement; before it, the typical random years.
+	const until = run.typical.slice(0, run.retire_age - run.age + 1);
+	const saving = {
+		key: 'saving',
+		name: 'Until retirement',
+		color: '--ink2',
+		data: at(run.age, until)
+	};
+	return [
+		saving,
+		...simulationLines.past.flatMap((l) => {
+			const line = l.key === 'pick' ? run.years.find((y) => y.year === pick) : run[l.key];
+			return line ? [{ ...l, data: at(run.retire_age, line.values) }] : [];
+		})
+	];
+}
+
+/**
+ * The top of the amount axis between two ages. The best line can end far above
+ * the rest, so it doesn't set the scale alone: it may run off the top. The
+ * figures are only compared to place the axis.
+ */
+export function simulationTop(lines: AgeLine[], from: number, to: number): number | undefined {
+	const most = (of: AgeLine[]) =>
+		Math.max(0, ...of.flatMap((l) => l.data.filter(([a]) => a >= from && a <= to).map(([, v]) => v)));
+	const all = most(lines) * 1.05;
+	const rest = most(lines.filter((l) => l.key !== 'good' && l.key !== 'best')) * 1.4;
+	const top = rest > 0 ? Math.min(all, rest) : all;
+	return top > 0 ? niceCeil(top) : undefined;
+}
+
+/** The next round figure at or above `value`, so the top label reads well. */
+function niceCeil(value: number): number {
+	const step = 10 ** Math.floor(Math.log10(value)) / 2;
+	return Math.ceil(value / step) * step;
+}
+
+export function simulationOption(
+	run: SimulationRun,
+	markets: Markets,
+	pick: number,
+	resolve: Resolve
+): EChartsOption {
+	const lines = simulationData(run, markets, pick);
+	const line = (l: AgeLine, i: number) => {
+		const color = resolve(l.color);
+		return {
+			name: l.name,
+			type: 'line',
+			color,
+			itemStyle: { color },
+			lineStyle: { width: 2.5, color, type: l.key === 'pick' ? 'dashed' : 'solid' },
+			showSymbol: false,
+			data: l.data,
+			...(i === 0
+				? {
+						markLine: {
+							silent: true,
+							symbol: 'none',
+							lineStyle: { color: resolve('--ink2'), type: 'dashed', width: 1 },
+							label: { formatter: 'retire', color: resolve('--ink2') },
+							data: [{ xAxis: run.retire_age }]
+						}
+					}
+				: {})
+		};
+	};
+	// The band between bad and good: two stacked areas, the lower one unseen.
+	// Its heights are only drawn.
+	const band = () => {
+		const [good, , bad] = lines;
+		const area = (data: [number, number][], opacity: number) => ({
+			type: 'line',
+			stack: 'band',
+			silent: true,
+			showSymbol: false,
+			lineStyle: { width: 0 },
+			areaStyle: { color: resolve(good.color), opacity },
+			tooltip: { show: false },
+			data
+		});
+		return [
+			area(bad.data, 0),
+			area(
+				good.data.map(([a, v], i): [number, number] => [a, v - bad.data[i][1]]),
+				0.15
+			)
+		];
+	};
+	return {
+		animation: false,
+		...axes(),
+		xAxis: {
+			type: 'value',
+			min: run.age,
+			max: run.last_age,
+			minInterval: 1,
+			splitLine: { show: false },
+			axisLabel: { formatter: (v: number) => `age ${v}` }
+		},
+		grid: { ...axes().grid, top: 24 },
+		yAxis: {
+			...axes().yAxis,
+			axisLabel: { formatter: (v: number) => `$${compactTick(v)}` },
+			min: 0,
+			max: simulationTop(lines, run.age, run.last_age)
+		},
+		tooltip: {
+			trigger: 'axis',
+			formatter: (params: unknown) => {
+				const shown = (params as { seriesName?: string; value: [number, number] }[]).filter((p) =>
+					lines.some((l) => l.name === p.seriesName)
+				);
+				if (!shown.length) return '';
+				const rows = shown.map((p) => `${esc(p.seriesName!)}: <b>$${compactTick(p.value[1])}</b>`);
+				return `Age ${shown[0].value[0]}<br>${rows.join('<br>')}`;
+			}
+		},
+		series: [...lines.map(line), ...(markets === 'random' ? band() : [])]
 	};
 }

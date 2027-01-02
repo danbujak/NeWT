@@ -12,10 +12,11 @@ use crate::db::Db;
 use crate::error::Error;
 use crate::model::Account;
 use crate::money::{Currency, Money};
+use crate::screens::percent_of_fraction;
 use crate::screens::{
     Amount, DraftEntry, Grouping, IncomeTableRowKind, ScreenError, account_detail,
     accounts_overview_on, allocation_screen, dashboard_currency, history_dates, holding_rows,
-    income_screen, milestones_screen, retirement_screen, series_screen,
+    income_screen, milestones_screen, retirement_screen, series_screen, simulation_screen,
 };
 use crate::store::Queries;
 
@@ -172,7 +173,8 @@ pub fn tool_definitions() -> Vec<ToolDefinition> {
         tool(
             "retirement",
             "The retirement income levels, how far each is covered, and the sources that pay \
-             them, and pensions and other income by age. In the display currency.",
+             them, pensions and other income by age, and the saved retirement plans and simulation \
+             results. In the display currency, except a plan's amounts, which say their own.",
             object(json!({}), &[]),
         ),
         tool(drafts::PROPOSE, drafts::DESCRIPTION, drafts::input_schema()),
@@ -1002,6 +1004,40 @@ fn retirement(db: &Db, today: NaiveDate) -> Looked {
         })
         .collect();
     put_rows(&mut out, "pensions_and_other_income", incomes);
+    // Saved plans and results (spec 048). A plan's amounts are as typed.
+    let plans = crate::retirement_plans::plans(db)?
+        .iter()
+        .map(|p| {
+            let typed = |m: crate::money::Money| {
+                json!({ "amount": m.amount.to_string(), "currency": m.currency.to_string() })
+            };
+            json!({
+                "name": p.name,
+                "retire_at_age": p.retire_age,
+                "money_must_last_to_age": p.last_age,
+                "must_have_spending_a_year": p.must.map(typed),
+                "nice_to_have_a_year": typed(p.nice),
+                "saving_a_year": p.saving.map(typed),
+                "tax_rate_percent": percent_of_fraction(p.tax_rate),
+                "cuts_spending_when_savings_fall": p.cut_on,
+            })
+        })
+        .collect();
+    put_rows(&mut out, "plans", plans);
+    let results = simulation_screen(db, "", today)?
+        .saved
+        .into_iter()
+        .map(|r| {
+            json!({
+                "date": r.date,
+                "plan": r.plan,
+                "savings_then": r.savings,
+                "chance_money_lasts": r.chance,
+                "chance_without_spending_cuts": r.chance_without_cuts,
+            })
+        })
+        .collect();
+    put_rows(&mut out, "saved_simulation_results", results);
     Ok((
         format!("Retirement levels and sources, {}", screen.currency),
         out,

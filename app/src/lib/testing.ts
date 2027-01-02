@@ -24,7 +24,8 @@ import type {
 	SuggestedPaths,
 	SnapshotCheck,
 	SnapshotsScreen,
-	WhyScreen
+	WhyScreen,
+	SimulationScreen
 } from './bindings.ts';
 
 export function amount(text: string, currency = 'CAD'): Amount {
@@ -470,6 +471,35 @@ export type Call = { cmd: string; args: Record<string, unknown> };
  * Replaces the Tauri commands with `answers` (a value, or a function of the
  * arguments that returns one or throws). Returns the list of calls made.
  */
+/** "Your plan" before anything is typed. */
+export const noSimulation: SimulationScreen = {
+	currency: 'CAD',
+	plans: [],
+	plan: {
+		id: '',
+		name: 'Plan 1',
+		retire_age: '',
+		last_age: '95',
+		must: '',
+		nice: '0',
+		saving: '',
+		tax_rate: '0',
+		cut_on: true,
+		cut_by: '50',
+		cut_below: '20',
+		invested_as: 'today',
+		lower_returns: '0'
+	},
+	starts_from: null,
+	left_out: [],
+	invested: "today's mix",
+	choices: [],
+	classes: [],
+	missing: 'Add the age to retire at.',
+	stamp: '',
+	saved: []
+};
+
 export function fakeCore(
 	given: Record<string, unknown | ((args: Record<string, unknown>) => unknown)>
 ): Call[] {
@@ -479,6 +509,8 @@ export function fakeCore(
 		account_chart: noAccountChart,
 		database_opening_message: 'Opening your database…',
 		type_colours: [],
+		// Retirement also reads the plan; most tests don't care.
+		simulation_screen: noSimulation,
 		dashboard_currency: 'CAD',
 		fetch_income_rates: { saved: false, error: null },
 		today_rate: null,

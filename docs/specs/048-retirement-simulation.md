@@ -1,6 +1,6 @@
 # 048: Retirement simulation and a shorter Retirement screen
 
-Status: Ready
+Status: Done
 Phase: 6
 Depends on: [031 retirement levels](031-retirement-levels.md), [043 pensions](043-pensions.md), [030 projections](030-projections.md) (birth year), [018 holdings](018-holdings-core.md) (asset classes), [047 untaxed](047-cost-and-untaxed.md) (tax treatments)
 Last updated: 2027-01-02
@@ -29,7 +29,7 @@ Removed from spec 031: the "What your money pays a year" chart, "Required NW for
 
 ### Your plan
 
-Several named plans, one shown: **+ Add plan** (a copy of the shown one), **Rename**, **Delete** (asks first). Fields are saved when left:
+Several named plans, one shown: **+ Add plan** (a copy of the shown one), **Rename**, **Delete** (asks first). Which is shown is remembered on this computer. With none saved, a blank "Plan 1" is shown and is saved when first typed in. Fields are saved when left:
 
 | Field | Starts at |
 | --- | --- |
@@ -52,11 +52,13 @@ Several named plans, one shown: **+ Add plan** (a copy of the shown one), **Rena
 
 **Run** works out the shown plan from the latest balances. Nothing is recalculated until it is pressed; results made from older inputs say "Changed since this run". **Save result** keeps date, plan, starting savings, and the chances with and without cuts; saved results are listed below and can be deleted.
 
+A run stays on screen until NeWT is closed. Deleting a saved result asks first.
+
 A run shows:
 
 1. Four figures: chance with random markets; past starting years in which the money lasts ("n of m"); both without cuts; typical years with cuts, the longest run of them, and the typical age at which money runs out in failing runs.
-2. One chart of savings by age, with a retirement marker and a **Random markets / Past markets** switch. Random shows good (90th percentile), typical (median) and bad (10th). Past shows the best, middle, bad (10th percentile), worst and a picked retirement year, each named in the legend with what is left, or the age the money runs out. Years are ranked by that age, then by what is left. A **10Y / 20Y / 30Y / All** switch (default All) sets the width shown; a narrower chart moves sideways by dragging, swipe, wheel or scrollbar, as in [spec 030](030-projections.md).
-3. **Retirement age against spending:** 5 × 5, ages at −5, −2, 0, +3, +5 from the plan's and total spending at 5/6, 11/12, 1, 13/12 and 7/6 of it, random markets, with the plan's rule. Extra or reduced spending changes nice-to-have first.
+2. One chart of savings by age, with a retirement marker and a **Random markets / Past markets** switch. Random shows good (90th percentile), typical (median) and bad (10th). Past shows the best, middle, bad (10th percentile), worst and a picked retirement year, each named in the legend with what is left, or the age the money runs out. Years are ranked by that age, then by what is left. A **10Y / 20Y / 30Y / All** switch (default All) sets the width shown; a narrower chart moves sideways by dragging, swipe, wheel or scrollbar, as in [spec 030](030-projections.md). The top of the savings axis is 1.4 times the highest line other than the good or best one (which may run off it), rounded up. Past markets show the typical random years until retirement.
+3. **Retirement age against spending:** 5 × 5, ages at −5, −2, 0, +3, +5 from the plan's and total spending at 5/6, 11/12, 1, 13/12 and 7/6 of it, random markets, with the plan's rule. Extra or reduced spending changes nice-to-have first. A cell is green from 85%, yellow from 65%, else red. The plan's own cell shows the same figure as the first of the four (from the 10,000 runs).
 
 Without a birth year, retirement age or spending, Run is disabled and one line says what is missing.
 
@@ -97,10 +99,10 @@ One short build step per pull request, each updating specs 031 and 043 where it 
 
 ## Acceptance criteria
 
-- [ ] Screen as above
-- [ ] Core tests with made-up history and round numbers: a year's arithmetic, cut rule, tax, pensions, failure age, past years, same seed same answer
-- [ ] `cargo fmt`, `cargo clippy -- -D warnings`, `cargo test --workspace`, `npm run check` and `npm run test` pass
-- [ ] Docs updated
+- [x] Screen as above
+- [x] Core tests with made-up history and round numbers: a year's arithmetic, cut rule, tax, pensions, failure age, past years, same seed same answer
+- [x] `cargo fmt`, `cargo clippy -- -D warnings`, `cargo test --workspace`, `npm run check` and `npm run test` pass
+- [x] Docs updated
 
 ## Open questions
 
