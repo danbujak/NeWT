@@ -14,13 +14,16 @@ use newt_core::calc::{Allocation, AllocationClass};
 use newt_core::fx::{
     BankOfCanada, FetchOutcome, bank_rate_for, dates_without_rate, fetch_usd_cad, save_bank_rates,
 };
+use newt_core::ids::RetirementRunId;
 use newt_core::import::{
     ImportMap, compare_with_history, import_workbook, propose_map, read_workbook,
 };
 use newt_core::model::{AssetClass, FxRate, FxSource, PartKind};
 use newt_core::past_mix::PastMixPeriod;
 use newt_core::restate::{Selection, dates_to_restate, preview_restate, restate};
+use newt_core::retirement_plans::{self, InvestedAs, Plan, SavedRun};
 use newt_core::screens::{IncomeRatesWanted, fetch_income_rates, save_income_rates};
+use newt_core::simulation;
 use newt_core::{Currency, Db, Decimal, Ledger, Money, Queries};
 
 /// The app's bundle identifier, which names its data folder on every platform.
@@ -258,6 +261,14 @@ enum Command {
         #[command(flatten)]
         db: DbArg,
     },
+    /// Simulate a retirement plan (spec 048). Fields given here change the
+    /// run, and are kept only with --save-plan.
+    Simulate {
+        #[command(flatten)]
+        plan: PlanArgs,
+        #[command(flatten)]
+        db: DbArg,
+    },
     /// Replace the retirement levels, sources and home with a file's.
     ImportRetirement {
         /// The TOML file. Keep it outside the repository.
@@ -363,6 +374,53 @@ enum FxCommand {
         #[command(flatten)]
         db: DbArg,
     },
+}
+
+/// Amounts are a year, in today's CAD; rates are percents.
+#[derive(clap::Args)]
+struct PlanArgs {
+    /// The saved plan to start from, by name. Defaults to the first one.
+    #[arg(long)]
+    plan: Option<String>,
+    #[arg(long)]
+    retire_at: Option<u32>,
+    /// The age the money must last to.
+    #[arg(long)]
+    last_age: Option<u32>,
+    /// Must-have spending, after tax.
+    #[arg(long)]
+    must: Option<Decimal>,
+    /// Nice-to-have spending, after tax.
+    #[arg(long)]
+    nice: Option<Decimal>,
+    /// Saved each year until retiring; the projection's saving if never set.
+    #[arg(long)]
+    saving: Option<Decimal>,
+    #[arg(long)]
+    tax: Option<Decimal>,
+    /// How much of nice-to-have is cut in bad times.
+    #[arg(long)]
+    cut_by: Option<Decimal>,
+    /// How far below their high savings are when it is cut.
+    #[arg(long)]
+    cut_below: Option<Decimal>,
+    #[arg(long)]
+    no_cuts: bool,
+    /// Invested as the target allocation rather than today's mix.
+    #[arg(long)]
+    targets: bool,
+    /// How much lower than history returns are, a year.
+    #[arg(long)]
+    lower: Option<Decimal>,
+    /// Also show retiring into this year of history.
+    #[arg(long)]
+    year: Option<i32>,
+    /// Keep the plan with the fields given here.
+    #[arg(long)]
+    save_plan: bool,
+    /// Keep the result under the saved plan.
+    #[arg(long)]
+    save_result: bool,
 }
 
 /// The Projection fields (spec 030). Amounts are CAD and growth is a percent.
@@ -522,6 +580,7 @@ fn main() -> ExitCode {
         Some(Command::ImportPastMix { file, dry_run, db }) => import_past_mix(&file, dry_run, &db),
         Some(Command::Projection { fields, db }) => projection(fields, &db),
         Some(Command::Retirement { db }) => retirement(&db),
+        Some(Command::Simulate { plan, db }) => simulate(plan, &db),
         Some(Command::ImportRetirement { file, dry_run, db }) => {
             import_retirement(&file, dry_run, &db)
         }
@@ -1143,6 +1202,183 @@ fn retirement(db: &DbArg) -> Result<(), String> {
     }
     if let Some(later) = screen.current.as_ref().and_then(|c| c.later.as_ref()) {
         println!("With pensions from {}: {} a year.", later.age, later.yearly);
+    }
+    Ok(())
+}
+
+/// The plan to run: the saved one asked for, with the fields given changed.
+/// Also says whether it is exactly as saved.
+fn plan_to_run(db: &Db, args: &PlanArgs) -> Result<(Plan, bool), String> {
+    let mut saved = retirement_plans::plans(db).map_err(|e| e.to_string())?;
+    let found = match &args.plan {
+        Some(name) => saved
+            .iter()
+            .position(|p| p.name.eq_ignore_ascii_case(name.trim())),
+        None => (!saved.is_empty()).then_some(0),
+    };
+    let stored = found.map(|at| saved[at].clone());
+    let mut plan = match found {
+        Some(at) => saved.swap_remove(at),
+        None => {
+            let name = args.plan.clone().unwrap_or_else(|| "Plan 1".to_string());
+            if args.plan.is_some() && !args.save_plan {
+                return Err(format!("no plan called \"{name}\""));
+            }
+            Plan {
+                // After the plans there are, so the default stays the first.
+                sort_order: saved.iter().map(|p| p.sort_order + 1).max().unwrap_or(0),
+                ..Plan::new(name)
+            }
+        }
+    };
+    let cad = |v| Money::new(v, Currency::CAD);
+    let fraction = |v: Decimal| v / Decimal::ONE_HUNDRED;
+    plan.retire_age = args.retire_at.or(plan.retire_age);
+    plan.last_age = args.last_age.unwrap_or(plan.last_age);
+    plan.must = args.must.map(cad).or(plan.must);
+    plan.nice = args.nice.map_or(plan.nice, cad);
+    plan.saving = args.saving.map(cad).or(plan.saving);
+    plan.tax_rate = args.tax.map_or(plan.tax_rate, fraction);
+    plan.cut_by = args.cut_by.map_or(plan.cut_by, fraction);
+    plan.cut_below = args.cut_below.map_or(plan.cut_below, fraction);
+    if args.no_cuts {
+        plan.cut_on = false;
+    } else if args.cut_by.is_some() || args.cut_below.is_some() {
+        plan.cut_on = true;
+    }
+    if args.targets {
+        plan.invested_as = InvestedAs::Targets;
+    }
+    plan.lower_returns = args.lower.map_or(plan.lower_returns, fraction);
+    let unchanged = stored.as_ref() == Some(&plan);
+    Ok((plan, unchanged))
+}
+
+fn simulate(args: PlanArgs, db: &DbArg) -> Result<(), String> {
+    use newt_core::screens;
+    let mut db = db.open()?;
+    let (plan, as_saved) = plan_to_run(&db, &args)?;
+    if args.save_plan {
+        db.write(|w| w.save_plan(&plan))
+            .map_err(|e| e.to_string())?;
+    }
+    if args.save_result && !(as_saved || args.save_plan) {
+        return Err("a result is kept under the plan as saved: add --save-plan".to_string());
+    }
+    let currency = match screens::dashboard_currency(&db)
+        .map_err(|e| e.message)?
+        .as_str()
+    {
+        "USD" => Currency::USD,
+        _ => Currency::CAD,
+    };
+    let today = screens::today();
+    let ledger = Ledger::load(&db).map_err(|e| e.to_string())?;
+    let prepared = retirement_plans::prepare(&db, &ledger, &plan, today, currency)
+        .map_err(|e| e.to_string())?
+        .map_err(|missing| missing.message().to_string())?;
+    let inputs = &prepared.inputs;
+    let history = simulation::history();
+    let outcome = simulation::simulate(inputs, &history, simulation::RUNS)
+        .ok_or("there is no year to simulate")?;
+
+    let money = |v: Decimal| v.round_dp(0).to_string();
+    // Rounded down, so 100% means every run.
+    let percent = |v: Decimal| format!("{}%", (v * Decimal::ONE_HUNDRED).floor());
+    let path = |p: &simulation::Path| match p.out_at {
+        Some(age) => format!("runs out at {age}"),
+        None => format!("{} left", money(p.left())),
+    };
+    println!(
+        "{}: amounts in {currency}, today's money. Age {}, retiring at {}, to {}.",
+        plan.name, inputs.age, inputs.retire_age, inputs.last_age
+    );
+    println!(
+        "Starting savings {}, saving {} a year, spending {} and {} a year.",
+        money(inputs.savings),
+        money(inputs.saving),
+        money(inputs.must),
+        money(inputs.nice)
+    );
+    for (behaviour, share) in &inputs.mix.shares {
+        let share = (*share * Decimal::ONE_HUNDRED).round_dp(0);
+        println!("  {}  {share}%", behaviour.as_str());
+    }
+    for (class, amount) in &prepared.left_out {
+        println!("  left out: {class}  {}", money(*amount));
+    }
+    let random = &outcome.random;
+    println!(
+        "Random markets: the money lasts in {} of runs ({} without cuts).",
+        percent(random.chance),
+        percent(random.chance_without_cuts)
+    );
+    println!(
+        "  Typical years with cuts {}, longest run of them {}.",
+        random.cut_years, random.longest_cut
+    );
+    if let Some(age) = random.out_at {
+        println!("  When it runs out, it is typically at {age}.");
+    }
+    println!(
+        "  Savings at retirement, typical: {}.",
+        money(random.at_retirement)
+    );
+    let past = &outcome.past;
+    println!(
+        "Past markets: lasts {} years in {} of {} starting years ({} without cuts).",
+        past.years,
+        past.lasted,
+        past.runs.len(),
+        past.lasted_without_cuts
+    );
+    for (name, run) in [
+        ("best", past.best()),
+        ("middle", past.middle()),
+        ("bad", past.bad()),
+        ("worst", past.worst()),
+    ] {
+        if let Some(run) = run {
+            println!("  {name}: {}  {}", run.year, path(&run.path));
+        }
+    }
+    if let Some(year) = args.year {
+        let run = simulation::picked_year(inputs, &history, year, random.at_retirement)
+            .ok_or_else(|| format!("history has no year {year}"))?;
+        println!(
+            "  picked: {}  {}  ({} years covered)",
+            run.year,
+            path(&run.path),
+            run.covered
+        );
+    }
+    println!("Chance by retirement age (down) and spending a year (across):");
+    let grid = simulation::grid(inputs, &history, simulation::CELL_RUNS);
+    if let Some(row) = grid.first() {
+        let heads: Vec<String> = row.iter().map(|c| money(c.spending)).collect();
+        println!("  age  {}", heads.join("  "));
+    }
+    for row in &grid {
+        let cells: Vec<String> = row
+            .iter()
+            .map(|c| c.chance.map_or_else(|| "-".to_string(), percent))
+            .collect();
+        if let Some(cell) = row.first() {
+            println!("  {}  {}", cell.retire_age, cells.join("  "));
+        }
+    }
+    if args.save_result {
+        let run = SavedRun {
+            id: RetirementRunId::new(),
+            plan_id: plan.id,
+            plan_name: plan.name.clone(),
+            date: today,
+            savings: Money::new(inputs.savings, currency),
+            chance: random.chance,
+            chance_without_cuts: random.chance_without_cuts,
+        };
+        db.write(|w| w.save_run(&run)).map_err(|e| e.to_string())?;
+        println!("Result saved.");
     }
     Ok(())
 }

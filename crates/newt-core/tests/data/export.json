@@ -1,7 +1,7 @@
 {
   "format": "newt-export",
-  "format_version": 22,
-  "schema_version": 24,
+  "format_version": 23,
+  "schema_version": 25,
   "exported_at": "2026-12-20T14:30:00Z",
   "account_types": [
     {
@@ -119,6 +119,8 @@
   "retirement_levels": [],
   "retirement_sources": [],
   "retirement_incomes": [],
+  "retirement_plans": [],
+  "retirement_runs": [],
   "series": [],
   "series_points": [],
   "income_categories": [],
@@ -323,56 +325,64 @@
       "name": "Equities",
       "parent_id": null,
       "sort_order": 1,
-      "source_id": null
+      "source_id": null,
+      "behaves_like": "us_stocks"
     },
     {
       "id": "id33",
       "name": "Canadian equity",
       "parent_id": "id32",
       "sort_order": 1,
-      "source_id": null
+      "source_id": null,
+      "behaves_like": null
     },
     {
       "id": "id34",
       "name": "US equity",
       "parent_id": "id32",
       "sort_order": 2,
-      "source_id": null
+      "source_id": null,
+      "behaves_like": null
     },
     {
       "id": "id35",
       "name": "International equity",
       "parent_id": "id32",
       "sort_order": 3,
-      "source_id": null
+      "source_id": null,
+      "behaves_like": null
     },
     {
       "id": "id36",
       "name": "Fixed income",
       "parent_id": null,
       "sort_order": 2,
-      "source_id": null
+      "source_id": null,
+      "behaves_like": "us_bonds"
     },
     {
       "id": "id5",
       "name": "Real estate",
       "parent_id": null,
       "sort_order": 3,
-      "source_id": null
+      "source_id": null,
+      "behaves_like": "home_and_rent"
     },
     {
       "id": "id2",
       "name": "Cash",
       "parent_id": null,
       "sort_order": 4,
-      "source_id": null
+      "source_id": null,
+      "behaves_like": "us_bills"
     },
     {
       "id": "id7",
       "name": "Other",
       "parent_id": null,
       "sort_order": 5,
-      "source_id": null
+      "source_id": null,
+      "behaves_like": null
     }
   ],
   "securities": [

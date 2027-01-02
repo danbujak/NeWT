@@ -65,19 +65,26 @@ Without a birth year, retirement age or spending, Run is disabled and one line s
 All in `newt-core`, in today's money, with `Decimal`.
 
 - **Start:** what every class not left out is worth today, home accounts excluded, liabilities netted as Allocation does.
-- **A year:** before retirement, `(savings + saving) × (1 + return)`. From retirement, `(savings − draw) × (1 + return)`. The run fails in the year `savings − draw ≤ 0`.
-- **Draw:** `spending ÷ (1 − rate × taxed share) − pensions × (1 − rate)`, not below zero. The taxed share is the share of today's investable money outside tax-free accounts. Pensions follow spec 043 (ages, and reduced for inflation when they don't rise).
-- **Cut rule:** in retirement, when savings are at least the set percentage below their highest value since retiring, nice-to-have is reduced by the set percentage for that year. With a large pension a cut can have no effect.
-- **Return of a year:** the mix's weighted return for one history year, less inflation for that year, less the "lower than history" figure. Every class takes the same year, so a crash hits them together. Rent is the real estate source's cash rate added to the home price change. Bigger swings is `mean + 1.5 × (return − mean)` of US stocks, floored at −100%.
+- **Years:** one for each age from today's up to, not including, "Money must last to age". A retirement age already reached means retiring now.
+- **A year:** before retirement, `(savings + saving) × (1 + return)`. From retirement, `(savings − draw) × (1 + return)`. The run fails in the year a draw above zero takes all that is left (`savings − draw ≤ 0`), or, before retirement, a negative saving does.
+- **Draw:** `(spending − pensions × (1 − rate)) ÷ (1 − rate × taxed share)`, not below zero: pensions are taxed first, and only what they don't cover comes out of savings. The taxed share is the share of today's investable money outside tax-free accounts. Pensions follow spec 043 (ages, and reduced for inflation when they don't rise).
+- **Cut rule:** in retirement, when savings are at least the set percentage below their highest value since retiring, nice-to-have is reduced by the set percentage for that year. With a large pension a cut can have no effect; a year counts as cut only when the draw is lower.
+- **Today's mix:** each behaviour's share of the money not left out; a class netted below zero by a debt counts as a negative share.
+- **My targets:** the target set in force, as shares of net worth (a class's target less what its classes take stays with it). The part of a class's target that is the home today (counting the classes below it) is left out with the home, what a class's targeted classes don't take is split as the rest of it is held, classes left out are dropped, and the rest adds up to 100%. Starting savings are the same as with today's mix.
+- **Return of a year:** the mix's weighted return for one history year, taken after that year's inflation (`(1 + return) ÷ (1 + inflation) − 1`), less the "lower than history" figure. Every class takes the same year, so a crash hits them together. Rent is the real estate source's cash rate added to the home price change: the source each class is in, weighted by what it holds, and the first real estate source for a class in none (none: no rent). Bigger swings is `mean + 1.5 × (return − mean)` of US stocks, floored at −100%.
 - **Random markets:** 10,000 runs (3,000 per grid cell), each built from 5-year blocks of consecutive history years picked at random, wrapping from the last year to the first. A fixed seed, so the same inputs give the same answer.
 - **Past markets:** from the retirement year, starting at the median savings at retirement from the random runs, one run for every history year with enough years after it. A picked year with too few shows what happened and says how many years it covers.
 
 ## Data
 
-- History: one file in `newt-core`, a row per year from 1928: US large-company stocks with dividends, 10-year Treasury bond, 3-month T-bill, gold, US home prices (all nominal) and US inflation.
+- History: one file in `newt-core` (`market_history.rs`), a row per year from 1928 to 2025: US large-company stocks with dividends, 10-year Treasury bond, 3-month T-bill, gold, US home prices (all nominal) and US inflation.
   - Returns from [Aswath Damodaran's historical returns](https://pages.stern.nyu.edu/~adamodar/New_Home_Page/datafile/histretSP.html). The author states [no conditions](https://pages.stern.nyu.edu/~adamodar/New_Home_Page/datahistory.html) ("no strings attached", acknowledgement welcome); there is no formal licence. Credit the author in the file and in Details.
-  - Inflation from the US consumer price index (public domain), December to December.
+  - The figures are those of the author's workbook (retrieved 2026-12-10, kept by [datasets/us-asset-returns](https://github.com/datasets/us-asset-returns)). They match the web page except 2025 stocks (17.72% against 17.78%).
+  - Inflation from the US consumer price index (public domain), December to December, as the workbook gives it.
 - A migration: table `retirement_plans`, table `retirement_runs`, column `asset_classes.behaves_like`. Every write logged; all three in the JSON export.
+- The starting classes get their behaviour by name when the database is first opened with the new version: Equities, Fixed income (or Bonds), Cash and Real estate.
+- A deleted plan's saved results stay, under the name the plan had.
+- `newt-cli simulate` runs a saved plan, or one given by its options (amounts in CAD, rates in percent): chances, past markets and the grid. `--save-plan` keeps the plan and `--save-result` the result. See `--help`.
 - The chat's retirement lookup returns the plans and saved results. The sample database has a made-up plan.
 
 ## Build plan

@@ -742,6 +742,17 @@ pub fn fill(db: &mut Db, today: NaiveDate) -> Result<()> {
         db.write(|w| w.save_retirement_income(&income))?;
     }
 
+    // A made-up retirement plan (spec 048).
+    let cad_amount = |v: i64| Money::new(Decimal::from(v), Currency::CAD);
+    let plan = crate::retirement_plans::Plan {
+        retire_age: Some(52),
+        must: Some(cad_amount(60_000)),
+        nice: cad_amount(24_000),
+        tax_rate: Decimal::new(15, 2),
+        ..crate::retirement_plans::Plan::new("Retire at 52")
+    };
+    db.write(|w| w.save_plan(&plan))?;
+
     fill_plan(db, today)?;
 
     fill_income(db, today)?;

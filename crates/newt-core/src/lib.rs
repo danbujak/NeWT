@@ -22,6 +22,8 @@
 //! - [`rename`]: renaming accounts in bulk from a file (spec 016).
 //! - [`restate`]: old CAD figures of USD accounts restated as USD (spec 034).
 //! - [`retirement`]: income levels and the sources that pay them (spec 031).
+//! - [`retirement_plans`], [`simulation`], [`market_history`]: saved plans and
+//!   how often the money lasts under them (spec 048).
 //! - [`series`]: typed lines plotted beside net worth (spec 033).
 //! - [`store`]: create, read, update and delete for each record, with the
 //!   validation rules.
@@ -54,6 +56,7 @@ pub mod income_import;
 pub mod income_lines;
 pub mod income_rows;
 pub mod income_sections;
+pub mod market_history;
 pub mod merge;
 pub mod model;
 pub mod money;
@@ -67,10 +70,12 @@ pub mod restate;
 pub mod retirement;
 mod retirement_carry;
 pub mod retirement_incomes;
+pub mod retirement_plans;
 pub mod sample;
 pub mod screens;
 mod seed;
 pub mod series;
+pub mod simulation;
 pub mod store;
 
 pub use calc::Ledger;
